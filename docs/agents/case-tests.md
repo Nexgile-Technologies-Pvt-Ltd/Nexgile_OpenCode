@@ -127,7 +127,7 @@ An access key can read and never makes one. When something in the case was [read
 
 ## What the record says
 
-The [record](record.md) of the run gets an event `case.given_out` with the second yes: who asked, who agreed, how many values of which kind were replaced, and the whole file, word for word. `case.kept_back` says that somebody took it back before Studio had it, and whether it could have left by then.
+The [record](record.md) of the run gets an event `case.given_out` with the second yes: who asked, who agreed, how many values of which kind were replaced, and the whole file with its note, word for word. `case.kept_back` says that somebody took it back before Studio had it, and whether it could have left by then.
 
 [The tables](database.md) hold the draft and what stands behind each made-up value, encrypted with the key of the case. When the personal data of the case is deleted, a draft goes with it. Of a test that Studio has stays who gave it out and when. What is in Studio has no personal data. Whoever [looks for a person](record.md#when-a-person-asks-for-their-data) finds the drafts too, and a copy of the case has them (`case-test`).
 

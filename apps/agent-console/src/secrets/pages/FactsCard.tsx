@@ -9,7 +9,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { useOf } from '../keys.ts'
-import { roleWord, titleOf, untilWords, usedWords, whoWords } from '../words.ts'
+import { liesWhere, roleWord, titleOf, untilWords, usedWords, whoWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
 import type { CardProps } from './RenewCard.tsx'
 import { ChangeSecret } from './SecretForm.tsx'
@@ -48,7 +48,7 @@ export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & 
         <Fact name={t('secrets.owner')}>{one.owner === null ? t('secrets.owner.nobody') : roleWord(t, one.owner)}</Fact>
         {place && (
           <Fact name={t('secrets.place')}>
-            {t(`secrets.place.${place.kind}`)} {one.from === 'file' && <Pill>{t('secrets.fixed')}</Pill>}
+            {liesWhere(t, { place, purposes: one.purposes })} {one.from === 'file' && <Pill>{t('secrets.fixed')}</Pill>}
             {place.reference !== null && <code className="block font-mono text-mono-ui">{visible(place.reference)}</code>}
           </Fact>
         )}

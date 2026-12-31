@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { type JsonObject, NotNow } from '../contracts/index.ts'
 import { marksWithWords, whyNotGood } from '../quality/words.ts'
 import { readCaseKey } from '../record/index.ts'
@@ -15,7 +16,7 @@ import { canCover, touchedBy } from './cover.ts'
 import { aboutCase, type CaseTestDeskOptions } from './desk.ts'
 import { doublesIn, formOf } from './doubles.ts'
 import { type Finder, strictFinder } from './finder.ts'
-import { leftIn, lookedAtByRules, titleOfCase } from './given-out.ts'
+import { classedOf, leftIn, lookedAtByRules, titleOfCase } from './given-out.ts'
 import { type CaseOfSet, type MadeUpCase, makeUpTogether, notesOf, piecesIn, type Right, testFile } from './made-up-case.ts'
 import { madeUp } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
@@ -28,7 +29,7 @@ const MOST_BYTES = 96 * 1024 * 1024
 /** What came out of the case is what has to come out again, until somebody says something else in Studio. */
 export const AS_IT_CAME: Right = { isAsItWas: true, text: '', actions: [] }
 
-export interface SetMakerOptions extends Pick<CaseTestDeskOptions, 'store' | 'keys' | 'record' | 'releases' | 'files' | 'content' | 'policyOf' | 'meanings'> {
+export interface SetMakerOptions extends Pick<CaseTestDeskOptions, 'store' | 'keys' | 'record' | 'releases' | 'files' | 'content' | 'policyOf' | 'meanings' | 'classes'> {
   /** Something broke at this one run, and the others go on without it. */
   onError(error: unknown, run: { areaId: string; runId: string }): void
 }
@@ -104,7 +105,7 @@ export async function makeSet(options: SetMakerOptions, making: MakingOfSet, sig
     if (!written.ok) return cannot('no_test')
     if (Buffer.byteLength(written.text) > PACKAGE_LIMITS.fileBytes) return cannot('too_large')
     const checked = await making.again(() => lookedAtByRules(options, making.areaId, { runId: run, id }, { file: written.text, ...(one.data.said && { said: plainSaid(one) }) }, signal))
-    if ('problem' in checked) return checked.problem === 'gone' ? void (rows[place] = rowOf(run, { state: 'left_out', reason: 'deleted' })) : cannot(checked.problem)
+    if ('problem' in checked) return checked.problem === 'gone' || checked.problem === 'classed' ? void (rows[place] = rowOf(run, { state: 'left_out', reason: checked.problem === 'gone' ? 'deleted' : 'classed' })) : cannot(checked.problem)
     const body: Body = { made: one, notes: its.notes, judges: [], right: AS_IT_CAME, why: null, asks: checked.asks, file: written.text }
     const closed = await making.again(() => closeOne(options, making.areaId, { id, runId: run }, body))
     rows[place] = closed ? rowOf(run, { ...its, state: 'made', test: id, sameAs: otherwise === null ? null : cases[otherwise]!.run, says, asks: checked.asks.length > 0 || its.notes.includes('names_not_found'), body: closed }) : rowOf(run, { state: 'left_out', reason: 'deleted' })
@@ -121,6 +122,8 @@ export async function makeSet(options: SetMakerOptions, making: MakingOfSet, sig
 /** The name of its file in `tests/`. */
 export const nameOfTest = (id: string): string => `case-${id.slice(0, 8)}`
 export const plainSaid = ({ data: { said = [] }, state: { pieces } }: MadeUpCase): string[] => said.map((one) => madeUp(one, pieces) as string)
+/** What goes to Studio beside the file. Null: nobody has written anything. */
+export const noteOf = (made: MadeUpCase): string | null => plainSaid(made).join('\n').slice(0, STUDIO_LINK_LIMITS.noteChars).toWellFormed() || null
 
 export async function closeOne({ store, keys }: Pick<SetMakerOptions, 'store' | 'keys'>, areaId: string, { id, runId }: { id: string; runId: string }, body: Body): Promise<Uint8Array | null> {
   const key = await store.inArea(areaId, async (tx) => {
@@ -161,12 +164,12 @@ class PackagesOfSet {
 
 async function readCase(options: SetMakerOptions, packages: PackagesOfSet, areaId: string, runId: string, signal: AbortSignal): Promise<(ReadCase & { bytes: number }) | Pick<Row, 'state' | 'reason'>> {
   const { store, keys, record, files, content } = options
-  const deleted = { state: 'left_out', reason: 'deleted' } as const
+  const gone = async () => ({ state: 'left_out', reason: (await classedOf(options, areaId, [runId])).has(runId) ? 'classed' : 'deleted' }) as const
   const found = await store.inArea(areaId, async (tx) => {
     const run = (await isRunDeleted(tx, runId)) ? null : await getRun(tx, runId)
     return run && { run, isHeld: await isCaseHeld(tx, run.caseId), release: await getRelease(tx, run.releaseId) }
   }, 'case_sets.run')
-  if (!found) return deleted
+  if (!found) return gone()
   const { run, isHeld, release } = found
   if (isHeld) return { state: 'left_out', reason: 'held' }
   const never = canBeTest(run)
@@ -174,7 +177,7 @@ async function readCase(options: SetMakerOptions, packages: PackagesOfSet, areaI
   const its = release && (await packages.of(release.digest))
   if (!its) return { state: 'cannot', reason: 'no_workflow' }
   const seen = await seeCase({ store, record, files, content }, { areaId, runId }, signal)
-  if (!seen) return deleted
+  if (!seen) return gone()
   const { people, ...about } = await store.inArea(areaId, (tx) => aboutCase(tx, seen), 'case_sets.people')
   const marks = await marksWithWords({ store, keys }, areaId, [{ runId, caseId: run.caseId }], () => true)
   const notGood = await whyNotGood({ store, keys }, areaId, { runId, caseId: run.caseId, agent: null })

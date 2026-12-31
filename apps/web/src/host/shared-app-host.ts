@@ -54,6 +54,8 @@ export interface SharedAppHostExtras {
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps */
   previews?: AppHost['previews']
+  /** SHW-3: publishing its creations (`cloud/published/host-publishing.ts`) */
+  publishing?: AppHost['publishing']
   /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
   computer?: AppHost['computer']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
@@ -68,7 +70,7 @@ export interface SharedAppHostExtras {
   allWork?: AppHost['allWork']
 }
 
-export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
+export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uploads'>, extras: SharedAppHostExtras = {}): AppHost {
   const endpointHosts = extras.devEndpointHosts ?? devEndpointHosts()
   return {
     api: host.api,
@@ -91,8 +93,10 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.publishing ? { publishing: extras.publishing } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
     ...(extras.rules ? { rules: extras.rules } : {}),

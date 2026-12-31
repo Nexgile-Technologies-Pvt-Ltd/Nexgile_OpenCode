@@ -4,7 +4,7 @@
  */
 import { parseStableCriterionId, parseStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { OPEN_POINT_KEY_PATTERN, type ConnectionEdge, type ConnectionGroup, type ConnectionKind, type ConnectionMeaning, type ConnectionNode, type ConnectionPart, type Connections, type FeedbackStatus, type OpenConnectionNode, type ThemeStatus, type WorkItemStatus } from '@nexgile/platform-client'
-import { formatDate, formatNumber, lowerCase } from '../../format'
+import { dayBefore, formatDate, formatNumber, lowerCase } from '../../format'
 import { nameAndTell, tellTwins } from '../by-name'
 import { STATUS_KEYS as FEEDBACK_STATUS_KEYS, THEME_STATUS_KEYS } from '../feedback/model'
 import { statusLabel } from '../items/statuses'
@@ -124,13 +124,12 @@ export interface WordsAt {
 }
 
 const dayOf = (time: number) => new Date(time).toDateString()
-const DAY_MS = 86_400_000
 
 /** "today", "yesterday" or "on 12 Dec 2026". */
 export function dayWords(at: string, { t, locale, now }: WordsAt): string {
   const time = Date.parse(at)
   if (dayOf(time) === dayOf(now)) return t('specs.connections.day.today')
-  if (dayOf(time) === dayOf(now - DAY_MS)) return t('specs.connections.day.yesterday')
+  if (dayOf(time) === dayOf(dayBefore(now))) return t('specs.connections.day.yesterday')
   return t('specs.connections.day.on', { date: formatDate(time, { locale }) })
 }
 

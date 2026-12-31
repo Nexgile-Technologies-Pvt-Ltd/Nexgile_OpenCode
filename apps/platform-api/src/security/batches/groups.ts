@@ -4,12 +4,16 @@
  *
  * - A package is raised to the smallest version that repairs all of its findings. For one that says no such version nothing can be raised: it is named apart.
  * - A step that may change how a package is used (`large`) stands alone in its pull request, so that the others do not wait for it.
+ * - What the searches for speed, unused code, tests and barriers found (SCN-5) comes in small pull requests: a person reads each of them against its numbers.
  * - The worst come first, and nobody has to take all: from a severity on, and no more pull requests than somebody wants.
  */
-import type { CodeFindingSeverity, CodeFindingSourceKind } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS, FINDING_SOURCE_LIMITS, type CodeFindingSeverity, type CodeFindingSourceKind } from '@nexgile/platform-client'
+import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { compareVersions, highest, isRange, stepOf } from '../sources/versions.ts'
 
 export const GROUP_LIMITS = { packagesPerPullRequest: 30, filesPerPullRequest: 30, findingsPerPullRequest: 100, atLeast: 2 } as const
+/** The same mistake is repaired in one way in many files. A slow place, a missing test or a barrier is a change of its own. */
+export const SMALL_LIMITS = { filesPerPullRequest: FINDING_SOURCE_LIMITS.smallFiles, findingsPerPullRequest: CODE_FINDING_LIMITS.perSmallRepair } as const
 export const RANK: Record<CodeFindingSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3 }
 
 export interface SeenBy {
@@ -112,9 +116,10 @@ function raises(raised: readonly GroupPackage[]): Piece[] {
 
 /** One kind of mistake in a repository: file by file, so that two pull requests do not change the same one. */
 function repairsOf(rows: readonly Groupable[]): Piece[] {
+  const most = isQualityArea(rows[0]!.area) ? SMALL_LIMITS : GROUP_LIMITS
   return [...Map.groupBy(rows, ({ repository }) => repository.id).values()].flatMap((of) => {
     const files = [...Map.groupBy(of, ({ path }) => path ?? '').entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, findings]) => findings)
-    return parts(files, (part, next) => part.length >= GROUP_LIMITS.filesPerPullRequest || part.flat().length + next.length > GROUP_LIMITS.filesPerPullRequest).map((part) => ({ repository: of[0]!.repository, packages: [], findings: part.flat(), worst: worstOf(part.flat()) }))
+    return parts(files, (part, next) => part.length >= most.filesPerPullRequest || part.flat().length + next.length > most.findingsPerPullRequest).map((part) => ({ repository: of[0]!.repository, packages: [], findings: part.flat(), worst: worstOf(part.flat()) }))
   })
 }
 

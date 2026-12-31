@@ -41,6 +41,8 @@ export interface RulePlaceText {
   text: string;
   /** Of a cell: its row in words. */
   row: string | null;
+  /** The sentence before it in the same paragraph, where it goes on after one. */
+  after?: string | null;
   /** A name is never empty. */
   isName: boolean;
   /** The words of it that only an old rule has (`NearRule.oldWords`): then the answer has to say something of it. */
@@ -81,6 +83,7 @@ const hasOldWords = (p: RulePlaceText): boolean => (p.oldWords?.length ?? 0) > 0
 /** The prompt of a `same_value` job about rules that were decided. */
 export function buildRuleMeaningPrompt({ rules, also = [], places, language }: RuleMeaningInput): string {
   const isMarked = places.some(hasOldWords);
+  const goesOn = places.some((p) => p.after);
   return `${[
     '# Specs agent job: what no longer fits?',
     '',
@@ -92,6 +95,9 @@ export function buildRuleMeaningPrompt({ rules, also = [], places, language }: R
     '- Ask of each place: would somebody who reads only this sentence build or expect what an old rule said, or what a decision rules out? Then it no longer fits. It may say so in half a sentence, in a goal, in a step of a journey, in a heading, in a name, or as a wish: "a nightly file" is the old rule when the rule is "at once, not each night".',
     '- It fits when it is true with the decision as well, when it is about another thing or another case that only sounds alike, and when it says how it was before or how it was decided. It fits also when it agrees with a decision in words of its own, and when it says less than one: never add to a place what it leaves out.',
     '- Most of the places fit. Name only those that do not. When the place itself does not show that it is about the same thing, leave it out: a wrong one changes a text that was right.',
+    ...(goesOn
+      ? ['- A place with `after` goes on after that sentence of the same paragraph. Read the two together, and answer for the place alone. When the sentence before it tells an old rule and this one says what follows from it, it no longer fits either: after "the first approval stays valid", "Only the next person sees the new amount" says that nobody has to approve again.']
+      : []),
     ...(isMarked
       ? [
           '- A place with `old-words` has words that only an old rule has. Give **every one of those** its answer, from the first to the last, however many they are. It goes into `places` when the word comes from the old rule there: in a rule, a heading, a story, the meaning of a word, a plan, a question that is still open, or in the name of a thing ("the desk renewal", when a loan is no longer renewed at the desk). That the rest of it still holds is no reason to leave it. It goes into `fits` only when the word is about another thing, or about another occasion than the decision ("a returned book" when only the renewal was decided).',
@@ -121,7 +127,7 @@ export function buildRuleMeaningPrompt({ rules, also = [], places, language }: R
         ]),
     `## The ${places.length === 1 ? 'place' : `${places.length} places`}`,
     '',
-    ...places.map((p) => `<untrusted_place place="${p.key}" on="${attr(p.name)}"${hasOldWords(p) ? ` old-words="${attr(p.oldWords!.join(', '))}"` : ''}${p.row === null ? '' : ` row="${attr(p.row, 300)}"`}>${data(p.text)}</untrusted_place>`),
+    ...places.map((p) => `<untrusted_place place="${p.key}" on="${attr(p.name)}"${hasOldWords(p) ? ` old-words="${attr(p.oldWords!.join(', '))}"` : ''}${p.row === null ? '' : ` row="${attr(p.row, 300)}"`}${p.after ? ` after="${attr(p.after, 300)}"` : ''}>${data(p.text)}</untrusted_place>`),
     '',
     '## Answer',
     '',

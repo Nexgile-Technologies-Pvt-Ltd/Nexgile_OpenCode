@@ -1,7 +1,7 @@
 /**
  * SHA-256 of a picked file without the file in memory (WEB-14 step 6): the file is read in 8 MiB
  * slices (`blob.slice(...).arrayBuffer()`) into an incremental hash (`sha256.ts`, which says why
- * not `@noble/hashes`), in a worker so a 480 MB file never stalls the page. `crypto.subtle.digest`
+ * not `@noble/hashes`), in a worker so a file of 1 GB never stalls the page. `crypto.subtle.digest`
  * would need the whole file as one buffer.
  *
  * The platform's create route takes the hash, the signed PUT is bound to it, and PLT-17's

@@ -2,6 +2,7 @@
  * Several knowledge bases that are searched as one (KNW-8, #2162): which ones carry a label, how they are chosen for a question in this area, what the model
  * has cost that chooses, and how well the known questions find their right base and their right part. docs/agents/knowledge-bases.md
  */
+import type { AgeSetting } from '@nexgile/agent-spec/documents'
 import type { Decimal } from '../contracts/index.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { MadeBy } from './knowledge-bases.ts'
@@ -64,20 +65,23 @@ export interface GroupMeasurementRow {
   /** Those that were searched then. */
   bases: string[]
   by: ChoosingWay
+  /** Beside what the settings of each base say, every question is asked with these too. Null: the age of a document does not count. */
+  ages: Array<AgeSetting | null>
   state: 'open' | 'done' | 'stopped' | 'failed'
   madeBy: MadeBy
   madeAt: Date
   endedAt: Date | null
   tries: number
 }
-interface RawGroupMeasurement extends Omit<GroupMeasurementRow, 'bases' | 'madeBy'> {
+interface RawGroupMeasurement extends Omit<GroupMeasurementRow, 'bases' | 'ages' | 'madeBy'> {
   bases: string
+  ages: string
   madeAs: MadeBy['kind']
   maker: string
 }
 const columns = (tx: AreaTx) => partOf(tx)`
-  m.id::text as id, m.place, to_jsonb(m.bases)::text as bases, m.by, m.state, m.made_as as "madeAs", m.made_by as maker, m.made_at as "madeAt", m.ended_at as "endedAt", m.tries`
-const toRow = ({ bases, madeAs, maker, ...row }: RawGroupMeasurement): GroupMeasurementRow => ({ ...row, bases: JSON.parse(bases) as string[], madeBy: { kind: madeAs, id: maker } })
+  m.id::text as id, m.place, to_jsonb(m.bases)::text as bases, m.by, m.ages::text as ages, m.state, m.made_as as "madeAs", m.made_by as maker, m.made_at as "madeAt", m.ended_at as "endedAt", m.tries`
+const toRow = ({ bases, ages, madeAs, maker, ...row }: RawGroupMeasurement): GroupMeasurementRow => ({ ...row, bases: JSON.parse(bases) as string[], ages: JSON.parse(ages) as GroupMeasurementRow['ages'], madeBy: { kind: madeAs, id: maker } })
 
 /** Each with its right base. Those of a base in the order in which they came, so that the first ones of every base are among the first `most`. */
 export async function questionsOfBases(tx: AreaTx, bases: readonly string[], most: number): Promise<Array<{ question: string; base: string }>> {
@@ -89,12 +93,12 @@ export async function questionsOfBases(tx: AreaTx, bases: readonly string[], mos
     order by o.at, o.base_id limit ${most}`)
 }
 /** Null: one of this group is open already. */
-export async function addGroupMeasurement(tx: AreaTx, { place, bases, by, madeBy }: Pick<GroupMeasurementRow, 'place' | 'bases' | 'by' | 'madeBy'>, questions: ReadonlyArray<{ question: string; base: string }>, at: Date): Promise<string | null> {
+export async function addGroupMeasurement(tx: AreaTx, { place, bases, by, ages, madeBy }: Pick<GroupMeasurementRow, 'place' | 'bases' | 'by' | 'ages' | 'madeBy'>, questions: ReadonlyArray<{ question: string; base: string }>, at: Date): Promise<string | null> {
   const sql = sqlOf(tx)
   const id = Bun.randomUUIDv7()
   const made = await sql`
-    insert into knowledge_group_measurements (area_id, id, place, bases, by, state, made_as, made_by, made_at)
-    values (${tx.area}, ${id}::uuid, ${place}, ${words(tx, bases)}, ${by}, 'open', ${madeBy.kind}, ${madeBy.id}, ${at}) on conflict (area_id, place) where state = 'open' do nothing returning id`
+    insert into knowledge_group_measurements (area_id, id, place, bases, by, ages, state, made_as, made_by, made_at)
+    values (${tx.area}, ${id}::uuid, ${place}, ${words(tx, bases)}, ${by}, ${JSON.stringify(ages)}::text::jsonb, 'open', ${madeBy.kind}, ${madeBy.id}, ${at}) on conflict (area_id, place) where state = 'open' do nothing returning id`
   if (made.length === 0) return null
   await sql`
     insert into knowledge_group_measured (area_id, measurement_id, question_id, base_id)
@@ -150,6 +154,8 @@ export interface GroupMeasuredRow {
   place: number | null
   /** The same, when the right base alone is asked. */
   alone: number | null
+  /** The same with each of the other weights of the age, in the order of the measurement. */
+  byAge: Array<number | null>
   lacks: string | null
   ms: number
   aloneMs: number
@@ -162,7 +168,7 @@ export async function listGroupUnmeasured(tx: AreaTx, id: string, limit: number)
 /** What is there already stays as it is. */
 export async function setGroupMeasured(tx: AreaTx, id: string, row: GroupMeasuredRow): Promise<void> {
   await sqlOf(tx)`
-    update knowledge_group_measured set asked = ${words(tx, row.asked)}, place = ${row.place}, alone = ${row.alone}, lacks = ${row.lacks}, ms = ${row.ms}, alone_ms = ${row.aloneMs}
+    update knowledge_group_measured set asked = ${words(tx, row.asked)}, place = ${row.place}, alone = ${row.alone}, by_age = ${JSON.stringify(row.byAge)}::text::jsonb, lacks = ${row.lacks}, ms = ${row.ms}, alone_ms = ${row.aloneMs}
     where area_id = ${tx.area} and measurement_id = ${id}::uuid and question_id = ${row.question}::uuid and asked is null`
 }
 /** Somebody has deleted the base, or taken the label from it, so nobody can ask it any more. */
@@ -170,9 +176,9 @@ export async function dropGroupMeasured(tx: AreaTx, id: string, question: string
   await sqlOf(tx)`delete from knowledge_group_measured where area_id = ${tx.area} and measurement_id = ${id}::uuid and question_id = ${question}::uuid and asked is null`
 }
 export async function listGroupMeasured(tx: AreaTx, ids: readonly string[]): Promise<Array<(GroupMeasuredRow | { question: string; base: string; asked: null }) & { of: string; text: string }>> {
-  return all(await sqlOf(tx)<{ of: string; question: string; text: string; base: string; asked: string | null; place: number | null; alone: number | null; lacks: string | null; ms: number; aloneMs: number }>`
-    select d.measurement_id::text as of, d.question_id::text as question, q.question as text, d.base_id as base, to_jsonb(d.asked)::text as asked, d.place, d.alone, d.lacks, d.ms, d.alone_ms as "aloneMs"
+  return all(await sqlOf(tx)<{ of: string; question: string; text: string; base: string; asked: string | null; place: number | null; alone: number | null; byAge: string | null; lacks: string | null; ms: number; aloneMs: number }>`
+    select d.measurement_id::text as of, d.question_id::text as question, q.question as text, d.base_id as base, to_jsonb(d.asked)::text as asked, d.place, d.alone, d.by_age::text as "byAge", d.lacks, d.ms, d.alone_ms as "aloneMs"
     from knowledge_group_measured d join knowledge_questions q on q.area_id = d.area_id and q.id = d.question_id
     where d.area_id = ${tx.area} and d.measurement_id::text = any(${words(tx, ids)}) order by d.base_id, d.question_id`)
-    .map(({ asked, ...row }) => (asked === null ? { of: row.of, question: row.question, text: row.text, base: row.base, asked } : { ...row, asked: JSON.parse(asked) as string[] }))
+    .map(({ asked, byAge, ...row }) => (asked === null ? { of: row.of, question: row.question, text: row.text, base: row.base, asked } : { ...row, asked: JSON.parse(asked) as string[], byAge: JSON.parse(byAge ?? '[]') as Array<number | null> }))
 }

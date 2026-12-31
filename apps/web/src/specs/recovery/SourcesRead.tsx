@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AudioLines, Code, FileText, Image, Mail, Mic, Plus, PenTool, Presentation, Sheet, Ticket, type LucideIcon } from 'lucide-react'
+import { AudioLines, Code, FileText, Image, Mail, MessageSquare, Mic, NotebookText, Plus, PenTool, Presentation, Sheet, Text, Ticket, type LucideIcon } from 'lucide-react'
 import { trackerName, type RecoveryArea, type RecoveryPromise, type RecoveryRun, type RecoverySourceFile, type RecoveryFileKind, type RecoverySources, type RecoverySourceTickets } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
@@ -17,6 +17,7 @@ import { knowledgeFilePath, knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { isOver, recoveryProblem, type RecoveryProblem } from './model'
 import { usePersonName } from './parts'
+import { sourceTitle } from './product-tree'
 import { factsOfFile, hasNoSources, NOT_READ_KEYS, PROMISES_SHOWN, repositoriesRead, sortedSources, sourcesMark, SOURCES_SHOWN, type RepositoryRead } from './sources-model'
 
 export interface SourcePlace {
@@ -25,6 +26,7 @@ export interface SourcePlace {
 }
 
 const KIND_ICONS = { document: FileText, note: FileText, table: Sheet, slides: Presentation, drawing: PenTool, picture: Image, email: Mail, recording: Mic, transcript: AudioLines } as const satisfies Record<RecoveryFileKind, LucideIcon>
+const WRITTEN_ICONS = { page: NotebookText, description: Text, answers: MessageSquare } as const satisfies Record<RecoverySources['written'][number]['kind'], LucideIcon>
 const LINK = `${SPECS_LINK} hover:text-accent`
 const HEADING = 'text-label-lg font-semibold'
 
@@ -136,6 +138,7 @@ export function WhatIRead({ run, areas, sources: s, at, mayAdd }: { run: Recover
       <h2 id={id} className={HEADING}>{t(started ? 'specs.recovery.sources.title' : 'specs.recovery.sources.titlePlanned')}</h2>
       <ul className="flex min-w-0 flex-col divide-y divide-border">
         {repositoriesRead(run, areas).map((r) => <RepositoryRow key={r.id} repository={r} started={started} />)}
+        {s.written.map((w, i) => <Row key={`${w.kind}${i}`} icon={WRITTEN_ICONS[w.kind]} name={<bdi>{w.kind === 'page' ? t('specs.recovery.tree.read.page', { name: w.name }) : sourceTitle({ kind: w.kind, title: w.name }, t)}</bdi>} facts="" data-source-written={w.kind} />)}
         {shown.map((f) => <FileRow key={f.id} file={f} at={at} started={started} />)}
         {s.tickets.map((one) => <TicketsRow key={one.id} tickets={one} named={s.tickets.some((other) => other !== one && trackerName(other.kind) === trackerName(one.kind))} started={started} />)}
       </ul>

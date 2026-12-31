@@ -52,6 +52,7 @@ import { savePastedFile } from './attached-files'
 import type { ProjectCoordinator } from './coordinator'
 import { ThreadStartRefusal } from './coordinator'
 import type { ThreadReviewGit } from './review'
+import { isRuledOut } from '../message-rules/words'
 import { ThreadTakesNoWords, type ThreadRunner } from './runner'
 
 /** Why no thread starts in a workstream now, as a refusal of the calls that start one for the platform. */
@@ -196,6 +197,7 @@ export class OutsideThreads {
       return { ok: true, how, now: this.now(this.find(root, request.id) ?? found) }
     } catch (error) {
       if (error instanceof ThreadTakesNoWords) return this.refuse(error.code, error.message)
+      if (isRuledOut(error)) return this.refuse('message_rules', error.message)
       throw error
     }
   }
@@ -220,7 +222,7 @@ export class OutsideThreads {
     const { config } = project
     let threadId: string
     try {
-      threadId = this.deps.coordinator().startOutsideThread(workspaceId, project, {
+      threadId = (await this.deps.coordinator().startOutsideThread(workspaceId, project, {
         title: outsideThreadTitle(request.title, request.task),
         task: outsideThreadTask(request, this.saved(root, project, request.files)),
         outside: {
@@ -234,6 +236,7 @@ export class OutsideThreads {
           ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
           ...(request.tellPlan ? { tellsPlan: true } : {}),
           ...(request.tellIncident ? { tellsIncident: true } : {}),
+          ...(request.tellMeasured ? { tellsMeasured: true } : {}),
           ...(request.secrets ? { secrets: [...new Set(request.secrets)] } : {}),
           ...(readOnly && request.readCommands?.length ? { readCommands: [...request.readCommands] } : {}),
         },
@@ -244,10 +247,11 @@ export class OutsideThreads {
         ...(landsOnBase(request) ? { landsOn: { branch: request.baseBranch!.replace(/^origin\//, '') } } : {}),
         ...(readOnly || request.openPullRequest === false ? { noPullRequest: true } : request.openPullRequest ? { opensPullRequest: true } : {}),
         ...(request.sources ? { sources: [...new Set(request.sources)] } : {}),
-      }).threadId
+      })).threadId
     } catch (error) {
       // The daily cap was reached meanwhile, or the volume is full
       if (error instanceof ThreadStartRefusal) return this.refuse(error.code, error.message)
+      if (isRuledOut(error)) return this.refuse('message_rules', error.message)
       throw error
     }
     this.deps.log?.info(`[threads] ${config.slug}: ${request.id} from outside (${request.door}) started thread ${threadId}`)

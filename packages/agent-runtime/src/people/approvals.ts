@@ -21,6 +21,7 @@ import { harmRefused } from './harm.ts'
 import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
 import { askInstead } from './outside/steps.ts'
+import { whoWanted } from './own-words.ts'
 import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
 import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
@@ -50,6 +51,7 @@ export class PostgresApprovals implements Approvals {
     const { request, note } = await lookedAt(this.deps, given.scope, given)
     const known = request.outside ? await addressesOf(this.deps, request.scope, request.outside.people) : []
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
+    const wantedBy = await this.wantedBy(request)
     const found = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       const run = await lockInboxOfRun(tx, runId)
@@ -79,7 +81,7 @@ export class PostgresApprovals implements Approvals {
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
           effect: request.effect, amount: request.amount, request: kept, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role), standIn,
-          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: request.wantedBy ?? [], retries: request.retries ?? 0, askedAt: now, lastStep: null,
+          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null,
         },
         // A cancel was first: it is there for the record, and nobody sees it
@@ -101,7 +103,7 @@ export class PostgresApprovals implements Approvals {
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, new Date(request.people.deadline), now))
       // Somebody outside answers alone where one yes is enough. Half of the time later, people of the area hear of it too
-      if (!isOutside || needsInside(row)) await askFirst(tx, 'approval', row, now)
+      if (!isOutside || needsInside(row)) await askFirst(this.deps, tx, 'approval', row, now)
       return { row, votes: [] }
     }, 'approvals.ask')
     if (found.row.state === 'withdrawn' && found.row.signalDue) await tellRun(this.deps, areaId, 'approval', found.row.id)
@@ -224,7 +226,7 @@ export class PostgresApprovals implements Approvals {
         await answeredOutside(this.deps, tx, row, one, email, saw, now, { said: answer, answer: null, reason: said, kept: { inline: { reason: said } } })
         if (looked) await noteLooked(this.deps, tx, row, looked, 'input', one.id)
         if ((await countOutside(this.deps, tx, row, now))!.kind === 'open') {
-          await askInstead(tx, row, now)
+          await askInstead(this.deps, tx, row, now)
           return { kind: 'taken', row }
         }
       }
@@ -245,7 +247,7 @@ export class PostgresApprovals implements Approvals {
       if (moreNeeded === 0) return { kind: 'taken', row: await this.allSaidYes(tx, row, goesAtOf(before, now), now) }
       // One yes from outside counts. What is missing now comes from people of the area
       await closeOutside(this.deps, tx, row, 'not_needed', now)
-      await askFirst(tx, 'approval', row, now)
+      await askFirst(this.deps, tx, 'approval', row, now)
       return { kind: 'taken', row }
     })
   }
@@ -261,7 +263,7 @@ export class PostgresApprovals implements Approvals {
       if (row.standInAskedAt !== null) return { kind: 'taken', row }
       const handed: ApprovalRow = { ...row, ...planHandedOver(row, now), lastStep: 'stand_in', standInAskedAt: now, handedOverBy: input.person }
       await moveApproval(tx, row.id, { ...handed, nextAt: nextStep(handed, 'stand_in')!.at, at: now, handedOverBy: input.person })
-      await askStandIn(tx, 'approval', handed, now)
+      await askStandIn(this.deps, tx, 'approval', handed, now)
       return { kind: 'taken', row: handed }
     })
   }
@@ -299,7 +301,7 @@ export class PostgresApprovals implements Approvals {
         ...plan, id, runId: row.runId, requestKey: `about:${row.id}:${id}`, title: row.title, request: { inline: { title: row.title, text, form: ASKED_BACK_FORM } }, role: starters.length > 0 ? null : OPERATOR_ROLE,
         toPeople: starters.length > 0 ? starters : null, standIn: null, about: { approvalId: row.id, askedBy: input.person }, askedAt: now, lastStep: null, standInAskedAt: null,
       })
-      await askFirst(tx, 'question', (await getQuestion(tx, { id }))!, now)
+      await askFirst(this.deps, tx, 'question', (await getQuestion(tx, { id }))!, now)
       await this.noteWritten(tx, row, `asked:${id}`, written.note)
       return { kind: 'taken', row }
     })
@@ -449,6 +451,17 @@ export class PostgresApprovals implements Approvals {
 
   private async found(tx: AreaTx, row: ApprovalRow): Promise<Found> {
     return { row, votes: votesOf(await listDecisions(tx, row.id)) }
+  }
+
+  /**
+   * Whose own request this is, because they wanted it instead of an earlier one: another person decides about it (`own-words.ts`). Who is asked alone about
+   * something of their own (`own.only`) still decides it, also in their own words. What takes an action back has no words.
+   */
+  private async wantedBy(request: ApprovalRequest): Promise<string[]> {
+    const { scope: { areaId, runId }, people } = request
+    const found = isUndoKey(request.requestKey) ? [] : await whoWanted((read) => this.deps.store.inArea(areaId, read, 'approvals.wanted'), async (kept) => (await this.deps.store.load(areaId, kept)) as unknown as ApprovalRequest, runId, request)
+    const alone = people.ofRole === undefined ? null : whoOf(people.role)
+    return [...new Set([...(request.wantedBy ?? []), ...found])].filter((id) => `person:${id}`.toLowerCase() !== alone)
   }
 
   private async requestOf(areaId: string, row: ApprovalRow): Promise<ApprovalRequest> {

@@ -53,6 +53,7 @@ import type {
   MarketplacesView,
 } from '@nexgile/shared/catalog/types'
 import type { PluginInstallResult } from '@nexgile/shared/plugins/types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { registryStatusText } from './registry-status-text'
 
 export const meta: DetailsPageMeta = {
@@ -160,14 +161,14 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
             <span className="rounded-sm bg-accent/10 px-1.5 py-px text-caption text-accent">{t('settings.plugins.updateAvailable')}</span>
           )}
         </div>
-        <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{entry.description}</p>
+        <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{builtIn(entry.description)}</p>
         <p className="mt-0.5 text-caption text-tertiary">
           {[
             entry.publisher,
             isMarketplaceRegistry(item.registryId)
-              ? t('settings.directory.fromMarketplace', { name: item.registryName })
-              : t('settings.directory.fromRegistry', { name: item.registryName }),
-            entry.kind !== 'plugin' && 'setup' in entry ? entry.setup : null,
+              ? t('settings.directory.fromMarketplace', { name: builtIn(item.registryName) })
+              : t('settings.directory.fromRegistry', { name: builtIn(item.registryName) }),
+            entry.kind !== 'plugin' && 'setup' in entry ? builtIn(entry.setup) : null,
           ]
             .filter(Boolean).join(' · ')}
         </p>
@@ -224,7 +225,7 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
     <div className="flex items-center">
       <div className="min-w-0 flex-1">
         <SettingsToggle
-          label={registry.name}
+          label={builtIn(registry.name)}
           description={origin}
           note={[status, registry.managed ? t('settings.directory.managedByOrg') : null].filter(Boolean).join(' · ')}
           checked={registry.enabled}

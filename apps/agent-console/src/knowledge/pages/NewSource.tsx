@@ -46,7 +46,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} connections={connections} chosen={chosen} onChoose={setChosen} />
+          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setChosen} />
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />
@@ -61,7 +61,7 @@ export function NewSource(of: NewSourceProps) {
 /** Those of one system stand together, in the order of the names on every page. */
 const placeOf = (system: string): number => Object.keys(SYSTEMS).indexOf(system)
 
-function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
+function WhatItIs({ area, base, connections, chosen, onChoose }: Pick<OfBase, 'area' | 'base'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
   const { t, language } = useTexts()
   const id = useId()
   // Confluence stands for both of them
@@ -71,7 +71,7 @@ function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> 
     <p className="text-label text-secondary">
       {t(connections.length === 0 ? 'bases.sources.connectFirst' : 'bases.sources.connectAnother', { systems })}{' '}
       {area.features?.includes('connections') ? (
-        <Link to={addPath(area.id, { kind: 'document_system' })} className="underline underline-offset-2">
+        <Link to={addPath(area.id, { kind: 'document_system', back: `knowledge-bases/${base.id}/sources/new` })} className="underline underline-offset-2">
           {t('bases.sources.connect')}
         </Link>
       ) : (

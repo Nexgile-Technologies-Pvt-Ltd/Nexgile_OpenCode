@@ -155,10 +155,10 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
- * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) and `cloud.page_edits`
- * (SHW-5) are off until somebody turns them on.
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
+ * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7) and `cloud.memory_tidy` (WIS-7) are off until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -280,6 +280,14 @@ export interface HostPreviews {
   Share: ComponentType<HostPreviewsProps>
 }
 
+/** SHW-3: **Publish** in the menus of a creation of this workspace: it gets an address that others open while the workspace sleeps. */
+export interface HostPublishing {
+  /** A React hook: whether the person may publish the creations of this workspace now. */
+  useIsOffered(): boolean
+  /** The page on which they say for whom, and look at what is in it. */
+  open(creationId: string): void
+}
+
 /**
  * CLI-6: **Go on on my computer** for a chat of this workspace. A browser cannot bring a chat by itself: the host's question opens the desktop app with a link,
  * and says what to do without one.
@@ -360,6 +368,81 @@ export interface HostAllWork {
   open(goesToNext: boolean): void
 }
 
+/** How far a file is on its way into the workspace (SHW-8). */
+export interface FileUpload {
+  id: string
+  name: string
+  /** The folder that it is added to. */
+  folder: string
+  size: number
+  /** `waits`: for a place in the line, or for the person; `checking`: the storage looks at it; `importing`: the workspace takes it. */
+  step: 'waits' | 'hashing' | 'sending' | 'checking' | 'importing' | 'done'
+  /** While hashing and sending. */
+  percent: number
+  /** Bytes that have arrived. */
+  sent: number
+  /** The part that is on its way, of all; 0: it does not go in parts. */
+  part: number
+  parts: number
+  isPaused: boolean
+  isLineGone: boolean
+  /** After a cut: how long nothing got through, and which parts went a second time. */
+  note: { seconds: number; again: readonly number[] } | null
+  /** This browser has no copy of it: the person chooses it again. */
+  needsFile: boolean
+  problem: FileUploadProblem | null
+  /** Its path, once it is there: another name than its own when that one was taken. */
+  addedAs: string | null
+  /** Another tab of this browser sends it. */
+  isInOtherTab: boolean
+}
+
+export interface FileUploadProblem {
+  reason: string
+  canRetry: boolean
+  limitBytes?: number
+  /** The limit is the organisation's own. */
+  isOrgLimit?: boolean
+  freeBytes?: number
+  reference?: string
+  /** What the person reads. */
+  words?: string
+}
+
+/** What is said before a file is sent. */
+export interface FileUploadRoom {
+  /** The largest file here. */
+  maxBytes: number
+  /** The largest file wherever the organisation chose none. */
+  mostBytes: number
+  isOrgLimit: boolean
+  /** What the workspace's disk still takes; null when that is not known. */
+  freeBytes: number | null
+}
+
+export interface FileUploadsState {
+  /** False until it is known, and in a workspace of a version that puts no files into folders. */
+  canAdd: boolean
+  room: FileUploadRoom | null
+  uploads: readonly FileUpload[]
+}
+
+export interface HostFileUploads {
+  subscribe(listener: () => void): () => void
+  /** The same object until something changes. */
+  state(): FileUploadsState
+  /** Asks the workspace how much room there is. */
+  refreshRoom(): Promise<void>
+  add(folder: string, files: readonly File[]): void
+  pause(id: string): void
+  goOn(id: string): void
+  /** Takes it off the list; what was sent of it goes. */
+  remove(id: string): void
+  retry(id: string): void
+  /** The same file again, for one that `needsFile`. */
+  choose(id: string, file: File): void
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -429,10 +512,14 @@ export interface AppHost {
   threadMachines?: HostThreadMachines
   /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
   previews?: HostPreviews
+  /** SHW-3: publishing its creations at an address. Not set on desktop, whose creations are files of the person's own computer. */
+  publishing?: HostPublishing
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
+  /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */
+  fileUploads?: HostFileUploads
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */

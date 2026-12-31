@@ -311,7 +311,7 @@ function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: C
   const { t } = useTranslation()
   if (state.references.length === 0 && state.files.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
+    <ul className="chat-chips flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
       {state.references.map((r) => (
         <li
           key={r.key}

@@ -169,6 +169,8 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
     if (waiting.length === 0) break
     await clientOf(team).call('specs.demands.decide', { params, body: { decision: 'accept', demandIds: waiting.map((d) => d.id) } })
   }
+  // the line that says how many wait stands above the views: once it goes, they move up under the pointer
+  await expect(page.locator('[data-demands-waiting]')).toHaveCount(0)
   await page.locator('[data-demand-view="demands"]').click()
   await expect(count(page, 'listed')).toHaveText('300')
   await expect(rows(page)).toHaveCount(MANY)

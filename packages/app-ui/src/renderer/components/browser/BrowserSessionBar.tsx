@@ -19,6 +19,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Hand, Pause, Play, StepForward, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -61,7 +62,7 @@ export function listBrowserPanelSessions(args: {
   }
   const named = Object.values(infos)
     .filter(info => info.ownerSessionId === sessionId && taskSessionName(info) !== DEFAULT_BROWSER_SESSION)
-    .sort((a, b) => taskSessionName(a).localeCompare(taskSessionName(b)))
+    .sort((a, b) => taskSessionName(a).localeCompare(taskSessionName(b), shownLocale()))
   for (const info of named) {
     const name = taskSessionName(info)
     if (task.some(s => s.name === name)) continue

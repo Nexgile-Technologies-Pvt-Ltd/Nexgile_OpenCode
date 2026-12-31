@@ -35,11 +35,13 @@ export async function turn(on: boolean): Promise<void> {
 /** Audit rows stay for 90 days: a test reads the ones since it began. */
 let since = ''
 /** Before and after the tests of a file: an organisation with people, a runner that is only made up, and the switch on. Each test begins without any set. */
-export function openRulesWorld(): void {
+/** `more`: what the configuration says beside it, asked when the tests begin. */
+export function openRulesWorld(more: () => Partial<PlatformConfig> | Promise<Partial<PlatformConfig>> = () => ({})): void {
   beforeAll(async () => {
+    const own = await more()
     const base = testConfig()
-    config = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
-    w = await orgsWorld({ config: { runners: config.runners } })
+    config = { ...base, ...own, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
+    w = await orgsWorld({ config: { ...own, runners: config.runners } })
     ctx = await twoOrgs(w, 'rules')
     log = createCapturingLogger({ env: 'test', version: 'test' })
     provider = new FakeRunnerProvider({ registers: true })
@@ -47,7 +49,7 @@ export function openRulesWorld(): void {
       config, db: w.t.db, logger: log.logger, metrics: createHttpMetrics(), auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider,
       inProcess: false, activity: { openConnections: async () => 0, runnerBusy: async () => false },
     })
-    app = w.app({ config: { runners: config.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
+    app = w.app({ config: { ...own, runners: config.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
     await turn(true)
   })
   afterAll(async () => {
@@ -126,6 +128,7 @@ export async function runner(id: string) {
   await start(id)
   return {
     registered: body,
+    token,
     ask: (method: 'GET' | 'POST', route: string, more?: unknown) => call(method, route, token, more),
     async beat(): Promise<Record<string, unknown>> {
       w.clock.now += 30_000

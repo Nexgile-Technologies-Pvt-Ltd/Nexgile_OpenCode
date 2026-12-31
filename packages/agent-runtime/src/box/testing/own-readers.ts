@@ -40,7 +40,8 @@ export function ownReaders({ browser = ownBrowser()!, limits = {} }: { browser?:
         writeFileSync(join(home, 'task.json'), call.program)
         const child = Bun.spawn(['node', '--disable-warning=ExperimentalWarning', DRIVER, join(home, 'task.json')], {
           cwd: home, stdin: 'pipe', stdout: 'pipe', stderr: process.env.READER_SAYS ? 'inherit' : 'ignore',
-          env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', NEXGILE_BOX_DOOR: '127.0.0.1:9', NEXGILE_BOX_BROWSER: browser },
+          // the first one: a machine may start each browser with one home for all
+          env: { CHROMIUM_KEEP_HOME: '1', PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', NEXGILE_BOX_DOOR: '127.0.0.1:9', NEXGILE_BOX_BROWSER: browser },
         })
         all.add(child)
         const time = setTimeout(() => child.kill(9), call.limits.seconds * 1000)

@@ -164,6 +164,8 @@ export type NoteBody =
   | { do: 'stop'; reason: 'person' | 'coordinator' | 'paused' | 'archived' | 'rules'; why?: string }
   | { do: 'resume'; automatic?: true }
   | { do: 'budget'; approve: boolean }
+  /** AUT-7: the goal that it works for gave it more (`ThreadRecord.goal`, one of the workspace's fields), and it waited for that. */
+  | { do: 'goal_money' }
   | { do: 'end_merge_grant' }
   | { do: 'open' }
   /** Other models for the next turns of a cloud run (`RunModels`). */

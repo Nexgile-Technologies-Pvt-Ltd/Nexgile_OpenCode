@@ -187,6 +187,9 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a change that does not say how it is undone', (a) => { delete a.actions['make-task'].undo }, 'Name the action that takes it back, or write null.'],
   ['a change that does not say what a second time does', (a) => { delete a.actions['make-task'].repeat }, 'Say what happens when it is sent twice'],
   ['a read that can be undone', (a) => { a.actions['read-task'].undo = null }, 'It changes nothing'],
+  ['a reason why nothing takes it back beside an action that does', (a) => { a.actions['make-task'].no_way_back = 'sent' }, 'actions.make-task.no_way_back: This is only for an action that changes something and that nothing takes back.'],
+  ['a read that says why nothing takes it back', (a) => { a.actions['read-task'].no_way_back = 'sent' }, 'actions.read-task.no_way_back'],
+  ['a reason that nobody knows', (a) => { a.actions['delete-task'].no_way_back = 'because' }, 'actions.delete-task.no_way_back'],
   ['an undo that is not there', (a) => { a.actions['make-task'].undo = 'destroy-task' }, 'There is no other action "destroy-task" that changes something.'],
   ['an undo that changes nothing', (a) => { a.actions['make-task'].undo = 'read-task' }, 'There is no other action "read-task"'],
   ['an undo that would not know what to undo', (a) => { a.actions['make-task'].output = { type: 'object', properties: { id: { type: 'string' } } }; a.actions['make-task'].answer.fields = {} }, '"delete-task" needs "task"'],
@@ -261,6 +264,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['two words for one sign', (a) => { a.actions['find-tasks'].codes.priority.high = 4 }, 'Two words mean the same sign'],
   ['a code for a field that is not there', (a) => { a.actions['finish-task'].codes = { size: { big: 1 } } }, 'Neither the input nor the output has a field "size".'],
   ['a bound for a field that is not there', (a) => { a.actions['make-task'].bounds = { channel: { of: 'values' } } }, 'The input has no field "channel".'],
+  ['a folder that lies in another one, which it does by itself', (a) => { a.actions['make-task'].bounds = { project: { of: 'paths', within: 'above' } } }, 'Only values of a list can lie in one another.'],
   ['a setting that nobody fills in', (a) => { a.addresses.api = 'https://${settings.site}.example.com' }, '"settings" has no field "site".'],
   ['another address that is not there', (a) => { a.actions['read-task'].request.at = 'files' }, '"addresses" has no "files".'],
   ['a start that asks for everything', (a) => { a.starts['task-finished'].ask.request.query = {} }, 'Ask only for what is new'],
@@ -347,6 +351,8 @@ const REFUSED: Array<[string, Change, string]> = [
   ['an installed app that asks for a scope', (a) => { withInstalled(a).scope = 'all' }, 'A "bearer" says only who the app is'],
   ['a pattern of an account that is none', (a) => { withInstalled(a).account.pattern = '([' }, 'This is no pattern.'],
   ['an account in the address of another way', (a) => { withCertificate(a, 'client').token_url = 'https://todoist.com/${account}/tokens' }, 'No other one has.'],
+  ['a limit whose end stands in two places', (a) => { a.refusals = { code: ['code'], codes: { X: 'day_used_up' }, resets: [{ header: 'x-reset', at: ['retry_after'], in: 'seconds' }] } }, 'in a "header", or in the answer with "at"'],
+  ['a limit whose end stands nowhere', (a) => { a.refusals = { code: ['code'], codes: { X: 'day_used_up' }, resets: [{ in: 'seconds' }] } }, 'in a "header", or in the answer with "at"'],
   ['a limit whose end stands in no unit', (a) => { a.refusals = { code: ['code'], codes: { X: 'day_used_up' }, resets: [{ header: 'x-reset' }] } }, 'refusals.resets.0.in'],
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
@@ -479,4 +485,38 @@ test('a person is asked for each reason once, by what the input says', () => {
 test('the type of a description is the one that the programs use', () => {
   const app: AppDescription = AppDescriptionSchema.parse(good)
   expect(app).toEqual(good)
+})
+
+test('what a system lets no program do is no action of it, and has words in both languages', () => {
+  const words = { en: 'Tasks are copied in the browser.', de: 'Aufgaben werden im Browser kopiert.' }
+  expect(said((app) => { app.not_here = { 'copy-task': words } })).toBe('taken')
+  expect(said((app) => { app.not_here = { 'make-task': words } })).toBe('not_here.make-task: There is an action "make-task".')
+  expect(said((app) => { app.not_here = { 'copy-task': { en: words.en } } })).toStartWith('not_here.copy-task.de: ')
+})
+
+test('Confluence in the cloud and on own servers have the same actions and starts, or say why not', () => {
+  const [cloud, own] = [readApp('confluence'), readApp('confluence-data-center')]
+  expect(Object.keys({ ...own.actions, ...own.not_here }).sort()).toEqual(Object.keys(cloud.actions).sort())
+  expect(Object.keys(own.starts!).sort()).toEqual(Object.keys(cloud.starts!).sort())
+  expect(cloud.not_here).toBeUndefined()
+  // the same form on both, so a package changes from one to the other without a word
+  for (const [id, { version, changes, asks_first, undo, input }] of Object.entries(own.actions) as Array<[string, any]>) {
+    const there = cloud.actions[id] as any
+    expect({ id, version, changes, undo, asks: asks_first, fields: Object.keys(input.properties).sort() }).toEqual({ id, version: there.version, changes: there.changes, undo: there.undo, asks: there.asks_first, fields: Object.keys(there.input.properties).sort() })
+  }
+})
+
+test('Notion, Telegram and Discord ask a person before something is gone for good or somebody gets a right, and name where they may write', () => {
+  const asking = (app: string, input: Record<string, never | boolean> = {}) => Object.entries(readApp(app).actions).flatMap(([id, one]) => asksFirstOf(one, input).map((because) => `${id}: ${because}`))
+  expect(asking('notion')).toEqual(['delete-column: deletes'])
+  // a column that loses what it cannot hold
+  expect(asking('notion', { mayLose: true })).toEqual(['change-column: deletes', 'delete-column: deletes'])
+  expect(asking('telegram')).toEqual(['delete-message: deletes', 'make-invitation: rights'])
+  expect(asking('discord')).toEqual(['delete-message: deletes', 'delete-channel: deletes', 'give-role: rights', 'take-role: rights'])
+  // a bot that people talk with writes nowhere before an administrator has said where
+  for (const [app, field] of [['telegram', 'chat'], ['discord', 'channel']] as const) {
+    for (const [id, { changes, input, bounds }] of Object.entries(readApp(app).actions)) {
+      if (changes && field in (input.properties ?? {})) expect({ app, id, needed: bounds?.[field]?.needed }).toEqual({ app, id, needed: true })
+    }
+  }
 })

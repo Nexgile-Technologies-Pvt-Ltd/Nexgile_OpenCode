@@ -26,6 +26,7 @@ export const stateOf = (message: Pick<TaskMessage, 'state' | 'nothingNew'>): { k
 
 export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string>> = {
   loop_guard: 'cloud.taskStarts.reason.loopGuard',
+  no_write_access: 'cloud.taskStarts.reason.noWriteAccess',
   signature_missing: 'cloud.taskStarts.reason.signatureMissing',
   signature_wrong: 'cloud.taskStarts.reason.signatureWrong',
   signature_old: 'cloud.taskStarts.reason.signatureOld',

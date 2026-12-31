@@ -35,6 +35,7 @@ export type ShellRouteName =
   | 'oauthDone'
   | 'invite'
   | 'preview'
+  | 'publishedCreation'
   | 'guestInvite'
   | 'guestHome'
   | 'guestDocument'
@@ -69,12 +70,15 @@ export type ShellRouteName =
   | 'dataAnswers'
   | 'pullRequests'
   | 'allWork'
+  | 'published'
+  | 'sharedChats'
   | 'connectChat'
   | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
   | 'studio'
   | 'oauthConsent'
+  | 'oauthDevice'
   | 'oauthError'
   | 'feedbackForm'
   | 'legal'
@@ -137,6 +141,9 @@ const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/Ans
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
 const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
+const PublishedPagesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedPagesPage')))
+const PublishedCreationPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedCreationPage')))
+const SharedChatsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/shared/SharedChatsPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
@@ -250,6 +257,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'wayBack', pattern: '/way-back', page: lazy(() => import('../pages/WayBackPage')), signIn: false, area: 'auth' },
   // SHW-1: the way to an app that runs in somebody's workspace; signed out it offers the sign-in itself
   { name: 'preview', pattern: '/previews/:name', page: lazy(() => import('../previews/PreviewPage')), signIn: false, area: 'workspace' },
+  // SHW-3: a creation that somebody published; without an account it opens when it is for everybody with the link
+  { name: 'publishedCreation', pattern: '/p/:name', page: PublishedCreationPage, signIn: false, area: 'workspace' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },
@@ -285,6 +294,10 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
   // CLI-8: every chat and thread of all workspaces that the person may open (docs/cloud/all-work.md)
   { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
+  // SHW-3: the creations with an address, and one of them for who looks after it (docs/cloud/published-creations.md)
+  { name: 'published', pattern: '/o/:orgSlug/agents/published/*', page: PublishedPagesPage, signIn: true, area: 'agents', flag: 'cloud.published_creations', flagOffByDefault: true },
+  // SHW-4: the chats that are shared alone, and one of them for whom it is shared with (docs/cloud/share-a-chat.md)
+  { name: 'sharedChats', pattern: '/o/:orgSlug/agents/shared/*', page: SharedChatsPage, signIn: true, area: 'agents', flag: 'cloud.shared_chats', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`
   { name: 'connectChat', pattern: '/o/:orgSlug/connect-chat', page: ConnectChatPage, signIn: true, area: 'settings', flag: 'cloud.chat_programs', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
@@ -297,6 +310,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'studio', pattern: '/o/:orgSlug/studio/*', page: StudioArea, signIn: true, area: 'studio', flag: 'studio.enabled', flagOffByDefault: true },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
+  { name: 'oauthDevice', pattern: '/oauth/device', page: lazy(() => import('../oauth/DevicePage')), signIn: true, area: 'auth' },
   { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },
   // SAG-05: a project's public feedback form, signed out (a form that needs a sign-in asks for it on the page)
   { name: 'feedbackForm', pattern: '/f/:orgId/:token', page: lazy(() => import('../specs/feedback/PublicFormPage')), signIn: false, area: 'specs' },

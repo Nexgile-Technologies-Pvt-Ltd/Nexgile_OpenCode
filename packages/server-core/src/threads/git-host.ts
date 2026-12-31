@@ -29,7 +29,7 @@ export type ThreadGitHost = Pick<
   ThreadGitHub,
   'prForBranch' | 'prCreate' | 'branchOnRemote' | 'prBody' | 'prEditBody' | 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'
 > &
-  Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog'>> & {
+  Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog' | 'checkAt'>> & {
     /** PRQ-11: the team's template for pull requests, for the repository at `cwd`; undefined without one. Throws `TemplateProblem` for one that cannot be used. */
     prTemplate?(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined>
     /** Who opens and merges the requests of the repository at `cwd`: the thread with `gh` (`agent`, the default) or this host. */
@@ -78,6 +78,11 @@ export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
       const host = pick()
       if (!host.prJobLog) throw new Error('This Git host cannot give the log of a job.')
       return host.prJobLog(cwd, pr, job, lines)
+    },
+    checkAt: async (cwd, sha, name, branch) => {
+      const host = pick()
+      if (!host.checkAt) throw new Error('The checks of this Git host cannot be read here.')
+      return host.checkAt(cwd, sha, name, branch)
     },
     prTemplate: async (cwd, change) => pick().prTemplate?.(cwd, change),
     requestsBy: cwd => requestsByOf(pick(), cwd),

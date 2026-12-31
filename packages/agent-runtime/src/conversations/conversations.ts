@@ -85,6 +85,8 @@ export interface AnswerForOthers {
   message: Extract<MessageView, { role: 'agent' }>
   /** The title of the agent. */
   agent: string
+  /** The case of the conversation. */
+  caseId: string
   /** Others may read it: the agent works in nobody's name. */
   isForAll: boolean
   /** It is for others too, and could not do something for that alone. Nothing was changed yet, so it can be asked once more for the person alone. */
@@ -195,7 +197,9 @@ export class Conversations {
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: keepMsOf(answering, request), at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId, sign: null })
-      return this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
+      const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
+      await request.atLast?.(tx)
+      return begins
     }, 'conversations.begin').catch(async (error: unknown) => {
       await forget(said, title)
       if (error instanceof OverBudget) return error
@@ -268,7 +272,9 @@ export class Conversations {
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text), sign }, isNewer ? { id: answering.releaseId, keepMs: keepMsOf(answering, request) } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId, sign: saidOfBefore })
-      return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine) }
+      const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine)
+      await request.atLast?.(tx)
+      return { turn, input, begins }
     }, 'conversations.send').catch(async (error: unknown) => {
       if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (error instanceof OverBudget) return error
@@ -657,7 +663,7 @@ export class Conversations {
     const message = (await this.read(areaId, found.row, { after: turn - 1, limit: 1 }, found.turn.isInTheirName)).messages.find((one) => one.role === 'agent')
     if (message?.role !== 'agent') return null
     const agent = (await this.options.releases.load(areaId, found.row.releaseDigest))?.agents[found.row.agent]
-    return { message, agent: agent?.title ?? found.row.agent, isForAll: !found.turn.isInTheirName, lacksPerson: found.lacksPerson }
+    return { message, agent: agent?.title ?? found.row.agent, caseId: found.row.caseId, isForAll: !found.turn.isInTheirName, lacksPerson: found.lacksPerson }
   }
 
   /** What an answer of this person's conversation has read or done under this number. The caller asks what they may see of it. Null: there is none. */

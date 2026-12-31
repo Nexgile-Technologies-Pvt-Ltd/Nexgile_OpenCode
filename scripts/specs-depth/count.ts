@@ -9,7 +9,7 @@ import { EARS_LANGUAGES } from '../../packages/spec-model/src/ears-languages.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { CODE_REFERENCE_PATTERN } from '../../packages/spec-model/src/code-reference.ts'
 import { FINDING_KINDS, kindOfLabel } from '../../packages/spec-model/src/skills/review.ts'
-import { openMarksOf, ordersOf, requirementsOf, statementsOf, visibleLines, type ReadCriterion, type ReadRequirement, type Statement } from './read-page.ts'
+import { linesOutside, openMarksOf, ordersOf, requirementsOf, statementsOf, visibleLines, type ReadCriterion, type ReadRequirement, type Statement } from './read-page.ts'
 import type { RunExport, RunPage, RunPart } from './shape.ts'
 import { meets, NUMBERS, TARGETS, type NumberId, type Target, type Unit } from './targets.ts'
 
@@ -170,10 +170,25 @@ function markedWith(page: RunPage, kind: string): (s: Pick<Statement, 'line' | '
   return (s) => lines.has(s.line) || marks.some((m) => ruleKey(m.place) === ruleKey(s.text))
 }
 
-/** The statements of a page that a source has to support: not those that the page marks as open, in the text or with an open point beside them. */
-export function claimsOf(page: RunPage): Statement[] {
-  const isOpen = markedWith(page, GUESS)
-  return statementsOf(page.markdown).filter((s) => !isOpen(s))
+/** What stands before the name of a page that a sentence points to. */
+const POINTS = /(?:^|\s|\()(?:in|see|under|on|siehe|unter|auf|bei|voir|dans|sous|sur):? $/iu
+
+/**
+ * Whether a sentence only says on which other page of the run something stands: under "Not part of this" it ends with the name of that page
+ * ("Paying an invoice is in Payments."). The page is there, so the sentence is right, and no material could say it. One that names a page that
+ * nobody wrote is none of them, and neither is one that says anything behind the name.
+ */
+function pointsToPage(page: RunPage, pages: readonly RunPage[]): (s: Pick<Statement, 'line' | 'text'>) => boolean {
+  const outside = linesOutside(page.markdown)
+  const plain = (text: string) => text.replace(/[[\]]/g, '').replace(/[\s.,;)"“”„«»]+$/u, '')
+  const names = outside.size === 0 ? [] : pages.flatMap((p) => (p.id === page.id || !plain(p.name) ? [] : [plain(p.name)]))
+  return (s) => outside.has(s.line) && names.some((name) => plain(s.text).endsWith(name) && POINTS.test(plain(s.text).slice(0, -name.length)))
+}
+
+/** The statements of a page that a source has to support: not those that the page marks as open, in the text or with an open point beside them, and not where it only points to another page of the run. */
+export function claimsOf(page: RunPage, pages: readonly RunPage[] = []): Statement[] {
+  const [isOpen, isPointer] = [markedWith(page, GUESS), pointsToPage(page, pages)]
+  return statementsOf(page.markdown).filter((s) => !isOpen(s) && !isPointer(s))
 }
 
 /**

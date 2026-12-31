@@ -4,13 +4,14 @@
  * Electron main process modules.
  */
 import { WS_ID_CHARS } from '@nexgile/shared/mentions'
+import { withoutSigns } from '@nexgile/shared/message-rules/signs'
 
 /**
  * Sanitize message content for use as session title.
- * Strips XML blocks (e.g. <edit_request>), bracket mentions, and normalizes whitespace.
+ * Strips XML blocks (e.g. <edit_request>), bracket mentions, and normalizes whitespace. What a rule for messages hid is `[…]`.
  */
 export function sanitizeForTitle(content: string): string {
-  return content
+  return withoutSigns(content)
     .replace(/<edit_request>[\s\S]*?<\/edit_request>/g, '') // Strip entire edit_request blocks
     .replace(/<[^>]+>/g, '')     // Strip remaining XML/HTML tags
     .replace(new RegExp(`\\[skill:(?:${WS_ID_CHARS}+:)?[\\w-]+\\]`, 'g'), '')   // Strip [skill:...] mentions

@@ -17,7 +17,8 @@ import { DOCS, GET_HELP_PAGE, INSTALLING_PAGE, getDocTarget, type DocFeature } f
 import { DOWNLOAD_PAGE_CSP, installerFileName } from '../nexgile-site/download-site'
 import { RELEASE_KEY_FINGERPRINT, RELEASE_KEY_NOT_MADE, formatFingerprint, isFullFingerprint } from '../release/release-key'
 import { RELEASE_KEY_FILE } from '../release/publish'
-import { requiredBuildsFor } from '../release/matrix'
+import { requiredBuildsFor, requiredTerminalBuildsFor } from '../release/matrix'
+import { terminalInstallCommand } from '../../packages/shared/src/nexgile-services'
 
 const ROOT = join(import.meta.dir, '..', '..')
 const DOCS_SOURCE = join(ROOT, 'packages', 'agent-resources', 'resources', 'docs')
@@ -127,7 +128,7 @@ describe('buildNexgileSite', () => {
     const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
     try {
       const { installers } = await buildNexgileSite({ outDir })
-      expect(installers).toEqual([join(outDir, 'install-app.sh'), join(outDir, 'install-app.ps1')])
+      expect(installers).toEqual(['install-app.sh', 'install-app.ps1', 'install-terminal.sh', 'install-terminal.ps1'].map(name => join(outDir, name)))
       for (const file of installers) {
         const text = readFileSync(file, 'utf-8')
         expect(text).toContain('https://code.nexgile.com/releases')
@@ -152,13 +153,25 @@ describe('buildNexgileSite', () => {
       expect(rootPage).toBe(join(outDir, 'index.html'))
       const html = readFileSync(download.page, 'utf-8')
       expect(html).toContain(`data-version="${version}"`)
-      for (const key of requiredBuildsFor('all')) {
+      for (const key of [...requiredBuildsFor('all'), ...requiredTerminalBuildsFor('all')]) {
         const href = `/releases/${version}/${installerFileName(key)}`
         expect({ key, linked: html.includes(`data-key="${key}"`) && html.includes(`href="${href}"`) }).toEqual({ key, linked: true })
       }
       // Without a manifest there are no sizes or checksums to show
       expect(html).not.toContain('class="size"')
       expect(html).toContain(`href="/releases/${version}/SHA256SUMS"`)
+    })
+  })
+
+  it('says how to install the program for the terminal only where the release has one', async () => {
+    await withSite(async outDir => {
+      const page = async (manifest?: ReturnType<typeof releaseManifest>) =>
+        readFileSync((await buildNexgileSite({ outDir, ...(manifest ? { download: { manifest } } : {}) })).download.page, 'utf-8')
+      const with_ = await page()
+      expect(with_).toContain('<section id="terminal-program" aria-labelledby="terminal">')
+      for (const os of ['linux', 'windows'] as const) expect(with_).toContain(terminalInstallCommand(os).replaceAll('&', '&amp;'))
+      expect(with_.indexOf('<h3>Linux</h3>')).toBeLessThan(with_.indexOf('<h3>The program for the terminal</h3>'))
+      expect(await page(releaseManifest('0.15.0'))).toContain('<section id="terminal-program" aria-labelledby="terminal" hidden>')
     })
   })
 

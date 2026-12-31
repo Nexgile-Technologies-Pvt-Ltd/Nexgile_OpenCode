@@ -95,6 +95,25 @@ describe('where a rule is in the text', () => {
     expect(placeRules(doc, [])).toEqual([])
   })
 
+  test('a requirement in full depth: its heading, and its criteria by their words below it, whose numbers stand on no line', () => {
+    const same = 'WHEN nothing waits THEN THE system SHALL say so.'
+    const deep = (n: number, criteria: string[]) => [`### REQ-PAY-00${n}: Part ${n}`, '', '**User Story:** As a clerk, I want it, so that it works.', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), '']
+    const text = ['# Checkout', '', '## Requirements', '', ...deep(1, ['WHEN a card is **read** THEN THE system SHALL take it.', same]), ...deep(2, [same, 'THE system SHALL keep it for 7 days.']), '## Rules', '', '- THE system SHALL keep it for 7 days.', `- ${same}`, ''].join('\n')
+    const { doc } = stateOf(text)
+    const list = parseFeatureRules(text).map((r) => ({ id: `${r.ref ?? 'none'} ${r.text.slice(0, 12)}`, ref: r.ref, text: r.text }))
+    expect(list).toHaveLength(8)
+    const placed = placeRules(doc, list)
+    expect(placed.map((p) => p.ruleId)).toEqual(list.map((r) => r.id))
+    expect(placed.map((p) => lineAt(doc, p.pos).slice(0, 26))).toEqual(['REQ-PAY-001: Part 1', 'WHEN a card is read THEN T', 'WHEN nothing waits THEN TH', 'REQ-PAY-002: Part 2', 'WHEN nothing waits THEN TH', 'THE system SHALL keep it f', 'THE system SHALL keep it f', 'WHEN nothing waits THEN TH'])
+    // one alone: the criterion of the second requirement, and not the same words before or behind it
+    const [only] = placeRules(doc, [{ id: 'a', ref: 'AC-PAY-002.1', text: same }])
+    expect(only!.pos).toBe(placed[4]!.pos)
+    expect(placeRules(doc, [{ id: 'a', ref: null, text: 'THE system SHALL keep it for 7 days.' }, { id: 'b', ref: 'AC-PAY-003.1', text: same }]).map((p) => p.ruleId)).toEqual(['a'])
+    // an id that is written twice, and a criterion that has its own on its line
+    const twice = stateOf(['## Requirements', '', ...deep(1, [same]), ...deep(1, [`AC-PAY-001.1: ${same}`]), ''].join('\n')).doc
+    expect(placeRules(twice, [{ id: 'a', ref: 'REQ-PAY-001', text: 'Part 1' }, { id: 'b', ref: 'AC-PAY-001.1', text: same }, { id: 'c', ref: 'REQ-PAY-001~2', text: 'Part 1' }, { id: 'd', ref: 'AC-PAY-001.1~2', text: same }]).map((p) => p.ruleId)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
   test('the words a pending suggestion adds are not the rule’s', () => {
     const state = stateOf(FEATURE)
     const [first] = placeRules(state.doc, [{ id: 'a', ref: null, text: 'A cart is kept for 7 days.' }])
@@ -353,10 +372,16 @@ describe('RUL-2: how far a rule can be relied on', () => {
     // DPH-4: a rule that a file says is not one that nobody asked for; and that no source was named is said in the reader's language
     const told = certainty({ state: 'without_evidence', evidence: { ...NONE, told: 2 } })
     expect(textOf(one(told))).toContain('◆ A source says it. No code is named for it')
-    expect(ruleMarksOf({ ...reworded, items: [{ ...reworded.items[0]!, certainty: told }] }, t).map((m) => [m.text, m.label])).toEqual([['source named', 'A source says it. No code is named for it. Show the rule']])
+    // in the text the mark of its sources stands there already, and says so
+    expect(ruleMarksOf({ ...reworded, items: [{ ...reworded.items[0]!, certainty: told }] }, t)).toEqual([])
     const unnamed = textOf(one(certainty({ state: 'concluded', reason: 'Der Agent hat keine Quelle dafür genannt.', evidence: NONE })))
     expect(unnamed).toContain('The agent named no source for it.')
     expect(unnamed).not.toContain('Why:')
+    // #2287: a source stands beside it and says less: that is said, and not that nobody read it in a code that may not be there yet
+    const further = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ state: 'concluded', reason: 'The brief names no day.', evidence: { ...NONE, ...evidence } })))
+    expect(further({ told: 1 })).toContain('≈ Concluded: it goes further than its source')
+    expect(further({ told: 1 })).toContain('Why: The brief names no day.')
+    for (const evidence of [{}, { told: 1, pieces: 1 }]) expect(further(evidence)).toContain('≈ Concluded, not read in the code')
     // DBR-7: read in a test alone, in a test beside the code, and a test that somebody switched off since
     const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
     expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')

@@ -16,8 +16,8 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { projectTabs } from './support/project-tabs.ts'
-import { editorContent, pasteHtml } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { editorContent, pasteHtml, selectWholeText } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, KEY_IS_FREE, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VICTOR = 'viewer@acme.test'
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
@@ -63,8 +63,7 @@ async function firstChange(page: Page, team: SpecsTeam, github: FakeGithubHelper
     await expect(text(page)).toBeVisible({ timeout: 45_000 })
     await hand.press(editorContent(page))
     // Playwright's finger marks a word of the text in WebKit and gives it no focus, which a person's does
-    await editorContent(page).focus()
-    await page.keyboard.press('ControlOrMeta+a')
+    await selectWholeText(page)
     await pasteHtml(page, html, plain)
   }
 
@@ -73,11 +72,23 @@ async function firstChange(page: Page, team: SpecsTeam, github: FakeGithubHelper
   await hand.press(page.locator('[data-knowledge-home] [data-piece-action="main"]'))
   await (await chooser).setFiles({ name: 'rooms.md', mimeType: 'text/markdown', buffer: Buffer.from('# Rooms\n\nEach room has one guest.\n') })
 
-  await goOn('code', page.locator('[data-repository-select]'))
-  await page.locator('[data-repository-select]').selectOption({ index: 1 })
-  await hand.press(page.locator('[data-connect-button]'))
-
-  await goOn('requirement', page.locator('[data-change-form] textarea'))
+  const connectCode = async () => {
+    await goOn('code', page.locator('[data-repository-select]'))
+    await page.locator('[data-repository-select]').selectOption({ index: 1 })
+    await hand.press(page.locator('[data-connect-button]'))
+  }
+  // WLK-1: nobody has to connect code for a product that is new before something of it is specified
+  const inDepth = await isInDepth(team)
+  if (inDepth) {
+    // the first requirement comes from the plan that the agent makes; whoever writes it alone has the button above it
+    await goOn('requirement', page.locator('button[data-get-started]'))
+    await hand.press(page.locator('[data-new-change-door]'))
+    await expect(page.locator('[data-change-form] textarea')).toBeVisible({ timeout: 45_000 })
+    await hand.press(page.locator('[data-change-form] textarea'))
+  } else {
+    await connectCode()
+    await goOn('requirement', page.locator('[data-change-form] textarea'))
+  }
   await page.keyboard.type('Guests can change a booking until noon of the day before, so that the hotel can plan.')
   await hand.press(page.getByRole('button', { name: en('specs.newChange.ways.write') }))
   await expect(text(page)).toBeVisible({ timeout: 60_000 })
@@ -88,6 +99,7 @@ async function firstChange(page: Page, team: SpecsTeam, github: FakeGithubHelper
   await expect(editorContent(page).locator('.spec-check-info').first()).toBeVisible({ timeout: 20_000 })
   await expect(editorContent(page).locator('.spec-check-error')).toHaveCount(0)
   await writes(REQUIREMENTS)
+  if (inDepth) await connectCode()
 
   // without a key the agent says who sets it up, and the person writes
   for (const [id, html, plain] of [['design', DESIGN, ''], ['work_items', '', TASKS]] as const) {

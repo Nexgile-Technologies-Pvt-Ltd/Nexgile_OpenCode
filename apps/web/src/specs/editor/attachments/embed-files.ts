@@ -10,7 +10,7 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { ATTACHMENT_EMBED_TYPES, attachmentContentType, isAttachmentEmbedType, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
-import type { UploadFile } from '../../../host/files/large-files'
+import type { UploadFile } from '../../../host/files/signed-request'
 
 /** The file picker's `accept` for **Insert prototype or video** and **Replace**. */
 export const EMBED_ACCEPT = [...ATTACHMENT_EMBED_TYPES, '.html', '.htm', '.mp4', '.m4v', '.webm'].join(',')

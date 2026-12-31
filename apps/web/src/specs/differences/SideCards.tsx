@@ -163,7 +163,9 @@ function By({ place, d }: { place: DifferencePlace; d: Difference }) {
   const line = 'mt-auto pt-1 text-label-sm wrap-anywhere text-foreground/70'
   // a commit after the merge gave the lines other words: then the pull request no longer says whose they are
   const change = place.code?.change
-  if (place.kind === 'code' && pr && !(change && isAfterMerge(place, pr))) {
+  // the same when a commit ended the difference: it is named below, and a merge that was taken back did not bring the lines of now
+  const isEndedByCommit = d.ended?.why === 'agree' && !!d.ended.commit
+  if (place.kind === 'code' && pr && !isEndedByCommit && !(change && isAfterMerge(place, pr))) {
     const words = t('specs.differences.sides.pullRequest', { number: pr.number })
     const name = place.by?.name ?? pr.author
     return (

@@ -80,6 +80,11 @@ export interface Route {
    * 404, for whoever has a role in the area. Of several, one that is on is enough. A route without an area in its path asks `hasFeature` itself, as soon as it knows the area.
    */
   feature?: AreaFeature | readonly AreaFeature[]
+  /**
+   * What somebody writes in this request is their own text and of no case, and a model or a service reads it: a question, or a text to try. It has the class that stands in it (GRD-3). Without
+   * this, whatever a request hands on counts as text of the highest class, unless it says itself whose it is.
+   */
+  asks?: true
   /** One sentence for the API's description. */
   summary: string
   params?: z.ZodType
@@ -146,8 +151,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(id)) say('its id is not like access_keys.create')
     if (ids.has(id)) say('there are two with this id')
     ids.add(id)
-    // below /a2a a protocol says how its addresses are written
-    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path) && !/^\/a2a(?:\/(?::[a-z][A-Za-z]*|\.?[a-z][A-Za-z0-9.:-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
+    // where somebody speaks A2A, the protocol says how its addresses are written
+    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path) && !/^(?:\/talk\/:place\/:name)?\/a2a(?:\/(?::[a-z][A-Za-z]*|\.?[a-z][A-Za-z0-9.:-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
     const shape = `${method} ${segments(path).map((s) => (isParam(s) ? ':' : s)).join('/')}`
     if (shapes.has(shape)) say(`has the path of ${shapes.get(shape)}`)
     shapes.set(shape, id)

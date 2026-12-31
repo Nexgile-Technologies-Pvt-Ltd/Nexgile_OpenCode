@@ -20,9 +20,13 @@ export type Waiting = ApprovalRow | QuestionRow
 export const kindOf = (row: Waiting): InboxKind => ('peopleNeeded' in row ? 'approval' : 'question')
 type With = Pick<QuestionRequest | ApprovalRequest, 'mail' | 'outside'>
 
-/** Whether an area lets every one of these kinds of values stand in an email now. */
-export async function allowsInMail(deps: Pick<PeopleDeps, 'outside'>, tx: AreaTx, kinds: readonly string[]): Promise<boolean> {
+/** What the rules about classes such as PROTECTED call an email, among the systems to which a case may go. */
+export const MAIL = 'mail'
+
+/** Whether an area lets every one of these kinds of values stand in an email now, and an email about this case at all. */
+export async function allowsInMail(deps: Pick<PeopleDeps, 'outside' | 'classes'>, tx: AreaTx, caseId: string, kinds: readonly string[]): Promise<boolean> {
   if (!deps.outside?.isOn(tx.area)) return false
+  if (((await deps.classes?.whyNotIn(tx, caseId, MAIL)) ?? null) !== null) return false
   if (kinds.length === 0) return true
   const allowed = (await getOutsideRules(tx))?.kinds ?? []
   return kinds.every((kind) => allowed.includes(kind))
@@ -48,11 +52,13 @@ function withoutSigns<T extends Json>(value: T): T {
  * The words of an email and of the page leave the company, so they go through the checks of the area before anything of them is kept. When a
  * rule refuses them or wants a person to look first, nobody outside is asked, and the people of the area get the email that only says that something waits.
  */
-export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' | 'outside'>, { areaId, caseId, runId }: RunScope, request: R): Promise<Looked<R>> {
+export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' | 'outside' | 'classes'>, { areaId, caseId, runId }: RunScope, request: R): Promise<Looked<R>> {
   const { mail, outside, ...rest } = request
   if (!mail && !outside) return { request, note: null }
   const without = { request: rest as unknown as R, note: null }
   if (!deps.outside?.isOn(areaId)) return without
+  const ofClass = (await deps.classes?.whyNoSystem(areaId, { runId }, MAIL)) ?? null
+  if (ofClass !== null) return { ...without, note: { verdict: 'refuse', found: [], marks: [], raisesApproval: false, gaps: [], refusedBy: { name: 'classes', reason: ofClass } } }
   const words = { mail: mail ? { subject: mail.subject, text: mail.text } : null, people: (outside?.people ?? []).map(({ subject, text, page, fields, facts }) => ({ subject, text, page, fields: fields ?? null, ...(facts && { facts }) })) }
   const { value, ...note } = await deps.content.check({ areaId, caseId, place: 'to_system', value: words as unknown as JsonObject, about: { run: runId } })
   // nobody can be asked whether it may leave: whoever decides that is in the area, and gets the question itself

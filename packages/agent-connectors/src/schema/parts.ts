@@ -16,6 +16,9 @@ export type Group = (typeof GROUPS)[number]
  */
 export const ASKS_FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team', 'for_good'] as const
 export type AsksFirst = (typeof ASKS_FIRST)[number]
+/** Why nothing takes an action back. The page of a system has a sentence for each. */
+export const NO_WAY_BACK = ['sent', 'gone', 'bin', 'before', 'history', 'one_way', 'by_hand', 'takes_back', 'spent'] as const
+export type NoWayBack = (typeof NO_WAY_BACK)[number]
 
 /** Whether an action gives a list, page by page. */
 export const isList = ({ output }: { output: DataSchema }): boolean => output.type === 'array'

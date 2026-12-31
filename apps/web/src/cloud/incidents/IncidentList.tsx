@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { Search, Siren } from 'lucide-react'
 import type { IncidentAgents, IncidentRow } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { LoadingRows } from '../../shell/LoadingState'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
@@ -76,6 +78,7 @@ export function IncidentList({ client, orgId, orgSlug, asked, read, agents, onAs
   return (
     <>
       {agents.error !== null && <NotRead error={agents.error} reading={agents.reading} onRetry={agents.again} />}
+      <KeptInCode page="incidents" />
       {agents.value && agents.value.items.length > 0 && (
         <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.incidents.agents')} data-incident-agents={agents.value.items.length}>
           <div className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -86,7 +89,7 @@ export function IncidentList({ client, orgId, orgSlug, asked, read, agents, onAs
       {agents.value?.items.length === 0 && agents.value.mayManage && <PrimaryButton className="min-h-10 self-start" onClick={() => navigateShell(setUpPath(orgSlug))} data-set-up-incidents="">{t('web.incidents.add')}</PrimaryButton>}
       <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.incidents.title')} data-incidents="">
         <search className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="relative flex w-full min-w-0 sm:w-80">
+          <span className="relative flex w-full min-w-0 sm:w-80" style={hintRoom(t('web.incidents.filter.find'))}>
             <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
             <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.incidents.filter.find')} placeholder={t('web.incidents.filter.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 pointer-coarse:h-11`} data-find="" />
           </span>

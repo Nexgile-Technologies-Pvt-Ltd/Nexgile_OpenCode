@@ -38,7 +38,7 @@ import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */

@@ -901,7 +901,7 @@ async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, plac
   const noted = isDeep
     ? await notePiece(tx, place.turn, { page: { proposalId: made.id, before: page?.proposal.id }, title: made.title, kind, text: made.markdown, given: markdown, whole: true, outline: outline ?? page?.page?.planned })
     : null
-  const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind, cases }, page?.proposal.markdown ?? null) : ''
+  const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind, cases, asked: allFlagsOf(made).map((f) => f.anchor) }, page?.proposal.markdown ?? null) : ''
   return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : []) + shallow
 }
 

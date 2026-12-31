@@ -254,7 +254,8 @@ describe('the door before the database', () => {
         const socket = connect(Number(port), host)
         sockets.push(socket)
         socket.on('error', () => {})
-        await new Promise((resolve) => socket.once('connect', resolve))
+        // a door that is shut can cut it before it has heard that it was connected
+        await new Promise((resolve) => socket.once('connect', resolve).once('close', resolve))
         return socket
       })
     } finally {
@@ -270,6 +271,7 @@ describe('the door before the database', () => {
       const isDone = () => parts.reduce((n, part) => n + part.length, 0) >= length
       socket.on('data', (bytes) => (parts.push(bytes), isDone() && resolve(Buffer.concat(parts))))
       socket.once('close', () => resolve(Buffer.concat(parts)))
+      if (socket.closed) resolve(Buffer.concat(parts))
     })
 
   it('lets everything through in its order, also much of it at once to somebody who reads slowly', () =>

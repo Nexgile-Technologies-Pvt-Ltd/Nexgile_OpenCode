@@ -102,11 +102,11 @@ const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'n
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
-  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
+  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_device_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
-  'settings and names that people choose': `meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
+  'settings and names that people choose': `studio_ways studio_step_values meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
@@ -141,6 +141,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'how emails of the organisation look: colours, a logo and HTML that a person writes, and no knowledge file': `studio_mail_designs studio_mail_design_versions studio_mail_fronts`,
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
+  'how it stands with the controls of a standard, with the reasons of people, encrypted, and which files show it to an assessor, which are files of their own and no knowledge file': `studio_control_states studio_paper_files`,
   'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'whether an answer of a try of a draft was right, with its question and what a person wrote about it, encrypted, and no knowledge file': `studio_answer_marks`,
@@ -166,6 +167,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which new lines of a branch are like public code, two lines of each of them, and what the organisation wants to happen then, and no knowledge file': `public_code_checks public_code_settings`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'when a repository was looked at for the tasks that listen to it, and which commits and reviews of its open pull requests were there, by their ids': `cowork_repository_looks`,
   'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
     `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
   'which chat programs an organisation connected, who writes to the bot there, and what the bot says about threads, without a file': `cowork_chat_programs cowork_chat_installs cowork_chat_rooms cowork_chat_accounts cowork_chat_conversations cowork_chat_events cowork_chat_messages`,
@@ -186,6 +188,8 @@ const HOLDS_NONE: Record<string, string> = {
   'the addresses of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses feedback_mail_addresses knowledge_mails`,
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
   'what the code of a team needs, as the files of its repositories or a text of the organisation say, and what the builds of it printed, and no knowledge file': `environments environment_builds environment_build_log environment_proposals`,
+  'which repositories have a code index on the platform, how each build goes, and the keys of its files': `hosted_code_indexes hosted_code_files`,
+  'the copies of this service that answer questions to those indexes': `code_index_copies`,
   'the machines that a company connects for its workspaces: their names, what they have, how busy they are, the public halves of their keys, and ids of ours that are to be deleted on one': `own_machines own_machine_keys own_machine_certificates own_machine_leftovers own_machine_pools`,
   'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, how many runs those had, how many wait for people, what each may use of a limit, and how their settings stood on each day': `studio_runtimes studio_runtime_use studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents studio_runtime_areas studio_limit_shares studio_proof_days`,
   'the systems in the network of a company that its relays offer: their names and addresses, for which workspaces each is open, and who used which one how much': `relay_systems relay_system_uses`,
@@ -193,7 +197,10 @@ const HOLDS_NONE: Record<string, string> = {
   'how bad a finding of a judge that comes with the program is in the organisation: its name and up to four numbers': `studio_judge_severities`,
   'how a chat went from a computer into a workspace or back: who sent it, how large it was and which chat it is there': `chat_moves`,
   'the chats and threads of workspaces as their runners say they are now, each with its name, its question and its last words, and only for as long as the workspace has it': `work_entries`,
+  'creations that somebody published at an address: the versions, whom they are for, who came, what visitors wrote, and how far an organisation lets its people publish': `publications publication_versions publication_rows publication_rules`,
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
+  'the copy of a chat that people of a workspace share with others, encrypted, only for as long as they share it, and with whom: what a chat says is in its workspace, where the report names it':
+    `shared_chats shared_chat_people shared_chat_entries shared_chat_files shared_chat_words shared_chat_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,

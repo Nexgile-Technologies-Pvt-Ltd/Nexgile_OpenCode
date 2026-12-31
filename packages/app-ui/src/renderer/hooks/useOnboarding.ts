@@ -339,7 +339,7 @@ export function useOnboarding({
         setState(s => ({
           ...s,
           completionStatus: 'saving',
-          errorMessage: result.error || 'Failed to save configuration',
+          errorMessage: result.error || t('onboarding.problem.failedToSaveConfiguration'),
         }))
         return false
       }
@@ -347,7 +347,7 @@ export function useOnboarding({
       console.error('[Onboarding] handleSaveConfig error:', error)
       setState(s => ({
         ...s,
-        errorMessage: error instanceof Error ? error.message : 'Failed to save configuration',
+        errorMessage: error instanceof Error ? error.message : t('onboarding.problem.failedToSaveConfiguration'),
       }))
       return false
     }
@@ -501,7 +501,7 @@ export function useOnboarding({
           setState(s => ({
             ...s,
             credentialStatus: 'error',
-            errorMessage: 'Please enter a valid API key',
+            errorMessage: t('onboarding.problem.pleaseEnterAValidApiKey'),
           }))
           return
         }
@@ -510,7 +510,7 @@ export function useOnboarding({
           setState(s => ({
             ...s,
             credentialStatus: 'error',
-            errorMessage: 'Please enter a valid API key',
+            errorMessage: t('onboarding.problem.pleaseEnterAValidApiKey'),
           }))
           return
         }
@@ -538,7 +538,7 @@ export function useOnboarding({
         setState(s => ({
           ...s,
           credentialStatus: 'error',
-          errorMessage: testResult.error || 'Connection test failed',
+          errorMessage: testResult.error || t('onboarding.problem.connectionTestFailed'),
         }))
         return
       }
@@ -567,7 +567,7 @@ export function useOnboarding({
       setState(s => ({
         ...s,
         credentialStatus: 'error',
-        errorMessage: error instanceof Error ? error.message : 'Validation failed',
+        errorMessage: error instanceof Error ? error.message : t('onboarding.problem.validationFailed'),
       }))
     }
   }, [handleSaveConfig, state.apiSetupMethod])
@@ -588,7 +588,7 @@ export function useOnboarding({
       setState(s => ({ ...s, credentialStatus: 'success', step: 'complete' }))
       return true
     } else {
-      setState(s => ({ ...s, credentialStatus: 'error', errorMessage: testResult.error || 'Connection test failed' }))
+      setState(s => ({ ...s, credentialStatus: 'error', errorMessage: testResult.error || t('onboarding.problem.connectionTestFailed') }))
       return false
     }
   }, [handleSaveConfig])
@@ -625,7 +625,7 @@ export function useOnboarding({
       setState(s => ({
         ...s,
         credentialStatus: 'error',
-        errorMessage: 'Select an authentication method first.',
+        errorMessage: t('onboarding.problem.selectAnAuthenticationMethodFirst'),
       }))
       return
     }
@@ -648,7 +648,7 @@ export function useOnboarding({
           setState(s => ({
             ...s,
             credentialStatus: 'error',
-            errorMessage: result.error || 'ChatGPT authentication failed',
+            errorMessage: result.error || t('onboarding.problem.chatgptAuthenticationFailed'),
           }))
         }
         return
@@ -674,7 +674,7 @@ export function useOnboarding({
             setState(s => ({
               ...s,
               credentialStatus: 'error',
-              errorMessage: result.error || 'GitHub authentication failed',
+              errorMessage: result.error || t('onboarding.problem.githubAuthenticationFailed'),
             }))
           }
         } finally {
@@ -690,7 +690,7 @@ export function useOnboarding({
         setState(s => ({
           ...s,
           credentialStatus: 'error',
-          errorMessage: 'This connection uses API keys, not OAuth.',
+          errorMessage: t('onboarding.problem.thisConnectionUsesApiKeysNot'),
         }))
         return
       }
@@ -705,14 +705,14 @@ export function useOnboarding({
         setState(s => ({
           ...s,
           credentialStatus: 'error',
-          errorMessage: result.error || 'Failed to start OAuth',
+          errorMessage: result.error || t('onboarding.problem.failedToStartOauth'),
         }))
       }
     } catch (error) {
       setState(s => ({
         ...s,
         credentialStatus: 'error',
-        errorMessage: error instanceof Error ? error.message : 'OAuth failed',
+        errorMessage: error instanceof Error ? error.message : t('onboarding.problem.oauthFailed'),
       }))
     }
   }, [state.apiSetupMethod, saveAndValidateConnection, editingSlug, existingSlugs])
@@ -757,7 +757,7 @@ export function useOnboarding({
       setState(s => ({
         ...s,
         credentialStatus: 'error',
-        errorMessage: 'Please enter the authorization code',
+        errorMessage: t('onboarding.problem.pleaseEnterTheAuthorizationCode'),
       }))
       return
     }
@@ -775,14 +775,14 @@ export function useOnboarding({
         setState(s => ({
           ...s,
           credentialStatus: 'error',
-          errorMessage: result.error || 'Failed to exchange code',
+          errorMessage: result.error || t('onboarding.problem.failedToExchangeCode'),
         }))
       }
     } catch (error) {
       setState(s => ({
         ...s,
         credentialStatus: 'error',
-        errorMessage: error instanceof Error ? error.message : 'Failed to exchange code',
+        errorMessage: error instanceof Error ? error.message : t('onboarding.problem.failedToExchangeCode'),
       }))
     }
   }, [saveAndValidateConnection, editingSlug, existingSlugs])
@@ -832,7 +832,7 @@ export function useOnboarding({
       setState(s => ({
         ...s,
         credentialStatus: 'error',
-        errorMessage: error instanceof Error ? error.message : 'Failed to save configuration',
+        errorMessage: error instanceof Error ? error.message : t('onboarding.problem.failedToSaveConfiguration'),
       }))
     }
   }, [handleSaveConfig])
@@ -863,7 +863,7 @@ export function useOnboarding({
     } else {
       setState(s => ({
         ...s,
-        errorMessage: result.error || 'Invalid path',
+        errorMessage: result.error || t('onboarding.problem.invalidPath'),
       }))
     }
   }, [])

@@ -4,13 +4,16 @@
  *
  * A release's `manifest.json` (scripts/release/feed.ts) lists each platform's main installer as
  * `<platform>-<arch>` (`darwin-arm64`, `win32-x64`, `linux-x64` = the AppImage) and the other Linux packages as
- * `linux-<arch>-deb`, `-rpm` and `-pacman`. The page links a file only by its name, and only when the name is
+ * `linux-<arch>-deb`, `-rpm` and `-pacman`; the program for the terminal as `terminal-<platform>-<arch>`, a group of
+ * its own that is never offered first. The page links a file only by its name, and only when the name is
  * a plain file name (`isSafeFileName`), as a relative path in the folder the list came from, so a changed
  * manifest can neither inject markup nor send people to another host. Its `url` field is never used.
  */
 
 export type DownloadOs = 'macos' | 'windows' | 'linux'
 export type DownloadArch = 'x64' | 'arm64'
+/** The page's groups: the app for each system, then the program for the terminal */
+export type DownloadGroup = DownloadOs | 'terminal'
 
 /** One file the page can offer. */
 export interface InstallerEntry {
@@ -21,8 +24,10 @@ export interface InstallerEntry {
   size?: number
   /** SHA-256 in hex, when the manifest gives one */
   sha256?: string
-  /** Absent for a key the page does not know (listed under "Other files") */
+  /** The app's system. Absent for the program for the terminal and for a key the page does not know */
   os?: DownloadOs
+  /** Absent for a key the page does not know (listed under "Other files") */
+  group?: DownloadGroup
   arch?: DownloadArch
   /** `dmg`, `exe`, `AppImage`, `deb`, `rpm`, `pacman`, or the file's extension for other keys */
   format: string
@@ -100,12 +105,13 @@ export function releaseFileHref(folder: string, filename: string): string {
 }
 
 const KEY = /^(darwin|win32|linux)-(x64|arm64)(?:-(deb|rpm|pacman))?$/
+const TERMINAL_KEY = /^terminal-(darwin|win32|linux)-(x64|arm64)$/
 const OS_OF: Record<string, DownloadOs> = { darwin: 'macos', win32: 'windows', linux: 'linux' }
 const OS_ORDER: DownloadOs[] = ['macos', 'windows', 'linux']
 /** macOS lists Apple silicon first; Windows and Linux list x64 first (the common case). */
 const ARCH_ORDER: Record<DownloadOs, DownloadArch[]> = { macos: ['arm64', 'x64'], windows: ['x64', 'arm64'], linux: ['x64', 'arm64'] }
 const LINUX_FORMAT_ORDER = ['AppImage', 'deb', 'rpm', 'pacman']
-const OS_NAME: Record<DownloadOs, string> = { macos: 'macOS', windows: 'Windows', linux: 'Linux' }
+const GROUP_NAME: Record<DownloadGroup, string> = { macos: 'macOS', windows: 'Windows', linux: 'Linux', terminal: 'The program for the terminal' }
 const LINUX_FORMAT_LABEL: Record<string, string> = {
   AppImage: '.AppImage (any distribution)',
   deb: '.deb (Ubuntu, Debian, Linux Mint)',
@@ -118,6 +124,13 @@ export function installerLabel(os: DownloadOs, arch: DownloadArch, format: strin
   if (os === 'macos') return arch === 'arm64' ? 'macOS, Apple silicon (.dmg)' : 'macOS, Intel (.dmg)'
   if (os === 'windows') return arch === 'arm64' ? 'Windows on Arm (.exe)' : 'Windows x64 (.exe)'
   return `Linux ${arch}, ${LINUX_FORMAT_LABEL[format] ?? `.${format}`}`
+}
+
+/** The page's name for an archive of the program for the terminal. */
+export function terminalLabel(os: DownloadOs, arch: DownloadArch): string {
+  if (os === 'macos') return arch === 'arm64' ? 'macOS, Apple silicon (.tar.gz)' : 'macOS, Intel (.tar.gz)'
+  if (os === 'windows') return arch === 'arm64' ? 'Windows on Arm (.zip)' : 'Windows x64 (.zip)'
+  return `Linux ${arch} (.tar.gz)`
 }
 
 /** The manifest's entries the page may link, in the page's order, and the keys it left out. */
@@ -137,11 +150,16 @@ export function installerEntries(manifest: ManifestLike | null | undefined): { e
     const size = typeof info.size === 'number' && Number.isSafeInteger(info.size) && info.size >= 0 ? info.size : undefined
     const sha256 = typeof info.sha256 === 'string' && SHA256.test(info.sha256) ? info.sha256.toLowerCase() : undefined
     const match = KEY.exec(key)
-    if (match) {
+    const terminal = TERMINAL_KEY.exec(key)
+    if (terminal) {
+      const os = OS_OF[terminal[1]!]!
+      const arch = terminal[2] as DownloadArch
+      entries.push({ key, filename, size, sha256, arch, group: 'terminal', format: os === 'windows' ? 'zip' : 'tar.gz', label: terminalLabel(os, arch) })
+    } else if (match) {
       const os = OS_OF[match[1]!]!
       const arch = match[2] as DownloadArch
       const format = match[3] ?? (os === 'macos' ? 'dmg' : os === 'windows' ? 'exe' : 'AppImage')
-      entries.push({ key, filename, size, sha256, os, arch, format, label: installerLabel(os, arch, format) })
+      entries.push({ key, filename, size, sha256, os, group: os, arch, format, label: installerLabel(os, arch, format) })
     } else {
       const dot = filename.lastIndexOf('.')
       entries.push({ key, filename, size, sha256, format: dot > 0 ? filename.slice(dot + 1) : '', label: filename })
@@ -151,7 +169,12 @@ export function installerEntries(manifest: ManifestLike | null | undefined): { e
 }
 
 function rank(entry: InstallerEntry): number[] {
-  if (!entry.os || !entry.arch) return [OS_ORDER.length, 0, 0]
+  const terminal = TERMINAL_KEY.exec(entry.key)
+  if (terminal) {
+    const os = OS_OF[terminal[1]!]!
+    return [OS_ORDER.length, OS_ORDER.indexOf(os), ARCH_ORDER[os].indexOf(terminal[2] as DownloadArch)]
+  }
+  if (!entry.os || !entry.arch) return [OS_ORDER.length + 1, 0, 0]
   const format = entry.os === 'linux' ? LINUX_FORMAT_ORDER.indexOf(entry.format) : 0
   return [OS_ORDER.indexOf(entry.os), ARCH_ORDER[entry.os].indexOf(entry.arch), format < 0 ? LINUX_FORMAT_ORDER.length : format]
 }
@@ -233,9 +256,9 @@ export function formatSize(bytes: number): string {
   return `${bytes} bytes`
 }
 
-/** The page's heading for one OS group of the full list. */
-export function osName(os: DownloadOs | undefined): string {
-  return os ? OS_NAME[os] : 'Other files'
+/** The page's heading for one group of the full list. */
+export function groupName(group: DownloadGroup | undefined): string {
+  return group ? GROUP_NAME[group] : 'Other files'
 }
 
 /** The words of each message, shared by the page and its tests. */

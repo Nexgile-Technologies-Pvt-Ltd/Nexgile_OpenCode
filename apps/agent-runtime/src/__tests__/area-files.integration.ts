@@ -47,9 +47,9 @@ describe('the list', () => {
     const ofOne = { id: one.case, key: 'A-1', run: one.run, isTry: false }
     expect({ next, timeZone }).toEqual({ next: null, timeZone: 'Europe/Berlin' })
     expect(files).toEqual([
-      { id: two.file, name: '=1+1 letter.csv', type: 'text/csv', size: 23, addedAt: expect.any(String), who: { kind: 'person', name: 'Lea' }, isDrawn: false, case: { id: two.case, key: 'A-2', run: two.run, isTry: false }, package: 'papers', workflow: { id: 'ask', title: 'Ask for a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
-      { id: expect.any(String), name: 'Letter for A-1.txt', type: 'text/plain', size: 17, addedAt: expect.any(String), who: { kind: 'workflow', name: 'Check a paper' }, isDrawn: false, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
-      { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
+      { id: two.file, name: '=1+1 letter.csv', type: 'text/csv', size: 23, addedAt: expect.any(String), who: { kind: 'person', name: 'Lea' }, isDrawn: false, staysIn: null, case: { id: two.case, key: 'A-2', run: two.run, isTry: false }, package: 'papers', workflow: { id: 'ask', title: 'Ask for a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
+      { id: expect.any(String), name: 'Letter for A-1.txt', type: 'text/plain', size: 17, addedAt: expect.any(String), who: { kind: 'workflow', name: 'Check a paper' }, isDrawn: false, staysIn: null, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
+      { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, staysIn: null, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
     ])
     expect(await listed({}, shop.anna)).toEqual({ files, next, timeZone })
     // a list that ends with its page says so, and does not lead to an empty one
@@ -107,9 +107,10 @@ describe('the list', () => {
   })
 
   test('says how much room the files take, and how many a filter finds', async () => {
-    const time = { days: null, next: null, recordDays: null }
-    expect((await shop.ask('GET', '/files-space')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: null, time, timeZone: 'Europe/Berlin' })
-    expect((await shop.ask('GET', '/files-space?only=bank')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: { files: 1, bytes: 50 }, time, timeZone: 'Europe/Berlin' })
+    const [time, sizes, links] = [{ days: null, next: null, recordDays: null }, { file: 50 * 1024 * 1024, start: null }, { places: [], over: [] }]
+    const reading = expect.arrayContaining([{ kind: 'pdf', memory: 300 * 1024 * 1024, pages: null, inside: null }, { kind: 'scan', memory: 300 * 1024 * 1024, pages: 30, inside: null }, { kind: 'zip', memory: 350 * 1024 * 1024, pages: null, inside: 1024 ** 3 }])
+    expect((await shop.ask('GET', '/files-space')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: null, time, sizes, reading, links, timeZone: 'Europe/Berlin' })
+    expect((await shop.ask('GET', '/files-space?only=bank')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: { files: 1, bytes: 50 }, time, sizes, reading, links, timeZone: 'Europe/Berlin' })
     // whoever sets the time sees how much there is, and not what
     expect((await shop.ask('GET', '/files-space', undefined, shop.ada)).body).toMatchObject({ files: 3 })
     expect((await shop.ask('GET', '/files-space?search=M%C3%BCller', undefined, shop.ada)).status).toBe(403)

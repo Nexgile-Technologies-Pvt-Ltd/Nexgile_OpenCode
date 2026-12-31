@@ -374,10 +374,10 @@ class SystemReading {
     // of a file that goes into the store while it comes: whose fault it was when it did not get there
     const line: Line = { isBroken: false }
     let isKept = false
-    let got: { bytes: Uint8Array | { kept: string; digest: string } | { why: string } | null; version: string | null; type: string; changedOn: Date | null }
+    let got: { bytes: Uint8Array | { kept: string; digest: string } | { why: string } | null; version: string | null; type: string; changedOn: Date | null; madeOn: Date | null }
     try {
-      const { body, version, modifiedAt, contentType } = await reader.read(itemOf(there), { signal: AbortSignal.any([signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
-      got = { bytes: null, version: version === undefined ? there.version : version, type: contentType ?? there.type, changedOn: modifiedAt ?? (there.at === null ? null : new Date(there.at)) }
+      const { body, version, modifiedAt, createdAt, contentType } = await reader.read(itemOf(there), { signal: AbortSignal.any([signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
+      got = { bytes: null, version: version === undefined ? there.version : version, type: contentType ?? there.type, changedOn: modifiedAt ?? (there.at === null ? null : new Date(there.at)), madeOn: createdAt ?? null }
       const { head, rest } = await beginOf(body)
       if (rest === null) got.bytes = head
       else {
@@ -411,9 +411,10 @@ class SystemReading {
     if (bytes === null) return { said: 'other', why: 'too_large' }
     if ('why' in bytes) return { said: 'other', why: bytes.why }
     const now = { ...there, version, type }
+    const made = got.madeOn && { madeAt: got.madeOn.toISOString() }
     if ('kept' in bytes) {
       const mark = markOfVersion(now) ?? markOfDigest(now, bytes.digest)
-      if (brought !== mark) return { said: 'page', file: bytes.kept, mark, version, changedOn: got.changedOn, marks: [], about: { isFile: true } }
+      if (brought !== mark) return { said: 'page', file: bytes.kept, mark, version, changedOn: got.changedOn, marks: [], about: { isFile: true, ...made } }
       await files.drop(areaId, bytes.kept, this.giver).catch(() => {})
       return { said: 'same', mark }
     }
@@ -424,7 +425,7 @@ class SystemReading {
     if ('why' in page) return { said: 'other', why: page.why }
     const file = await keepFile(this.parts.files, this.work.areaId, this.giver, page)
     if (typeof file !== 'string') return { said: 'other', why: file.why }
-    return { said: 'page', file, mark, version, changedOn: got.changedOn, marks: page.marks, about: page.about }
+    return { said: 'page', file, mark, version, changedOn: got.changedOn, marks: page.marks, about: { ...page.about, ...made } }
   }
 
   /** A page comes as HTML, and goes into the base as every page of a website: without what nobody sees, with its headings, and with the signs of an order to a model. */

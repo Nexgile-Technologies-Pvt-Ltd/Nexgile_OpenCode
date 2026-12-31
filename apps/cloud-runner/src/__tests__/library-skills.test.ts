@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { OrgSkillsEnvironment } from '@nexgile/shared/skills'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
+import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-library-skills-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
@@ -78,7 +79,7 @@ async function runnerHandlers(): Promise<Map<string, HandlerFn>> {
   const quiet = { info() {}, warn() {}, error() {}, debug() {} }
   const deps = { sessionManager, platform: { ...createHeadlessPlatform(), logger: quiet }, oauthFlowStore: {}, skillsLibrary: 'host' } as unknown as Parameters<typeof registerRunnerHandlers>[2]
   const browser = new Proxy({}, { get: () => () => undefined }) as Parameters<typeof registerRunnerHandlers>[4]['browser']
-  registerRunnerHandlers(createRunnerGuard(false), server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers: false, browser })
+  registerRunnerHandlers(createRunnerGuard(false), server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers: false, browser, codeCompletion: {} as CodeCompletion })
   // Core's own first organisation skills sync (no library entry has a client yet) ends before a test goes on
   await Bun.sleep(50)
   while (shared.isOrgSkillsSyncing()) await Bun.sleep(5)

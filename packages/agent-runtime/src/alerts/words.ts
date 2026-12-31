@@ -85,7 +85,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'run_slow': return `${number('runs') === 1 ? 'A run' : many(number('runs'), 'run')} of "${about.package}.${about.workflow}" ${number('runs') === 1 ? 'takes' : 'take'} longer than ${seconds(when.seconds)}`
     case 'cost': return `The models${whose(about)} have cost ${dollars(text('usd'))} ${when.per === 'day' ? 'today' : 'this month'}, which is more than ${dollars(when.usd)}`
     case 'budget': return `The budget "${about.budget}" is ${isUsedUp({ about, found }) && found.subjects === undefined ? `used up, at ${text('percent')} %` : `at ${text('percent')} %`}${number('subjects') > 1 ? `, for ${number('subjects')} of those who have a part of it` : ''}`
-    case 'score': return `The score${ofWork(about)}${whose(about)} is ${text('score')}, which is under ${when.under}`
+    case 'score': return `The score${ofWork(about)}${whose(about)} is ${text('score')}${found.days === undefined ? '' : ` in the last ${number('days')} days`}, which is under ${when.under}`
     case 'finding':
       if (isOfDay({ about })) return `Judges found ${number('findings') === 1 ? 'one thing that is' : `${many(number('findings'), 'thing')} that are`} not good${about.work === undefined ? '' : ` in${ofWork(about).slice(3)}`}${whose(about)}: ${bySeverity(found)}`
       return `The judge "${text('title')}" found something critical in ${about.work === undefined ? 'the work' : ofWork(about).slice(4)} of the agent "${about.agent}" of "${about.package}"`

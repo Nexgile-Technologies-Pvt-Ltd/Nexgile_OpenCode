@@ -164,7 +164,10 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await page.locator('[data-project-view="picture"]').click()
   await expect(page.locator('[data-step="ask-finance"]')).toBeVisible()
   // What the draft said would wait is what is left to do now: the approval of the owners
-  await expect(page.locator('[data-package-findings]')).toHaveAttribute('data-package-findings', String(waiting))
+  await expect(page.locator('[data-package-findings]')).toHaveCount(0)
+  await expect(page.locator('[data-package-waiting]')).toHaveAttribute('data-package-waiting', String(waiting))
+  await page.locator('[data-to-rules]').click()
+  await expect(page).toHaveURL(/\/map$/)
 })
 
 test('files are attached with the picker, by dropping and by pasting, and the ones that cannot be read say why', async ({ page, org, scriptedModel, consoleGuard }) => {

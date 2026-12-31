@@ -19,12 +19,15 @@ interface There {
 /** One setting of every kind, and what somebody would like to make of it; what a test took away is made again. */
 const there = {} as Record<SettingsKind, There>
 async function setUp(): Promise<void> {
+  // the owner writes more here than a person may in a minute, and what is refused for that stays as the test before left it
+  w.clock.now += 10 * 60_000
   const who = await everything()
   for (const kind of SETTINGS_KIND_NAMES) {
     if (there[kind]) {
       const { is, first } = there[kind]
       // what the organisation has once stands again as it was: whether it uses AI, and who says who reads the code
       const now = settingsKind(kind).one ? await ask(who, 'PATCH', `/${kind}/org`, { value: first }, { 'if-match': '*' }) : await ask(who, 'GET', `/${kind}/${is.id}`)
+      if (now.status === 429) throw new Error(`${kind}: ${now.text}`)
       if (now.status === 200) {
         there[kind].is = now.body
         continue
@@ -53,9 +56,12 @@ function doing(who: Token, kind: SettingsKind, what: Doing) {
 }
 async function answers(who: Token, kinds: readonly SettingsKind[] = SETTINGS_KIND_NAMES, whats: readonly Doing[] = DOING): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
+  let writes = 0
   for (const kind of kinds)
     for (const what of whats) {
       if (!may(kind, what)) continue
+      // all kinds together are more writes than somebody may make in a minute (120)
+      if (what !== 'read' && ++writes % 100 === 0) w.clock.now += 60_000
       const { status, body } = await doing(who, kind, what)
       if (status < 300 && body?.id) there[kind].is = body
       out[`${what} ${kind}`] = status < 300 ? 'done' : `${status} ${body.error.code}${body.error.details?.right ? ` ${body.error.details.right}` : ''}`
@@ -68,8 +74,8 @@ const NOT_THERE = '404 not_found'
 describe('the role of the person', () => {
   /** What the pages keep from an editor and a viewer: the money, the secrets, the invitations, the roles, the sources. */
   const HIDDEN = {
-    ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage' },
-    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', addresses: 'org.addresses.manage' },
+    ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage', 'single-sign-on': 'org.sso.manage' },
+    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'cloud-sign-ins': 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', 'published-pages': 'org.update', 'shared-chats': 'org.update', addresses: 'org.addresses.manage' },
     ...{ 'skills-library': 'skills.review', 'knowledge-connections': 'knowledge.connect', 'knowledge-sources': 'knowledge.connect', 'person-sources': 'org.update', 'publish-targets': 'knowledge.connect' },
     ...{ budgets: 'usage.read', 'group-budgets': 'usage.read', 'budget-raises': 'usage.read', 'group-choices': 'usage.read', 'agent-limits': 'org.update' },
     ...{ 'rule-sets': 'rules.manage', 'rule-places': 'rules.manage', 'message-rules': 'rules.manage', 'message-rules-for-all': 'rules.manage', 'machine-pools': 'machine.read' },
@@ -95,6 +101,7 @@ describe('the role of the person', () => {
     expect(except(all, 'done')).toEqual({
       'read company-domain': '403 forbidden org.sso.manage',
       'change company-domain': '403 forbidden org.sso.manage',
+      'read single-sign-on': '403 forbidden org.sso.manage',
       'read repository-wikis': NOT_THERE,
       'change repository-wikis': NOT_THERE,
       'change ai-hosted-model': '403 forbidden billing.manage',
@@ -115,6 +122,7 @@ describe('the role of the person', () => {
     expect(except(await answers(service), 'done')).toEqual({
       'read company-domain': '403 forbidden org.sso.manage',
       'change company-domain': '403 forbidden org.sso.manage',
+      'read single-sign-on': '403 forbidden org.sso.manage',
       // where the Git host says who reads the code, there is nobody whom it could ask about
       'read repository-wikis': NOT_THERE,
       'change repository-wikis': NOT_THERE,
@@ -142,7 +150,7 @@ describe('another organisation', () => {
     expect(several.length).toBeGreaterThan(35)
     expect(except(await answers(grace, several, ['read', 'change', 'delete']), NOT_THERE)).toEqual({})
     // and what would point at something of the first
-    const pointing = several.filter((kind) => there[kind].create && Object.keys(settingsKind(kind).refs ?? {}).some((ref) => typeof there[kind].create![ref] === 'string'))
+    const pointing = several.filter((kind) => there[kind].create && Object.keys(settingsKind(kind).refs ?? {}).some((ref) => /^[0-9a-f-]{36}$/.test(String(there[kind].create![ref]))))
     expect(pointing.length).toBeGreaterThan(5)
     expect(Object.values(await answers(grace, pointing, ['create'])).filter((answer) => answer !== NOT_THERE && answer !== '400 validation_failed')).toEqual([])
   }, 60_000)

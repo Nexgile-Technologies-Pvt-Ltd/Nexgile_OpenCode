@@ -17,6 +17,7 @@ import { documentParts, type DocumentPiece, type DocumentToRead } from './read-p
 import { hasOwnDocuments, knowledgeRead, knowledgeRows, knowledgeToRead, type KnowledgeToRead } from './reading-documents.ts'
 import { ticketsRead } from './source-view.ts'
 import { readRuns } from './store.ts'
+import { otherLanguage } from '../sources-language.ts'
 import { projectWritingStandard } from '../templates.ts'
 
 type On = (key: FlagKey, who: { orgId: string; userId: string }) => boolean
@@ -63,6 +64,7 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
   const read = new Set(parts.flat().flatMap((p) => (p.kind === 'knowledge' ? [p.id] : [])))
   const systems = repositories.length > 0 ? await systemsByRepository(tx, who.projectId) : new Map<string, { id: string; name: string }>()
   const agent = await agentReadiness(tx, who.projectId, { flagOn: true, canFix: false, hosted: installed.hosted })
+  const other = await otherLanguage(tx, who.projectId, written.map((w) => w.text))
   const last = (await readRuns(tx, who.projectId, 20)).find((r) => r.kind === 'write' && r.endedAt !== null && r.startedAt !== null)
   return {
     // what is made from another one is described by the documents of that one (RPO-15)
@@ -71,7 +73,8 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     tickets: ticketsOn(on, { orgId: tx.orgId, userId: who.userId }) ? (await copiedTickets(tx, who.projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets })) : [],
     hasSource: repositories.length > 0 || parts.length > 0,
     hasPages: await hasFeaturePages(tx, who.projectId),
-    language: (await projectWritingStandard(tx, who.projectId)).language,
+    language: other?.documents ?? (await projectWritingStandard(tx, who.projectId)).language,
+    ...(other ? { sourcesLanguage: other.sources } : {}),
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,

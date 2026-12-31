@@ -28,12 +28,12 @@ const EDDIE = { id: IDS.created, name: 'Eddie Editor' }
 const MIA = { id: IDS.acme, name: 'Mia Member' }
 const branch = (n: number, name: string, more: Partial<StudioBranch> = {}): StudioBranch => StudioBranch.parse({
   id: id(n), name, isMain: n === 1, version: 3, madeFrom: n === 1 ? null : { id: id(1), name: 'main', version: 2 }, madeBy: EDDIE, madeAt: ago(9_000),
-  lastChange: { at: ago(5), by: EDDIE, madeBy: 'person', message: '', changedFiles: 1 }, ahead: 0, behind: 0, protected: false, mayRelease: n === 1, mayChange: true, git: null, deleted: null, ...more,
+  lastChange: { at: ago(5), by: EDDIE, madeBy: 'person', message: '', changedFiles: 1 }, ahead: 0, behind: 0, protected: false, mayRelease: n === 1, mayChange: true, step: null, git: null, deleted: null, ...more,
 })
 const MAIN = branch(1, 'main', { protected: true, lastChange: { at: ago(1_500), by: OLIVIA, madeBy: 'person', message: '', changedFiles: 1 } })
 const NEXT = branch(2, 'new-form', { ahead: 4, behind: 1 })
 const GIFTS = branch(3, 'gifts', { ahead: 2, lastChange: { at: ago(2_900), by: MIA, madeBy: 'person', message: '', changedFiles: 1 } })
-const list = (branches: StudioBranch[], more: Partial<StudioBranches> = {}): StudioBranches => StudioBranches.parse({ branches, deleted: [], may: { change: true, rule: true }, limit: STUDIO_BRANCH_LIMITS.branches, outside: null, ...more })
+const list = (branches: StudioBranch[], more: Partial<StudioBranches> = {}): StudioBranches => StudioBranches.parse({ branches, deleted: [], may: { change: true, rule: true }, limit: STUDIO_BRANCH_LIMITS.branches, next: null, outside: null, ...more })
 const client = (answer: Answer = { status: 500 }) => createWebPlatformClient({ fetch: fakeFetch(() => answer).fetch, onUnauthorized() {} })
 const show = (of: StudioBranches, here = id(2)) => html(<Branches client={client()} params={{ orgId: IDS.acme, projectId: here }} orgSlug="acme-dev" list={of} onAction={() => {}} onDone={() => {}} />)
 const rowOf = (page: string, name: string) => new RegExp(`<tr[^>]*data-branch="${name}".*?</tr>`).exec(page)![0]
@@ -52,6 +52,20 @@ describe('the list', () => {
     expect(words(page)).toContain('Olivia Owner on “main” does not see your changes.')
     expect(words(show(list([{ ...MAIN, lastChange: NEXT.lastChange }, NEXT, GIFTS])))).toContain('Mia Member on “gifts” does not see your changes.')
     expect(words(show(list([{ ...MAIN, lastChange: NEXT.lastChange }, NEXT])))).not.toContain('does not see')
+  })
+
+  test('the branch where the person is goes into the next one of the way, else into the main one, and the main one into another', () => {
+    const into = (of: StudioBranches, here: string) => { const page = show(of, here); const link = /<a[^>]*data-bring-into="([^"]*)"[^>]*>/.exec(page); return link && [link[1], /href="([^"]*)"/.exec(link[0])![1], (page.match(/data-bring-into/g) ?? []).length] }
+    const all = [MAIN, NEXT, GIFTS]
+    const address = (from: string, to: string) => `/o/acme-dev/studio/projects/${from}/git?into=${to}`
+    expect(into(list(all), id(2))).toEqual(['main', address(id(2), id(1)), 1])
+    expect(into(list(all, { next: id(3) }), id(2))).toEqual(['gifts', address(id(2), id(3)), 1])
+    expect(into(list(all), id(1))).toEqual(['new-form', address(id(1), id(2)), 1])
+    expect(into(list([MAIN]), id(1))).toBeNull()
+    // the step that a branch is, by the name that the organisation gave it
+    const step = (name: string) => ({ id: id(8), name, protects: true, releases: true })
+    const page = show(list([{ ...MAIN, step: step('Live') }, { ...NEXT, step: step('Development') }]))
+    expect([words(rowOf(page, 'main')), words(rowOf(page, 'new-form'))]).toEqual([expect.stringContaining('main protected Live'), expect.stringContaining('new-form Development you are here')])
   })
 
   test('one branch alone is no list of places to go: it says what a second one is for', () => {

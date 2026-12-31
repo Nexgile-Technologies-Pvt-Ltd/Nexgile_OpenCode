@@ -1,5 +1,7 @@
 /** The program that the durable engine runs for every workflow of every package. */
+import { withTextsOf } from '../classes/index.ts'
 import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFailed } from '../contracts/index.ts'
+import { asRuntime } from '../store/index.ts'
 import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
 import { CannotRun, OnlyAnotherVersion, problemOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
@@ -17,7 +19,11 @@ const ON_SIGNS = 'workflow@1'
 
 /** Names the programs to the engine. Do it before the engine begins to work. */
 export function registerInterpreter(engine: Pick<DurableEngine, 'register'>, services: InterpreterServices): void {
-  for (const name of [PROGRAM, ON_SIGNS]) engine.register(name, async (ctx, input) => (await runWorkflow(ctx, input as unknown as RunStart, services, name === ON_SIGNS)) as unknown as Json)
+  for (const name of [PROGRAM, ON_SIGNS]) engine.register(name, async (ctx, input) => {
+    const start = input as unknown as RunStart
+    // what a person has begun here is work of the Runtime, and all that it hands on belongs to this run
+    return await asRuntime(() => withTextsOf({ runId: start.scope.runId }, async () => (await runWorkflow(ctx, start, services, name === ON_SIGNS)) as unknown as Json))
+  })
 }
 
 

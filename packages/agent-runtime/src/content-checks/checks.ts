@@ -57,6 +57,7 @@ import { type Asked, askedWith, asksForMore, cardInNumber, findAll, keptValue, s
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
+import { classOfValue } from '@nexgile/agent-spec/classes'
 import type { HiddenAs } from '@nexgile/agent-spec/content-rules'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
@@ -90,6 +91,8 @@ export interface ContentChecksOptions {
   sees?(seen: SeenText): void
   /** Whether the area has the part that holds the sentences of an answer against what was read (`answer_sources`). Without it: yes. */
   holdsSentences?(areaId: string): boolean
+  /** Hears of each value that comes into a case where the rules say something about classes such as PROTECTED, before anybody reads it (GRD-3). Without it: nobody looks for a marking. */
+  classes?: { look(areaId: string, of: { caseId: string; runId?: string | undefined }, value: Json, rules: ContentPolicy['classes']): Promise<unknown> }
   /** Whether the area has the part that holds a text against the topics of an agent, and looks whether it says anything (`organization_rules`). Without it: yes. */
   holdsTopics?(areaId: string): boolean
 }
@@ -321,7 +324,7 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
 const allWith = (kinds: readonly ContentShape[], rule: ContentRule): Partial<Record<ContentShape, ContentRule>> => Object.fromEntries(kinds.map((kind) => [kind, rule]))
 const LETS_ALL_THROUGH = allWith(CONTENT_SHAPES, 'let_through') as Record<ContentShape, ContentRule>
 
-export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true, holdsTopics = () => true }: ContentChecksOptions): ContentChecks {
+export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true, holdsTopics = () => true, classes }: ContentChecksOptions): ContentChecks {
   /** Adds the names, addresses, towns and whatever else only the meaning says to what the texts hold. The process is asked once for all of them. `noNames`: nobody may be named, so each spelling counts, and what only looks like a name does not, unless the area keeps names away from here itself. */
   async function addMeanings(looked: Iterable<Looked>, asked: Asked, noNames: { from: 'here' | 'nowhere' } | null, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
@@ -394,6 +397,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     signal?.throwIfAborted()
     const { areaId, caseId, place, value } = request
     const policy = await policyOf(areaId, request)
+    if (classes && policy.classes.length > 0 && (place === 'input' || place === 'from_outside')) await classes.look(areaId, { caseId, runId: request.about?.run }, value, policy.classes)
     const { hides, refuses = [] } = request
     const rules = hides ? { ...LETS_ALL_THROUGH, ...allWith(hides, 'hide') } : refuses.length > 0 ? { ...policy.places[place], ...allWith(refuses, 'refuse') } : policy.places[place]
     const allowed = new Set(request.allowed)
@@ -403,7 +407,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     /** What the rules of the area do with it here; the ones that let it through find nothing. */
     const own = hides ? [] : policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
     const isHiddenBy = (rule: ContentRule) => rule !== 'note'
-    const asked = askedWith(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)), { onlyPersonInLinks: policy.hiddenAs.link === 'person', strictWith: (kind) => CONTENT_RULES.indexOf(rules[kind]) })
+    const asked = askedWith(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)), { onlyPersonInLinks: policy.hiddenAs.link === 'person', strictWith: (kind) => CONTENT_RULES.indexOf(rules[kind]), secretsByName: policy.secretsByName === true })
     // days that were moved say something only among others that were too: where a model reads the true ones, it reads nothing of those that are hidden
     const shows = policy.hiddenAs.date === 'moved' && !movesDays(policy) ? 'whole' : policy.hiddenAs.date
     const find: Find = {
@@ -412,7 +416,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
     const placesOfSaid = placesOfWords(saidWords)
-    const readable = new Readable(policy.readable)
+    const readable = new Readable(policy.readable, policy.readableAlone)
     const others = request.isBeginning || request.isAgain || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)
@@ -559,9 +563,12 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     let judging: ContentAnswer['judging']
     const said: CheckFinding[] = []
     const waitsFor: string[] = []
+    // whoever checks texts of no case, such as the question of a search, says or knows itself whose they are (`../classes/whose.ts`)
+    const ofClass = policy.classes.length === 0 ? null : classOfValue(value, policy.classes)
+    const of = { ...(classes && { textsOf: [caseId] }), ...(ofClass && { ofClass }) }
     const askOther = (other: OutsideCheck) => {
       const now = texts
-      return ask(other, { areaId, caseId, place, policy, letsThrough: goesThrough, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, ofPackage: notForHarm, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
+      return ask(other, { areaId, caseId, place, policy, letsThrough: goesThrough, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], of, texts, ofPackage: notForHarm, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
     }
     // what goes too deep is refused in any case, and nobody gets it
     const asks = tooDeep ? [] : others.filter((other) => texts.length > 0 || other.takesValues)
@@ -576,11 +583,13 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
         const notDone = answer?.notDone
         if (then === undefined) failed('outside_check_failed', other.name, '')
         else gaps.add('outside_check_failed', '', 1, other.name)
-        // nobody can be asked about what an agent answers, and to wait helps only when it can look at the text later
-        const isForNobody = then === 'ask' && (request.onlyOwn === true || request.forPerson === true)
+        // to wait helps only when it can look at the text later
+        const asks = then === 'ask' || (then === 'wait' && notDone?.isForGood === true)
+        // nobody can be asked about what an agent answers
+        const isForNobody = asks && (request.onlyOwn === true || request.forPerson === true)
         if (isForNobody && notDone?.isForGood) refusedBy ??= { name: other.name, reason: notDone.reason }
-        else if (then === 'wait' || isForNobody) waitsFor.push(other.name)
-        else if (then === 'ask' && !allowed.has(`check:${other.name}`)) said.push({ check: other.name, says: 'ask', reason: notDone?.reason ?? null, isAway: true, ...(notDone?.isForGood && { isForGood: true as const }) })
+        else if ((then === 'wait' && !asks) || isForNobody) waitsFor.push(other.name)
+        else if (asks && !allowed.has(`check:${other.name}`)) said.push({ check: other.name, says: 'ask', reason: notDone?.reason ?? null, isAway: true, ...(notDone?.isForGood && { isForGood: true as const }) })
         if (answer === null) continue
       }
       judging ??= answer.judging

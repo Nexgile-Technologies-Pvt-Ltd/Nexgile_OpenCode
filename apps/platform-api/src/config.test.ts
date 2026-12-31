@@ -1707,12 +1707,25 @@ describe('private Git hosts (PLT-06)', () => {
     }
   })
 
-  test('the made-up sources (CTL-7) and chat programs (DOR-5) are for development and tests: refused in staging and production, and only an http address', () => {
-    for (const [name, field, address] of [['SOURCES_FAKE_URL', 'sourcesFakeUrl', 'http://127.0.0.1:4130'], ['CHAT_PROGRAMS_FAKE_URL', 'chatProgramsFakeUrl', 'http://127.0.0.1:4145']] as const) {
+  test('the made-up sources (CTL-7), chat programs (DOR-5) and clouds (MCH-13) are for development and tests: refused in staging and production, and only an http address', () => {
+    for (const [name, field, address] of [['SOURCES_FAKE_URL', 'sourcesFakeUrl', 'http://127.0.0.1:4130'], ['CHAT_PROGRAMS_FAKE_URL', 'chatProgramsFakeUrl', 'http://127.0.0.1:4145'], ['CLOUDS_FAKE_URL', 'cloudsFakeUrl', 'http://127.0.0.1:4146']] as const) {
       expect(['development', 'test'].map((env) => loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` })[field])).toEqual([address, address])
       expect([loadConfig({}), loadConfig({ [name]: ' ' })].map((one) => one[field])).toEqual([null, null])
       for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, [name]: address }).join('\n')).toContain(`${name}: refused in ${env}`)
       for (const bad of ['https://127.0.0.1:4145', 'http://a:b@127.0.0.1:4145', `${address}/path`, 'nonsense']) expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
+    }
+  })
+})
+
+describe('PLATFORM_IDENTITY_ISSUER (MCH-13)', () => {
+  test('is an https address as clouds compare it, letter for letter; unset, the address of the app counts', () => {
+    expect([loadConfig({}), loadConfig({ PLATFORM_IDENTITY_ISSUER: ' ' })].map((one) => one.identityIssuer)).toEqual([null, null])
+    for (const good of ['https://id.example.com', 'https://id.example.com/cloud', 'http://localhost:5180']) expect(loadConfig({ PLATFORM_IDENTITY_ISSUER: ` ${good} ` }).identityIssuer).toBe(good)
+    for (const bad of ['https://id.example.com/', 'https://ID.example.com', 'id.example.com', 'https://a:b@id.example.com', 'https://id.example.com?x=1', 'nonsense']) {
+      expect(problems({ PLATFORM_IDENTITY_ISSUER: bad }).join('\n')).toContain('PLATFORM_IDENTITY_ISSUER: must be an https address in small letters')
+    }
+    for (const env of ['staging', 'production']) {
+      for (const bad of ['http://id.example.com', 'https://id.example.com:8443']) expect(problems({ NEXGILE_ENV: env, PLATFORM_IDENTITY_ISSUER: bad }).join('\n')).toContain('PLATFORM_IDENTITY_ISSUER: must be')
     }
   })
 })

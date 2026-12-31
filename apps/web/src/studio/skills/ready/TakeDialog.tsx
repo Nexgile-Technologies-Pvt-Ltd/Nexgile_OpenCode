@@ -1,11 +1,11 @@
 /**
- * Takes a ready skill (BLD-6): into a project, where the person says which agents read it, or into the library, where somebody else approves it first. What comes in is a copy that
+ * Takes a ready skill (BLD-6): into a project, or a branch of it (BLD-8), where the person says which agents read it, or into the library, where somebody else approves it first. What comes in is a copy that
  * belongs to them. The dialog says what an agent of the project cannot do yet and the skill needs, and afterwards where it is and how to use it.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_PROJECT_LIMITS, studioRightAllows, type StudioProject, type StudioReadySkill, type StudioReadySkillOne, type StudioReadyTake, type StudioReadyTakeInto } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS, studioRightAllows, type StudioBranch, type StudioProject, type StudioReadySkill, type StudioReadySkillOne, type StudioReadyTake, type StudioReadyTakeInto } from '@nexgile/platform-client'
 import { formatList, formatNumber, lowerCase } from '../../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -24,6 +24,7 @@ import { newReaders, startOf, type Reader, type Reading as Read } from '../../te
 import { UnitField } from '../../units/Belongs'
 import type { UnitId } from '../../units/unit-words'
 import { Refused } from '../parts'
+import { BranchField } from './BranchField'
 import { inProjectProblem, skillProblem } from '../skill-words'
 import { freeName, lacksWords, LANGUAGE, type ReadyLanguage } from './ready-words'
 
@@ -35,8 +36,8 @@ const FEW = 8
 const MOST = 50
 const NAME = /^[a-z][a-z0-9-]{0,63}$/
 
-/** The projects that the person may change. */
-function Projects({ client, chosen, onChoose, disabled }: { client: StudioClient; chosen: string | null; onChoose(project: StudioProject): void; disabled: boolean }) {
+/** The projects that the person may change. Whoever comes out of one of them, or out of a branch of it (`from`), finds it chosen. */
+function Projects({ client, from, chosen, onChoose, disabled }: { client: StudioClient; from: string | null; chosen: string | null; onChoose(project: StudioProject): void; disabled: boolean }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const id = useId()
@@ -44,6 +45,17 @@ function Projects({ client, chosen, onChoose, disabled }: { client: StudioClient
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.projects.list', { params: { orgId } }, { signal }), [client, orgId]))
   const plain = (text: string) => lowerCase(text.normalize('NFKC'))
   const all = useMemo(() => (value?.projects ?? []).filter((project) => studioRightAllows(project, 'studio.package.edit')), [value])
+  const start = useRef(from)
+  // a branch is not in the list: its main one is
+  const isBranch = from !== null && value !== null && !value.projects.some((one) => one.id === from)
+  const { value: around } = useRead(useMemo(() => (isBranch ? (signal: AbortSignal) => client.call('studio.branches.list', { params: { orgId, projectId: from } }, { signal }) : null), [client, orgId, from, isBranch]))
+  const main = isBranch ? around?.branches.find((branch) => branch.isMain)?.id : from
+  useEffect(() => {
+    if (!value || start.current === null || main === undefined) return
+    const project = all.find((one) => one.id === main)
+    start.current = null
+    if (project) onChoose(project)
+  }, [value, all, main, onChoose])
   if (error !== null) return <Problem error={error} reading={reading} onRetry={again} />
   if (!value) return <Reading text={t('studio.skills.share.reading')} />
   if (all.length === 0) return <p className="text-label-sm" data-take-no-project="">{t('studio.skills.ready.take.noProject')}</p>
@@ -69,7 +81,7 @@ function Projects({ client, chosen, onChoose, disabled }: { client: StudioClient
   )
 }
 
-type Done = { in: 'project'; project: StudioProject; version: number; readers: Array<{ id: string; title: string }> } | { in: 'library'; id: string }
+type Done = { in: 'project'; project: StudioProject; branch: StudioBranch; version: number; readers: Array<{ id: string; title: string }> } | { in: 'library'; id: string }
 
 /** Where it is now, and the way to use it. */
 function IsThere({ done, title }: { done: Done; title: string }) {
@@ -83,14 +95,14 @@ function IsThere({ done, title }: { done: Done; title: string }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-3" data-ready-taken={done.in}>
       <p ref={said} tabIndex={-1} className="text-label font-medium outline-none wrap-anywhere">
-        {done.in === 'library' ? t('studio.skills.ready.taken.library', { title }) : t('studio.skills.ready.taken.project', { title, project: written(done.project.title), version: formatNumber(done.version) })}
+        {done.in === 'library' ? t('studio.skills.ready.taken.library', { title }) : t(done.branch.isMain ? 'studio.skills.ready.taken.project' : 'studio.skills.ready.taken.branch', { title, project: written(done.project.title), branch: done.branch.name, version: formatNumber(done.version) })}
       </p>
       {done.in === 'project' && <p className="text-label-sm text-secondary wrap-anywhere">{done.readers.length === 0 ? t('studio.skills.ready.taken.nobody') : t('studio.skills.ready.taken.readers', { count: done.readers.length, names: formatList(done.readers.map((one) => written(one.title))) })} {t('studio.skills.ready.taken.release')}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {done.in === 'library' ? <ShellLink href={studioSkillPath(slug, done.id)} className={`${PRIMARY_BUTTON_CLASS} inline-flex items-center`} data-taken-open="">{t('studio.skills.ready.taken.look')}</ShellLink> : (
           <>
-            {reader && hasChat && <ShellLink href={studioProjectPath(slug, done.project.id, 'try', { chat: 'new', agent: reader.id })} className={`${PRIMARY_BUTTON_CLASS} inline-flex items-center`} data-taken-try="">{t('studio.skills.ready.taken.try')}</ShellLink>}
-            <ShellLink href={studioProjectPath(slug, done.project.id)} className={`${SECONDARY_BUTTON_CLASS} inline-flex items-center`} data-taken-open="">{t('studio.skills.ready.taken.open')}</ShellLink>
+            {reader && hasChat && <ShellLink href={studioProjectPath(slug, done.branch.id, 'try', { chat: 'new', agent: reader.id })} className={`${PRIMARY_BUTTON_CLASS} inline-flex items-center`} data-taken-try="">{t('studio.skills.ready.taken.try')}</ShellLink>}
+            <ShellLink href={studioProjectPath(slug, done.branch.id)} className={`${SECONDARY_BUTTON_CLASS} inline-flex items-center`} data-taken-open="">{t('studio.skills.ready.taken.open')}</ShellLink>
           </>
         )}
       </div>
@@ -105,27 +117,35 @@ export interface TakeDialogProps {
   /** The language of the words around it, and the one that the person looked at. */
   words: ReadyLanguage
   language: ReadyLanguage
+  /** The project, or the branch of one, out of which the person came. */
+  from: string | null
   onTaken(): void
   onClose(): void
 }
 
-export function TakeDialog({ client, skill, one, words, language: first, onTaken, onClose }: TakeDialogProps) {
+export function TakeDialog({ client, skill, one, words, language: first, from, onTaken, onClose }: TakeDialogProps) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [where, setWhere] = useState<Where>('project')
   const [language, setLanguage] = useState(first)
   const [project, setProject] = useState<StudioProject | null>(null)
+  /** Undefined: its branches are being read. Null: the person may change none of them. */
+  const [branch, setBranch] = useState<StudioBranch | null | undefined>(undefined)
   /** Null: the name that the ready skill has, or a free one like it. */
   const [name, setName] = useState<string | null>(null)
   const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const [reading, setReading] = useState<Read | null>(null)
   const [done, setDone] = useState<Done | null>(null)
   const [isMissing, setMissing] = useState(false)
-  const projectId = project?.id ?? null
+  /** What stands for the branch in every route. */
+  const projectId = project && branch ? branch.id : null
   const { again, reading: isLooking, ...answer } = useRead(useMemo(() => (projectId === null ? null : (signal: AbortSignal) => client.call('studio.readySkills.readers', { params: { orgId, projectId } }, { signal }).then((there) => ({ ...there, projectId }))), [client, orgId, projectId]))
   const kept = useKeptAnswer({ ...answer, reading: isLooking })
   const there = kept.value?.projectId === projectId ? kept.value : null
+  const chooseBranch = useCallback((next: StudioBranch | null) => { setBranch(next); setReading(null); setName(null) }, [])
+  /** Somebody has protected the branch meanwhile: they are read again. */
+  const [round, setRound] = useState(0)
   const once = useOnce()
   const problemOf = where === 'project' ? inProjectProblem : skillProblem
   const { busy, error, run } = useStep(undefined, problemOf)
@@ -135,7 +155,7 @@ export function TakeDialog({ client, skill, one, words, language: first, onTaken
   const asksName = name !== null || taken.includes(skill.id)
   const wanted = name ?? freeName(skill.id, taken)
   const isBadName = asksName && (!NAME.test(wanted) || taken.includes(wanted))
-  const readers = useMemo((): Reader[] => (there?.agents ?? []).map(({ id: agent, title: called, always, whenNeeded }) => ({ id: agent, title: called, reads: always.includes(wanted) ? 'always' : whenNeeded.includes(wanted) ? 'when_needed' : null })), [there, wanted])
+  const readers = useMemo((): Reader[] => (there?.agents ?? []).map(({ id: agent, title: called, always, whenNeeded, callsTools }) => ({ id: agent, title: called, reads: always.includes(wanted) ? 'always' : whenNeeded.includes(wanted) ? 'when_needed' : null, callsTools })), [there, wanted])
   const chosen = reading ?? startOf(readers, false)
   const { agents, always } = newReaders(readers, chosen)
   const lacking = (there?.agents ?? []).filter((agent) => agents.includes(agent.id) || always.includes(agent.id)).flatMap((agent) => {
@@ -143,15 +163,15 @@ export function TakeDialog({ client, skill, one, words, language: first, onTaken
     return lacks.length > 0 ? [{ id: agent.id, title: agent.title, lacks }] : []
   })
   const older = where === 'project' ? one.copies.find((copy) => copy.in === 'project' && copy.id === projectId) : one.copies.find((copy) => copy.in === 'library')
-  const canSend = where === 'library' || (there !== null && there.mayChange)
+  const canSend = where === 'library' || (there !== null && there.mayChange && branch?.mayChange === true)
 
-  const intoProject = async (to: StudioProject, base: number) => {
+  const intoProject = async (to: StudioBranch, base: number) => {
     const body: StudioReadyTakeInto = {
       readyId: skill.id, version: skill.version, language, base, agents, always, ...(wanted !== skill.id && { name: wanted }),
       message: t('studio.skills.ready.take.message', { title: skill.words[language].title, version: skill.version }).slice(0, STUDIO_PROJECT_LIMITS.message),
     }
     const saved = await once({ to: to.id, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeInto', { params: { orgId, projectId: to.id }, body }, { idempotencyKey }))
-    setDone({ in: 'project', project: to, version: saved.version.version, readers: readers.filter((reader) => agents.includes(reader.id) || always.includes(reader.id)).map(({ id: agent, title: called }) => ({ id: agent, title: called })) })
+    setDone({ in: 'project', project: project!, branch: to, version: saved.version.version, readers: readers.filter((reader) => agents.includes(reader.id) || always.includes(reader.id)).map(({ id: agent, title: called }) => ({ id: agent, title: called })) })
   }
   const intoLibrary = async () => {
     const params = { orgId, readyId: skill.id }
@@ -164,13 +184,14 @@ export function TakeDialog({ client, skill, one, words, language: first, onTaken
     if (!canSend || isBadName || (where === 'project' && project === null)) return
     void run('take', async () => {
       try {
-        await (where === 'project' ? intoProject(project!, there!.version) : intoLibrary())
+        await (where === 'project' ? intoProject(branch!, there!.version) : intoLibrary())
         onTaken()
       } catch (caught) {
         const reason = reasonOf(caught)
         if (reason === 'name_taken') setName(freeName(wanted, [wanted, ...taken]))
         // Shows what is true now, beside why nothing was taken
         if (where === 'project' && ['newer_version', 'name_taken', 'no_agent'].includes(reason ?? '')) again()
+        if (reason === 'protected') { setBranch(undefined); setRound((last) => last + 1) }
         if (reason === 'newer_ready') onTaken()
         throw caught
       }
@@ -197,9 +218,10 @@ export function TakeDialog({ client, skill, one, words, language: first, onTaken
           </label>
         ))}
       </fieldset>
-      {where === 'project' && <Projects client={client} chosen={projectId} onChoose={(next) => { setProject(next); setReading(null); setName(null); setMissing(false) }} disabled={isBusy} />}
+      {where === 'project' && <Projects client={client} from={from} chosen={project?.id ?? null} onChoose={(next) => { setProject(next); setBranch(undefined); setReading(null); setName(null); setMissing(false) }} disabled={isBusy} />}
+      {where === 'project' && project !== null && <BranchField key={`${project.id} ${round}`} client={client} projectId={project.id} from={from} chosen={branch ?? null} onChoose={chooseBranch} disabled={isBusy} />}
       {isMissing && <p role="alert" className="text-label-sm text-destructive" data-take-missing="">{t('studio.skills.ready.take.projectMissing')}</p>}
-      {where === 'project' && project !== null && (
+      {where === 'project' && projectId !== null && (
         <>
           {kept.error !== null && <Problem error={kept.error} reading={isLooking} onRetry={again} />}
           {there === null && kept.error === null && <Reading text={t('studio.skills.ready.take.reading')} />}
@@ -225,7 +247,7 @@ export function TakeDialog({ client, skill, one, words, language: first, onTaken
           error={isBadName ? t(taken.includes(wanted) ? 'studio.skills.ready.take.nameNotFree' : 'studio.skills.ready.take.nameWrong') : null} onChange={({ target }) => setName(target.value)} data-take-name=""
         />
       )}
-      {where === 'project' && there?.mayChange && <Readers readers={readers} reading={chosen} onChange={setReading} busy={isBusy} hasAlways />}
+      {where === 'project' && there?.mayChange && <Readers readers={readers} reading={chosen} onChange={setReading} busy={isBusy} hasAlways hasFiles={one.files[language].length > 1} />}
       {where === 'project' && lacking.length > 0 && (
         <Notice tone="info">
           <ul role="list" className="flex min-w-0 flex-col gap-1" data-take-lacks={lacking.length}>{lacking.map((agent) => <li key={agent.id} className="wrap-anywhere" data-take-lacks-of={agent.id}><strong><bdi>{written(agent.title)}</bdi></strong>: {agent.lacks.join(' ')}</li>)}</ul>

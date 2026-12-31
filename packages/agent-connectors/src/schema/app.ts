@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, PathSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
-import { ASKS_FIRST, entryOf, GROUPS, hoursOf, LANGUAGES, rightsOf } from './parts.ts'
+import { ASKS_FIRST, entryOf, GROUPS, hoursOf, LANGUAGES, NO_WAY_BACK, rightsOf } from './parts.ts'
 import { referencesIn } from '../references.ts'
 import { type AppRequest, filesSentBy, RequestSchema, RUN_NAMES } from './request.ts'
 
@@ -207,10 +207,11 @@ const RefusalsSchema = z.strictObject({
   details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}". Without it, what stands there is the text itself.').optional() })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
   says_no: SaysNoSchema.describe('For a system that answers every question of one kind with a good status, such as in GraphQL: it holds where an answer has no "says_no" of its own, and for each question of a function.').optional(),
   resets: z.array(z.strictObject({
-    header: HeaderNameSchema,
-    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('The header has the time as that many since 1970, or says how many seconds are left.'),
+    header: HeaderNameSchema.optional(),
+    at: PlaceSchema.describe('In place of a header: where the answer itself says it.').optional(),
+    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('It is the time as that many since 1970, or how many seconds are left.'),
     while: z.strictObject({ header: HeaderNameSchema, is: line(100) }).describe('Only when this header says this, such as that no call is left.').optional(),
-  })).min(1).max(3).describe('Headers with the time at which a limit ends, for a system that does not send "Retry-After".').optional(),
+  }).refine(({ header, at }) => (header === undefined) !== (at === undefined), { error: 'Say where the time stands: in a "header", or in the answer with "at".' })).min(1).max(3).describe('Where the time stands at which a limit ends, for a system that does not send "Retry-After".').optional(),
 })
 export type Refusals = z.infer<typeof RefusalsSchema>
 
@@ -258,7 +259,8 @@ const CodesSchema = z.record(FieldNameSchema, z.record(line(200), z.union([line(
 const BoundSchema = z.strictObject({
   of: z.enum(['values', 'mail_domains', 'paths']).describe('"values": only the listed ones. "mail_domains": only addresses of the listed domains. "paths": only the listed files and folders, and everything in those folders.'),
   needed: z.literal(true).describe('Without a list in the settings of the area, nothing goes.').optional(),
-})
+  within: IdSchema.describe('For one with "values": the function of the system that says in what a value lies, such as a thread in its channel and a channel in its category. When one of those is on the list, the value may go too.').optional(),
+}).refine(({ of, within }) => within === undefined || of === 'values', { path: ['within'], error: 'Only values of a list can lie in one another. Folders and files do so by themselves.' })
 
 /** Fields that a company has added over there. No description can name them, so the package does. */
 const OwnFieldsSchema = z
@@ -315,6 +317,7 @@ export const ActionDescriptionSchema = z
     docs: link.describe('The page of the vendor about this call.'),
     changes: z.boolean().describe('True when it changes something over there. Only then it can be an action of a package, and else a read.'),
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
+    no_way_back: z.enum(NO_WAY_BACK).describe('Why nothing takes it back, for one with "undo: null". The page of the system says it. "sent": other people have it then. "gone": it takes something away for good. "bin": it lies in the bin of the system, where only a person gets it out. "before": the same action once more, with the values of before. "history": the system keeps the version of before, and a person goes back to it there. "one_way": the system has no way back from there. "by_hand": somebody takes it away over there. "takes_back": it is a way back itself. "spent": what it costs is spent.').optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     unseen: z.union([z.literal(true), z.strictObject({ without: z.array(IdSchema).min(1).max(5) })]).describe('Nobody can see over there afterwards that it was done, also not with a read of this system, or only with a right that a connection for this action need not have. `{ without: [page] }`: only a call in which none of these fields is given, such as a post in the own name of somebody. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     asks_first: AsksFirstSchema.optional(),
@@ -641,6 +644,7 @@ export const AppDescriptionSchema = z
       .optional(),
     parts: z.record(IdSchema, WordsSchema).refine((value) => Object.keys(value).length > 1, { error: 'One heading over everything says nothing. Write two or more, or none.' }).describe('The headings under which the pages show the actions, in this order: { cells: { en: Cells, de: Zellen } }. For a system with many actions.').optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
+    not_here: z.record(IdSchema, WordsSchema).describe('Actions of a sister system that this one offers to no program, each with a sentence that says so and what helps instead. The page of the system shows it, and whoever names such an action reads it.').optional(),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
     starts: z.record(IdSchema, StartDescriptionSchema).optional(),
     older_starts: z.record(IdSchema, z.array(StartDescriptionSchema).min(1)).describe('The same for the starts.').optional(),
@@ -673,6 +677,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (typeof action.unseen === 'object') for (const name of action.unseen.without) if (!Object.hasOwn(input.properties, name)) say(['unseen', 'without'], `The input has no field "${name}".`)
   if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
   if (changes && action.leaves_record !== undefined) say(['leaves_record'], 'It changes something, and what we have done over there stays in the record. Only the answer of a read leaves it.')
+  if (action.no_way_back !== undefined && (!changes || typeof undo === 'string')) say(['no_way_back'], 'This is only for an action that changes something and that nothing takes back.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
   if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
   asksAreRight(action.asks_first ?? [], input, say)
@@ -777,6 +782,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   if ((app.tried_with === 'real_account') !== (app.tried !== undefined)) say(['tried'], app.tried === undefined ? 'Say when somebody saw it work with a real account: { on: 2027-01-04, version: v1 }. "bun run connection:prove" writes it.' : 'Nobody has tried it with a real account, says "tried_with".')
   for (const [index, name] of (app.tried?.without ?? []).entries()) if (!Object.hasOwn(app.actions, name) && !Object.hasOwn(app.starts ?? {}, name)) say(['tried', 'without', index], `There is no action and no start "${name}".`)
   const each = [...Object.entries(app.actions).map(([id, one]) => ({ path: ['actions', id], one })), ...Object.entries(app.older ?? {}).flatMap(([id, olds]) => olds.map((one, index) => ({ path: ['older', id, index], one })))]
+  for (const id of Object.keys(app.not_here ?? {})) if (Object.hasOwn(app.actions, id)) say(['not_here', id], `There is an action "${id}".`)
   if (!app.leaves_record) for (const { path, one } of each) if (one.leaves_record) say([...path, 'leaves_record'], 'Say it for the system first, with the page of the vendor and a sentence for people.')
   for (const { path, names, outputs } of [
     { path: ['leaves_record'], names: app.leaves_record?.stays, outputs: each.filter(({ one }) => !one.changes).map(({ one }) => one.output) },

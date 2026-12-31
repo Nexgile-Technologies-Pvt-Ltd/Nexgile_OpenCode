@@ -29,7 +29,7 @@ import { uploadFile } from './support/meeting.ts'
 import { handbookAnswer, handbookPdf, pageOf, rulesOf, type HandbookRule } from './support/old-handbook.ts'
 import { POLICY_FILE, POLICY_PROGRAM, sampledSystem, type SampledArea } from './support/rule-samples.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
-import { firstUserText, stepOf } from './support/run-thread.ts'
+import { firstUserText, hasOpenedPull, stepOf } from './support/run-thread.ts'
 import { collabStatus, editorContent, pasteHtml, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, expect, openShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -99,6 +99,8 @@ function builds(body: unknown): FakeTurn {
     `printf 'The first reminder goes out after 21 days.\\n\\nCloses ${KEY}-1\\n' | gh pr create --base main --head ${branch} --title '${KEY}-1: First reminder after 21 days' --body-file -`,
   ]
   const step = stepOf(body)
+  // spoken to once more after its work, for instance about the merge, it opens no second pull request from the same branch
+  if (step === 0 && hasOpenedPull(body)) return { content: 'The pull request is there already.' }
   if (step < commands.length) return { toolCalls: [{ name: bash, arguments: { command: commands[step]! } }] }
   if (step === commands.length) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The first reminder goes out after 21 days.', did: 'Changed the number, opened the pull request.' } }] }
   return { content: 'Reported.' }

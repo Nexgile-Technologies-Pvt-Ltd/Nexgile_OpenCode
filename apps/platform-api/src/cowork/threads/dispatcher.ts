@@ -175,6 +175,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       openPullRequest: row.openPullRequest,
       ...(row.sources ? { sources: row.sources } : {}),
       ...(PLAN_DOORS.has(row.door) ? { tellPlan: true } : {}),
+      ...(row.measured ? { tellMeasured: true } : {}),
       // AUT-6: no secret besides these, and no command besides these and those that every thread that only reads may run
       ...(row.alarmRules ? { secrets: row.alarmRules.secrets, ...(row.alarmRules.looks ? { tellIncident: true, readCommands: row.alarmRules.readCommands } : {}) } : {}),
     },

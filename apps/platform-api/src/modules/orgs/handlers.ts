@@ -17,6 +17,10 @@
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
  * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
+ * GET    /api/v1/orgs/:orgId/settings/language              orgs.language.get         org.read (EVR-5)
+ * PUT    /api/v1/orgs/:orgId/settings/language              orgs.language.set         org.update (EVR-5)
+ * GET    /api/v1/orgs/:orgId/settings/file-limit            orgs.fileLimit.get        org.read (SHW-8)
+ * PUT    /api/v1/orgs/:orgId/settings/file-limit            orgs.fileLimit.set        org.update (SHW-8)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/accept-one-by-one     orgs.acceptOneByOne.get     org.read (BIG-3)
@@ -74,6 +78,7 @@ import { notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notificati
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
+import { fileLimitOf } from '../file-transfers/limit.ts'
 import { decodeCursor, foldedName, notTheirsToGive, OrgStore, type InvitationRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -118,6 +123,10 @@ export function orgHandlers(
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
   'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
+  'orgs.language.get': HandlerDef<Routes['orgs.language.get']>
+  'orgs.language.set': HandlerDef<Routes['orgs.language.set']>
+  'orgs.fileLimit.get': HandlerDef<Routes['orgs.fileLimit.get']>
+  'orgs.fileLimit.set': HandlerDef<Routes['orgs.fileLimit.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.acceptOneByOne.get': HandlerDef<Routes['orgs.acceptOneByOne.get']>
@@ -133,6 +142,8 @@ export function orgHandlers(
   'orgs.members.list': HandlerDef<Routes['orgs.members.list']>
   'orgs.members.update': HandlerDef<Routes['orgs.members.update']>
   'orgs.members.remove': HandlerDef<Routes['orgs.members.remove']>
+  'orgs.members.createdAccess': HandlerDef<Routes['orgs.members.createdAccess']>
+  'orgs.members.withdrawAccess': HandlerDef<Routes['orgs.members.withdrawAccess']>
   'orgs.invitations.create': HandlerDef<Routes['orgs.invitations.create']>
   'orgs.invitations.list': HandlerDef<Routes['orgs.invitations.list']>
   'orgs.invitations.starts': HandlerDef<Routes['orgs.invitations.starts']>
@@ -329,6 +340,40 @@ export function orgHandlers(
       },
     },
 
+    // EVR-5: the language of whoever chose none
+    'orgs.language.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { language: await store.language(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.language.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language, body.was) }
+      },
+    },
+
+    // SHW-8: the largest file that a person may put into a workspace
+    'orgs.fileLimit.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx) => fileLimitOf(orgScope(ctx).tx, deps.config.fileTransfers.uploadMaxMb),
+    },
+
+    'orgs.fileLimit.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      handle: (ctx, { body }) => store.setFileLimit(orgScope(ctx).tx, actorOf(ctx), body, deps.config.fileTransfers.uploadMaxMb),
+    },
+
     // DRD-9: whether a knowledge file with a secret is refused or read without that line
     'orgs.refuseSecretFiles.get': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
@@ -511,6 +556,33 @@ export function orgHandlers(
       },
     },
 
+    'orgs.members.createdAccess': {
+      authz: { action: 'member.remove', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const { tx } = orgScope(ctx)
+        const left = await store.listMemberCreatedAccess(tx, params.userId)
+        // Somebody who has gone is known here by what they left. Of an id of another organisation, or one that nobody has, there is nothing to say (#2422)
+        const isNothing = left.taskStarts.length + left.invitations.length + left.alarms.length === 0
+        if (isNothing && (await store.member(tx, params.userId)) === null) throw new ApiError('not_found')
+        return left
+      },
+    },
+
+    'orgs.members.withdrawAccess': {
+      authz: { action: 'member.remove', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        await store.withdrawMemberCreatedAccess(tx, actorOf(ctx), params.userId, body)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return store.listMemberCreatedAccess(tx, params.userId)
+      },
+    },
+
     'orgs.invitations.create': {
       authz: { action: 'member.invite', orgFrom: 'params.orgId' },
       rateLimit: INVITES,
@@ -675,5 +747,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.rights ? { rights: m.rights } : {}),
     })),
     currentOrgId,
+    /** EVR-5: for `myLanguages`; no part of the answer. */
+    standards: memberships,
   }
 }

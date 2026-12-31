@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, howBad, isLowResult, namesOf, newlyCritical, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, howBad, isLowResult, namesOf, newlyCritical, placeOfLimit, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -51,9 +51,9 @@ describe('beside the name of an agent', () => {
 
 test('a warning says why, and the morning on which somebody was told', () => {
   const days = [day('2026-12-20', { warned: 'under' }), day('2026-12-23', { warned: 'fell' }), day('2026-12-25', { warned: 'under' }), day('2026-12-27')]
-  expect(warningText(en, under, days)).toBe('Warning sent on 26 Dec: under 4.0 for 2 days')
+  expect(warningText(en, under, days)).toBe('Warning sent on 26 Dec: 3.6 in the last 2 days, under 4.0')
   expect(warningText(en, fell, days)).toBe('Warning sent on 24 Dec: −0.5 since release 1.8.0')
-  expect(warningText(de, { ...under, days: 1 } as Warning, days)).toBe('Warnung am 26. Dez. gesendet: seit 1 Tag unter 4,0')
+  expect(warningText(de, { ...under, days: 5 } as Warning, days)).toBe('Warnung am 26. Dez. gesendet: 3,6 in den letzten 5 Tagen, unter 4,0')
   // longer ago than the days that are shown
   expect(warningText(en, fell, [day('2026-12-27')])).toBe('Warning: −0.5 since release 1.8.0')
   // what a package calls its release does not turn the line around
@@ -85,6 +85,19 @@ test('no two names of releases stand on each other above the chart, also when th
   expect(at(0.9, 0.97)).toEqual([['0.9', true, 2]])
   expect(at(0.6, 0.95, 0.99)).toEqual([['0.6', false, 1], ['0.95', true, 2]])
   expect(at()).toEqual([])
+})
+
+test('no score runs through the name of the limit', () => {
+  const at = (scores: Array<number | null>) => { const { isAtStart, isAbove } = placeOfLimit(scores, 4); return `${isAtStart ? 'start' : 'end'}, ${isAbove ? 'above' : 'below'}` }
+  expect(at([5, 5, 5, 5, 5, 5, 5, 5])).toBe('end, below')
+  expect(at([5, 5, 5, 5, 5, 5, 3, 2])).toBe('end, above')
+  // it fell in these days: the name goes where the agent did well before, or where there is nothing yet
+  expect(at([5, 5, 5, 5, 5, 5, 5, 1])).toBe('start, below')
+  expect(at([null, null, 5, 5, 5, 5, 5, 1])).toBe('start, below')
+  expect(at([1, 2, 5, 5, 5, 5, 5, 1])).toBe('start, above')
+  // it goes up and down all the time: there is no better place
+  expect(at([1, 5, 1, 5, 1, 5, 1, 5])).toBe('end, above')
+  expect([at([]), at([null]), at([3]), at([4])]).toEqual(['end, below', 'end, below', 'end, above', 'end, below'])
 })
 
 test('a release stands where its hour is, by the clock of the area, also on the day on which the clock changes', () => {

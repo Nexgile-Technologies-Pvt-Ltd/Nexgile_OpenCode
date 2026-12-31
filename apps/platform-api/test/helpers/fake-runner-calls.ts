@@ -71,7 +71,7 @@ export function createFakeRunnerCalls(options: { services?: Readonly<Record<stri
   const open = new Set<OpenSubscription>()
 
   const callRunner: CallRunner = async <T,>(target: RunnerCallTarget, channel: string, args: readonly unknown[], opts: Parameters<CallRunner>[3]): Promise<T> => {
-    checkPlatformCall(services, String(opts.service), channel, 'channel', opts.actingFor)
+    checkPlatformCall(services, String(opts.service), channel, 'channel', opts.actingFor, args)
     const call: RecordedCall = {
       kind: 'call',
       target: { orgId: target.orgId, workspaceId: target.workspaceId },

@@ -37,12 +37,22 @@ export function placeLabelOf(written: string): PlaceKind | null {
   return null
 }
 
+/** `Box 7. Last occupation: signalwoman. Town: Leeds.`: fields one behind the other in one line. */
+const IN_A_LINE = /(?<=^|[.;,|/] |\n)(\p{L}[\p{L} ]{2,30}): ([^\n.;,:|/]{3,60})(?=[.;,|/\n]|$)/gu
+
+const isValue = (value: string): boolean =>
+  value.length > 2 && value.length <= 80 && value.split(/\s+/).length <= 7 && /\p{L}{2}/u.test(value) && !/[[\]{}<>?!]|\p{Ll}[.] \p{Lu}/u.test(value) && !EMPTY.test(value.trim())
+
 export function* labelledPlacesIn(text: string): Generator<LabelledPlace> {
   if (!/[:=|;\t<]|,.*\n/.test(text)) return
   for (const { what, start, end } of labelledIn(text, placeLabelOf)) {
     const value = text.slice(start, end)
     // a sentence behind `Land:` can hold anything, and a code such as `DE` is no word
-    if (value.length < 3 || value.length > 80 || value.split(/\s+/).length > 7 || !/\p{L}{2}/u.test(value) || /[[\]{}<>?!]|\p{Ll}[.] \p{Lu}/u.test(value) || EMPTY.test(value.trim())) continue
-    yield { kind: what, start, end }
+    if (isValue(value)) yield { kind: what, start, end }
+  }
+  for (const { 0: all, 1: label, 2: value, index } of text.matchAll(IN_A_LINE)) {
+    const kind = placeLabelOf(label!)
+    const start = index + all.length - value!.length
+    if (kind && isValue(value!)) yield { kind, start, end: start + value!.trimEnd().length }
   }
 }

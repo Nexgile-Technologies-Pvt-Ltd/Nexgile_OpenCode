@@ -169,6 +169,9 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.file.STAT]: firstArg,
   [RPC_CHANNELS.file.READ_ATTACHMENT]: firstArg,
   [RPC_CHANNELS.file.OFFICE_PREVIEW]: firstArg,
+  // SHW-8: the folder that a file from the person's computer is added to
+  [RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE]: field(1, 'folder'),
+  [RPC_CHANNELS.file.IMPORT_TRANSFER]: field(1, 'folder'),
   [RPC_CHANNELS.shell.OPEN_FILE]: firstArg,
   [RPC_CHANNELS.shell.SHOW_IN_FOLDER]: firstArg,
   [RPC_CHANNELS.fs.SEARCH]: firstArg,
@@ -179,6 +182,8 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.workbench.EXPLORER_STATUS]: firstArg,
   [RPC_CHANNELS.workbench.SEARCH_TEXT]: searchArgs,
   [RPC_CHANNELS.workbench.REPLACE_TEXT]: searchArgs,
+  // SHW-7: what an editor asks a suggestion for, and the other files that go with it
+  [RPC_CHANNELS.workbench.COMPLETE_CODE]: both(field(0, 'root'), field(0, 'path'), field(0, 'open')),
   // Git in a folder: fileDiff shows an untracked file's text, init and stage would take in any folder
   [RPC_CHANNELS.sourceControl.STATUS]: firstArg,
   [RPC_CHANNELS.sourceControl.INIT]: firstArg,

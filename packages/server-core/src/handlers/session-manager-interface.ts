@@ -31,8 +31,10 @@ import type {
   SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { ChatNow } from '../sessions/session-manager/all-work'
+import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
 import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
@@ -188,6 +190,10 @@ export interface ISessionManager {
   /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
   chatsNow?(workspaceId: string): ChatNow[]
   onChatEvent?(listener: () => void): () => void
+  /** SHW-4: a chat that is shared alone, for its runner; whether its last turn answered a reader; and a reader's answer to what it asks (false: not any more). */
+  chatToShare?(workspaceId: string, sessionId: string): ReturnType<typeof import('../sessions/session-manager/shared-chats').chatToShare>
+  lastTurnOfReader?(sessionId: string): { mayChange: boolean } | null
+  answerOfReader?(sessionId: string, requestId: string, answer: { text: string } | { choices: string[][] }, by: ChatReader): boolean
   getSession(sessionId: string): Promise<Session | null>
   /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
   setWork?(sessionId: string, work: SessionWork): void
@@ -219,6 +225,8 @@ export interface ISessionManager {
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13). */
+  setCloudSignInHost?(host: CloudSignInHost | null): void
   /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
   setOwnSignInsHost?(host: OwnSignInsHost | null): void
   /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
@@ -281,6 +289,10 @@ export interface ISessionManager {
   setSessionSupervised(sessionId: string, enabled: boolean): void
   /** What the chat may cost, in US dollars; null takes the limit away. */
   setSessionCostLimit(sessionId: string, usd: number | null): void
+  /** CLI-1: the environment of the shell that the chat is used from, for its agent's commands. False when there is no such chat. */
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean
+  /** CLI-1: how often the model may be asked in this chat from now on; null takes the limit away. */
+  setStepLimit(sessionId: string, steps: number | null): boolean
   /** AUT-5: whether `usd` lets a chat that a task started cost more than now. */
   isAboveTaskLimit?(sessionId: string, usd: number | null): boolean
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
@@ -718,6 +730,8 @@ export interface RunScheduledTaskResult {
   continued?: true
   /** The same start had its run already */
   repeated?: true
+  /** AUT-3: the same event of GitHub starts the task on its other way at this moment: ask again */
+  underWay?: true
 }
 
 /**

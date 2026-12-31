@@ -1,0 +1,7 @@
+{
+  "name": "@courier/parcels",
+  "version": "4.2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "start": "node --experimental-strip-types src/server.ts", "test": "node --test --experimental-strip-types", "migrate": "node --experimental-strip-types tools/migrate.ts" }
+}

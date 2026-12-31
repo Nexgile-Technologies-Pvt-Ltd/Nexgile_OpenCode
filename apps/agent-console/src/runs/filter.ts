@@ -34,7 +34,7 @@ export const NONE = '-'
 /** So many values one field can have. */
 export const MOST_VALUES = 50
 /** What stands in the record of a run. */
-export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
+export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
 /** What a run has when one of the numbers above the list is counted from it. */
 export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file'] as const satisfies ReadonlyArray<Asked['has']>
 /** The time beside which the numbers stand: the one right before, or the same days a year ago. */

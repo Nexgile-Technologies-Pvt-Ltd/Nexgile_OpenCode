@@ -24,6 +24,12 @@ const DOOR = process.env.NEXGILE_BOX_DOOR ?? '127.0.0.1:8118'
 /** Nobody listens there. */
 const NOWHERE = '127.0.0.1:9'
 const PROGRAM = process.env.NEXGILE_BOX_BROWSER ?? '/usr/bin/chromium-headless-shell'
+/**
+ * The browser runs elsewhere, in an account of the customer, and this is the line to it on this machine (APP-4, #2149). At its other end stands what is the
+ * door and the network of a box here: packages/agent-runtime/src/outside-places/browserbase/wall.ts.
+ */
+export const ELSEWHERE = process.env.NEXGILE_BROWSER_LINE ?? null
+const LINE_MS = 30_000
 
 /** Until a site answers, and then until its page is there. A page without an end is taken as it stands. */
 export const PAGE_MS = 20_000
@@ -104,6 +110,7 @@ function trust(file: string): void {
 
 /** The browser, whose every line goes to the door of the box. `more`: what this one is started with beside that. */
 export function launch(downloadsPath?: string, more: readonly string[] = []): Promise<Browser> {
+  if (ELSEWHERE !== null) return chromium.connectOverCDP(ELSEWHERE, { timeout: LINE_MS })
   if (process.env.NODE_EXTRA_CA_CERTS) trust(process.env.NODE_EXTRA_CA_CERTS)
   return chromium.launch({
     executablePath: PROGRAM,

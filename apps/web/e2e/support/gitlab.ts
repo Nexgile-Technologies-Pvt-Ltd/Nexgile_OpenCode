@@ -99,6 +99,16 @@ export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pat
   })
 }
 
+/**
+ * A project of the test's own in the group that the group token reaches, with one commit on `main`. A test that pushes takes one: what
+ * another test pushes into `FAKE_GITLAB_PROJECT` at the same moment moves the branch under it.
+ */
+export async function ownGitlabProject(name: string): Promise<{ id: number; path: string }> {
+  const { status, body } = await fakeGitlabRequest('POST', '/_dev/project', { body: { project: `acme/platform/${name}-${randomBytes(4).toString('hex')}` } })
+  if (status !== 200) throw new Error(`the fake GitLab makes no project for ${name}: ${status}`)
+  return body as { id: number; path: string }
+}
+
 /** Whether the stack's fake GitLab answers its health check over HTTPS with its own certificate. */
 export async function fakeGitlabAnswers(options: { base?: string; files?: FakeGitLabFiles } = {}): Promise<boolean> {
   try {

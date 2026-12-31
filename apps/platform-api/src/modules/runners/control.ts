@@ -74,6 +74,7 @@ import {
   type CredentialRow,
 } from './credentials.ts'
 import { secretsOf } from '../rule-sets/hold.ts'
+import { cloudSignInsVersion } from '../cloud-sign-ins/tokens.ts'
 import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
@@ -285,8 +286,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       id: w.id,
       orgId: w.org_id,
       name: w.name,
-      // To a runner, Studio's assistant (STU-3) and the automatic review (PRQ-1) are platform agents like the project's: a workspace that nobody opens.
-      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
+      // To a runner, Studio's assistant (STU-3), the automatic review (PRQ-1) and the code index (WIS-1) are platform agents like the project's: a workspace that nobody opens.
+      kind: isAgentWorkspace(w.kind) || w.kind === 'code_index' ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),
@@ -398,6 +399,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         )
         const containers = await o.containers?.(tx)
         const rules = await rulesVersion(tx, row.homeWorkspaceId)
+        const cloudSignIns = await cloudSignInsVersion(tx, row.homeWorkspaceId)
         const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
         return {
           answer: {
@@ -409,6 +411,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
             ...(containers ? { containers } : {}),
             ...(rules !== undefined ? { rulesVersion: rules } : {}),
+            ...(cloudSignIns !== undefined ? { cloudSignInsVersion: cloudSignIns } : {}),
           },
         }
       },
@@ -497,7 +500,9 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
         // CTL-6: the runner fetches the sets of rules again when it differs
         const rules = await rulesVersion(tx, p.homeWorkspaceId)
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        // MCH-13: the runner takes its tokens for clouds away, or asks for them again, when it differs
+        const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -521,6 +526,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
       ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
       ...(out.rules !== undefined ? { rulesVersion: out.rules } : {}),
+      ...(out.cloudSignIns !== undefined ? { cloudSignInsVersion: out.cloudSignIns } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
       ...(out.people ? { people: out.people } : {}),
     }

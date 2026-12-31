@@ -183,7 +183,7 @@ export function pagesReader(calls: GraphCalls, { siteId }: PagesSettings): Sourc
       const page = await calls.get(`${pageAt(item.externalId)}/microsoft.graph.sitePage?$expand=canvasLayout`, one, signal)
       const problem = problemOf(page)
       if (problem) throw new ConnectorError(problem)
-      return { body: new Blob([pageHtml(page)]).stream(), version: versionOf(page), modifiedAt: momentOf(page.lastModifiedDateTime), modifiedBy: changedBy(page) }
+      return { body: new Blob([pageHtml(page)]).stream(), version: versionOf(page), modifiedAt: momentOf(page.lastModifiedDateTime), createdAt: momentOf(page.createdDateTime), modifiedBy: changedBy(page) }
     },
 
     whyGone: ({ externalId }, { signal }) => wentWhere(calls, `${pageAt(externalId)}?$select=id`, siteId, signal, null),

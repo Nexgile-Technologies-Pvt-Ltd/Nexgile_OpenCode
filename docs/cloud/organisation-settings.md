@@ -13,11 +13,11 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 
 | Group | Pages |
 |---|---|
-| Organisation | Setup, General, Data |
+| Organisation | Setup, General, Languages, Data |
 | People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
-| Security | Rule sets, Sign-in and data, Secrets, Network access, API tokens, Audit log |
+| Security | Rule sets, Sign-in and data, Secrets, Cloud sign-in, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
 
 A group without a page that your role can see is not shown.
@@ -28,6 +28,7 @@ A group without a page that your role can see is not shown.
 |---|---|---|---|---|
 | Setup | what is left to set up; hand a step over to a colleague ([setup.md](setup.md)) | as owner, without the company sign-in | not shown | not shown |
 | General | change, transfer, delete | change | read only | read only |
+| Languages | the language that new people start with, and how far each language is translated and read ([translations.md](../translations.md)); behind the switch `cloud.languages` | as owner | read only | read only |
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
@@ -51,8 +52,11 @@ A group without a page that your role can see is not shown.
 | Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
+| Cloud sign-in | which work gets a token for your own cloud account, the steps there, and a check ([cloud-sign-in.md](cloud-sign-in.md)); behind the switch `cloud.identity_tokens` | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
 | Previews | the apps of workspaces that are open to others, with who came; end them; who may share with whom, and for how long (behind the switch `cloud.previews`) | as owner | not shown | not shown |
+| Published pages | how far people may publish creations, for how long, and whether a page may ask an AI model (behind the switch `cloud.published_creations`) | as owner | not shown | not shown |
+| Shared chats | how far people may share a single chat with others of the organisation (behind the switch `cloud.shared_chats`) | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
@@ -218,6 +222,9 @@ Every member sees the Git accounts the organisation's workspaces use, with their
   account under **Account**, **Git accounts**. At a server that is not GitHub, people can do that once an Owner or Admin entered an application under **Sign-in at your
   other Git servers**. **The last commits of your agents** below it shows the name that each one got, and why our bot's stands there.
   [What is kept of a person, and how it ends](../security/person-git-tokens.md).
+- **Index of your code** (where it is turned on): of which commit the platform has an index of each repository, how old and how large it is, and why one is
+  missing. Every member sees the repositories that they may open; owners and admins build one now, remove one, and choose whether all repositories
+  are in it ([the code index on the platform](code-index-on-the-platform.md#the-page-settings-git-index-of-your-code)).
 - **Signed commits** (where it is turned on): a key with which every commit of your agents is signed, so that your Git server shows it as verified. Every member sees its public
   half; Owners and Admins make, check and change it. [How to turn it on](signed-commits.md).
 
@@ -411,7 +418,8 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 ## Settings that are kept in code
 
 A program with an API token can read and write what these pages set ([settings through the API](settings-api.md)), while the switch
-`cloud.settings_api` is on. The audit log names the token of each change.
+`cloud.settings_api` is on. The audit log names the token of each change. With files of Terraform or OpenTofu a plan shows a change before
+it is made ([settings as code](settings-as-code.md)).
 
 ## Knowledge, Connections and Files nobody can read
 

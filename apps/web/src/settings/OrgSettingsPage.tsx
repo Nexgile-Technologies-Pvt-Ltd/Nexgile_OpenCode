@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
+  Globe, KeyRound, Languages, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -36,14 +36,15 @@ import { useGroupsOn } from '../studio/gaps'
 import { useHandedStep } from '../setup-step/use-handed-step'
 import { WayBack } from './components/WayBack'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
-import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading, UnderHeading } from './components/SettingsPageHeading'
+import { KeptInCode } from './kept-in-code/KeptInCode'
 import { orgSettingsRegistry } from './pages'
 import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath, type OrgSettingsPageDef } from './registry'
 
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
+  setup: ListChecks, general: Settings2, languages: Languages, data: Database, members: Users, guests: UserRoundPlus, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
@@ -109,7 +110,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />
+    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {

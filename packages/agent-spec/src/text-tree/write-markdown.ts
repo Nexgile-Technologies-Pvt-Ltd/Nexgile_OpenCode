@@ -1,5 +1,5 @@
 /** The tree as Markdown. Whoever reads it again with `treeOf` gets the same tree: what somebody typed never becomes a sign of Markdown. */
-import { treeOf } from './read-markdown.ts'
+import { isAddress, treeOf } from './read-markdown.ts'
 import { type Block, type Inline, inlineOf, type ListItem, PART, partText, plainOf, SEPARATOR } from './tree.ts'
 
 export const markdownOf = (blocks: readonly Block[]): string => blocksText(blocks)
@@ -33,7 +33,14 @@ function blockText(block: Block, isOther: boolean): string {
       const fence = '`'.repeat(longest + 1)
       return `${fence}${/^[^\s`]+$/.test(block.language ?? '') ? block.language : ''}\n${block.text}${block.text === '' ? '' : '\n'}${fence}`
     }
-    case 'quote': return blocksText(block.blocks).split('\n').map((line) => (line === '' ? '>' : `> ${line}`)).join('\n')
+    case 'quote': {
+      const { box } = block
+      if (box?.kind === 'fold') return `<details><summary>${escapedTitle(box.title)}</summary>\n\n${[blocksText(block.blocks), '</details>'].filter((one) => one !== '').join('\n\n')}`
+      const title = box === undefined ? '' : `[!${box.tone.toUpperCase()}]${box.title === null ? '' : ` ${lineText([{ kind: 'text', text: box.title.replace(/\s+/g, ' ') }], ' ')}`}`
+      // a second paragraph after an empty one would not stand in the same line as the sign
+      const inside = blocksText(block.blocks)
+      return `${title}${title !== '' && inside !== '' ? (block.blocks[0]!.kind === 'paragraph' ? '\n' : '\n\n') : ''}${inside}`.split('\n').map((line) => (line === '' ? '>' : `> ${line}`)).join('\n')
+    }
     case 'list': {
       const items = block.items.map((item, index) => itemText(item, block.isNumbered ? `${block.from + index}${isOther ? ')' : '.'}` : isOther ? '*' : '-'))
       return items.join(items.some((item) => item.includes('\n\n')) ? '\n\n' : '\n')
@@ -43,6 +50,9 @@ function blockText(block: Block, isOther: boolean): string {
     case 'part': return partText(block)
   }
 }
+
+/** Between two tags stands no Markdown. */
+const escapedTitle = (title: string): string => title.replace(/\s+/g, ' ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 function itemText({ blocks, done }: ListItem, sign: string): string {
   const box = done === null || blocks[0]?.kind !== 'paragraph' ? '' : done ? '[x] ' : '[ ] '
@@ -69,7 +79,7 @@ function lineText(inside: readonly Inline[], newLine: '\n' | ' ' | '<br>'): stri
 
 type Text = Extract<Inline, { kind: 'text' }>
 /** What stands around some letters. A link goes on the outside when it is as long as the others. */
-const AROUND = ['link', 'strong', 'em', 'struck', 'underlined', 'sub', 'sup'] as const
+const AROUND = ['link', 'strong', 'em', 'struck', 'underlined', 'sub', 'sup', 'picture'] as const
 type Around = (typeof AROUND)[number]
 const SIGNS: Partial<Record<Around, string>> = { strong: '**', em: '*', struck: '~~' }
 const TAG: Partial<Record<Around, string>> = { underlined: 'u', sub: 'sub', sup: 'sup' }
@@ -173,6 +183,10 @@ class Line {
       this.put(`</${tag}>`)
       return
     }
+    if (name === 'picture') {
+      for (const { picture = '', text } of pieces) this.put(`![${new Line(this.newLine).write([{ kind: 'text', text: text.replace(/\s+/g, ' ') }]).replaceAll('[', '&#91;').replaceAll(']', '&#93;')}](${addressText(isAddress(picture) ? picture : picture.replaceAll('%', '%25'), this.inTable)})`)
+      return
+    }
     const { link = '' } = pieces[0]!
     const bare = pieces.length === 1 && !AROUND.some((one) => one !== 'link' && !done.has(one) && pieces[0]![one]) && !pieces[0]!.code ? pieces[0]!.text : null
     if (bare !== null && (bare === link || `mailto:${bare}` === link) && /^[^\s<>&|\\]+$/.test(bare)) return this.put(`<${bare}>`)
@@ -228,7 +242,7 @@ class Line {
         case '<': return right === '' || !isRoom(right) ? '\\<' : sign
         case '&': return /^&(?:\w+|#\w+);/.test(rest) || (at === line.length - 1 && next !== undefined) ? '&amp;' : sign
         // marked takes "\\[" back in the words of a link, and then finds another link in them
-        case '[': return inLink ? '&#91;' : (rest.startsWith('[[') && new RegExp(`^${PART.source}`).test(rest)) || (at === 0 && /^\[[ x]\](?:\s|$)/i.test(rest)) ? '\\[' : sign
+        case '[': return inLink ? '&#91;' : (rest.startsWith('[[') && new RegExp(`^${PART.source}`).test(rest)) || (at === 0 && /^\[(?:[ x]\](?:\s|$)|![a-z]+\])/i.test(rest)) ? '\\[' : sign
         case ']': return inLink ? '&#93;' : right === '(' || at === line.length - 1 ? '\\]' : sign
         case '!': return at === line.length - 1 && next !== undefined ? '\\!' : sign
         case '|': return this.inTable ? '\\|' : sign

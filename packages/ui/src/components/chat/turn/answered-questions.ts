@@ -7,6 +7,7 @@
  * `<user_message>`), `ask_questions` and Claude's `AskUserQuestion` (several; answers come back
  * as `"question"="answer"` pairs). A question nobody answered (stopped, dismissed) has no card.
  */
+import { answeredBy } from '@nexgile/shared/threads/shared-chat'
 import type { ActivityItem } from '../TurnCard'
 
 export interface AnsweredQuestion {
@@ -32,6 +33,9 @@ function jsonString(text: string): string | null {
     return null
   }
 }
+
+/** SHW-4: who answered, when it was somebody with whom this chat is shared alone. */
+export const answeredByGuest = (activity: ActivityItem): string | null => answeredBy(activity.content ?? '')
 
 /** The questions a finished question call asked and what the person answered; null when unanswered */
 export function answeredQuestions(activity: ActivityItem): AnsweredQuestion[] | null {

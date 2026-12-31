@@ -7,7 +7,8 @@
  *   read, and names no chat.
  * - EAS-2: an answer to a question of the agent stands under its question, and only the last one to each question counts. "I do not know",
  *   "Decide for me" and a question for somebody else are no answers, so nothing rests on them. Whoever names an answer as a source may name one
- *   of any chat of theirs in the project (`cards`): every guided way asks before it writes.
+ *   of any chat of theirs in the project (`cards`): every guided way asks before it writes. So is what they wrote there themselves (WLK-1): "the caretaker
+ *   gives out new PINs" changes four pages, and each of them says who asked for it. Not what an automation or a long run wrote in their name.
  * - Who reads the tree reads the project's pages and its description, so nothing in it is closed to them.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -101,7 +102,7 @@ export async function writtenForProduct(tx: OrgTx, who: { userId: string; projec
       from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
         left join spec_agent_chat_messages a on a.org_id = m.org_id and a.chat_id = m.chat_id and a.id = (m.answers ->> 'messageId')::uuid
       where m.org_id = ${tx.orgId} and c.project_id = ${who.projectId} and c.user_id = ${who.userId} and c.deleted_at is null and m.role = 'person' and btrim(m.text) <> ''
-        and ((${cards} and m.answers is not null) or exists (select 1 from spec_agent_chat_messages s join spec_documents d on d.org_id = s.org_id and d.id = any(s.skill_ids)
+        and ((${cards} and (m.answers is not null or (c.automation_message_id is null and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)))) or exists (select 1 from spec_agent_chat_messages s join spec_documents d on d.org_id = s.org_id and d.id = any(s.skill_ids)
           where s.org_id = c.org_id and s.chat_id = c.id and d.project_id = ${who.projectId} and d.skill_source = ${GET_STARTED}))
       order by m.created_at desc, m.id desc limit ${MESSAGES}`
     const said = saidIn(rows)

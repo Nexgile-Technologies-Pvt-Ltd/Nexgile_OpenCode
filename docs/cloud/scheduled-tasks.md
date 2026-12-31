@@ -108,4 +108,6 @@ Runs started by a GitHub event (a task's GitHub trigger) come from the event wat
 held by `cloud.tasks.start`.
 
 A GitHub event can start a task only in a workstream whose repository is on GitHub. For a repository of GitLab, Bitbucket
-or Azure DevOps, a task with such a trigger is not saved, and the form says why.
+or Azure DevOps, a task with such a trigger is not saved, and the form says why. The page of a saved task has triggers
+for every connected Git host, which also start it while the workspace sleeps, where the switch `cloud.task_starts` is on:
+[Events of a Git host](start-a-task.md#events-of-a-git-host). When a task has both kinds, an event that both see starts it once.

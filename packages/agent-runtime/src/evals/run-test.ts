@@ -67,6 +67,8 @@ async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { 
     for (const connection of connectionsOf(pkg, test)) {
       // what the test answers itself is not there for anybody
       if (recorded.has(connection)) continue
+      const noWay = bench.whyNoWay?.(connection) ?? null
+      if (noWay !== null) throw new CannotTest('no_way', noWay)
       const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }

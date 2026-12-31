@@ -1,0 +1,54 @@
+/**
+ * What the program for the terminal asks of the engine of this computer (CLI-1, docs/terminal/README.md). Everything else it does with the
+ * channels that the desktop app has. Local only: a cloud workspace has no shell of a person.
+ */
+import { z } from 'zod'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+
+export const HANDLED_CHANNELS = [RPC_CHANNELS.terminalProgram.SHELL, RPC_CHANNELS.terminalProgram.HAND_OVER] as const
+
+const SessionId = z.string().min(1).max(200)
+/** Linux gives a program 2 MB for its arguments and its environment together. */
+const ShellEnv = z.record(z.string().max(1_000), z.string().max(262_144)).refine((env) => Object.keys(env).length <= 10_000)
+
+const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional() })
+
+/** By client: how to stop the chats that work only as long as it is there (`-p`, whose reader is gone when its program was ended). */
+const runsOfClients = new Map<string, Map<string, () => void>>()
+
+/** The client is gone, however it ended: nobody is there to read what its runs write, and they would go on to cost money. */
+export function endRunsOfClient(clientId: string): void {
+  const runs = runsOfClients.get(clientId)
+  runsOfClients.delete(clientId)
+  for (const stop of runs?.values() ?? []) stop()
+}
+
+/** Chats that work at the moment, by their names. Empty: the engine ends now and the one who asked may take its place. */
+export interface HandOverAnswer {
+  working: Array<{ id: string; name: string }>
+}
+
+export function registerTerminalProgramHandlers(server: RpcServer, deps: HandlerDeps): void {
+  server.handle(RPC_CHANNELS.terminalProgram.SHELL, async (ctx, sessionId: unknown, env: unknown, options: unknown): Promise<boolean> => {
+    const id = SessionId.parse(sessionId)
+    const { endsWithClient, maxSteps } = ShellOptions.parse(options ?? {})
+    if (!deps.sessionManager.setSessionShellEnv(id, ShellEnv.parse(env))) return false
+    deps.sessionManager.setStepLimit(id, maxSteps ?? null)
+    if (endsWithClient) {
+      const runs = runsOfClients.get(ctx.clientId) ?? new Map<string, () => void>()
+      runsOfClients.set(ctx.clientId, runs.set(id, () => {
+        deps.sessionManager.cancelProcessing(id).catch((error: unknown) => {
+          deps.platform.logger.warn(`[terminal] Could not stop ${id} after its program ended: ${error instanceof Error ? error.message : String(error)}`)
+        })
+      }))
+    }
+    return true
+  })
+
+  server.handle(RPC_CHANNELS.terminalProgram.HAND_OVER, async (_ctx, isStopping: unknown): Promise<HandOverAnswer> => {
+    if (!deps.handOver) throw new Error('This engine makes no room for another one.')
+    return deps.handOver(isStopping === true)
+  })
+}

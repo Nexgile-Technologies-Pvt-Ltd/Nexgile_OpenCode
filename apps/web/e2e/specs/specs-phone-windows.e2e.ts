@@ -16,7 +16,7 @@ import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { connectModel } from './support/connect-model.ts'
 import { openStill } from './support/measure.ts'
-import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { expect, isInDepth, specsPaths, test } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
 
 const OVER = 'dialog[open], [role="dialog"], [role="menu"], [role="listbox"]'
@@ -169,9 +169,10 @@ test('on a phone the menu of the project closes by its X, the side tabs are made
   const agent = page.locator('[data-agent-drawer]').filter({ visible: true })
   await open.tap()
   const tabs = page.locator('[data-frame-tab]').filter({ visible: true })
-  await expect(tabs).toHaveCount(4)
   // the agent is the last of them, and stays open
-  for (const which of ['comments', 'connections', 'history', 'agent']) {
+  const all = [...((await isInDepth(shop.team)) ? ['depth'] : []), 'comments', 'connections', 'history', 'agent']
+  await expect(tabs).toHaveCount(all.length)
+  for (const which of all) {
     await page.locator(`[data-frame-tab="${which}"]`).tap()
     await expect(page.locator(`[data-frame-tab="${which}"]`)).toHaveAttribute('aria-selected', 'true')
     if (which === 'agent') await expect(agent.locator('[data-chat-question]')).toBeVisible()

@@ -1001,7 +1001,15 @@ test('messages and dates: Discord and Calendly with a key, only into the channel
   await form('discord', 'community')
   await madeUp()
   await secret(page, 'Token of a bot').fill(messages.discord)
-  await field(page, '“Send a message to a channel”: only these for “channel”').fill(messages.channel)
+  // one list for everything that writes there, and each action can have its own
+  const all = main(page).getByLabel(/^Only these for “channel”, in all \d+ actions that have it$/)
+  await expect(all).toHaveAccessibleDescription(/Nothing goes there before a line stands here\. What lies in one of them may go too/)
+  await main(page).getByRole('button', { name: '“channel”: a list for each action by itself' }).click()
+  await expect(field(page, '“Send a message to a channel”: only these for “channel”')).toBeFocused()
+  await field(page, '“Send a file to a channel”: only these for “channel”').fill(messages.channel)
+  await main(page).getByRole('button', { name: /^“channel”: one list for all \d+ actions$/ }).click()
+  await expect(all).toBeFocused()
+  await expect(all).toHaveValue(messages.channel)
   await expectAccessible(page)
   await nothingIsCut(page)
   await confirm(page, 'Connect it')
@@ -1236,7 +1244,8 @@ test('what waits for the yes of a person can go out without one, action by actio
   await expect(free).toHaveAccessibleDescription(/wait for the yes of a person/)
   // nothing is let go by itself
   for (const box of await free.getByRole('checkbox').all()) await expect(box).not.toBeChecked()
-  await field(page, 'Name of the connection').fill('code')
+  // a name that nobody had here before: a connection that takes the place of a removed one waits for a second administrator as a whole
+  await field(page, 'Name of the connection').fill('published')
   const byKey = form.getByRole('radio', { name: 'Key', exact: true })
   if (await byKey.count()) await byKey.check()
   await form.getByLabel(/^Fine-grained personal access token/).first().fill(work.keys.github!)
@@ -1257,8 +1266,8 @@ test('what waits for the yes of a person can go out without one, action by actio
     await nothingIsCut(page)
   }
   await confirm(page, 'Connect it')
-  await expect(heading(page, 'code')).toBeVisible()
-  const saved = async () => ((await get('connections/code')) as { settings: { asks_nobody?: string[] } }).settings.asks_nobody
+  await expect(heading(page, 'published')).toBeVisible()
+  const saved = async () => ((await get('connections/published')) as { settings: { asks_nobody?: string[] } }).settings.asks_nobody
   expect(await saved()).toEqual(['publish-release'])
   // one less needs nobody, one more a second administrator
   const second = dialog(page).getByText('Something would go out that waits for the yes of a person now, so another administrator has to agree first.')
@@ -1272,7 +1281,7 @@ test('what waits for the yes of a person can go out without one, action by actio
   await expect(second).toBeVisible()
   await dialog(page).getByRole('button', { name: 'Go back' }).click()
   await confirm(page, 'Save')
-  await expect(main(page)).toContainText('Wait for another administrator: code')
+  await expect(main(page)).toContainText('Wait for another administrator: published')
   expect(await saved()).toEqual(['publish-release'])
 })
 

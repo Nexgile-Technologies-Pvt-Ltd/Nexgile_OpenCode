@@ -6,7 +6,8 @@ import { offeredToolName, toolResultTexts, type FakeTurn } from '../../../../ele
  * - `OFFER <title> :: <task>`: the coordinator offers that thread on a card, and the person starts it.
  * - `RUN <command>`: a thread runs that command.
  * - `STEPS <count> by <so many at a time>`: a thread runs so many small commands. Each says which it is and when it was, in milliseconds.
- * - `PROPOSE <name>`: it makes the file `<name>.txt`, commits and pushes it, and opens the pull request "Add <name>".
+ * - `PROPOSE <name>`: it makes the file `<name>.txt`, commits and pushes it, and opens the pull request "Add <name>". `PROPOSE <title> :: <command>`: the
+ *   command makes the change, and the pull request has that title.
  * - `REMEMBER <text>`: it writes that into the memory of its workstream.
  * - `REPORT <words>`: after all of it, it reports that it is finished. With `DELIVER <path>` lines it hands those files over.
  * - `ASK <question> :: <answer> | <answer>`: it reports that it cannot go on without an answer of the person.
@@ -43,11 +44,15 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
   const bash = offeredToolName(body, /^bash$/i)
   // A push is a command of its own: only then is it the thread's own branch that nobody needs to be asked about
   const branch = did.flatMap(message => (message.role === 'tool' ? [...textOf(message).matchAll(/^on branch (\S+)$/gm)] : [])).at(-1)?.[1] ?? 'unknown'
-  const propose = bash ? lines('PROPOSE').flatMap(name => [
-    `echo '${name}' > '${name}.txt' && git add -A && git commit -q -m 'Add ${name}' && echo "on branch $(git branch --show-current)"`,
-    `git push -u origin ${branch}`,
-    `gh pr create --head ${branch} --base main --title 'Add ${name}' --body 'By the agent'`,
-  ]) : []
+  const propose = bash ? lines('PROPOSE').flatMap((line) => {
+    const [name, command] = line.split(' :: ') as [string, string?]
+    const title = command ? name : `Add ${name}`
+    return [
+      `${command ?? `echo '${name}' > '${name}.txt'`} && git add -A && git commit -q -m '${title}' && echo "on branch $(git branch --show-current)"`,
+      `git push -u origin ${branch}`,
+      `gh pr create --head ${branch} --base main --title '${title}' --body 'By the agent'`,
+    ]
+  }) : []
   const many = bash ? lines('STEPS').flatMap(line => {
     const [count, each] = line.split(' by ').map(Number) as [number, number]
     const commands = Array.from({ length: count }, (_, i) => ({ name: bash, arguments: { command: `echo "step ${i} at $(date +%s%3N)"` } }))

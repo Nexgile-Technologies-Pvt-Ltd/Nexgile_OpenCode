@@ -74,7 +74,8 @@ import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
 import { createFakeGitLabPeople, fitsProtection, gitLabSignature, type FakeGitLabPeople } from './fake-gitlab-people.ts'
 import { createGitLabFindings, type GitLabFindings } from './fake-gitlab-findings.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
-import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
+import { endOfRun, gitlabNewsAnswer, RepositoryNews } from './fake-repository-news.ts'
+import { logBytes, stateOfRun, timesOf, type MadeUpJob } from './pipelines.ts'
 
 /** A new signing token as GitLab shows it (`whsec_` and base64 of 32 bytes), with its key. */
 export function newSigningToken(): { text: string; key: Uint8Array } {
@@ -263,6 +264,8 @@ export interface FakeGitLab {
   addProject(p: Partial<FakeGitLabProject> & { id: number; path: string }): FakeGitLabProject
   /** What it holds, by id; a project taken out is gone for every token. */
   readonly projects: Map<number, FakeGitLabProject>
+  /** For the next project. One that was taken out never gives its number to another: its merge requests and pipelines would be there too. */
+  freeProjectId(): number
   readonly groups: ReadonlyMap<number, { id: number; fullPath: string; parentId: number | null }>
   /** SCP-9: whether people may make projects in a group on the page `/projects/new` (they may, unless a test refuses it). */
   refuseCreation(groupId: number, refused: boolean): void
@@ -302,6 +305,8 @@ export interface FakeGitLab {
   openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number; labels?: string[]; reviewers?: string[] }): FakeGitLabMergeRequest
   /** DBR-3.2: a new issue; its number. */
   addIssue(projectId: number, o: { title: string; description?: string; author?: string; confidential?: boolean }): number
+  /** AUT-3: pipelines of branches, releases, deployments, issues with their labels and comments. */
+  news(projectId: number): RepositoryNews
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
   setPipeline(projectId: number, iid: number, status: string | null): void
   /** PRQ-8: a new head pipeline with these jobs, whose state is theirs; its number. The merge request's earlier one stays readable. */
@@ -410,6 +415,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const forbidden = () => json({ message: '403 Forbidden' }, { status: 403 })
   const groups = new Map<number, { id: number; fullPath: string; parentId: number | null }>()
   const projects = new Map<number, FakeGitLabProject>()
+  let lastProjectId = 5000
   const requests: string[] = []
   /** RUN-19: every write to a repository (a branch or a commit), in order. */
   const writes: string[] = []
@@ -651,6 +657,15 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (tok.kind === 'person' && personOf(tok)?.roles.get(p.id) !== 'maintainer') return forbidden()
       return page((m[2] === 'branches' ? branchRulesOf(p) : (p.protectedTags ?? [])).map((name, i) => ({ id: i + 1, name, push_access_levels: [{ access_level: 40 }], create_access_levels: [{ access_level: 40 }] })), url)
     }
+    // AUT-3: what happens in a project besides its merge requests
+    m = /^\/projects\/([^/]+)(\/(?:pipelines(?:\/\d+)?|releases|deployments|events|issues(?:\/\d+\/resource_label_events)?))$/.exec(api)
+    if (m && req.method === 'GET') {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      const said = m[2] === '/events' ? mrsOf(p.id).flatMap((mr) => mr.discussions.flatMap((d) => d.notes.map((n, i) => ({ note: noteJson(mr, n, i > 0), title: mr.title })))) : []
+      const answer = gitlabNewsAnswer(newsOf(p.id), p.id, `${baseUrl}/${fullPathOf(p)}`, m[2]!, url.searchParams, said)
+      if (answer !== undefined) return answer === null ? notFound('Not') : Array.isArray(answer) ? page(answer, url) : json(answer)
+    }
     m = /^\/projects\/([^/]+)\/(?:pipelines\/(\d+)\/(jobs|trigger_jobs|bridges|test_report)|jobs\/(\d+)\/trace)$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
@@ -679,6 +694,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       if (m[3] !== undefined) {
+        const made = newsOf(p.id).issues.find((i) => i.iid === Number(m![3]))
+        if (made) return json({ iid: made.iid, title: made.title, description: made.text, labels: made.labels, confidential: made.confidential })
         const issue = issues.find((i) => i.projectId === p.id && i.iid === Number(m![3]))
         return issue ? json(issueJson(p, issue)) : notFound('Issue')
       }
@@ -738,7 +755,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (projectOf(encodeURIComponent(`${group.fullPath}/${name}`))) return html(422, 'Project URL has already been taken')
     const from = template ? projectOf(encodeURIComponent(template)) : undefined
     if (template && !from) return html(422, 'Template not found')
-    const id = Math.max(5000, ...projects.keys()) + 1
+    const id = fake.freeProjectId()
     fake.addProject({ id, path: name, groupId: group.id, defaultBranch: 'main' })
     const files: Record<string, string> = {}
     if (from && seeded.has(from.id)) for (const file of git(['ls-tree', '-r', '--name-only', from.defaultBranch ?? 'main'], { cwd: repoDir(from) }).stdout.split('\n').filter(Boolean)) files[file] = git(['show', `${from.defaultBranch ?? 'main'}:${file}`], { cwd: repoDir(from) }).stdout
@@ -876,7 +893,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const visibility = b.visibility ?? 'private'
     if (visibility === 'public' && privateGroups.has(group.id)) return json({ message: { visibility_level: ['public is not allowed in a private group.'] } }, { status: 400 })
     if ([...projects.values()].some((p) => p.groupId === group.id && p.path.toLowerCase() === path.toLowerCase())) return json({ message: { name: ['has already been taken'], path: ['has already been taken'] } }, { status: 400 })
-    const project = fake.addProject({ id: Math.max(5000, ...projects.keys()) + 1, path, groupId: group.id, defaultBranch: null, visibility: visibility as FakeGitLabProject['visibility'], branches: {}, lastActivityAt: new Date().toISOString() })
+    const project = fake.addProject({ id: fake.freeProjectId(), path, groupId: group.id, defaultBranch: null, visibility: visibility as FakeGitLabProject['visibility'], branches: {}, lastActivityAt: new Date().toISOString() })
     fake.emptyRepository(project.id)
     writes.push(`project ${path}`)
     return json(projectJson(project), { status: 201 })
@@ -1077,6 +1094,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   // ─── RUN-19: merge requests ───────────────────────────────────────────────
 
   const issues: FakeGitLabIssue[] = []
+  const newsByProject = new Map<number, RepositoryNews>()
+  const newsOf = (projectId: number): RepositoryNews => newsByProject.get(projectId) ?? newsByProject.set(projectId, new RepositoryNews(opts.now ?? Date.now, 600_000 + newsByProject.size * 10_000)).get(projectId)!
   const issueJson = (p: FakeGitLabProject, i: FakeGitLabIssue) => ({
     id: 5000 + i.iid, iid: i.iid, project_id: p.id, title: i.title, description: i.description, state: 'opened', confidential: i.confidential, author: user(i.author),
     web_url: `${baseUrl}/${fullPathOf(p)}/-/issues/${i.iid}`,
@@ -1121,7 +1140,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const own = [...tokens.values()].map(tokenUser).find((u) => u.username === username)
     return own ? { id: own.id, username, name: username, bot: own.bot, state: 'active' } : user(username)
   }
-  const user = (username: string, bot = false) => ({ id: 2000 + [...username].reduce((n, c) => n + c.charCodeAt(0), 0), username, name: username, bot, state: 'active' })
+  const user = (username: string, bot = false) => {
+    const known = people.all.get(username)
+    return { id: known?.id ?? 2000 + [...username].reduce((n, c) => n + c.charCodeAt(0), 0), username, name: known?.name ?? username, bot, state: 'active' }
+  }
   const mrJson = (mr: FakeGitLabMergeRequest) => {
     const p = projects.get(mr.projectId)!
     const head = headOf(mr)
@@ -1732,8 +1754,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (!all) list = list.filter((s) => !list.some((o) => o.name === s.name && o.ref === s.ref && o.id > s.id))
     // the jobs of the commit's pipelines stand there too, the newest of each name (PRQ-9)
     const jobs = new Map([...pipelines.values()].filter((x) => x.projectId === p.id && x.sha === sha).flatMap((x) => x.jobs).filter((j) => !name || j.name === name).map((j) => [j.name, j]))
-    const ofJobs = [...jobs.values()].map((j) => ({ id: j.id, sha, ref: 'change', status: GITLAB_STATUS[j.state ?? 'passed'], name: j.name, description: null, target_url: null, allow_failure: j.allowedToFail === true }))
-    return page([...ofJobs, ...[...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl }))], url)
+    const ofJobs = [...jobs.values()].map((j) => ({ id: j.id, sha, ref: 'change', status: GITLAB_STATUS[j.state ?? 'passed'], name: j.name, description: null, target_url: null, allow_failure: j.allowedToFail === true, coverage: j.coverage ?? null, started_at: timesOf(j.minutes).from, finished_at: timesOf(j.minutes).to }))
+    return page([...ofJobs, ...[...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl, coverage: null, started_at: null, finished_at: null }))], url)
   }
 
   /** GitLab keeps `refs/merge-requests/<iid>/head` at each merge request's head (a seeded repository's, before a fetch). */
@@ -1859,6 +1881,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (seeded.has(p.id)) versionsOf(p, mr)
       return mr
     },
+    news: newsOf,
     addIssue(projectId, o) {
       const iid = issues.filter((i) => i.projectId === projectId).length + 1
       issues.push({ projectId, iid, title: o.title, description: o.description ?? '', author: o.author ?? 'a-person', confidential: o.confidential ?? false })
@@ -1875,6 +1898,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const id = newPipeline(projectId, jobs)
       pipelines.get(id)!.sha = headOf(mr)
       mr.pipeline = { id, sha: headOf(mr), status: GITLAB_STATUS[stateOfRun(jobs)], updatedAt: new Date().toISOString() }
+      newsOf(projectId).run({ id, branch: mr.sourceBranch, sha: headOf(mr), by: { id: people.all.get(mr.author)?.id ?? user(mr.author).id, login: mr.author, name: mr.author }, result: endOfRun(jobs) })
       touch(mr)
       return id
     },
@@ -1884,6 +1908,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!pipeline?.jobs.some((j) => j.name === name)) throw new Error(`no job ${name} in the pipeline of !${iid}`)
       pipeline.jobs = pipeline.jobs.map((j) => (j.name === name ? { ...j, ...job, id: nextJobId++ } : j))
       mr.pipeline = { id: mr.pipeline!.id, sha: mr.pipeline!.sha, status: GITLAB_STATUS[stateOfRun(pipeline.jobs)], updatedAt: new Date(Date.now() + pipelines.size + nextJobId).toISOString() }
+      const run = newsOf(projectId).runs.find((r) => r.id === mr.pipeline!.id)
+      if (run) Object.assign(run, { result: endOfRun(pipeline.jobs), at: Date.now() })
       touch(mr)
     },
     refuseLogs(refused) {
@@ -2056,8 +2082,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         ...p,
       }
       projects.set(project.id, project)
+      lastProjectId = Math.max(lastProjectId, project.id)
       return project
     },
+    freeProjectId: () => lastProjectId + 1,
     makePrivate(groupId) {
       privateGroups.add(groupId)
     },

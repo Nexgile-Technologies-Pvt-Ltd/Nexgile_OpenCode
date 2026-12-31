@@ -1,4 +1,5 @@
 /** From the text of a document to the parts of it that fit a question. */
+export { AGE_DAYS, AGE_LIMITS, AGE_WORDS, ageAsked, askedAs, type AgeDay, type AgeSetting, dayAt, dayOfField, USUAL_FLOOR, valuesOfField, weightAt } from './age.ts'
 export type { Block, Converted, FileText, NotRead, Scans, Unreadable } from './blocks.ts'
 export { Blocks, MOST_CHARACTERS, noteOfScans, pagesOf, unreadable, WHY_UNREADABLE } from './blocks.ts'
 export { convertPlain, convertText, decoded } from './plain.ts'

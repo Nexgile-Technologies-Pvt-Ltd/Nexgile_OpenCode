@@ -257,7 +257,7 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       question: { name: 'call', fields: { question: { as: 'set', one: gives() }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
+      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
@@ -926,7 +926,7 @@ export const STEP: Shape = {
         output: { as: 'data', in: 'output', optional: true },
         on_failure,
       }),
-      data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only', 'rows_of', 'sheet', 'header', 'language', 'columns', 'columns.heading', 'columns.column', 'columns.type', 'columns.optional'] }, on_failure }),
+      data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only', 'rows_of', 'where', 'sheet', 'header', 'language', 'columns', 'columns.heading', 'columns.column', 'columns.type', 'columns.optional'] }, on_failure }),
       script: step({ language: value(unclear), script: value(unclear), input: { as: 'data', in: 'input', optional: true }, with: with_, output: { as: 'data', in: 'output' }, limits: { as: 'group', shape: SCRIPT_LIMITS, optional: true }, retry: scriptRetry, on_failure }),
       // what a file says is read by people outside, and nothing leaves by it
       'write-file': step({
@@ -1091,7 +1091,7 @@ const WORKFLOW: Shape = {
     title: value(),
     description: optionalText,
     time_zone: value(),
-    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')) } } },
+    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')), class: value(unclear, optional) } } },
     triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
     input: { as: 'data', in: 'input' },
     kept: { as: 'things', by: 'name', shape: KEPT, one: forAction, optional: true },
@@ -1248,7 +1248,7 @@ const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), na
 const FACT: Shape = { name: 'fact', what: 'fact', fields: { id, from: value(unclear), link: value(unclear), to: value(unclear), words: text, state: value(more(level((state) => (state === 'approved' ? 1 : 0)))) } }
 const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 'name', shape: THING, one: neutral }, facts: { as: 'things', by: 'id', shape: FACT, one: unclear } } }
 /** An agent answers out of it, and it gives no right. */
-const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
+const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), class: value(unclear, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
 
 /** What a program looks at, as one value: another word or another border is another check. */
 const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools', 'only'].map((field) => `check.${field}`)
@@ -1371,7 +1371,8 @@ const TEST: Shape = {
 /** For each kind of file its fields, and what a new one means. The files with named things in them hold only those. */
 export const FILES = {
   manifest: { shape: MANIFEST, one: neutral },
-  agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' ? 1 : 0))) },
+  // an agent that everybody on the internet can talk with is no small thing, also when it only reads
+  agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' || own(own(agent, 'chat'), 'public') !== undefined ? 1 : 0))) },
   workflows: { shape: WORKFLOW, one: byWeight },
   objects: { shape: OBJECT, one: more(level((object) => (own(object, 'questions') === undefined ? 0 : 1))) },
   links: { shape: LINK, one: neutral },

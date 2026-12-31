@@ -323,21 +323,24 @@ class Data(Step):
         sheet: str | int | None = None,
         header: int | None = None,
         language: str | None = None,
+        where: Mapping[str, Expr | str] | None = None,
     ) -> Reference:
         """The rows of an Excel or CSV file as a list, with a field for each column.
 
         ``sheet`` is its name, or its number among those that Excel shows, and ``header`` the number of the row with the headings. With
         ``language``, numbers that stand in the file as a text are read as it writes them: ``"de"`` for 1.234,50. A cell that is not what its
-        column says stops the step, with its place.
+        column says stops the step, with its place. ``where`` takes only the rows in which these columns have this value, or one of this list:
+        the others are passed over while the file is read, so it can have a million rows.
 
         ::
 
             lines = order.rows("lines", w.input.file, {"part": column("Part number"), "pieces": column(type="whole")}, sheet="Order")
+            prices = order.rows("prices", w.input.prices, {"part": column(), "price": column(type="decimal")}, where={"part": pick(lines, "part")})
         """
         described: StepValue = {field: one.value for field, one in columns.items()}
-        return self._write(
-            name, written(rows_of=expression_text(file, Given()), sheet=sheet, header=header, language=language, columns=described)
-        )
+        wanted: Json = None if where is None else {field: expression_text(value, Given()) for field, value in where.items()}
+        rows_of = expression_text(file, Given())
+        return self._write(name, written(rows_of=rows_of, sheet=sheet, header=header, language=language, columns=described, where=wanted))
 
 
 class Steps:
@@ -1515,6 +1518,7 @@ def workflow(
     time_zone: str,
     case_key: Condition[Given],
     case_keep: Duration | None = None,
+    case_class: Condition[Given] | None = None,
     triggers: Sequence[Trigger] = (),
     input: Fields,
     kept: Sequence[Kept] = (),
@@ -1539,7 +1543,8 @@ def workflow(
             return {"refundId": booked.output.refundId}
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
-    same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
+    same key gives the run that is there. ``case_class`` is the class of its information for the rules of the organisation: one that every case has,
+    such as ``"protected"``, or the field that says it. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
     ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
     can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
@@ -1556,7 +1561,7 @@ def workflow(
         value = {
             **written(
                 id=checked_id(id, "a workflow"), title=title_from(id, title), description=description, time_zone=time_zone,
-                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep)),
+                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep), **{"class": maybe_expression(case_class, Given())}),
                 triggers=[trigger.value for trigger in triggers], input=shape_of(input), kept=kept_by(id, kept),
             ),
             "steps": w._list,

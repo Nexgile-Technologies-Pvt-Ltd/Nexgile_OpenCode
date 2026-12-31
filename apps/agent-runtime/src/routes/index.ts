@@ -1,6 +1,7 @@
 /** All routes of the Runtime. What is not here is not served. */
 import type { Route } from '../http/routes.ts'
 import { a2aRoutes } from './a2a.ts'
+import { a2aVisitorRoutes } from './a2a-visitors.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
@@ -76,6 +77,7 @@ import { programRoutes } from './programs.ts'
 import { publicAgentRoutes } from './public-agents.ts'
 import { caseSetRoutes } from './case-sets.ts'
 import { caseTestRoutes } from './case-tests.ts'
+import { runClassRoutes } from './run-class.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
 import { recoveryRoutes } from './recovery.ts'
@@ -153,6 +155,7 @@ export const ROUTES: readonly Route[] = [
   ...qualityRoutes,
   ...qualityRoundRoutes,
   ...caseTestRoutes,
+  ...runClassRoutes,
   ...caseSetRoutes,
   ...releaseRoutes,
   ...ruleFindRoutes, ...ruleMeasureRoutes, ...runTroubleRoutes,
@@ -228,6 +231,7 @@ export const ROUTES: readonly Route[] = [
   ...programRoutes,
   ...publicAgentRoutes,
   ...visitorRoutes,
+  ...a2aVisitorRoutes,
   ...libraryRoutes,
   ...grpcRoutes(() => ROUTES),
   ...telemetryRoutes,

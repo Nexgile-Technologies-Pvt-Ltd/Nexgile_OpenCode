@@ -19,7 +19,7 @@ import { COORDINATOR_CARD_DECIDED_EVENT, COORDINATOR_NO_REPLY, COORDINATOR_SETUP
 /** The coordinator's reply that posts nothing in the chat. */
 export { COORDINATOR_NO_REPLY }
 import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
-import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
+import type { GoalRef, ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 import { attemptsCardChatLine } from './attempts.ts'
 import type { ThreadMachineSize, ThreadWorksOn } from './machines.ts'
@@ -47,6 +47,8 @@ export const WAKE_LIMITS = {
 export interface CoordinatorWakeProject {
   name: string
   goal?: string
+  /** AUT-7: the goal that is a number, as the app measured it last (`goalWakeLine`). */
+  measuredGoal?: string
   /** The project's folder, when it has one. */
   folder: string | null
   /** Whether that folder is a Git repository. */
@@ -73,6 +75,8 @@ export interface CoordinatorWakeProject {
 export type CoordinatorWakeEvent =
   | { kind: 'person'; entry: Extract<ProjectChatEntry, { kind: 'user_message' }> }
   | { kind: 'system'; type: string; at: string; text: string }
+  /** AUT-7: a round of the goal: measured by the app, and on behalf of whoever set the goal (`by`: their id in a shared workspace). */
+  | { kind: 'goal'; type: 'goal_round'; at: string; text: string; goal: GoalRef; by?: string }
   /** THR-04: a thread's report (data, never the person's words). */
   | { kind: 'thread'; type: string; at: string; threadId: string; text: string }
 
@@ -159,6 +163,7 @@ function section(tag: string, body: string): string {
 function projectSection(p: CoordinatorWakeProject): string {
   const lines = [`Name: ${oneLine(p.name)}`]
   if (p.goal?.trim()) lines.push(`Goal: ${oneLine(p.goal)}`)
+  if (p.measuredGoal) lines.push(oneLine(p.measuredGoal))
   if (!p.folder) {
     lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings: it stays Queued until then. An artifact (an app, a page, a document) needs no folder: make it yourself.')
   } else {
@@ -208,6 +213,7 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     if (th.mode && th.mode !== 'code') parts.push(`mode=${th.mode}`)
     if (th.waitsFor.length) parts.push(`waits_for=${th.waitsFor.join(',')}`)
     if (th.waitFailed) parts.push(`did not start: ${oneLine(cutText(th.waitFailed.why, 200))}`)
+    if (th.goal) parts.push('works for the measured goal')
     if (th.budget) parts.push(`budget=${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ' (waits on the person to approve more)' : ''}`)
     // THR-22: what it waits on the person to approve; only the person answers it.
     if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => `${oneLine(cutText(ask.command ?? ask.tool, 120))}${ask.subtask ? ` (asked by its ${oneLine(cutText(ask.subtask, 40))} sub-task)` : ''}`).join('; ')}`)

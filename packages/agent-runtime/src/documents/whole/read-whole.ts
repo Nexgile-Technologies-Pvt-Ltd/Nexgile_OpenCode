@@ -5,15 +5,17 @@
  */
 import { convertText, type Converted, cut, type Cutting, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import { type FileBytes, wholeOf } from '@nexgile/file-readers/bytes'
-import { isOldOfficeType, OFFICE_COMMAND, type ReadableContentType } from '@nexgile/file-readers/file-types'
+import { isMessageType, isOldOfficeType, OFFICE_COMMAND, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import type { Holds } from '@nexgile/file-readers/notes'
+import { timesOf } from '@nexgile/file-readers/office-package'
 import type { OpenFile } from '@nexgile/file-readers/parts'
 import { openFile, readableFile } from '@nexgile/file-readers/read-file'
 import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
 import { WholeText } from '@nexgile/file-readers/whole'
 import { ZipParts } from '@nexgile/file-readers/zip-parts'
 import { countPdf } from '../pdf.ts'
+import { type OwnDays, ownDays, timeIn, timeOfMail } from './own-days.ts'
 import type { Paper } from './papers.ts'
 import { hasSigns, plainText } from './plain-text.ts'
 import { type Noticed, sentenceOf } from './said.ts'
@@ -30,6 +32,8 @@ export interface AboutFile {
 }
 export type WholeFile = ReadFile & {
   about: AboutFile
+  /** When it says itself that it was made and changed. */
+  days?: OwnDays
   /** Of an archive, and of an email with files: how many of the parts belong to which file, in their order. The email itself has no name. */
   files?: Array<{ name: string; parts: number }>
   /** Those of an archive or an email of which somebody can see the pages. */
@@ -43,9 +47,9 @@ const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadab
 
 export async function readWhole(file: FileBytes, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {
-    const { read, pages, pictures } = await countPdf(file, { mostMs: MOST_PDF_MS })
+    const { read, pages, pictures, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
     const noticed: Noticed[] = pictures.length > 0 ? [{ code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : []
-    return told(read, noticed, pages > 0 ? { pages } : {}, cutting)
+    return { ...told(read, noticed, pages > 0 ? { pages } : {}, cutting), ...withDays(days) }
   }
   let opened: OpenFile
   let modern: Awaited<ReturnType<typeof readableFile>>
@@ -70,8 +74,18 @@ export async function readWhole(file: FileBytes, type: ReadableContentType, cutt
   const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
   const inPage = type === 'text/html' ? picturesInPage(wholeOf(file)) : 0
   const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : []), ...(inPage > 0 ? [{ code: 'pictures' as const, count: inPage, places: [] }] : [])]
-  return told(blocksOf(text, modern.contentType), noticed, holds, cutting)
+  return { ...told(blocksOf(text, modern.contentType), noticed, holds, cutting), ...withDays(daysOf(modern, whole.markdown)) }
 }
+
+function daysOf({ bytes, contentType }: { bytes: FileBytes; contentType: string }, markdown: string): OwnDays {
+  if (isOfficeType(contentType)) {
+    const { made, changed } = timesOf(bytes)
+    return ownDays({ made: timeIn(made), changed: timeIn(changed) })
+  }
+  const sent = isMessageType(contentType) ? timeOfMail(markdown) : null
+  return ownDays({ made: sent, changed: sent })
+}
+const withDays = (days: OwnDays | undefined): { days?: OwnDays } => (days?.made === undefined && days?.changed === undefined ? {} : { days })
 
 function blocksOf(text: string, type: string): Converted {
   if (type === 'text/plain') return convertText(text, 'text')

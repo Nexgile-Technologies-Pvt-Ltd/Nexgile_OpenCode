@@ -54,10 +54,11 @@ export function SessionSearchHeader({
   resultCount,
   exceededLimit = false,
   inputRef,
-  placeholder = 'Search titles and content...',
+  placeholder: ownPlaceholder,
   readOnly = false,
 }: SessionSearchHeaderProps) {
   const { t } = useTranslation()
+  const placeholder = ownPlaceholder ?? t('sessionFilter.searchTitlesAndContent')
   return (
     <div className="shrink-0 px-2 pt-1 pb-2">
       {/* Search input — sunken field with the focus tint (field-surface) */}

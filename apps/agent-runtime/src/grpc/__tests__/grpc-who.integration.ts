@@ -97,6 +97,18 @@ describe('a certificate', () => {
     expect(status[(await wrong.call('Runs.Start', START('C-2'), { ms: 2_000 })).code]).toBe('UNAVAILABLE')
   })
 
+  test('lets a tool ask what calls there are when it is joined to a key of any area, also of the last one, and otherwise says that it is not known', async () => {
+    const tool = clientOf(c.till)
+    expect(await tool.services()).toBe('UNAUTHENTICATED')
+    const key = await addKey(program, 'sales', 'operator', { name: 'Till' })
+    expect(await tool.services()).toContain('nexgile.runtime.v1.Runs')
+    await program.runtime.store.inArea('sales', (tx) => revokeAccessKey(tx, key.id, { by: 'test', at: new Date() }))
+    expect([await tool.services(), await clientOf(c.unknown).services()]).toEqual(['UNAUTHENTICATED', 'UNAUTHENTICATED'])
+    expect(await clientOf(c.unknown, await addKey(program, 'sales', 'operator')).services()).toContain('nexgile.runtime.v1.Runs')
+    // a no is no mistake of the Runtime
+    expect(t.lines.filter(({ event }) => event === 'grpc_failed')).toEqual([])
+  })
+
   test('says less than an access key that comes with the call', async () => {
     const [letters, sent] = [await addKey(program, 'finance', 'auditor', { name: 'Letters' }), await addKey(program, 'finance', 'operator')]
     const client = clientOf(c.letters)
@@ -206,7 +218,10 @@ describe('the page of the Console', () => {
 
     expect(body.calls).toHaveLength(CALLS.length)
     expect(body.calls.filter(({ missing }: Json) => missing.length > 0)).toEqual([])
-    expect(body.calls[0]).toEqual({ service: 'Runs', name: 'Start', route: 'POST /api/v1/areas/{area}/workflows/{workflow}/runs', rest: 11, grpc: 11, more: [], missing: [] })
+    // how many fields there are changes with every new one, and both have them
+    const { rest } = body.calls[0]
+    expect(rest).toBeGreaterThan(10)
+    expect(body.calls[0]).toEqual({ service: 'Runs', name: 'Start', route: 'POST /api/v1/areas/{area}/workflows/{workflow}/runs', rest, grpc: rest, more: [], missing: [] })
     expect(body.errors).toEqual([{ code: 'too_many', status: 429, grpc: 'RESOURCE_EXHAUSTED' }, { code: 'forbidden', status: 403, grpc: 'PERMISSION_DENIED' }])
 
     expect((await look('finance')).body.on.programs.map(({ key }: Json) => key)).toEqual(['ERP', 'Letters', 'Portal'])

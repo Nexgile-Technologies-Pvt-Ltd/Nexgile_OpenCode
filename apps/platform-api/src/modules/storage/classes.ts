@@ -1,7 +1,7 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, CWK-5 `run_film` and `run_film_picture`, WEB-14
+ * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, CWK-5 `run_film` and `run_film_picture`, SHW-4 `shared_chat_file`, WEB-14
  * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
@@ -14,7 +14,7 @@
  * where files live, and both expire after a day through `storage.sweep`.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { FILE_UPLOAD_GOES_ON_HOURS, WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { ATTACHMENT_LIMITS, ATTACHMENT_STORED_TYPES } from '@nexgile/platform-client'
 import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -25,20 +25,24 @@ import { KNOWLEDGE_RECORDING_OBJECT_CLASS } from '../../knowledge/recordings/obj
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
+import { CODE_INDEX_OBJECT_CLASS } from '../../code-index/hosted/object-class.ts'
 import { CHAT_MOVE_OBJECT_CLASS } from '../chat-moves/object-class.ts'
+import { PUBLISHED_PAGE_OBJECT_CLASS } from '../publications/object-class.ts'
 import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
 import { OLD_SYSTEM_FILE_OBJECT_CLASS } from '../../specs/old-system-files/object-classes.ts'
+import { SHARED_CHAT_FILE_OBJECT_CLASS } from '../../cowork/shares/object-class.ts'
 import { RUN_FILM_OBJECT_CLASS, RUN_FILM_PICTURE_OBJECT_CLASS } from '../../handoff/films/object-classes.ts'
 import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
+import { STUDIO_RULE_PAPER_OBJECT_CLASS } from '../../studio/content-rules/papers-class.ts'
 import { STUDIO_TRY_FILE_OBJECT_CLASS } from '../../studio/tries/object-class.ts'
 import { TEST_DATA_OBJECT_CLASS, TEST_DATA_UPLOAD_OBJECT_CLASS } from '../../testing/test-data/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
 
-/** One signed PUT covers a browser upload up to this size (multipart uploads from browsers are later work). */
+/** The largest upload of a browser that may come in one signed PUT. A class with a larger file takes it in parts (`goesOnHours`, SHW-8). */
 export const MAX_BROWSER_UPLOAD_BYTES = 480 * MiB
 
 /** How long a download link of a class without `downloadLinkSeconds` stays valid. */
@@ -69,13 +73,17 @@ export const OBJECT_CLASS_NAMES = [
   'code_upload',
   'code_import_pack',
   'chat_move',
+  'published_page',
   'figma_picture',
   'relay_file',
   'studio_try_file',
+  'studio_rule_paper',
   'test_data_upload',
   'test_data',
   'run_film',
   'run_film_picture',
+  'code_index',
+  'shared_chat_file',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -124,6 +132,8 @@ export interface ObjectClassSpec {
   refuses?(orgId: string, mediaType: string): Promise<boolean>
   /** `both`: a browser through `createUpload` and the server through `putFromServer` (SAG-02's files and notes). */
   uploadedBy: 'browser' | 'server' | 'both'
+  /** SHW-8: how long after its beginning an upload that is not finished goes on; without it, an hour after its last part. The storage drops parts after a day. */
+  goesOnHours?: number
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
   retentionDays: number | null
   countsTowardQuota: boolean
@@ -135,6 +145,8 @@ export interface ObjectClassSpec {
   developmentOnly?: boolean
   /** The consumer's permission rule for reading one object (the object's details and its download link). */
   canRead(ctx: RequestContext, object: ObjectRow): Promise<boolean>
+  /** SHW-8: throws when the person may not go on with an upload that they began; asked with every part. */
+  mayGoOn?(tx: OrgTx, object: ObjectRow, userId: string): Promise<void>
   /** Called by `storage.verify` in the transaction that makes the object `ready`; a throw rolls it back and retries. */
   onReady?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
   /** Called when verification rejects an upload or storage.sweep expires a pending or timed-out upload. */
@@ -182,6 +194,14 @@ const attachmentHooks = (): SpecAttachmentHooks => {
   return specAttachmentHooks
 }
 
+/** SHW-8: who may put a file into a workspace (`file-transfers/rights.ts`), registered at startup for the same reason; until then no part of one is taken. */
+type MayAddFiles = (tx: OrgTx, workspaceId: string, userId: string) => Promise<void>
+let mayAddFiles: MayAddFiles = () => Promise.reject(new Error('objects: the rights of workspace_upload are not registered (registerWorkspaceUploadRights)'))
+
+export function registerWorkspaceUploadRights(rights: MayAddFiles): void {
+  mayAddFiles = rights
+}
+
 export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // OPS-07: an organisation's export, downloaded by the person who requested it, for 24 hours of each link.
   export: {
@@ -227,6 +247,8 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     maxBytes: WORKSPACE_UPLOAD_MAX_BYTES,
     contentTypes: 'any',
     uploadedBy: 'browser',
+    goesOnHours: FILE_UPLOAD_GOES_ON_HOURS,
+    mayGoOn: (tx, object, userId) => (object.workspaceId ? mayAddFiles(tx, object.workspaceId, userId) : Promise.resolve()),
     retentionDays: 1,
     countsTowardQuota: false,
     canRead: creatorOnly,
@@ -288,6 +310,7 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // RPO-17: the same for a folder of code, and the files that came out of one, which only the server reads.
   code_upload: CODE_UPLOAD_OBJECT_CLASS,
   chat_move: CHAT_MOVE_OBJECT_CLASS,
+  published_page: PUBLISHED_PAGE_OBJECT_CLASS,
   code_import_pack: CODE_IMPORT_PACK_OBJECT_CLASS,
   // DSI-5: the picture of a frame in Figma that a requirement shows, stored by the job that reads it and shown to who has
   // a role on the project (src/specs/frames/object-class.ts); kept as long as the version of the frame.
@@ -296,11 +319,16 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   relay_file: RELAY_FILE_OBJECT_CLASS,
   // FIL-1: a file to try a draft with; a Runtime fetches it for a try, and it goes after 30 days
   studio_try_file: STUDIO_TRY_FILE_OBJECT_CLASS,
+  // GRD-3: a file for somebody who assesses the organisation, until somebody deletes it
+  studio_rule_paper: STUDIO_RULE_PAPER_OBJECT_CLASS,
   test_data_upload: TEST_DATA_UPLOAD_OBJECT_CLASS,
   test_data: TEST_DATA_OBJECT_CLASS,
   // CWK-5: how the change of a cloud run was tried out, sent by the workspace of the run and shown to who may see it
   run_film: RUN_FILM_OBJECT_CLASS,
   run_film_picture: RUN_FILM_PICTURE_OBJECT_CLASS,
+  code_index: CODE_INDEX_OBJECT_CLASS,
+  // SHW-4: a picture, a file, a film or a creation in the copy of a shared chat, shown to who may read it
+  shared_chat_file: SHARED_CHAT_FILE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

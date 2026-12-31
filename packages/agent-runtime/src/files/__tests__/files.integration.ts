@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SQL } from 'bun'
-import { FolderObjects, giveFilesToRun, listTroubles, sha256, type FileGiver, type FileRow } from '../../store/index.ts'
+import { FolderObjects, giveFilesToRun, listTroubles, sha256, StoreError, type FileGiver, type FileRow } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
 import { type FileRefused, Files, type FilesOptions, type FileRules, MOST_OF_A_FILE, scannerAt, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '../index.ts'
@@ -129,6 +129,28 @@ describe('a file comes in', () => {
     expect(ready.digest).toBe(sha256(bytes))
     // the answer to the last part was lost, and it is sent once more
     expect(await receive(file, pieces(bytes.subarray(1_500_000)), 1_500_000)).toMatchObject({ kind: 'received', file: { state: 'ready' } })
+  })
+
+  test.each(['full', 'unreachable'] as const)('the store of the bytes is %s in the middle: the parts that are here stay, and the sender goes on behind them', async (code) => {
+    const bytes = pdf(4_500_000, 7)
+    const file = await begun(bytes.length)
+    const [objects, parts] = [t.store.objects, [] as string[]]
+    const put = objects.put.bind(objects)
+    objects.put = (key, sealed, digest) => {
+      if (parts.length === 2) return Promise.reject(new StoreError(code, 'Nothing was written.'))
+      parts.push(key)
+      return put(key, sealed, digest)
+    }
+    try {
+      // it may come once more while nothing changed: nothing is lost by that either
+      for (const from of [0, 2 * 1_048_576]) await expect(receive(file, pieces(bytes.subarray(from)), from)).rejects.toMatchObject({ name: 'StoreError', code })
+    } finally {
+      objects.put = put
+    }
+    expect(await files.get(area, file.id, MIA)).toMatchObject({ state: 'coming', received: 2 * 1_048_576 })
+    expect(bytesHere(file.id).length).toBe(2)
+    expect(await receive(file, pieces(bytes.subarray(2 * 1_048_576)), 2 * 1_048_576)).toMatchObject({ kind: 'received', file: { received: bytes.length } })
+    expect(await files.whenLookedAt(area, (await files.get(area, file.id, MIA))!, 10_000)).toMatchObject({ state: 'ready', digest: sha256(bytes) })
   })
 
   test('two lines with the same file: it is there once, and right', async () => {

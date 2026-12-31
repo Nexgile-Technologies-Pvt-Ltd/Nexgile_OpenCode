@@ -225,6 +225,7 @@ export async function oneWritten(tx: AreaTx, { id, model }: Pick<OwnIndexRow, 'i
 }
 
 export interface OwnIndexCounts {
+  /** Those of the newest version of the base, as its own page counts them. The older ones that are still kept lie there, too. */
   documents: number
   parts: number
   /** Documents that have to be written there, with those whose vectors are still being made. */
@@ -232,7 +233,7 @@ export interface OwnIndexCounts {
 }
 export async function countOwnIndex(tx: AreaTx, { id, shelf }: Pick<OwnIndexRow, 'id' | 'shelf'>): Promise<OwnIndexCounts> {
   return one(await sqlOf(tx)<OwnIndexCounts>`
-    select (select count(*)::int from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid) as documents,
-      (select coalesce(sum(cardinality(numbers)), 0)::int from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid) as parts,
-      (select count(*)::int from ${withWritten(tx, id)} where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and not isempty(d.editions) and not ${isAsWritten(tx)}) as waiting`)!
+    select t.documents, t.parts, (select count(*)::int from ${withWritten(tx, id)} where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and not isempty(d.editions) and not ${isAsWritten(tx)}) as waiting
+    from (select count(*)::int as documents, coalesce(sum(cardinality(o.numbers)), 0)::int as parts
+      from outside_documents o join search_documents d on d.area_id = o.area_id and d.id = o.document_id and upper_inf(d.editions) where o.area_id = ${tx.area} and o.index_id = ${id}::uuid) t`)!
 }

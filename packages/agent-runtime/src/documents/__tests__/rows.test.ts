@@ -1,6 +1,7 @@
 /** The rows of a table in a file (FIL-3): the kinds of files that have one, what is said about one that has none, and the texts of a test. */
 import { describe, expect, test } from 'bun:test'
-import { TYPES } from '@nexgile/agent-spec/file-kinds'
+import { type Readable, TYPES } from '@nexgile/agent-spec/file-kinds'
+import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { FileTable } from '@nexgile/agent-spec/schema'
 import { OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import { excelFile, formula, inline } from '@nexgile/file-readers/testing/excel-file'
@@ -15,6 +16,15 @@ const order = excelFile({ sheets: [{ name: 'Order', rows: [['Order 7'], ['Pieces
 const text = (words: string) => new TextEncoder().encode(words)
 
 describe('the rows of a file', () => {
+  test('only those with a value, from every kind of file and also from one that is asked for its parts', async () => {
+    const table = { columns: COLUMNS }
+    const only = { part: ['=1+1', 'ü'.repeat(3_000)] }
+    const wanted: RowsRead = { ok: true, rows: [{ part: '=1+1', pieces: 6 }] }
+    const rows = (type: string, bytes: Uint8Array | Readable) => reader.rows(type, bytes, { table, timeZone: 'UTC', only })
+    expect(await rows(TYPES.xlsx, order)).toEqual(wanted)
+    expect(await rows(TYPES.xlsx, { size: order.length, read: async (from, to) => order.subarray(from, to) })).toEqual(wanted)
+    expect(await rows(TYPES.csv, new TextEncoder().encode('Part;Pieces\nP-1;1\n=1+1;6\n'))).toEqual(wanted)
+  })
   test('of a workbook: the first sheet, one by its number among those that are shown, and one by its name, also a hidden one', async () => {
     const read = (sheet?: string | number) => rowsOf(TYPES.xlsx, order, { columns: COLUMNS, ...(sheet !== undefined && { sheet }) })
     expect(await Promise.all([read(), read(2), read('prices '), read('Kept')])).toEqual([

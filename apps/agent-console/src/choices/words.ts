@@ -13,6 +13,14 @@ export function leadsToWords({ t }: Pick<Texts, 't'>, { connection, kind, host }
   return host === null ? t('choices.leads.kind', { kind: kindName(t, kind), name: visible(connection) }) : t('choices.leads.host', { kind: kindName(t, kind), host: visible(host) })
 }
 
+/** Two accounts can lie at one address. Then the name of the connection says which is which: `Database, connection warehouse-south`. Asked once for a list, which can have 1,000. */
+export function leadsApart(texts: Pick<Texts, 't'>, all: readonly LeadsTo[]): (one: LeadsTo) => string {
+  const addressOf = ({ kind, host }: LeadsTo): string => JSON.stringify([kind, host])
+  const at = new Map<string, Set<string>>()
+  for (const one of all) at.set(addressOf(one), (at.get(addressOf(one)) ?? new Set()).add(one.connection))
+  return (one) => leadsToWords(texts, (at.get(addressOf(one))?.size ?? 0) > 1 ? { ...one, host: null } : one)
+}
+
 export const TONES: Readonly<Record<LeadsTo['state'], Tone>> = { works: 'good', away: 'bad', gone: 'bad', paused: 'waiting', not_tested: 'plain' }
 
 /** `Only the role “purchasing head”`, `Only for the roles “Operator” and “buyer”, and the access keys ERP`. Null: everybody who may start it. */

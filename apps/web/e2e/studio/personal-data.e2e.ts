@@ -105,6 +105,7 @@ test('one switch for each kind: the text beside it shows at once what a model st
   await expect(line(page, 'town')).toHaveAttribute('data-on', 'true')
   await expect(signs(page)).toHaveText(['town 1', 'town 2'], { timeout: 30_000 })
   expect(await draftOf(page, org)).toEqual({ content: { places: { to_model: { town: 'hide' } } } })
+  await expect(page.locator('[data-rules-note="draft"]')).toContainText('It works nowhere until somebody else approves it.')
 
   // A hidden date is a sign, then only its year, then another day with the same distance
   await flip(page, 'date')
@@ -190,6 +191,8 @@ test('the services of a cloud beside our own check: both numbers and what holds,
   await shot(page, 'beside')
   await page.setViewportSize({ width: 320, height: 700 })
   await expectNoSidewaysScroll(page, '320')
+  // on a phone the page alone scrolls, and no row is cut off
+  expect(await azure.getByRole('region').evaluate((it) => it.scrollHeight - it.clientHeight)).toBeLessThanOrEqual(1)
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // Another language, or another rule: what stands there is about something else

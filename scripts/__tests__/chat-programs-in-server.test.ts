@@ -22,6 +22,8 @@ describe('the chat programs without the rest of the Runtime', () => {
     const { dependencies } = JSON.parse(read('apps/platform-api/package.json')) as { dependencies: Record<string, string> }
     const may = SELF_CONTAINED.find(({ path }) => path === FOLDER)!.may.filter((name) => !name.startsWith('node:'))
     expect(may.length).toBeGreaterThan(2)
-    expect(may.filter((name) => !(name in dependencies))).toEqual([])
+    // a single file of another package comes with the package that it is in
+    const packageOf = (name: string): string => /^packages\/[^/]+(?=\/)/.exec(name)?.[0].replace('packages/', '@nexgile/') ?? name
+    expect(may.filter((name) => !(packageOf(name) in dependencies))).toEqual([])
   })
 })

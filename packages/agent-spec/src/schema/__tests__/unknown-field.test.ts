@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
+import { EditSchema } from '../../improve/change.ts'
 import { checkData } from '../data-check.ts'
 import { RuleSchema } from '../rules.ts'
 import { readPart } from '../problems.ts'
@@ -80,4 +81,13 @@ test('an empty list: how "nothing" is said at this place', () => {
     ['answers', 'This list is empty. Take the field "answers" out when nobody is asked.'],
     ['expect.actions', expect.stringContaining('"- { action: <id>, times: 0 }"')],
   ])
+})
+
+test('a field that says which form is meant: the words that there are, in our own sentence', () => {
+  const input = (account: object) => problemsOf(flow([END], { input: { type: 'object', properties: { account }, required: [] } }))
+  expect(input({})).toEqual([['input.properties.account.type', expect.stringMatching(/^The field "type" is missing\. Write one of "string", .*"object"\.$/)]])
+  // a form that has no sentence of its own for a wrong word
+  const move = readPart(EditSchema, { do: 'throw' })
+  expect(move.ok ? [] : move.problems.map(({ path, message }) => [path.join('.'), message])).toEqual([['do', expect.stringMatching(/^Write one of "[^']*", not the text "throw"\.$/)]])
+  expect(problemsOf(flow([{ id: 'a', title: 'A' }, END]))).toEqual([['steps.0.kind', expect.stringMatching(/^The field "kind" is missing\. Write one of "agent", /)]])
 })

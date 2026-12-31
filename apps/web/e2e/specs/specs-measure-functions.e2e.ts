@@ -94,8 +94,9 @@ test.describe('controlsAbove', () => {
     expect(await controlsAbove(page, 121)).toEqual(['button "Here"'])
   })
 
-  test('leaves out what nobody sees, and what is in the side menu', async ({ page }) => {
+  test('leaves out what nobody sees, what is in the side menu, and a message in the corner', async ({ page }) => {
     await show(page, `
+      <ol><li data-sonner-toast>You were given a role<button data-button>Open</button><button data-close-button>Close</button></li></ol>
       <nav ${SIDE_MENU.slice(1, -1)}><a href="/items">Work</a><button>Fold</button></nav>
       <button style="display:none">1</button><button style="visibility:hidden">2</button><div style="opacity:0"><button>3</button></div>
       <button style="position:absolute;clip-path:inset(50%)">4</button><button style="position:absolute;left:-500px">5</button>

@@ -3,14 +3,14 @@
  * question, and how often its known questions reach the right base. Each base keeps its own rights, and one that is not for the caller is not named.
  * docs/agents/knowledge-bases.md is the page.
  */
-import { type GroupMeasurementView, LONGEST_QUESTION } from '@nexgile/agent-runtime/knowledge-bases'
+import { type GroupMeasurementView, LONGEST_QUESTION, MOST_AGES } from '@nexgile/agent-runtime/knowledge-bases'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
 import { type BasesAsOne, PACKAGE_LIMITS, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { Day, Id, Question, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
-import { asked, askerOf, BaseId, feature, Found, foundOf, Label, limit, Maker, makersIn, NotAsked, timeZoneOf, who } from './knowledge-bases.ts'
+import { Age, AgeOfSearch, asked, askedAge, askerOf, BaseId, Days, feature, Found, foundOf, Label, limit, Maker, makersIn, NotAsked, timeZoneOf, who } from './knowledge-bases.ts'
 
 const GROUPS = '/api/v1/areas/:area/knowledge-groups'
 const AreaPath = z.object({ area: z.string() })
@@ -50,6 +50,10 @@ const Numbers = z.object({
   /** A right part is among the first five. `alone`: when only the base is asked whose question it is. */
   among: z.int(),
   alone: z.int(),
+  /** The first part is a right one. */
+  firstPart: z.int(),
+  /** The same two numbers with each weight of `ages`, in their order. */
+  byAge: z.array(z.object({ firstPart: z.int(), among: z.int() })),
   /** Something was missing, such as a base that gave no answer. */
   lacking: z.int(),
   /** Milliseconds in which 95 of 100 searches were over: in all bases as one, and in the right one alone. */
@@ -61,6 +65,8 @@ const Measurement = z.object({
   /** Those that were searched then. */
   bases: z.array(z.string()),
   by: z.enum(CHOOSING),
+  /** How much the age of a document counted when every question was asked again, beside what the settings of each base say. Null: not at all. */
+  ages: z.array(Age.nullable()),
   /** `stopped` and `failed`: it is not complete, and its numbers are of what was measured by then. */
   state: z.enum(['open', 'done', 'stopped', 'failed']),
   madeBy: Maker,
@@ -142,6 +148,7 @@ export const knowledgeGroupRoutes = [
   }),
   route({
     id: 'knowledge_groups.search',
+    asks: true,
     method: 'POST',
     path: `${GROUPS}/search`,
     who,
@@ -161,6 +168,7 @@ export const knowledgeGroupRoutes = [
       as: z.union([z.literal('nobody'), z.strictObject({ person: Id })], { error: 'is not "nobody", and no person such as {"person": "<id>"}' }).optional(),
       /** Only documents that fit, beside the conditions of the settings: as the read of a package has them. */
       where: changedSettings.shape.where.optional(),
+      ...AgeOfSearch,
       /** As somebody searches who decides with it: each document gives its best part first. */
       isForDecision: z.boolean().default(false),
     }),
@@ -194,9 +202,9 @@ export const knowledgeGroupRoutes = [
     }),
     errors: ['conflict', 'unavailable'],
     async handle(ctx) {
-      const { in: group, question, by, limit: most, versions, as, where, isForDecision } = ctx.body
+      const { in: group, question, by, limit: most, versions, as, where, age, ageAsRead, isForDecision } = ctx.body
       const { chosen, bases, parts, alike, ms, ...found } = await asked(ctx.runtime.basesAsOne.searching.search(...inside(ctx), group, {
-        question, signal: ctx.request.signal, isForDecision, ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(versions && { versions }), ...(as !== undefined && { as }),
+        question, signal: ctx.request.signal, isForDecision, ...askedAge({ age, ageAsRead }), ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(versions && { versions }), ...(as !== undefined && { as }),
         ...(where && { where: fixedConditions(where, dayOf(ctx.runtime.clock.now(), timeZoneOf(ctx.runtime, ctx.area))) }),
       }))
       const shown = (all: typeof parts): Array<z.input<typeof FoundHere>> => all.map(({ base, alsoInBases, ...part }) => ({ ...foundOf(part), base, alsoInBases }))
@@ -232,6 +240,18 @@ export const knowledgeGroupRoutes = [
     handle: async (ctx) => choosingOf(ctx, await asked(ctx.runtime.basesAsOne.desk.setChoosing(...inside(ctx), { by: ctx.body.by, mostUsd: String(ctx.body.mostUsd) }, ctx.body.seen))),
   }),
   route({
+    id: 'knowledge_groups.days',
+    method: 'GET',
+    path: `${GROUPS}/days`,
+    who,
+    feature,
+    summary: 'How much the age of a document counts in each of these knowledge bases, and how many of its documents have a day by which it can count: of the version that answers, and only of the documents that the caller may see.',
+    params: AreaPath,
+    query: z.object(InAddress).refine(isOne, ONE_OF),
+    answer: z.object({ bases: z.array(z.object({ id: z.string(), /** Null: it does not count. */ age: Age.nullable(), /** Null: the documents stand in an index of the company, and nobody has counted them. */ days: Days.nullable(), /** Send it along with `knowledge_bases.set_settings`. Null: the caller may not change how this base is searched. */ seen: z.string().nullable() })) }),
+    handle: async (ctx) => ({ bases: await asked(ctx.runtime.basesAsOne.searching.days(...inside(ctx), groupOf(ctx.query))) }),
+  }),
+  route({
     id: 'knowledge_groups.measured',
     method: 'GET',
     path: `${GROUPS}/measured`,
@@ -263,11 +283,15 @@ export const knowledgeGroupRoutes = [
     feature,
     summary: 'Asks the known questions of these knowledge bases in all of them as one, and each in its own base alone, in the background. While a measurement of the group is open, that one goes on.',
     params: AreaPath,
-    body: z.strictObject({ in: Group }),
+    body: z.strictObject({
+      in: Group,
+      /** Asks every question again with these weights of the age in all bases, to compare them. Null: the age does not count. */
+      ages: z.array(changedSettings.shape.age.unwrap()).max(MOST_AGES).optional(),
+    }),
     answer: Measurement,
     status: 201,
     errors: ['conflict'],
-    handle: async (ctx) => measurementOf(ctx, await asked(ctx.runtime.basesAsOne.measurements.start(...inside(ctx), ctx.body.in))),
+    handle: async (ctx) => measurementOf(ctx, await asked(ctx.runtime.basesAsOne.measurements.start(...inside(ctx), ctx.body.in, ctx.body.ages))),
   }),
   route({
     id: 'knowledge_groups.measurement',
@@ -297,6 +321,8 @@ export const knowledgeGroupRoutes = [
           /** Of the first right part, from 1. Null: it is not among those that an agent gets. */
           place: z.int().nullable(),
           alone: z.int().nullable(),
+          /** The same with each weight of `ages`. */
+          byAge: z.array(z.int().nullable()),
           /** What was missing, such as `choosing: away`. */
           lacks: z.string().nullable(),
           ms: z.int(),

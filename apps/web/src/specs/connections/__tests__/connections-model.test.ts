@@ -1,5 +1,5 @@
 /** What the map and the list of connections show, and their words (LNK-2, LNK-3). */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { CONNECTION_KINDS, CONNECTION_MEANINGS, CONNECTION_PARTS, type ConnectionKind, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, placeNumberOf, relationsOf, shownConnections, spokenTitle, titleOf, twinsTold, wholeTitle, withMore, type WordsAt } from '../connections-model'
@@ -73,6 +73,19 @@ describe('the words of a box', () => {
   test('a day', () => {
     expect(dayWords('2026-12-12T00:10:00', at)).toBe('today')
     expect(dayWords('2026-03-03T10:00:00Z', at)).toBe('on Mar 3, 2026')
+  })
+  describe('the days on which the clocks change', () => {
+    const zone = process.env.TZ
+    afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+    test('yesterday is the day before, also when it had 23 or 25 hours', () => {
+      process.env.TZ = 'America/New_York'
+      // half an hour after midnight on the Monday after the clocks went forward, and back
+      const [spring, autumn] = [{ ...at, now: Date.parse('2027-03-15T00:30:00-04:00') }, { ...at, now: Date.parse('2026-11-02T00:30:00-05:00') }]
+      expect(dayWords('2027-03-14T12:00:00-04:00', spring)).toBe('yesterday')
+      expect(dayWords('2027-03-13T23:45:00-05:00', spring)).toStartWith('on ')
+      expect(dayWords('2026-11-01T00:10:00-04:00', autumn)).toBe('yesterday')
+      expect(dayWords('2026-10-31T23:45:00-04:00', autumn)).toStartWith('on ')
+    })
   })
   test('every kind, meaning and part has words', () => {
     for (const kind of CONNECTION_KINDS) expect([t(KIND_KEYS[kind]), t(KINDS_KEYS[kind])].every(Boolean)).toBe(true)

@@ -15,15 +15,16 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { CODE_FINDING_LIMITS as L, COWORK_THREAD_LIMITS, type CodeFinding, type CodeFindingSeverity, type CodeFindingState, type CodeFindingRepair, type CoworkThread } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS as L, COWORK_THREAD_LIMITS, type CodeAmount, type CodeFinding, type CodeFindingSeverity, type CodeFindingState, type CodeFindingRepair, type CoworkThread } from '@nexgile/platform-client'
 import { IN_TX, onThreadChange, startThread, type DoorCaller } from '../../cowork/threads/service.ts'
-import { hasEnded, linkOf, type ThreadRow } from '../../cowork/threads/store.ts'
+import { hasEnded, linkOf, measuredMark, type ThreadRow } from '../../cowork/threads/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { placeFor } from '../../modules/runners/access.ts'
 import type { OpenRepositories } from './access.ts'
 import { titleOfKind } from './csv.ts'
-import { openFindings, personOf, type PersonRef } from './rows.ts'
+import { type AreaWords, wordsOf } from './repair-words.ts'
+import { amountText, openFindings, personOf, type PersonRef } from './rows.ts'
 import { settle } from './settle.ts'
 import { isOpen } from './states.ts'
 import { byWhom, type FindingsEnv, holdRepository, newEvent, writeEvents } from './take.ts'
@@ -58,6 +59,7 @@ export interface WeakRow {
   steps: string[]
   proposal: string | null
   dependency: Dependency | null
+  amount: CodeAmount | null
   advisories: string[]
   branches: string[]
   /** What of other scanners it is, and still open there. */
@@ -77,7 +79,7 @@ export interface RepairOfGroup {
 
 const weakOnes = (tx: OrgTx, open: OpenRepositories, ids: readonly string[]) => tx.named('security.repair_findings')<WeakRow>`
   select f.id, f.version, f.state, f.repository_id as "repositoryId", r.full_name as "repositoryName", r.default_branch as "defaultBranch", (select o.slug from organizations o where o.id = f.org_id) as "orgSlug",
-    f.area, f.kind, to_jsonb(f.cwe) as cwe, f.severity, f.title, f.path, f.start_line as "startLine", f.end_line as "endLine", f.code, f.description, to_jsonb(f.steps) as steps, f.proposal, f.dependency, to_jsonb(f.advisories) as advisories,
+    f.area, f.kind, to_jsonb(f.cwe) as cwe, f.severity, f.title, f.path, f.start_line as "startLine", f.end_line as "endLine", f.code, f.description, to_jsonb(f.steps) as steps, f.proposal, f.dependency, f.amount, to_jsonb(f.advisories) as advisories,
     (select coalesce(jsonb_agg(distinct p.branch), '[]') from security_finding_places p where p.org_id = f.org_id and p.finding_id = f.id and p.gone_at is null) as branches,
     (select coalesce(jsonb_agg(jsonb_build_object('source', s.name, 'number', e.number, 'url', e.url) order by s.name, e.key), '[]') from security_source_entries e
       join security_source_projects p on p.org_id = e.org_id and p.id = e.project_id join security_sources s on s.org_id = p.org_id and s.id = p.source_id
@@ -94,6 +96,7 @@ export interface AskedRepair {
 function checked(rows: readonly WeakRow[], asked: AskedRepair): string | null {
   if (rows.length !== asked.findings.length) throw new ApiError('not_found')
   if (new Set(rows.map((row) => row.repositoryId)).size > 1) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.findings', message: 'are of more than one repository' }] })
+  if (new Set(rows.map(({ area }) => (wordsOf(area) ? area : ''))).size > 1) throw no('different_areas', 'These findings are of different kinds, and each kind is repaired in its own way. Let each be repaired by itself.')
   const [first] = rows
   if (first!.repairId !== null && rows.every((row) => row.state === 'in_repair' && row.repairId === first!.repairId)) return first!.repairId
   const versions = new Map(asked.findings.map(({ id, version }) => [id, version]))
@@ -130,8 +133,10 @@ export async function startRepair(
   if (known) return known
   const { repositoryId, repositoryName, orgSlug } = rows[0]!
   const branch = branchOf(rows)
+  const { area } = rows[0]!
+  const words = wordsOf(area)
   const caller: DoorCaller = {
-    orgId, userId, door: DOOR, fromName: repositoryName, fromUrl: `${deps.config.publicOrigin}/o/${encodeURIComponent(orgSlug)}/agents/security${rows.length === 1 ? `/${rows[0]!.id}` : ''}`,
+    orgId, userId, door: DOOR, fromName: repositoryName, fromUrl: `${deps.config.publicOrigin}/o/${encodeURIComponent(orgSlug)}/agents/security${rows.length === 1 ? `/${rows[0]!.id}` : words ? `?area=${area}` : ''}`,
     ...(who.request ? { request: who.request } : {}),
   }
   const start = () =>
@@ -142,11 +147,12 @@ export async function startRepair(
         key: createHash('sha256').update(asked.findings.map(({ id, version }) => `${id}:${version}`).sort().join(' ')).digest('hex'),
         // the agent reads the title too, so what a scanner wrote is not in it
         title: group ? group.title : rows.length === 1 ? `Repair: ${titleOfKind(rows[0]!.area, rows[0]!.kind)} in ${repositoryName}` : `Repair ${rows.length} findings in ${repositoryName}`,
-        task: group?.task ?? taskOf(rows.length, asked.note),
-        context: group?.context?.(rows) ?? rows.map((row, n) => ({ title: `Finding ${n + 1} of ${rows.length}`, text: textOf(row).slice(0, Math.floor(COWORK_THREAD_LIMITS.context / rows.length) - 200) })),
+        task: group?.task ?? (words ? measuredTaskOf(words, rows.length, asked.note) : taskOf(rows.length, asked.note)),
+        context: group?.context?.(rows) ?? rows.map((row, n) => ({ title: `Finding ${n + 1} of ${rows.length}`, text: textOf(row, words?.way).slice(0, Math.floor(COWORK_THREAD_LIMITS.context / rows.length) - 200) })),
         repository: repositoryId,
         baseBranch: branch,
         openPullRequest: true,
+        ...(words ? { tellsMeasured: true } : {}),
       },
       async (tx, started) => {
         await holdRepository(tx, repositoryId)
@@ -157,7 +163,8 @@ export async function startRepair(
         await tx.named('security.repair_insert')`
           insert into security_repairs (org_id, id, repository_id, thread_id, branch, asked_by, asked_at) values (${tx.orgId}, ${id}, ${repositoryId}, ${started.id}, ${branch}, ${userId}, ${now})`
         await tx.named('security.repair_insert_findings')`
-          insert into security_repair_findings (org_id, repair_id, finding_id) select ${tx.orgId}::uuid, ${id}::uuid, value::uuid from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)`
+          insert into security_repair_findings (org_id, repair_id, finding_id, n)
+          select ${tx.orgId}::uuid, ${id}::uuid, value::uuid, n from jsonb_array_elements_text(${JSON.stringify(rows.map((row) => row.id))}::text::jsonb) with ordinality as f(value, n)`
         await take(tx, now, ids, { repairId: id }, userId)
         await group?.within(tx, id)
         await env.audit.record({ action: 'security.repair_started', orgId, target: { type: 'repository', id: repositoryId }, outcome: 'success', details: { repairId: id, threadId: started.id, findings: ids.length }, ...byWhom(actor) }, tx)
@@ -220,23 +227,37 @@ function taskOf(count: number, note: string | undefined): string {
   ].join('\n')
 }
 
+/** What is repaired is no weakness: what proves it is a number that a program counted before and after. */
+export function measuredTaskOf(words: AreaWords, count: number, note: string | null | undefined): string {
+  return [
+    `Repair ${words.it(count)} that came along below, each with its file and line. You start from the branch on which ${count === 1 ? 'it is' : 'they are'}.`,
+    '',
+    ...(count === 1 ? [] : ['For each of them:']),
+    ...words.steps.map((step, n) => `${n + 1}. ${step}`),
+    '',
+    words.ends,
+    ...whatTheySay(note),
+  ].join('\n')
+}
+
 const fenced = (lines: readonly string[]): string => {
   const longest = Math.max(2, ...lines.flatMap((line) => [...line.matchAll(/`+/g)].map(([signs]) => signs.length)))
   return ['`'.repeat(longest + 1), ...lines, '`'.repeat(longest + 1)].join('\n')
 }
 
-function textOf(row: WeakRow): string {
-  const { path, startLine, endLine, code, dependency } = row
+function textOf(row: WeakRow, way = 'How somebody gets in'): string {
+  const { path, startLine, endLine, code, dependency, amount } = row
   return [
     `${row.title}`,
     `Kind: ${titleOfKind(row.area, row.kind)}${row.cwe.length > 0 ? ` (${row.cwe.map((number) => `CWE-${number}`).join(', ')})` : ''}. Severity: ${row.severity}.`,
     ...(path ? [`File: ${path}${startLine === null ? '' : `, line ${startLine}${endLine !== null && endLine !== startLine ? ` to ${endLine}` : ''}`}`] : []),
     ...(dependency ? [`Package: ${dependency.name} ${dependency.version} (${dependency.ecosystem})${dependency.fixedIn ? `, repaired in ${dependency.fixedIn}` : ''}`] : []),
+    ...(amount ? [`Counted: ${amountText(amount)}`] : []),
     ...(row.advisories.length > 0 ? [`Known as: ${row.advisories.join(', ')}`] : []),
     ...(row.entries.length > 0 ? [`In the lists of other scanners:\n${row.entries.slice(0, 20).map(entryLine).join('\n')}`] : []),
     ...(row.description ? [row.description] : []),
     ...(code ? [`The lines from ${code.startLine} on, when they were seen last:\n${fenced(code.lines)}`] : []),
-    ...(row.steps.length > 0 ? [`How somebody gets in:\n${row.steps.map((step, n) => `${n + 1}. ${step}`).join('\n')}`] : []),
+    ...(row.steps.length > 0 ? [`${way}:\n${row.steps.map((step, n) => `${n + 1}. ${step}`).join('\n')}`] : []),
     ...(row.proposal ? [`Proposed repair:\n${row.proposal}`] : []),
   ].join('\n\n')
 }
@@ -292,7 +313,7 @@ export async function endRepairsOf(tx: OrgTx, now: Date, repositoryId: string, p
   return changed
 }
 
-const standing = (row: ThreadRow): string => JSON.stringify([hasEnded(row), row.pullRequest?.url, row.pullRequest?.state])
+const standing = (row: ThreadRow): string => JSON.stringify([hasEnded(row), row.pullRequest?.url, row.pullRequest?.state, row.measured ? measuredMark(row.measured) : null])
 
 /** The thread of a repair changed. */
 async function follow(tx: OrgTx, now: Date, thread: ThreadRow): Promise<void> {
@@ -309,6 +330,8 @@ async function follow(tx: OrgTx, now: Date, thread: ThreadRow): Promise<void> {
       select 1 as n from security_repair_findings l join security_source_entries e on e.org_id = l.org_id and e.finding_id = l.finding_id where l.org_id = ${tx.orgId} and l.repair_id = ${repair.id} limit 1`
     if (named) await IN_TX.enqueue({ kind: NAME_JOB, payload: { repairId: repair.id }, maxAttempts: 6 }, tx)
   }
+  // the numbers stay with the repair, also when the thread is deleted
+  if (thread.measured?.length) await tx.named('security.repair_measured')`update security_repairs set measured = ${thread.measured}::jsonb where org_id = ${tx.orgId} and id = ${repair.id}`
   if (repair.endedWhy === 'merged') return
   if (pr?.state === 'merged') return void (await end(tx, now, repair, 'merged'))
   const isLive = !hasEnded(thread) || pr?.state === 'open' || pr?.state === 'draft'
@@ -376,6 +399,7 @@ interface ShownRow {
   threadState: NonNullable<CodeFindingRepair['thread']>['state'] | null
   threadError: string | null
   isUnfinished: boolean
+  measured: CodeFindingRepair['measured']
   orgSlug: string
   workspaceId: string | null
   runnerProjectSlug: string | null
@@ -389,6 +413,8 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
   const [row] = await tx.named('security.repair_shown')<ShownRow>`
     select s.id, s.branch, s.pr_number as "prNumber", s.pr_url as "prUrl", ${personOf(tx, tx.fragment`s.asked_by`)} as "askedBy", s.asked_at as "askedAt", s.ended_why as ended,
       (select count(*)::integer from security_repair_findings l where l.org_id = s.org_id and l.repair_id = s.id) as findings,
+      (select coalesce(jsonb_agg((m.one - 'finding') || jsonb_build_object('findingId', l.finding_id) order by m.at), '[]') from jsonb_array_elements(s.measured) with ordinality as m(one, at)
+        left join security_repair_findings l on l.org_id = s.org_id and l.repair_id = s.id and l.n = (m.one ->> 'finding')::integer) as measured,
       t.id as "threadId", t.state as "threadState", t.error_message as "threadError", coalesce(t.state in ('finished', 'failed', 'stopped') and (t.pr_state = 'draft' or t.pr_checks = 'failing'), false) as "isUnfinished", (select o.slug from organizations o where o.id = s.org_id) as "orgSlug", t.workspace_id as "workspaceId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId"
     from security_repairs s left join cowork_threads t on t.org_id = s.org_id and t.id = s.thread_id where s.org_id = ${tx.orgId} and ${one}`
   if (!row) return null
@@ -404,5 +430,6 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
     askedAt: row.askedAt.toISOString(),
     ended: row.ended,
     findings: Math.max(1, row.findings),
+    measured: row.measured,
   }
 }

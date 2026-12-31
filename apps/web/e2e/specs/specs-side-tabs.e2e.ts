@@ -29,6 +29,8 @@ import { editorContent, seedDocument, selectText, untilStored } from './support/
 
 /** The four that every document has. "A value changed" comes and goes (`specs-value-changes.e2e.ts`). */
 const SIDE_TABS = ALL_TABS.filter((one) => !isOfferedTab(one))
+/** The tabs that every document has, without the one of the cases of requirements, which comes when they are read. */
+const THE_FOUR = '[data-frame-tab]:not([data-frame-tab="depth"])'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -140,13 +142,16 @@ test.describe('the four tabs beside a document', () => {
     test.setTimeout(300_000)
     const one = await shop(await specsTeam(browser, TEAM))
     const { team, projectId } = one
+    const isDeep = await isInDepth(team)
     const bug = await createSpec(team, projectId, { name: 'Basket shows an old price', type: 'bugfix' })
     const pages = [...['requirements', 'design', 'tasks'].map((kind) => [kind, one.url(kind)] as const), ...bug.documents.map(({ kind }) => [`${kind} of a bug`, specsPaths.spec(team.orgSlug, 'SHOP', bug.slug, kind)] as const)]
     await page.setViewportSize(NARROW)
     for (const [kind, url] of pages) {
       await openShown(page, team, url, ready(page))
-      await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
-      expect(await page.locator('[data-frame-tab] .frame-tab-words').allTextContents(), kind).toEqual(SIDE_TABS.map((name) => en(`specs.frame.${name}`)))
+      await expect(page.locator(THE_FOUR)).toHaveCount(4)
+      // DPH-6: requirements have the tab of their cases beside the four, once these are read
+      if (isDeep && kind === 'requirements') await expect(tab(page, 'depth')).toBeVisible()
+      expect(await page.locator(`${THE_FOUR} .frame-tab-words`).allTextContents(), kind).toEqual(SIDE_TABS.map((name) => en(`specs.frame.${name}`)))
       // the agent's work on a document is there once it has some (below)
       for (const id of panelsOf(kind)) {
         await openPanel(page, id)
@@ -160,7 +165,7 @@ test.describe('the four tabs beside a document', () => {
     // a note of Knowledge stands in the same frame
     const { file } = await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId }, body: { name: 'Decisions', markdown: '# Decisions\n\nA basket is kept for ninety days.' } })
     await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/knowledge/${file.id}`, ready(page))
-    await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
+    await expect(page.locator(THE_FOUR)).toHaveCount(4)
     for (const id of ['comments', 'suggestions', 'history']) await openPanel(page, id)
     await showTab(page, 'connections')
     await expect(page.locator('[data-knowledge-about]')).toBeVisible()

@@ -89,7 +89,7 @@ const NO_PAGE_ASKS = new Set(
   events.take_of_connection events.tell file_links.open guard.restore health.live health.ready knowledge_bases.compare_settings
   knowledge_bases.put_document knowledge_bases.source memory_entries.change memory_entries.delete memory_entries.find memory_entries.get
   memory_entries.list memory_entries.put my_channel_links.claim my_channel_links.page my_connections.complete my_connections.page
-  notices.drive notices.sharepoint oauth_client.document other_agents.called outside_places.try run_files.get runs.decision
+  notices.drive notices.sharepoint oauth_client.document other_agents.called run_files.get runs.decision
   runs.start_with_files schedules.keep_call schedules.remove_call sign_in.begin sign_in.complete worker.alive worker.file worker.hand_over
   worker.next worker.result workers.list`.split(/\s+/),
 )
@@ -103,7 +103,7 @@ export function routesText(api: OpenApi): string {
   const table: Array<[string, ApiRoute]> = []
   for (const [path, methods] of Object.entries(api.paths)) {
     // where agents of other platforms ask ours: no page calls that
-    if (path.startsWith('/a2a/')) continue
+    if (/^\/(?:talk\/[^/]+\/[^/]+\/)?a2a(?:\/|$)/.test(path)) continue
     for (const [method, operation] of Object.entries(methods)) {
       const { operationId: id, summary, parameters = [], requestBody, responses } = operation
       const fields = (place: 'path' | 'query') => {

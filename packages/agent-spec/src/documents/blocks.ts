@@ -56,7 +56,7 @@ export const WHY_UNREADABLE: Readonly<Record<Unreadable, string>> = {
   other_kind: 'No text is read from this kind of file. PDF, Word, web pages and plain text are read.',
   other_file: 'No text is read from this kind of file. PDF, Word, Excel, PowerPoint, emails, web pages, drawings of processes, plain text, pictures and zip files with them are read.',
   too_much: 'It is too large or too complicated to be read in time.',
-  archive_size: 'It is an archive that holds more than 10,000 files, or more than 500 MB when it is unpacked. Such a file can be made to do harm, so nothing of it was read.',
+  archive_size: 'It is an archive that holds more than 10,000 files, or becomes more than 1 GB larger when it is unpacked. Such a file can be made to do harm, so nothing of it was read.',
   archive_depth: 'It is an archive in which an archive lies that holds another archive. Such a file can be made to do harm, so nothing of it was read. Somebody has to send the files without so many archives.',
   archive_names: 'It is an archive with a file that wants to be put outside of its own folder. Such a file can be made to do harm, so nothing of it was read.',
   unclear: 'It is a picture in which a program finds no text that it can read for sure: a photo of something else, handwriting, or a dark or blurred picture. A person has to look.',

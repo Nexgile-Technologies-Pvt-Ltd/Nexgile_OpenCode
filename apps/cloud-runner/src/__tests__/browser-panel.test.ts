@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
+import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-browser-panel-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
@@ -94,6 +95,7 @@ async function setup(answers: Record<string, (...args: unknown[]) => unknown> = 
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof handlers.registerRunnerHandlers>[2]
   handlers.registerRunnerHandlers(handlers.createRunnerGuard(false), server, deps, {} as Parameters<typeof handlers.registerRunnerHandlers>[3], {
     testHandlers: false,
+    codeCompletion: { forget: () => {} } as unknown as CodeCompletion,
     browser: fake.host as Parameters<typeof handlers.registerRunnerHandlers>[4]['browser'],
   })
   const call = async (ctx: RequestContext, channel: string, ...args: unknown[]) => {

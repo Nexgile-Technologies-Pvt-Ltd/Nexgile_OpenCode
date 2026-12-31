@@ -4,9 +4,9 @@
  * - Beside the page from 1280 px, over it below that, and the whole window on a phone, like the agent's drawer. Escape closes it.
  * - Which steps are done comes from the server (`use-first-steps.ts`); the words, the next step and where each leads are in
  *   `first-steps.ts`. A step that somebody finished gets its tick, which a screen reader says once; one that is undone loses it silently.
- * - The step that connected the code says how much of it is read (HLP-4).
+ * - The step that connected the code says how much of it is read (HLP-4): `CodeOfSteps.tsx`, which comes only where code is there.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, CircleCheck, X } from 'lucide-react'
 import type { ProjectFirstStep, ProjectFirstSteps, SpecProjectDetail } from '@nexgile/platform-client'
@@ -16,20 +16,26 @@ import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellPath } from '../../shell/router'
-import { CodeReadList, CodeReadLoading } from '../code/CodeReadState'
-import { useCodeReads } from '../code/use-code-reads'
+import { OnItsWay, partCode, useOnDemand } from '../components/on-demand'
 import { ShellLink } from '../components/parts'
 import type { PlaceId } from '../components/project-places'
 import { useProjectPlaces } from '../components/use-project-places'
-import { NewChecksOffer } from '../differences/ChecksOffer'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { KNOWLEDGE_RECORDINGS_FLAG } from '../knowledge/recordings-model'
 import { projectPath, projectSettingsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { START_SAYS, START_TITLE } from '../recovery/start-words'
 import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, isAllDone, newlyDone, nextOf, waysOn } from './first-steps'
+import type * as CodePart from './CodeOfSteps'
 import { FIRST_STEPS_ID, type FirstSteps } from './use-first-steps'
 import './first-steps.css'
+
+const codeOfSteps = partCode(() => import('./CodeOfSteps'))
+
+function CodeWhenThere(props: ComponentProps<typeof CodePart.CodeOfSteps>) {
+  const part = useOnDemand(codeOfSteps)
+  return part.code ? <part.code.CodeOfSteps {...props} /> : <OnItsWay part={part} rows={1} />
+}
 
 export interface FirstStepsDrawerProps {
   org: CurrentOrg
@@ -42,7 +48,7 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
   const { places } = useProjectPlaces(project)
   const path = useShellPath()
   // the home and the page that connects it ask themselves (DFT-6)
-  const hasOffer = [projectPath(org.slug, project.key), projectSettingsPath(org.slug, project.key, 'repositories')].includes(path)
+  const hasOffer = ![projectPath(org.slug, project.key), projectSettingsPath(org.slug, project.key, 'repositories')].includes(path)
   const isCodeThere = steps.now?.steps.some((one) => one.step === 'code' && one.done) ?? false
   const pathOf = (id: PlaceId) => places.find((place) => place.id === id)?.path(org.slug, project) ?? null
   // WHL-6: a product that exists is written down in one go; what an old system does is asked on that page too
@@ -50,7 +56,6 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
   const oldSystem = pathOf('recovery')
   const takesRecordings = useFlagOffByDefault(KNOWLEDGE_RECORDINGS_FLAG, org.orgId) === 'on'
   const usesAi = useFlag('cloud.ai', org.orgId)
-  const code = useCodeReads(isCodeThere ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   return (
     <FirstStepsView
       steps={steps}
@@ -59,12 +64,7 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
       ways={waysOn({ orgSlug: org.slug, projectKey: project.key, mayAddPeople: !org.personal && projectAllows(project, 'members.manage'), usesAi })}
       wholeHref={whole && !path.startsWith(whole) ? whole : null}
       oldSystemHref={usesAi && oldSystem && !path.startsWith(oldSystem) ? oldSystem : null}
-      code={
-        <>
-          {code.reads && (code.state.code ? <CodeReadList repositories={code.state.code.repositories} reads={code.reads} /> : code.state.status !== 'failed' && <CodeReadLoading />)}
-          {isCodeThere && !hasOffer && <div className="mt-3 text-foreground"><NewChecksOffer client={client} org={org} project={project} at="start" level={3} /></div>}
-        </>
-      }
+      code={isCodeThere && <CodeWhenThere client={client} org={org} project={project} hasOffer={hasOffer} />}
     />
   )
 }
@@ -87,7 +87,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
   const { t } = useTranslation()
   const id = useId()
   const { now, isFailed } = steps
-  const said = useSaid(now, takesRecordings)
+  const said = useSaid(now, takesRecordings, steps.isNew)
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -106,7 +106,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
             <button type="button" onClick={steps.retry}>{t('specs.firstSteps.retry')}</button>
           </p>
         )}
-        {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
+        {now === null || steps.isNew === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} isNew={steps.isNew} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
         {wholeHref && now !== null && !isAllDone(now.steps) && (
           <ShellLink href={wholeHref} className="first-steps-old" data-first-steps-whole="">
             <strong>{t(START_TITLE)}</strong>
@@ -127,7 +127,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
 }
 
 /** What a screen reader hears: the steps that were open when the drawer read them before and are done now. */
-function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean): string {
+function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean, isNew: boolean | null): string {
   const { t } = useTranslation()
   const [said, setSaid] = useState('')
   const before = useRef<ProjectFirstSteps | null>(null)
@@ -137,16 +137,16 @@ function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean): strin
     before.current = now
     if (done.length === 0) return
     const names = formatList(done.map((step) => t(firstStepTitle(step, takesRecordings))))
-    const next = nextOf(now.steps)
+    const next = nextOf(now.steps, isNew === true)
     setSaid(next ? t('specs.firstSteps.saidDone', { steps: names, next: t(firstStepTitle(next, takesRecordings)) }) : t('specs.firstSteps.saidAll', { steps: names }))
-  }, [now, takesRecordings, t])
+  }, [now, takesRecordings, isNew, t])
   return said
 }
 
-function Steps({ now, mayConnect, takesRecordings, code, onGo }: { now: ProjectFirstSteps; mayConnect: boolean; takesRecordings: boolean; code: ReactNode; onGo: FirstSteps['goOn'] }) {
+function Steps({ now, isNew, mayConnect, takesRecordings, code, onGo }: { now: ProjectFirstSteps; isNew: boolean; mayConnect: boolean; takesRecordings: boolean; code: ReactNode; onGo: FirstSteps['goOn'] }) {
   const { t } = useTranslation()
   const id = useId()
-  const [done, total, next] = [doneOf(now.steps), now.steps.length, nextOf(now.steps)]
+  const [done, total, next] = [doneOf(now.steps), now.steps.length, nextOf(now.steps, isNew)]
   const count = t('specs.firstSteps.count', { done, total })
   const isDone = (step: ProjectFirstStep) => now.steps.some((one) => one.step === step && one.done)
   return (

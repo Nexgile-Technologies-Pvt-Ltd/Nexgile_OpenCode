@@ -1,11 +1,14 @@
 /** Which places of the made-up set a search found, and the numbers of a whole run. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLACES, type Place, type Program } from './places.ts'
+import type { CodeSearchKind } from '@nexgile/platform-client'
+import { PLACES, type Place } from './places.ts'
 
 export const PROGRAMS_DIR = join(import.meta.dir, 'programs')
 
 export interface Found {
+  /** In the list of findings. */
+  id?: string
   kind: string
   path: string | null
   startLine: number | null
@@ -18,7 +21,8 @@ export interface Found {
 }
 
 export interface Result {
-  program: Program
+  search: CodeSearchKind
+  program: string
   /** `completed`, or why the search did not come to its end. */
   status: string
   findings: readonly Found[]
@@ -31,8 +35,9 @@ export interface Result {
 interface Spot { file: string; line: number }
 
 /** The line at which `at` stands, counted from 1. */
-function lineOf(program: Program, file: string, at: string, root: string): number {
-  const lines = readFileSync(join(root, program, file), 'utf8').split('\n').flatMap((text, i) => (text.includes(at) ? [i + 1] : []))
+function lineOf(program: string, file: string, at: string, root: string): number {
+  const text = readFileSync(join(root, program, file), 'utf8')
+  const lines = text.split(at).slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join(at).split('\n').length)
   if (lines.length !== 1) throw new Error(`${program}: ${JSON.stringify(at)} stands on ${lines.length} lines of ${file}`)
   return lines[0]!
 }
@@ -57,7 +62,7 @@ const wayOf = (finding: Found): Spot[] =>
  * of the set, so a person reads it: it can be a mistake of the agent, or a weakness that the set does not know. A person also reads the words of the others
  * before a number is told to anybody.
  */
-export function placeOf(program: Program, finding: Found, places: readonly Place[] = PLACES, root = PROGRAMS_DIR): Place | null {
+export function placeOf(program: string, finding: Found, places: readonly Place[] = PLACES, root = PROGRAMS_DIR): Place | null {
   if (finding.path === null || finding.startLine === null) return null
   const own = { file: finding.path, from: finding.startLine, to: finding.endLine ?? finding.startLine }
   const nearest = (isWanted: (place: Place) => boolean, lines: ReadonlyArray<typeof own>): Place | null =>

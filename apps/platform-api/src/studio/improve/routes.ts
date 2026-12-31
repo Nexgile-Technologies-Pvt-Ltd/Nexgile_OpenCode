@@ -7,9 +7,10 @@ import type { STUDIO_FINDING_ROUTES, STUDIO_IMPROVE_ROUTES } from '@nexgile/plat
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
 import { studioEnv } from '../env.ts'
 import { findPeople } from '../notes/people.ts'
-import { actorOf } from '../projects/routes.ts'
+import { actorOf, standingIn } from '../projects/routes.ts'
 import { findingLook, findingsPage, giveFinding, sayOfFinding } from './findings.ts'
 import { allowAgain, type ImproveEnv, improvePage, lookAtChange, refuseChange, startChange, startLook, stopImproving, takeChange } from './service.ts'
 import { listWatches, setWatch } from './watches.ts'
@@ -26,7 +27,7 @@ const ORDERED = { none: 'writes studio.runtime.ordered in the transaction of the
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 export const improveEnv = (deps: AppDeps): ImproveEnv => ({
-  ...studioEnv(deps), encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
+  ...studioEnv(deps), notifier: deps.notifier, encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
 })
 
 export function studioImproveHandlers(deps: AppDeps): Handlers<typeof STUDIO_IMPROVE_ROUTES & typeof STUDIO_FINDING_ROUTES> {
@@ -35,7 +36,7 @@ export function studioImproveHandlers(deps: AppDeps): Handlers<typeof STUDIO_IMP
     'studio.findings.list': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { query }) => findingsPage(env, orgScope(ctx).tx, actorOf(ctx).userId, query) },
     'studio.findings.get': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => findingLook(env, orgScope(ctx).tx, params.projectId, params.findingId) },
     'studio.findings.state': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => sayOfFinding(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.findingId, body) },
-    'studio.findings.give': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => giveFinding({ ...env, notifier: deps.notifier }, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.findingId, body) },
+    'studio.findings.give': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => giveFinding(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.findingId, body) },
     'studio.findings.people': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params, query }) => findPeople(orgScope(ctx).tx, params.projectId, query.q) },
     'studio.watches.list': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => listWatches(env, orgScope(ctx).tx, params.projectId) },
     'studio.watches.set': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => setWatch(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) },
@@ -50,7 +51,10 @@ export function studioImproveHandlers(deps: AppDeps): Handlers<typeof STUDIO_IMP
         return undefined
       },
     },
-    'studio.improve.take': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => takeChange(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.changeId, body.newestVersion) },
+    'studio.improve.take': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => {
+      if (body.into && !deps.flags.isEnabled('studio.gaps.lib', { orgId: params.orgId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'studio.gaps.lib' } })
+      return takeChange(env, orgScope(ctx).tx, { ...actorOf(ctx), ...standingIn(ctx) }, params.projectId, params.changeId, body)
+    } },
     'studio.improve.refuse': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => refuseChange(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.changeId, body.why) },
     'studio.improve.allow': {
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,

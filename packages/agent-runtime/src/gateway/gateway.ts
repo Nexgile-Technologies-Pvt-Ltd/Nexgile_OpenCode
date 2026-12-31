@@ -317,7 +317,7 @@ export class Gateway implements ActionGateway {
       const tool = release.tool({ kind: 'action', id: actionId })
       if (tool?.kind !== 'action') throw new Refused('not_valid', 'The release of this run does not have this action.')
       const by = { kind: 'workflow', id: run.workflowId } as const
-      const { own, others } = await this.accountsOf(areaId, release, by, run)
+      const { own, others } = await this.accountsOf(areaId, release, by, run, connectionsOf(tool))
       const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds, ...(seenBy && { seenBy }) }
       const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]), isLook: true }
       await this.stop(passage, tool)
@@ -690,12 +690,12 @@ export class Gateway implements ActionGateway {
     // Who takes something back uses the access of whoever did it: the same account, also when it has none any more
     const before = p.first && noteOf(p.first)
     const actor = before?.by ?? p.by
-    const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor, p.run) : { own: new Map(), others: new Map() }
+    const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor, p.run, connectionsOf(tool)) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
     if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
     const isPrompt = actor.kind === 'agent' && p.release.agent(actor.id)?.prompts?.has(`${tool.kind}:${tool.id}`)
     for (const calledBy of before === null && !isPrompt ? callersOf(p.request) : []) {
-      const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy }, p.run)
+      const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy }, p.run, connectionsOf(tool))
       if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked ${calledBy === p.request.calledBy ? 'you' : 'for this'} may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
@@ -712,10 +712,14 @@ export class Gateway implements ActionGateway {
   /**
    * Whoever may use a read of what the package itself holds needs no access for it: it came with the release. A knowledge base says itself which packages may search in it.
    * Where the area has several connections under one name, the run says which one it works with, from its beginning to its end.
+   *
+   * `needs`: what this tool asks. In an area for tests nobody has to give access to it first, so what the area does not have at this moment is not refused as something
+   * that is not allowed: the run waits for it, as anywhere else (`connected`). Of a try, somebody waits for the result.
    */
-  private async accountsOf(areaId: string, release: PreparedRelease, who: { kind: 'agent' | 'workflow'; id: string }, { connections }: Pick<RunFacts, 'connections'>): Promise<{ own: Accounts; others: Accounts }> {
-    const { own, others } = await this.parts.facts.accounts(areaId, release.name, who, connections)
-    const itself = [...[...release.ownConnections, ...release.callConnections].map((name) => [name, name] as const), ...release.baseConnections]
+  private async accountsOf(areaId: string, release: PreparedRelease, who: { kind: 'agent' | 'workflow'; id: string }, { connections, isTry }: Pick<RunFacts, 'connections' | 'isTry'>, needs: readonly string[]): Promise<{ own: Accounts; others: Accounts }> {
+    const { own, others, isFree = false } = await this.parts.facts.accounts(areaId, release.name, who, connections)
+    const missing = isFree && !isTry ? needs.filter((name) => !own.has(name)).map((name) => [name, connections?.[name]?.connection ?? name] as const) : []
+    const itself = [...missing, ...[...release.ownConnections, ...release.callConnections].map((name) => [name, name] as const), ...release.baseConnections]
     return itself.length === 0 ? { own, others } : { own: new Map([...own, ...itself]), others }
   }
 
@@ -740,7 +744,7 @@ export class Gateway implements ActionGateway {
         await this.untilRepaired(p, connection, { isMissing: true })
         throw notNow(why.message)
       }
-      if (why) throw new Refused('no_access', why.message, { connection: connection.name })
+      if (why) throw new Refused(why.isOfClass ? 'not_for_class' : 'no_access', why.message, { connection: connection.name })
       await this.untilRepaired(p, connection, { isMissing: false })
     }
   }
@@ -946,7 +950,7 @@ export class Gateway implements ActionGateway {
     const files = await filesToSend?.of(scope, ids)
     const fieldOfFile = (id: string): string => fieldOf(filePlaces(tool.input, input).find((place) => place.id === id) ?? { path: ['file'] })
     const missing = ids.filter((id) => !files?.has(id))
-    if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? NO_SUCH_FILE : 'No file can leave here.'}`)
+    if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? ((await filesToSend.elsewhere?.(scope, missing)) ?? NO_SUCH_FILE) : 'No file can leave here.'}`)
     const rules = await filesToSend!.rulesFor(scope)
     if (rules === 'nothing') return { answers, inFiles }
     for (const id of ids) {
@@ -968,7 +972,7 @@ export class Gateway implements ActionGateway {
   private async policy(p: Passage, { person }: Who, tool: PreparedTool, { value }: CheckedInput): Promise<{ allowedBy: string[]; asking: CheckFinding[] }> {
     const { scope, tool: ref } = p.request
     const question = {
-      areaId: scope.areaId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
+      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
       person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
     }
     const above = callersOf(p.request)
@@ -1557,7 +1561,7 @@ export class Gateway implements ActionGateway {
       this.releases.set(key, known)
       return known
     }
-    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null))
+    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null, this.parts.classes ?? null))
     this.releases.set(key, made)
     made.then(
       (release) => release || this.releases.delete(key),

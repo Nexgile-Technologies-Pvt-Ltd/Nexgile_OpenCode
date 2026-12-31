@@ -3,8 +3,9 @@
  * this folder: nothing else calls a business system.
  */
 import type { DoorNeeds } from '@nexgile/agent-connectors/proof'
+import type { SystemSession } from '@nexgile/document-systems/session'
 import { skillKey } from '@nexgile/agent-spec/a2a'
-import type { ConnectionTest, GitRepositories, TestAsked, ToolConnector } from '../contracts/index.ts'
+import type { ConnectionTest, GitRepositories, LinkedSystems, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
@@ -16,6 +17,7 @@ import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
 import { createGitConnector, createGitRepositories, type GitConnectorOptions, type GivenInTests, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
+import { createLinkedSystems, linkedSystemOf } from './linked/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { isKnowledgeAccount } from './knowledge/account.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
@@ -68,6 +70,8 @@ export interface ConnectorsParts {
   testGraph?(asked: TestAsked): Promise<ConnectionTest | null>
   /** The document systems from which knowledge bases read (KBS-8). No agent calls them either. */
   testDocuments?(asked: TestAsked): Promise<ConnectionTest | null>
+  /** One of them, open with the account of a connection, for files that stay there. Without it, none of those is read. */
+  documentSession?(areaId: string, connection: string, signal?: AbortSignal): Promise<SystemSession>
   /** With what the program shows at a sign-in service that its client is its own. */
   sign?: McpConnectorOptions['sign']
   /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
@@ -87,12 +91,17 @@ export interface ConnectorsParts {
 }
 
 /** What a check needs of the connector of the catalogue (RDY-3). */
-export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'hears' | 'took'> {
+export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'own' | 'hears' | 'took'> {
   /** `digestOf` the connection for which somebody wanted the check. Leads it somewhere else by now, nothing goes there. */
   of: string
-  /** For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. */
-  takesAway: boolean
+  /**
+   * For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. It says what the next
+   * call may go to, which is something of the check. Null: the settings hold.
+   */
+  takesAway: (() => Allowed) | null
 }
+/** For an action and a field of it, the values that it may have, as `only` in the settings of a connection says them. */
+export type Allowed = Record<string, Record<string, string[]>>
 /** What a call of a check hears when its connection is another one by now. */
 export const CHANGED_SINCE = 'changed_since'
 
@@ -139,6 +148,8 @@ export interface Connectors {
    * none of them, and nothing was fetched.
    */
   fetchFile(file: { areaId: string; from: readonly string[]; address: string; signal?: AbortSignal }, take: (file: ComingFile) => Promise<void>): Promise<FetchedFile | null>
+  /** Files that stay where they are, and of which only parts are read (STP-7). */
+  linked: LinkedSystems
   /** What goes along when a knowledge base reads a website with this connection. Null: the area has no such one, or it signs in in a way that fits no site, or its secret is not there. Rejects while the place of the secret is away. */
   signInOfSite(areaId: string, connection: string): Promise<HeadersOfSite | null>
   /** For the workbenches: the way to the repositories of a Git server, for the service of the boxes. */
@@ -151,6 +162,7 @@ export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-end
 export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
+export { hasLinkedFiles, linkedSystemOf } from './linked/index.ts'
 export { needsNoSecret } from './settings.ts'
 export { connectionWithSecret, rowNow } from './together.ts'
 export { areaSignInOf, calledTo, digestOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
@@ -159,7 +171,7 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, eventsOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -255,7 +267,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
   // a check goes beside the other calls to the same system, and all of them together keep its limits
   const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
   const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
-  const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
+  const ofCheck = ({ app: description, own, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
     const theSame = connectionsOf('app', (row) => {
       if (digestOf(row) !== of) throw new CallFailure('not_sent', CHANGED_SINCE, `Somebody has changed the connection "${row.name}" since the check began.`)
     })
@@ -263,9 +275,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       ...ofApps, hears, apps: { [description.id]: description }, fetch: timed(fetch ?? globalThis.fetch, now ?? (() => new Date()), took),
       async connectionOf(areaId, name, forPerson) {
         const connection = await theSame(areaId, name, forPerson)
-        if (!connection || !takesAway) return connection
-        const { only: _only, ...settings } = connection.settings
-        return { ...connection, settings: { ...settings, actions: Object.keys(description.actions) } }
+        if (!connection) return null
+        const { settings } = connection
+        if (takesAway) return { ...connection, settings: { ...settings, actions: Object.keys(description.actions), only: takesAway() } }
+        return Array.isArray(settings.actions) ? { ...connection, settings: { ...settings, actions: [...settings.actions, ...own] } } : connection
       },
     })
   }
@@ -330,6 +343,14 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
     },
     repositories: createGitRepositories({ connectionOf: connectionsOf('git'), fetch, now, ...(ofGit?.serverFor && { serverFor: ofGit.serverFor }), ...(ofGit?.givenFor && { givenFor: ofGit.givenFor }) }),
+    linked: createLinkedSystems({
+      ...ofApps, connectionOf: httpOf, fetch, ofApp: app, ...(documentSession && { session: documentSession }),
+      async about(areaId, name) {
+        const row = await rowOf(areaId, name)
+        const { sites } = (row?.settings ?? {}) as { sites?: string[] }
+        return row && { kind: row.kind, system: linkedSystemOf(row), isOfPersons: personSignInOf(row.settings) !== null, sites: row.kind === 'document_system' && sites !== undefined ? sites : null }
+      },
+    }),
     async signInOfSite(areaId, name) {
       try {
         const connection = await httpOf(areaId, name, null)

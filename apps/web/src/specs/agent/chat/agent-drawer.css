@@ -290,6 +290,31 @@
   [data-agent-drawer] [data-chat-dock] :is([data-chat-mention], [data-chat-attach]) { min-width: 2.75rem; }
 }
 
+/* WLK-1: on a phone the question that waits has the screen. The box for something else is one line until somebody touches it or has written in it. */
+@media (width < 48rem) {
+  [data-agent-drawer]:has(.chat-one-question) [data-chat-dock]:not(:focus-within):has(.chat-question-box:placeholder-shown):not(:has(.chat-chips)) {
+    padding-block: .5rem;
+
+    & > :is([data-agent-chip], [data-agent-chip-none]),
+    & [data-chat-actions] {
+      display: none;
+    }
+
+    & > [data-chat-form] {
+      padding: 0;
+      border-color: transparent;
+    }
+
+    & [data-chat-question] {
+      min-height: 2.75rem;
+      height: 2.75rem;
+      overflow: hidden;
+      resize: none;
+      white-space: nowrap;
+    }
+  }
+}
+
 /* Under several cards, or in a low window, the box stays whole and the chat keeps what is left */
 .agent-drawer-seated > [data-agent-drawer-body] { container: agent-seat / size; }
 

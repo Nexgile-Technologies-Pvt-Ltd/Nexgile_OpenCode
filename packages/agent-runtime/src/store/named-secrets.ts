@@ -43,7 +43,7 @@ export async function setNextOfSecret(tx: AreaTx, name: string, { keepHours, loo
 /** The one before of a named secret that lies in a key service: that one has only the new value under this name. */
 export async function putOldOfNamed(tx: AreaTx, name: string, { ciphertext, keyId, until }: { ciphertext: Uint8Array; keyId: string; until: Date }): Promise<void> {
   await sqlOf(tx)`
-    update secrets set old_ciphertext = ${ciphertext}, old_key_id = ${keyId}, old_until = ${until} where area_id = ${tx.area} and name = ${rowOfNamed(name)}`
+    update secrets set old_ciphertext = ${ciphertext}, old_key_id = ${keyId}, old_by = null, old_until = ${until} where area_id = ${tx.area} and name = ${rowOfNamed(name)}`
 }
 
 /** A key that a secret had before. It still opens what was locked with it. */

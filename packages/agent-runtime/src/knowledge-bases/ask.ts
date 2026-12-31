@@ -1,6 +1,6 @@
 /** One question to a knowledge base as its settings say it (KBS-4): the same for an agent, for a person who tries the search, and for a program. */
-import type { FixedCondition } from '@nexgile/agent-spec/documents'
-import type { SearchWay } from '@nexgile/agent-spec/schema'
+import { ageAsked, type FixedCondition } from '@nexgile/agent-spec/documents'
+import type { SearchAge, SearchWay } from '@nexgile/agent-spec/schema'
 import { type DocumentSearch, EARLIER_SETTINGS, fixedConditions, type SearchAnswer, USUAL_PARTS } from '../search/index.ts'
 import type { SearchSettings } from '../store/index.ts'
 import type { Draft, Drafts, NotDrafted } from './drafts.ts'
@@ -24,9 +24,12 @@ export interface BaseQuestion {
   question: string
   /** In the time zone of the area. */
   day: string
+  timeZone: string
   /** What is said here wins over the settings. */
   by?: SearchWay
   limit?: number
+  /** How much newer documents count more in this search. */
+  age?: SearchAge
   /** Beside the ones of the settings. */
   where?: readonly FixedCondition[]
   isForDecision?: boolean
@@ -57,17 +60,18 @@ export interface BaseAnswer {
   draftMs: number
 }
 
-export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, withinMs, isOneOfMany = false, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
+export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, timeZone, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, withinMs, isOneOfMany = false, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
   const { meaning, least, alike, sort, draft: wantsDraft, draftUsd, where: always } = settings ?? EARLIER_SETTINGS
   const by = own.by ?? (settings ?? EARLIER_SETTINGS).by
   const limit = own.limit ?? settings?.limit ?? USUAL_PARTS
+  const age = ageAsked(own.age, settings?.age ?? null)
   // words are compared with the question itself. And what somebody decides must not hang on a text that a model has made up
   const drafted = !wantsDraft || by === 'words' ? null : isForDecision ? { why: 'for_decision' as const } : before ?? ((await drafts?.of({ areaId, base, question, day, mostUsd: draftUsd, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })) ?? { why: 'no_model' as const })
   const answer = await search.ask({
     areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], isTry, ...(forRelease !== undefined && { forRelease }), ...(withinMs !== undefined && { withinMs }), ...(signal && { signal }),
     limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit,
     // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
-    ...((settings || isOneOfMany) && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort } }),
+    ...((settings || isOneOfMany || age) && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort, age: age && { ...age, today: day, timeZone } } }),
     ...(isOneOfMany && { isOneOfMany }),
     ...(drafted && 'text' in drafted && { draft: drafted.text }),
   })

@@ -13,6 +13,7 @@
  *
  * The documentation of each call is listed in `apps/cloud-runner/README.md`, "Azure DevOps" (checked 2026-12-22).
  */
+import { azureBuildAt, azureStatusAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureStatusesOf, type AzurePolicy, type AzureStatus } from '@nexgile/shared/threads/host-checks'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
 import { azureJobsOf, azureTestRunsOf, failedTestsOfAzure } from '@nexgile/shared/threads/host-jobs'
@@ -323,6 +324,17 @@ export class AzureDevOpsClient {
       seen.add(pipeline)
       return [b.id]
     })
+  }
+
+  /** AUT-7: the newest build of the pipeline `name` at a commit. The list cannot be asked for a commit: the newest 200 of the branch are read. */
+  async buildAt(r: AzureRepoRef, repositoryId: string, commit: string, name: string, branch?: string): Promise<CheckAt> {
+    const q = new URLSearchParams({ repositoryId, repositoryType: 'TfsGit', ...(branch ? { branchName: HEADS + branch } : {}), $top: '200', queryOrder: 'queueTimeDescending', 'api-version': AZURE_API_VERSION })
+    return azureBuildAt((await this.request('commit_builds', r.webBase, 'GET', `/${enc(r.project)}/_apis/build/builds?${q}`, r)).json, commit, name)
+  }
+
+  /** AUT-7: the newest status of this name (or `genre/name`) that a program posted at a commit. */
+  async statusAt(r: AzureRepoRef, commit: string, name: string): Promise<CheckAt> {
+    return azureStatusAt((await this.request('commit_statuses', r.webBase, 'GET', this.at(r, r.repository, `/commits/${enc(commit)}/statuses?latestOnly=true`), r)).json, name)
   }
 
   async log<T extends HostTextReader>(r: AzureRepoRef, build: number, log: number, open: () => T): Promise<HostStreamed<T>> {

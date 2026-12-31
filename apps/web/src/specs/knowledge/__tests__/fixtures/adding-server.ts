@@ -1,6 +1,6 @@
 /** EAS-4: what the server and its storage do with files that are added, in memory, for the tests of the line. It breaks where a test says so. */
 import { KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_FILES_PER_REQUEST, OBJECT_IN_PARTS_BYTES, OBJECT_PART_BYTES, OBJECTS_COMPLETED_AT_ONCE, partsOfObject, PlatformApiError, type KnowledgeFile } from '@nexgile/platform-client'
-import { SignedPutError } from '../../../../host/files/large-files'
+import { SignedPutError } from '../../../../host/files/signed-request'
 import type { Picked } from '../../adding/pick'
 import type { AddLineDeps } from '../../adding/line'
 import type { PickedFile } from '../../upload'
@@ -48,7 +48,7 @@ interface Stored {
   versions: Version[]
 }
 
-type Raw = { idempotencyKey?: string; signal?: AbortSignal; rawBody?: { bytes: Uint8Array } }
+type Raw = { idempotencyKey?: string; signal?: AbortSignal; rawBody?: { file: Blob } }
 type Body = { files: Array<{ name: string; contentType: string; sizeBytes: number; sha256?: string; folderPath?: string[] }>; onlyChanged?: boolean; objectIds: string[] }
 
 export class AddingServer {
@@ -84,7 +84,8 @@ export class AddingServer {
         this.requests.push({ id, params: input.params, body: input.body, key: options?.idempotencyKey })
         options?.signal?.throwIfAborted()
         this.before(id)
-        const answer = this.answer(id, input, options)
+        const part = await options?.rawBody?.file.text()
+        const answer = this.answer(id, input, part)
         this.after(id)
         return structuredClone(answer)
       } finally {
@@ -147,14 +148,14 @@ export class AddingServer {
     throw refusal('not_found', 404)
   }
 
-  private answer(id: string, { params, body, query }: { params: Record<string, string>; body: Body; query?: { since: string } }, options?: Raw): unknown {
+  private answer(id: string, { params, body, query }: { params: Record<string, string>; body: Body; query?: { since: string } }, part?: string): unknown {
     if (id === 'objects.parts') {
       const { sizeBytes, parts } = this.awaited(params.objectId!)
       return { partBytes: OBJECT_PART_BYTES, parts: partsOfObject(sizeBytes), here: [...parts.keys()].sort((a, b) => a - b) }
     }
     if (id === 'objects.part') {
       const version = this.awaited(params.objectId!)
-      version.parts.set(Number(params.part), new TextDecoder().decode(options!.rawBody!.bytes))
+      version.parts.set(Number(params.part), part!)
       this.partsSent.push(`${version.name} ${params.part}`)
       version.arrived = version.parts.size === partsOfObject(version.sizeBytes)
       return { part: Number(params.part), sizeBytes: 1 }

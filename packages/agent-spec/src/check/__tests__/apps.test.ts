@@ -55,6 +55,13 @@ describe('the call', () => {
     expect(codes('tasks', swap(ADD, 'version: "1"', 'version: 1'))).toEqual([`wrong_type ${ADD} call.version`])
     expect(codes('tasks', swap(ADD, 'action: make-task', 'action: constructor'))).toEqual([`wrong_value ${ADD} call.action`])
   })
+  test('says why, when a sister system can do it and this one lets no program do it', () => {
+    const apps = { todoist: { ...EXAMPLE_APPS.todoist!, notHere: { 'copy-task': 'Tasks are copied in the browser.' } } }
+    const { findings } = checkPackage(filesWith(good('tasks'), { code: 'a', name: 'test' }, [swap(ADD, 'action: make-task', 'action: copy-task')]), { apps })
+    expect(findings.map((finding) => `${short(finding)}: ${finding.message} ${finding.fix}`)).toEqual([
+      `UNKNOWN_NAME ${ADD} call.action: Todoist does not offer "copy-task" to a program. Tasks are copied in the browser. Take it out, or name something else that Todoist can do in line 5 of ${ADD}.`,
+    ])
+  })
   test('has the form of its connection', () => {
     expect(said(swap(ONE, 'call: { action: read-task, version: "1" }', 'call: { method: GET, path: "/tasks/{task}" }'))[0]).toContain('The connection "to-do" is of the kind "app", and this call is written for "http". Write "action" and "version" into "call"')
     expect(codes('tasks', swap(ONE, 'version: "1" }', 'version: "1", method: GET }'))).toEqual([`unknown_field ${ONE} call.method`])

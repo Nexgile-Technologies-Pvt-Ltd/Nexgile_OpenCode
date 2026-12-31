@@ -73,12 +73,12 @@ const itsTimeIsUp = () => world.t.owner`update connection_proofs set held_until 
 
 test('two programs are killed 50 times in the middle of checks: each check ends, and nothing stays over there without a name', async () => {
   let falls = 0
-  let working = true
   const programs = [0, 700].map(async (wait) => {
     await Bun.sleep(wait)
     for (let one = await start(); ; one = await start()) {
       await Bun.sleep(300 + Math.random() * 900)
-      if (!working && falls >= 50) return
+      // the last ones stay, and end what is open. On a slow machine no check is done in the second that the others live
+      if (falls >= 50) return
       await end(one)
       falls++
       await itsTimeIsUp()
@@ -115,7 +115,6 @@ test('two programs are killed 50 times in the middle of checks: each check ends,
     }
   })
   await Promise.all(checks)
-  working = false
   await Promise.all(programs)
   console.log(`${falls} kills, ${count} checks: ${JSON.stringify(ends)}`)
   expect(ends.done).toBeGreaterThan(0)

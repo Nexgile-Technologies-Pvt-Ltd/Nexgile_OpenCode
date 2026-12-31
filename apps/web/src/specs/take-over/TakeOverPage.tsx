@@ -12,12 +12,13 @@ import { useFlagOffByDefault } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { addSomebodyHref } from '../components/AddSomebody'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { askPath } from '../paths'
 import { PageReader } from './PageReader'
 import { PagesList } from './PagesList'
@@ -50,7 +51,7 @@ function List({ org, project, client, address: { of, page }, owner, pages, list 
   return (
     <>
       {page ? <PageReader {...where} {...{ list, of, at: page, place, owner, pages, sending }} onAsk={setAsked} /> : <PagesList {...{ list, of, place, owner, pages, many, sending }} onAsk={setAsked} next={<WhatNext {...{ org, project, client, of }} />} />}
-      {asked && <SendPagesDialog {...where} pages={asked} ofRun={'run' in of} onSend={sending.send} onClose={() => setAsked(null)} />}
+      {asked && <SendPagesDialog {...where} pages={asked} ofRun={'run' in of} addHref={addSomebodyHref(org.slug, project)} onSend={sending.send} onClose={() => setAsked(null)} />}
     </>
   )
 }

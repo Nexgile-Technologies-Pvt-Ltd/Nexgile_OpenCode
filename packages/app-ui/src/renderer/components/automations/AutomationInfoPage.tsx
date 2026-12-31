@@ -9,6 +9,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { PauseCircle, AlertCircle, FolderKanban } from 'lucide-react'
 import { useAtomValue } from 'jotai'
@@ -128,7 +129,7 @@ export function AutomationInfoPage({
             {runAt ? (
               <Info_Table.Row
                 label={t('projectSchedules.once')}
-                value={runAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
+                value={runAt.toLocaleString(shownLocale('en-US'), { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
               />
             ) : describeCron(automation.cron) !== automation.cron.trim().split(/\s+/).join(' ') && (
               // A schedule that has no words stands once, as the expression below
@@ -146,8 +147,8 @@ export function AutomationInfoPage({
                     const spansYears = nextRuns.length > 1 && nextRuns[0].getFullYear() !== nextRuns[nextRuns.length - 1].getFullYear()
                     return nextRuns.map((date, i) => (
                       <span key={i} className="text-label text-secondary tabular-nums">
-                        {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: automation.timezone, ...(spansYears && { year: 'numeric' }) })}{' '}
-                        {date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: automation.timezone })}
+                        {date.toLocaleDateString(shownLocale('en-US'), { month: 'short', day: 'numeric', timeZone: automation.timezone, ...(spansYears && { year: 'numeric' }) })}{' '}
+                        {date.toLocaleTimeString(shownLocale('en-US'), { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: automation.timezone })}
                       </span>
                     ))
                   })()}

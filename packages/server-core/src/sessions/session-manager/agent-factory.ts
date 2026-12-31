@@ -82,6 +82,7 @@ import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
 import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-history'
 import { answerRepositoryWiki } from './repository-wiki'
 import { answerDatabases } from './databases'
+import { lookAt3dModel } from '../../services/model-pictures'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -104,7 +105,9 @@ import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
+import { agentCloudEnv } from './cloud-sign-in'
 import { agentGitEnv } from './person-git'
+import { agentShellEnv } from './shell-env'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -262,6 +265,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // with its `Nexgile-Thread:` trailer (the repository's own hooks still run first).
     const threadEnv = getThreadCommandEnv(managed.id) ?? {}
     const envOverrides: Record<string, string> = {
+      ...agentShellEnv(managed),
       ...projectEnv,
       ...threadEnv,
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
@@ -269,7 +273,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // use the correct model for summarization (instead of hardcoded Haiku)
       ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
     }
-    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides))
+    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides), agentCloudEnv.call(this, managed))
     managed.envOverrides = envOverrides
 
     // ============================================================
@@ -1420,6 +1424,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!host || !folder) return largeFileText({ ok: false, reason: 'off' })
         return largeFileText(host.offered() ? await host.fetch({ folder, path }) : { ok: false, reason: 'off' })
       },
+      // look_at_3d_model (SHW-8): pictures of a model in this chat's folders
+      lookAt3dModelFn: args => lookAt3dModel(args, {
+        folders: [managed.workingDirectory, ...(managed.additionalDirectories ?? []), getSessionStoragePath(managed.workspace.rootPath, managed.id)],
+        workspaceRootPath: managed.workspace.rootPath,
+        seesImages: getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()?.seesImages,
+      }),
       // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
       // reports and traces go in the session's folder, never the project
       runJourneysFn: async (args) => {

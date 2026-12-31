@@ -87,6 +87,7 @@ describe('the form of a group', () => {
   test('a refusal says what to do: the group is gone, the person left', () => {
     expect(groupProblem(refused('validation_failed', [{ path: 'body.groupId', message: 'x' }], 400)).key).toBe('web.budgets.groups.form.groupGone')
     expect(groupProblem(refused('validation_failed', [{ path: 'body.ownerId', message: 'x' }], 400)).key).toBe('web.budgets.form.personGone')
+    expect(say(groupProblem(refused('limit_reached', { limit: 'group_budgets', max: 2_000 })).key, groupProblem(refused('limit_reached')).values)).toBe('There are 2,000 budgets for groups, and no more fit. Remove one that nobody needs.')
     for (const reason of ['version_conflict', 'budget_exists']) expect(say(groupProblem(refused('conflict', { reason })).key)).not.toContain('web.')
   })
 })

@@ -3,13 +3,16 @@ import { MB, noise } from '@nexgile/agent-runtime/files/testing'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
+import { ALL_ON } from './all-parts.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
 
 const AREA = '/api/v1/areas/finance'
 const FIELDS = `    invoice: { type: string, format: file, title: Invoice, max_bytes: 104857600 }
     papers: { type: array, maxItems: 30, items: { type: string, format: file } }
+    boxes: { type: array, maxItems: 40, items: { type: string, format: file } }
 `
 const START = '- { id: by-hand, kind: manual, open_to: [role:clerk] }\n  - { id: from-shop, kind: api }\n  - { id: archived, kind: event, proof: access_key }'
 
@@ -49,6 +52,8 @@ const form = async (...sizes: number[]) => {
   const response = await fetch(`${program.url}${AREA}/workflows/returns/runs/with-files`, { method: 'POST', headers: shop.headers, body })
   return { status: response.status, body: (await response.json()) as any }
 }
+/** What the sender of an event hears that begins no run: with the part for addresses of events, 422 says that the others are not to come again either (docs/agents/event-addresses.md). */
+const REFUSED = ALL_ON ? 422 : 400
 const event = (...sizes: number[]) => call(program, shop, 'POST', '/api/v1/events/finance.orders.returns.archived', { order: crypto.randomUUID(), papers: sizes.map((size, at) => `http://127.0.0.1:${archive.port}/${at}.pdf?size=${size}`) })
 const change = async (value: object, who = ada, area = AREA) => {
   const { body } = await call(program, ada, 'GET', `${area}/settings`)
@@ -59,7 +64,7 @@ const howTaken = async () => (await call(program, olga, 'GET', `${AREA}/starts/o
 
 describe('an area that has said nothing', () => {
   test('takes 50 MB for a file as before, and 25 MB where a field names no limit', async () => {
-    expect(await howTaken()).toEqual({ most: 25 * MB, ofArea: 50 * MB, together: null, lookedBy: null })
+    expect(await howTaken()).toEqual({ most: 25 * MB, ofArea: 50 * MB, together: null, lookedBy: null, links: [] })
     expect((await call(program, olga, 'GET', `${AREA}/files-space`)).body.sizes).toEqual({ file: 50 * MB, start: null })
     expect(saidOf(await handIn(51 * MB, new Blob([])))).toEqual([413, 'file_too_large'])
     expect(saidOf(await handIn(50 * MB + 1, new Blob([])))).toEqual([413, 'file_too_large'])
@@ -67,7 +72,7 @@ describe('an area that has said nothing', () => {
     expect(saidOf(await start({ invoice: await given(50 * MB) }))).toEqual([201])
     expect(saidOf(await start({ papers: [await given(25 * MB + 1)] }))).toEqual([400, 'input_wrong', 'papers.0: file_too_large'])
     expect(saidOf(await form(51 * MB))).toEqual([413, 'file_too_large', 'papers: file_too_large'])
-    expect(saidOf(await event(26 * MB))).toEqual([400, 'input_wrong', 'papers.0: file_too_large'])
+    expect(saidOf(await event(26 * MB))).toEqual([REFUSED, 'input_wrong', 'papers.0: file_too_large'])
   }, 60_000)
 })
 
@@ -76,7 +81,7 @@ describe('an area for large files', () => {
     expect(saidOf(await change({ file: 100, start: 160 }, olga))).toEqual([403, 'forbidden'])
     for (const wrong of [{ file: 101 }, { file: 0 }, { file: 60.5 }, { file: 60, start: 501 }, { file: 60, start: 50 }, { file: 60, other: 1 }, { start: '1' }]) expect([wrong, (await change(wrong)).status]).toEqual([wrong, 400])
     expect(await change({ file: 100, start: 160 })).toMatchObject({ status: 200, body: { state: 'changed', proposal: null } })
-    expect(await howTaken()).toEqual({ most: 100 * MB, ofArea: 100 * MB, together: 160 * MB, lookedBy: null })
+    expect(await howTaken()).toEqual({ most: 100 * MB, ofArea: 100 * MB, together: 160 * MB, lookedBy: null, links: [] })
     expect((await call(program, olga, 'GET', `${AREA}/files-space`)).body.sizes).toEqual({ file: 100 * MB, start: 160 * MB })
   })
 
@@ -86,16 +91,35 @@ describe('an area for large files', () => {
     expect(saidOf(await form(100 * MB))).toEqual([201])
     expect(saidOf(await event(100 * MB))).toEqual([202])
     expect(saidOf(await form(100 * MB + 1))).toEqual([413, 'file_too_large', 'papers: file_too_large'])
-    expect(saidOf(await event(100 * MB + 1))).toEqual([400, 'input_wrong', 'papers.0: file_too_large'])
+    expect(saidOf(await event(100 * MB + 1))).toEqual([REFUSED, 'input_wrong', 'papers.0: file_too_large'])
   }, 90_000)
 
   test('takes no more for one start than it says, in all three ways', async () => {
     const [one, two] = [await given(100 * MB), await given(61 * MB)]
     expect(saidOf(await start({ invoice: one, papers: [two] }))).toEqual([400, 'input_wrong', 'papers.0: files_too_large'])
     expect(saidOf(await form(100 * MB, 61 * MB))).toEqual([413, 'files_too_large', 'papers: files_too_large'])
-    expect(saidOf(await event(100 * MB, 61 * MB))).toEqual([400, 'input_wrong', expect.stringMatching(/^papers\.[01]: files_too_large$/)])
+    expect(saidOf(await event(100 * MB, 61 * MB))).toEqual([REFUSED, 'input_wrong', expect.stringMatching(/^papers\.[01]: files_too_large$/)])
     expect(saidOf(await start({ invoice: one, papers: [one] }))).toEqual([201])
   }, 90_000)
+
+  test('takes 40 files of 12 MB for one start, and with one more they are too many bytes', async () => {
+    expect((await change({ file: 100, start: 500 })).status).toBe(200)
+    const boxes: string[] = []
+    // three at a time, as the Console does it
+    await Promise.all([0, 1, 2].map(async (first) => {
+      for (let at = first; at < 40; at += 3) boxes[at] = await given(12 * MB)
+    }))
+    expect(saidOf(await start({ boxes, invoice: await given(21 * MB) }))).toEqual([400, 'input_wrong', expect.stringContaining('files_too_large')])
+    const { status, body: begun } = await start({ boxes, invoice: await given(20 * MB) })
+    expect(status).toBe(201)
+    // a worker takes it in a moment
+    const inRecord = async (): Promise<number> => {
+      const { events } = (await call(program, olga, 'GET', `${AREA}/runs/${begun.runId}/events`)).body
+      return new Set(events.filter(({ event }: any) => event.type === 'file.given').map(({ event }: any) => event.file)).size
+    }
+    await until('each file stands in the record', async () => (await inRecord()) === 41)
+    expect((await change({ file: 100, start: 160 })).status).toBe(200)
+  }, 120_000)
 
   test('takes 50 MB again when the change is taken back, also of a file that lies here already', async () => {
     const large = await given(60 * MB)

@@ -20,6 +20,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SheetLink } from '../components/SideSheet'
 import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { isOutOfReach } from '../hooks/use-comes-back'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ownDocPath, takeOverPath } from '../paths'
 import type { RunParams } from './dialogs'
@@ -114,13 +115,23 @@ function HelperMark({ state }: { state: RecoveryHelper['state'] }) {
 }
 
 /** Stops one helper, or lets it go on. When its area changed since the last look, it is read again and the press counts once more. */
-function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, isNew: boolean, onSaid: (words: string) => void) {
+function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, helpers: readonly RecoveryHelper[] | undefined, isNew: boolean, onSaid: (words: string) => void) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<RecoveryProblem | null>(null)
   const { orgId, projectId, runId } = params
+  // "it is in the line again" holds until it is done
+  const again = useRef<string | null>(null)
+  useEffect(() => {
+    const helper = again.current === null ? undefined : helpers?.find((h) => h.id === again.current)
+    if (again.current === null || !helpers || helper?.state === 'waiting' || helper?.state === 'running') return
+    again.current = null
+    onSaid('')
+  }, [helpers, onSaid])
   const onPress = async (helper: RecoveryHelper, what: 'stop' | 'goOn') => {
     if (busy) return
+    let goesOn = what === 'goOn'
+    again.current = null
     setBusy(helper.id)
     setProblem(null)
     const send = async (h: RecoveryHelper) =>
@@ -136,8 +147,10 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
       onSaid(t(what === 'stop' ? 'specs.recovery.work.stopped' : 'specs.recovery.work.goesOn', { name: helperName(t, helper, isNew) }))
     } catch (error) {
       setProblem(recoveryProblem(error))
+      goesOn = false
     }
     await store.readAnew()
+    again.current = goesOn ? helper.id : null
     setBusy(null)
   }
   return { busy, problem, onPress }
@@ -249,6 +262,8 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
   }, [shown])
   const rest = rows.length - shown
   const isElses = rows.some(({ page }) => !page.mayRead && page.state !== 'gone')
+  // every feature had a page: it only compares what is new with them (#2420)
+  const writesNothing = run.treeVersion !== undefined && !run.pages && Object.values(run.areas).every((n) => n === 0)
   const NUMBER = 'hidden px-2 py-2.5 text-start tabular-nums @2xl:table-cell'
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-work-ready={rows.length + pages.more}>
@@ -257,7 +272,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
         {rows.length > 1 && <p className="text-label-sm text-foreground/70">{t('specs.recovery.work.ready.sorted')}</p>}
       </div>
       {rows.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t('specs.recovery.work.ready.empty')}</p>
+        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t(writesNothing ? 'specs.recovery.work.ready.compares' : 'specs.recovery.work.ready.empty')}</p>
       ) : (
         <table className="w-full min-w-0 table-auto text-label-sm" aria-labelledby={id}>
           <thead>
@@ -417,6 +432,8 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
     return new RunWorkStore({ work: () => client.call('specs.recovery.work.get', at), pages: () => client.call('specs.recovery.work.pages', at) }, Date.now, () => void reports.read())
   }, [client, orgId, projectId, runId, reports])
   const { work, pages, goneSince, error } = useSyncExternalStore(store.subscribe, store.get, store.get)
+  // a run that somebody may not read any more is another thing than a server that does not answer
+  const lost = goneSince === null ? null : recoveryProblem(error)
   const readAgain = useCallback(() => void store.read(), [store])
   useEffect(readAgain, [readAgain, seq])
   usePeriodicRefresh(readAgain, run.state === 'running' || run.areas.running > 0 ? WORK_REFRESH_MS : PAUSED_WORK_REFRESH_MS)
@@ -430,7 +447,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
 
   const [said, onSaid] = useSaid()
   const { asking, problems, onAsk } = useAskLine(reports, onSaid)
-  const { problem: refused, ...press } = useHelperPress(client, params, store, run.isNew === true, onSaid)
+  const { problem: refused, ...press } = useHelperPress(client, params, store, work?.helpers, run.isNew === true, onSaid)
   const sheet = useSheet()
   const shown = sheet?.kind === LINE_SHEET ? sheet : null
   const rest = useRef<HTMLDetailsElement>(null)
@@ -460,7 +477,8 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
         </div>
       </header>
       {notices}
-      {goneSince !== null && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
+      {lost && !isOutOfReach(lost) && <SpecsProblemNotice problem={lost} onRetry={readAgain} />}
+      {goneSince !== null && isOutOfReach(lost) && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
       <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
       <SaidOnceAMinute words={words} />
       {!work ? (

@@ -23,6 +23,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { useTaken } from '../../shell/use-taken'
 import { useOnce } from '../../studio/once'
 import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
@@ -47,7 +48,7 @@ import { UnsentFiles } from '../knowledge/AddedFiles'
 import { pasteQuestion } from '../markdown-paste'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featurePath, knowledgeFilePath, startChangePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { MANAGERS_NAMED, useManagerNames } from '../project-people'
@@ -125,7 +126,7 @@ function NewChange({ org, project, client }: OfProject) {
   const search = new URLSearchParams(useShellSearch())
   const folderId = search.get('folder')
   const userId = useSession().session?.user.id ?? ''
-  const [handed] = useState(() => takeHandedOver(project.id))
+  const handed = useTaken(`change:${project.id}`, () => takeHandedOver(project.id))
   const [before] = useState(() => (handed ? { ...handed, chatId: null } : readKept(userId, project.id)))
   /** The chat of the last visit, whose proposal still waits (QAL-1); not where the address asks for something else. */
   const [back, setBack] = useState(() => (search.has('chat') || folderId || search.has('from') ? null : before.chatId))

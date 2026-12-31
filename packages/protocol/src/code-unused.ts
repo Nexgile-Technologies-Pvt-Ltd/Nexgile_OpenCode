@@ -15,6 +15,11 @@ import type { CodeSettingsAnswer } from './code-settings'
 
 export interface CodeUnusedRequest {
   repository: string
+  /**
+   * SCN-5: the caller looks at each piece afterwards, so what is less sure is listed too: pieces of a file that nothing but a name
+   * keeps, and what only tests use in every language. A runner of before leaves this out of account.
+   */
+  forReview?: true
 }
 
 /**
@@ -66,5 +71,6 @@ export type CodeUnusedAnswer =
 
 /** Checks a `codeGraph:unused` request. */
 export function checkCodeUnusedRequest(raw: unknown, repositories: readonly string[]): CodeUnusedRequest {
-  return { repository: repositoryOf(record(raw).repository, repositories) }
+  const request = record(raw)
+  return { repository: repositoryOf(request.repository, repositories), ...(request.forReview === true ? { forReview: true } : {}) }
 }

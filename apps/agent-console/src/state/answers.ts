@@ -23,6 +23,8 @@ interface Entry extends Known<unknown> {
   question: number
   /** Questions that have no answer yet. */
   open: number
+  /** When the last one was asked, in the time of the browser, as long as it has no answer. */
+  askedAt: number
   /** Ends when the last question has its answer, or none comes. */
   last: Promise<void>
   shown: Known<unknown>
@@ -78,6 +80,15 @@ export class Answers {
   }
 
   /**
+   * The answer is on its way, and nothing was changed here since somebody asked: another part of the same page waits for that one and does not ask again. `withinMs`: asked no longer
+   * ago than that.
+   */
+  isComing(key: string, withinMs = Infinity): boolean {
+    const askedAt = this.entries.get(key)?.askedAt ?? -Infinity
+    return askedAt > this.changedAt && this.now() - askedAt <= withinMs
+  }
+
+  /**
    * Asks the Runtime. Of two answers, that to the later question counts, and whoever asked the earlier one waits for it too: otherwise a page would go on with what it
    * showed before, such as a button that was pressed already. `timeoutMs`: for an answer that takes longer than others.
    */
@@ -92,6 +103,7 @@ export class Answers {
   private async askOnce<Id extends RouteId>(entry: Entry, id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const question = ++entry.question
     entry.open++
+    entry.askedAt = this.now()
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
@@ -104,6 +116,7 @@ export class Answers {
       else this.show(entry, { isLoading: false, isLost: !(err instanceof ApiError), ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
     } finally {
       entry.open--
+      if (question === entry.question) entry.askedAt = -Infinity
     }
   }
 
@@ -114,7 +127,7 @@ export class Answers {
       if (this.entries.size < KEPT) break
       if (listeners.size === 0) this.entries.delete(old)
     }
-    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, last: Promise.resolve(), shown: NOTHING }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, last: Promise.resolve(), shown: NOTHING }
     this.entries.set(key, entry)
     return entry
   }

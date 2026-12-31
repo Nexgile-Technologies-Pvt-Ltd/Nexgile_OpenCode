@@ -403,8 +403,13 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.Bad Request: message is too long', ...telegram(400, 'Bad Request: message is too long'), means: 'server_refused' },
     { entry: 'codes.Bad Request: not enough rights to send text messages to the chat', ...telegram(400, 'Bad Request: not enough rights to send text messages to the chat'), means: 'not_allowed' },
     { entry: 'upgraded to a supergroup', ...telegram(400, 'Bad Request: group chat was upgraded to a supergroup chat'), means: 'not_found' },
+    { entry: '400 not found', ...telegram(400, 'Bad Request: message to edit not found'), means: 'not_found' },
+    { entry: 'enough rights', ...telegram(400, 'Bad Request: not enough rights to manage pinned messages in the chat'), means: 'not_allowed' },
+    { entry: 'administrator rights', ...telegram(400, 'Bad Request: need administrator rights in the channel chat'), means: 'not_allowed' },
+    { entry: "can't be", ...telegram(400, "Bad Request: message can't be edited"), means: 'server_refused' },
+    { entry: 'already been closed', ...telegram(400, 'Bad Request: poll has already been closed'), means: 'server_refused' },
     // the token stands in the address, so a wrong one is an address that is not there
-    { entry: 'not found', ...telegram(404, 'Not Found'), means: 'sign_in_needed' },
+    { entry: '404 not found', ...telegram(404, 'Not Found'), means: 'sign_in_needed' },
   ],
   // https://docs.discord.com/developers/topics/opcodes-and-status-codes#json
   discord: [
@@ -412,6 +417,14 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.50013', ...discord(403, 50013, 'You lack permissions to perform that action'), means: 'not_allowed' },
     { entry: 'codes.10003', ...discord(404, 10003, 'Unknown channel'), means: 'not_found' },
     { entry: 'codes.50006', ...discord(400, 50006, 'Cannot send an empty message'), means: 'server_refused' },
+    { entry: 'codes.50005', ...discord(403, 50005, 'Cannot edit a message authored by another user'), means: 'not_allowed' },
+    ...([[10004, 'Unknown guild'], [10007, 'Unknown member'], [10008, 'Unknown message'], [10011, 'Unknown role'], [10013, 'Unknown user']] as const)
+      .map(([code, message]): Refusal => ({ entry: `codes.${code}`, ...discord(404, code, message), means: 'not_found' })),
+    ...([
+      [10014, 'Unknown emoji'], [30010, 'Maximum number of reactions reached (20)'], [30013, 'Maximum number of guild channels reached (500)'], [50024, 'Cannot execute action on this channel type'],
+      [50074, 'Cannot delete a channel required for Community guilds'], [50083, 'Tried to perform an operation on an archived thread'], [160004, 'A thread has already been created for this message'],
+    ] as const).map(([code, message]): Refusal => ({ entry: `codes.${code}`, ...discord(400, code, message), means: 'server_refused' })),
+    { entry: 'codes.40005', ...discord(413, 40005, 'Request entity too large'), means: 'server_refused' },
     { entry: 'codes.160005', ...discord(400, 160005, 'This thread is locked'), means: 'server_refused' },
   ],
   // https://developers.intercom.com/docs/references/rest-api/errors/error-codes

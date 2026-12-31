@@ -20,6 +20,7 @@
  * Names other people chose are React text, never HTML.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
@@ -50,6 +51,7 @@ import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { OrgContainersPanel } from '../OrgContainersPanel'
+import { OrgFileLimitPanel } from '../OrgFileLimitPanel'
 import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
@@ -188,6 +190,7 @@ export default function WorkspacesPage() {
         {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
       <OrgContainersPanel canEdit={memberAllows(org, 'org.update')} />
+      <OrgFileLimitPanel canEdit={memberAllows(org, 'org.update')} />
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog
@@ -269,7 +272,7 @@ function InteractiveWorkspaces({ onProblem, onOpen }: ListProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { status, items, error, retrying, store } = useWorkspaces(org.orgId)
-  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name, shownLocale()) || a.id.localeCompare(b.id, shownLocale()))
   const snapshot: PagedListSnapshot<Workspace> = { items: sorted, status, error: status === 'error' ? error : null, hasMore: false, loadingMore: false }
   const changes: RowChanges = { put: ws => store.upsert(ws), drop: id => store.remove(id) }
   return (

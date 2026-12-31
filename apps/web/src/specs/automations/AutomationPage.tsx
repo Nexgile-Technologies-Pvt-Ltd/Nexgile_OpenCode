@@ -50,7 +50,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AutomationBar, AutomationInShort, DeleteAutomationDialog } from './AutomationBar'
@@ -138,7 +138,7 @@ export function RunHistory(p: RunHistoryProps) {
     <section aria-labelledby={`${id}-title`} className={SPECS_SECTION} data-automation-runs="">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.automations.runs.title')}</h2>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{t('specs.automations.runs.filter')}</label>
           <select id={`${id}-filter`} value={p.status} onChange={(e) => p.onStatus(e.target.value as AutomationRunStatus | '')} className="h-9 rounded-md border border-border bg-background px-3 text-label-sm" data-automation-runs-filter="">
             <option value="">{t('specs.automations.runs.all')}</option>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { SPEC_LANGUAGES } from '../ears-languages.ts';
-import { decidedFlagLines, isUnsettledHeading, notLookedAt, openFlagLines, questionKey, restsOnMarkdown, settledHeading, settledMarkdown, unsettledHeading, unsettledIn, unsettledMarkdown, withoutUnsettled, withUnsettled, type PromptFlag, type Unsettled, withoutFlagKeys } from '../unsettled.ts';
+import { askedIn, decidedFlagLines, isUnsettledHeading, notLookedAt, openFlagLines, questionKey, restsOnMarkdown, settledHeading, settledMarkdown, unsettledHeading, unsettledIn, unsettledMarkdown, withoutUnsettled, withUnsettled, type PromptFlag, type Unsettled, withoutFlagKeys } from '../unsettled.ts';
 
 const flag = (over: Partial<Unsettled> = {}): Unsettled => ({
   question: 'How long can a paid order be cancelled?',
@@ -139,6 +139,35 @@ describe('a design gets the paragraphs that it lacks', () => {
 
   test('two flags with one question are one paragraph', () => {
     expect(unsettledIn(withUnsettled('# Cancel\n', [flag(), flag({ question: 'How long can a PAID order be cancelled?' })], 'en'))).toHaveLength(1);
+  });
+
+  describe('a value that was changed everywhere stands in the design, and not in the comment that asks', () => {
+    const asks = (question: string) => flag({ question });
+    const paragraphs = (...questions: string[]) => unsettledIn(unsettledMarkdown(questions.map(asks), 'en'));
+    const found = (p: ReturnType<typeof paragraphs>, ...flags: string[]) => [...askedIn(p, flags.map(asks)).values()].map((f) => f.map((x) => x.question));
+
+    test('in figures and in words it is the same question, and it is not asked twice', () => {
+      expect(found(paragraphs('Does the ten-second limit hold at the end of a month?'), 'Does the five-second limit hold at the end of a month?')).toEqual([['Does the five-second limit hold at the end of a month?']]);
+      expect(found(paragraphs('Is it 10 seconds from the press?'), 'Is it 5 seconds from the press?', 'Who may press?')).toEqual([['Is it 5 seconds from the press?']]);
+      const text = `# Show\n\n${unsettledMarkdown([asks('Is it 10 seconds from the press?')], 'en')}\n`;
+      expect(withUnsettled(text, [asks('Is it 5 seconds from the press?')], 'en')).toBe(text);
+    });
+
+    test('its own words come first: two questions that differ in a value only stay two', () => {
+      expect(found(paragraphs('Is it 5 seconds?', 'Is it 10 seconds?'), 'Is it 10 seconds?', 'Is it 5 seconds?')).toEqual([['Is it 5 seconds?'], ['Is it 10 seconds?']]);
+      expect(unsettledIn(withUnsettled(`# Show\n\n${unsettledMarkdown([asks('Is it 5 seconds?')], 'en')}\n`, [asks('Is it 5 seconds?'), asks('Is it 10 seconds?')], 'en'))).toHaveLength(2);
+    });
+
+    test('where two are alike nobody guesses which one it is; other words are another question', () => {
+      expect(found(paragraphs('Is it 20 seconds?'), 'Is it 5 seconds?', 'Is it 10 seconds?')).toEqual([[]]);
+      expect(found(paragraphs('Is it 20 seconds?', 'Is it 30 seconds?'), 'Is it 5 seconds?')).toEqual([[], []]);
+      expect(found(paragraphs('Is it 10 seconds from the answer?'), 'Is it 5 seconds from the press?')).toEqual([[]]);
+      expect(found(paragraphs('Who may press?'), 'Who may see?')).toEqual([[]]);
+    });
+
+    test('the same question at two lines is found at both', () => {
+      expect(found(paragraphs('Is it 10 seconds?'), 'Is it 5 seconds?', 'is it 5  SECONDS?')).toEqual([['Is it 5 seconds?', 'is it 5  SECONDS?']]);
+    });
   });
 
   test('a heading within a block of code is none', () => {

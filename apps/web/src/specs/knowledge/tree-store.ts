@@ -5,6 +5,7 @@
  *   so what is opened again is never old.
  * - A refresh reads everything that shows, and shows it all at once. Two of them are never on their way together, and after an event of the
  *   project they are at least `TREE_GAP_MS` apart: an upload of many files tells of each one.
+ * - A level of which somebody asks for more files while it is read again keeps them, and is read once more after that.
  * - KNW-3: what the person keeps for themselves has a place of its own on the server, with its own id. It is asked for once it exists, and its
  *   levels stand among the others under `ONLY_YOU`.
  * - A move shows at once, and moves made quickly one after another are sent in order. What was asked for before one is thrown away, and
@@ -44,6 +45,9 @@ interface ReadLevel {
   noPages: TreeLevel['noPages']
 }
 
+/** A level that is read again, and how often somebody had been given more of it by then. */
+type LevelAgain = ReadLevel & { longer: number }
+
 /** What came of a move: why the server refused it, or the folder that it went into (null: the top). */
 export type MoveAnswer = { refused: unknown } | { folderId: string | null }
 
@@ -59,6 +63,9 @@ export class KnowledgeTreeStore {
   private readonly listeners = new Set<() => void>()
   private readonly needs = new Map<string, readonly string[]>()
   private readonly asked = new Set<string>()
+  /** The levels of which more files are on their way, and since which move; and how often each one got more. */
+  private readonly adding = new Map<string, number>()
+  private readonly longer = new Map<string, number>()
   /** Goes up with each move: an answer from before it is thrown away. */
   private turn = 0
   /** The moves that are not answered yet, and the last of them. */
@@ -188,14 +195,22 @@ export class KnowledgeTreeStore {
     const level = this.data.levels.get(key)
     if (!level || level.state === 'more') return
     const { turn } = this
+    this.adding.set(key, turn)
     this.setLevel(key, { ...level, state: 'more' })
     try {
       const next = await this.read(key, 0, level.nextCursor)
       if (!this.isStill(turn)) return
+      this.longer.set(key, this.longerOf(key) + 1)
       this.setLevel(key, levelOf({ ...next, items: [...level.items, ...notThere(level.items, next.items)] }))
     } catch {
       if (this.isStill(turn)) this.setLevel(key, { ...level, state: 'failed' })
+    } finally {
+      if (this.adding.get(key) === turn) this.adding.delete(key)
     }
+  }
+
+  private longerOf(key: string): number {
+    return this.longer.get(key) ?? 0
   }
 
   /** Reads everything that shows again. */
@@ -242,13 +257,14 @@ export class KnowledgeTreeStore {
     return turn === this.turn && this.moving === 0
   }
 
-  private async readLevels(keys: readonly string[], areaId = this.data.area?.id): Promise<Map<string, ReadLevel | { error: unknown }>> {
-    const read = new Map<string, ReadLevel | { error: unknown }>()
+  private async readLevels(keys: readonly string[], areaId = this.data.area?.id): Promise<Map<string, LevelAgain | { error: unknown }>> {
+    const read = new Map<string, LevelAgain | { error: unknown }>()
     const left = [...keys]
     const reader = async () => {
       for (let key = left.shift(); key !== undefined; key = left.shift()) {
+        const longer = this.longerOf(key)
         try {
-          read.set(key, await this.read(key, this.data.levels.get(key)?.items.length ?? 0, null, areaId))
+          read.set(key, { ...(await this.read(key, this.data.levels.get(key)?.items.length ?? 0, null, areaId)), longer })
         } catch (error) {
           read.set(key, { error })
         }
@@ -288,11 +304,13 @@ export class KnowledgeTreeStore {
   }
 
   /** `isAll`: a level that was not asked for shows nowhere any more. One that somebody opened meanwhile stays. */
-  private take(read: Map<string, ReadLevel | { error: unknown }>, isAll: boolean, more: Partial<KnowledgeTreeData> = {}): void {
+  private take(read: Map<string, LevelAgain | { error: unknown }>, isAll: boolean, more: Partial<KnowledgeTreeData> = {}): void {
     const shown = new Set(this.shown())
     const levels = new Map([...this.data.levels].filter(([key]) => !isAll || shown.has(key)))
     for (const [key, level] of read) {
-      if ('items' in level) levels.set(key, levelOf(level))
+      // it has only the files that showed when it was asked for
+      if ('items' in level && levels.has(key) && (level.longer !== this.longerOf(key) || this.adding.get(key) === this.turn)) this.refreshSoon()
+      else if ('items' in level) levels.set(key, levelOf(level))
       else if (codeOf(level.error) === 'not_found' || !levels.has(key)) levels.set(key, levelWithout(level.error))
     }
     const [top, own] = [read.get(TOP), read.get(PRIVATE_TOP)]

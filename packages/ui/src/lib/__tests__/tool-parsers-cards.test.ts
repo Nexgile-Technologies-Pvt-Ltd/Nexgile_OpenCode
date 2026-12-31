@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import type { ActivityItem } from '../../components/chat/TurnCard'
 import { extractOverlayCards } from '../tool-parsers'
 import type { OverlayData } from '../tool-parsers'
+
+setupI18n()
 
 function makeActivity(overrides: Partial<ActivityItem>): ActivityItem {
   return {

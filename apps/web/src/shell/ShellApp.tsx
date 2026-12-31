@@ -19,8 +19,10 @@ import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
 import { DictationFields } from '../dictation/DictationFields'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
+import { AppLanguage } from '../languages/AppLanguage'
 import { NotificationsRuntime } from '../notifications/shell-parts'
 import { AddressGate } from './AddressGate'
+import { AskHost, AsksFirst } from './AskHost'
 import { ShellErrorBoundary } from './CrashFallback'
 import { FlagGate } from './FlagGate'
 import { LoadingScreen } from './LoadingScreen'
@@ -30,7 +32,6 @@ import { KeptTyping } from './KeptTyping'
 import { LeaveQuestion } from './LeaveQuestion'
 import { NewerApp } from './NewerApp'
 import { ReauthNotice } from './ReauthNotice'
-import { RestrictedAskHost } from './RestrictedAskHost'
 import { RouteAnnouncer } from './RouteAnnouncer'
 import { matchShellRoute, retainedWorkspacePath, trackWorkspaceEntry, useShellPath, useShellRoute, type ShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
@@ -109,12 +110,14 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
           {!inWorkspace && renderPage(route)}
         </ShellFrame>
       )}
+      <AppLanguage route={route} area={definition?.area} />
       <ReauthNotice />
       <NewerApp />
       <KeptTyping />
       {here && !here.suspended && <DictationFields orgId={here.orgId} inWorkspace={inWorkspace} />}
       <LeaveQuestion />
-      <RestrictedAskHost />
+      <AskHost />
+      {here && !here.suspended && <AsksFirst orgId={here.orgId} />}
       <RouteAnnouncer />
       <NotificationsRuntime toaster={!definition?.fullScreen && definition?.area !== 'workspace'} />
     </>

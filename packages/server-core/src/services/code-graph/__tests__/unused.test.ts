@@ -15,7 +15,7 @@ const FOUND = {
 
 it('asks with the hidden files left out, and answers the code with the graph it comes from', async () => {
   const asked: Array<{ tool: string; args: Record<string, unknown> }> = []
-  const ask = async (reply: CodeGraphReply | null) => {
+  const ask = async (reply: CodeGraphReply | null, request: { forReview?: true } = {}) => {
     const access = {
       graphs: {
         status: () => ({ manifest }),
@@ -27,10 +27,13 @@ it('asks with the hidden files left out, and answers the code with the graph it 
       } as unknown as CodeGraphs,
       locate: () => ({ root: { path: '/index/shop', commit: 'c2' }, view: '/nowhere/acme/shop' }),
     } as CodeGraphAccess
-    return await answerCodeUnused(access, { request: { repository: 'acme/shop' }, folder: '/nowhere', workspaceRootPath: '/nowhere' })
+    return await answerCodeUnused(access, { request: { repository: 'acme/shop', ...request }, folder: '/nowhere', workspaceRootPath: '/nowhere' })
   }
   expect(await ask(null)).toEqual({ state: 'answered', graph: { commit: 'c1', builtAt: 1_000, files: 2, newer: true }, ...FOUND })
   expect(asked).toEqual([{ tool: 'unused', args: { hidden: [1] } }])
+  // SCN-5: who looks at each piece afterwards gets the less sure ones too, and not the answer of a look for Specs
+  await ask(null, { forReview: true })
+  expect(asked[1]).toEqual({ tool: 'unused', args: { forReview: true, hidden: [1] } })
   expect(await ask({ state: 'failed', code: 'too_large' })).toEqual({ state: 'failed', code: 'too_large' })
   expect(await ask({ state: 'error', code: 'timeout' })).toEqual({ state: 'error', code: 'timeout' })
 })

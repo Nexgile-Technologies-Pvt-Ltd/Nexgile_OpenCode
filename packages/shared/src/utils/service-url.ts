@@ -5,6 +5,9 @@
  * For logo URL resolution, use the IPC-based getLogoUrl from the main process.
  */
 
+/** What a source has as its provider when nobody named one: no company, so there is no logo to look for. */
+const UNKNOWN_PROVIDER = 'custom';
+
 /**
  * Derive a service URL from source config for favicon resolution.
  * For stdio sources (no URL), falls back to https://{provider}.com
@@ -22,7 +25,7 @@ export function deriveServiceUrl(
   let url = config.api?.baseUrl ?? config.mcp?.url ?? null;
 
   // For stdio sources (no URL), try provider name as domain
-  if (!url && config.provider) {
+  if (!url && config.provider && config.provider !== UNKNOWN_PROVIDER) {
     url = `https://${config.provider}.com`;
   }
 

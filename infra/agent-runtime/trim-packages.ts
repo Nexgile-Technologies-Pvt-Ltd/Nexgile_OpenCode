@@ -21,6 +21,10 @@ export const NOT_LOADED: Readonly<Record<string, { paths: readonly string[]; why
     why: 'The program loads `dist/index.esm.js` with `dist/pdfium.wasm`. The others are for a browser, or have the engine as a text in them',
   },
   'libheif-js': { paths: ['libheif', 'libheif-wasm/libheif-bundle.mjs', 'libheif-wasm/libheif.js', 'libheif-wasm/libheif.wasm'], why: 'heic-decode loads `libheif-wasm/libheif-bundle.js` alone' },
+  'playwright-core': {
+    paths: ['bin', 'lib/tools', 'lib/vite'],
+    why: 'infra/agent-runtime/browser/computer.ts speaks with a browser that runs somewhere else. These install a browser, show what was recorded, and are for the command line',
+  },
   'pdf-parse-tt-message-gone': { paths: ['lib/pdf.js/v1.9.426', 'lib/pdf.js/v1.10.88', 'lib/pdf.js/v2.0.550'], why: 'packages/file-readers loads version 1.10.100 of the four' },
 }
 

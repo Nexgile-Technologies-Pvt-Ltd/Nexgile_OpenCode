@@ -1,6 +1,7 @@
 /** "Check everything" on the page of a ready connection (RDY-3), over its routes, with the real program against the made-up systems. */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { COPIES } from '../../../../infra/dev/connection-copies/accounts.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { ChecksWorld } from './checks-world.ts'
 import { until } from './test-runs.ts'
@@ -11,12 +12,23 @@ let world: ChecksWorld
 let otto: TestCaller
 let gina: TestCaller
 beforeAll(async () => {
-  world = await ChecksWorld.open(['todoist', 'slack', 'telegram'], { more: (line) => ({ live: line('todoist', { made_up: undefined }, {}), narrow: line('todoist', { actions: ['find-tasks', 'make-task'] }) }) })
+  world = await ChecksWorld.open(['todoist', 'slack', 'telegram', 'discord', 'google-workspace-program'], { more: (line, direct) => ({
+    live: line('todoist', { made_up: undefined }, {}), narrow: line('todoist', { actions: ['find-tasks', 'make-task'] }),
+    group: line('telegram', { only: onlyIn('telegram') }), server: line('discord', { only: onlyIn('discord') }),
+    sheets: line('google-workspace-program', { ...direct, actions: ['make-folder', 'list-tabs', 'change-cells', 'read-rows', 'add-rows'] }),
+  }) })
   otto = await addPerson(world.program, 'Otto', { finance: ['operator', 'builder', 'auditor'] })
   gina = await addPerson(world.program, 'Gina', { sales: ['administrator'] })
 })
 afterAll(() => world?.drop())
 
+/** Every action goes only to the places that a check of the made-up copy gets: `chat` is a chat or the group. */
+function onlyIn(system: string): object {
+  const given = Object.entries(COPIES[system]!.given!) as Array<[string, string]>
+  const valuesOf = (field: string) => (['chat', 'from'].includes(field) ? given.map(([, value]) => value) : given.flatMap(([name, value]) => (name === field ? [value] : [])))
+  const only = Object.entries(APPS[system]!.actions).map(([name, { bounds = {} }]) => [name, Object.fromEntries(Object.keys(bounds).map((field) => [field, valuesOf(field)]).filter(([, values]) => values!.length > 0))] as const)
+  return Object.fromEntries(only.filter(([, fields]) => Object.keys(fields).length > 0))
+}
 const stateOf = (last: any, name: string) => last.now.results.find((one: any) => one.name === name)
 const refusal = ({ status, body }: { status: number; body: any }) => [status, body.error?.reason]
 const changesOf = (app: string) => Object.entries(APPS[app]!.actions).filter(([, { changes }]) => changes).map(([name]) => name)
@@ -49,7 +61,7 @@ test('when it came to its end, its day stands on the page and in the list, until
   const { triedAt } = await world.look('todoist')
   expect(Date.parse(triedAt)).toBeGreaterThan(Date.now() - 60_000)
   const listed = async () => Object.fromEntries((await call(world.program, otto, 'GET', '/api/v1/areas/finance/connections')).body.connections.map((one: any) => [one.name, one.checkedAt]))
-  expect(await listed()).toEqual({ todoist: triedAt, slack: null, telegram: null, live: null, narrow: null })
+  expect(await listed()).toEqual({ todoist: triedAt, slack: null, telegram: null, discord: null, live: null, narrow: null, group: null, server: null, 'google-workspace-program': null, sheets: null })
   await world.t.owner`update connection_checks set tried_what = 'of other settings', checked_what = 'of other settings' where connection = 'todoist' and area_id = 'finance'`
   expect(await listed()).toMatchObject({ todoist: null })
   expect(await world.look('todoist')).toMatchObject({ triedAt: null, last: { isOld: true } })
@@ -85,7 +97,8 @@ test('what may not begin is refused, with a word for the page, before anything g
   expect(await begins('live', {})).toEqual([409, 'connection_not_for_tests'])
   expect(await begins('todoist', { given: { somewhere: 'else' } })).toEqual([400, 'given_wrong'])
   expect(await begins('slack', { given: { channel: 'not a channel' } })).toEqual([400, 'given_wrong'])
-  expect(world.apps.log).toHaveLength(before)
+  // who waits for what happens at Todoist asks now and then whose account it is
+  expect(world.apps.log.slice(before).filter(({ what }) => !what.endsWith('/api/v1/user'))).toEqual([])
   const wrong = await world.ask('POST', 'todoist', '', { id: crypto.randomUUID(), what: 'changes', account: 'Somebody else' })
   expect([...refusal(wrong), wrong.body.error.fields]).toEqual([400, 'not_its_name', [expect.objectContaining({ field: 'account' })]])
   expect(await begins('todoist', { account: null })).toEqual([400, 'not_its_name'])
@@ -126,4 +139,20 @@ test('what the settings of the connection do not allow is refused, and right so:
   expect([last.state, last.left, world.marks('todoist')]).toEqual(['done', [], []])
   expect(stateOf(last, 'make-task')).toMatchObject({ state: 'works' })
   expect(stateOf(last, 'delete-task')).toMatchObject({ state: 'refused', why: 'settings' })
+})
+
+test('where an administrator has named the chats, the channels and the servers, what the check has made somewhere else goes as well', async () => {
+  for (const [connection, system] of [['group', 'telegram'], ['server', 'discord']] as const) {
+    const last = await world.whole(connection, { given: COPIES[system]!.given })
+    expect([system, last.now.results.filter(({ state }: any) => state !== 'works')]).toEqual([system, []])
+    expect([system, last.now.made > 0, last.now.takenAway, last.left]).toEqual([system, true, last.now.made, []])
+  }
+  expect(world.marks('discord')).toEqual([])
+  expect((world.apps.state('telegram') as any).invitations.map(({ is_revoked }: any) => is_revoked)).toEqual([true])
+})
+
+test('whoever ticks all that they want tried gets it tried: a spreadsheet that only the check makes stands on no list, and is none of its results', async () => {
+  const last = await world.whole('sheets', { given: { colleague: 'editor@acme.test' } })
+  expect(['make-folder', 'list-tabs', 'change-cells', 'read-rows', 'add-rows'].map((name) => [name, stateOf(last, name)?.state])).toEqual(['make-folder', 'list-tabs', 'change-cells', 'read-rows', 'add-rows'].map((name) => [name, 'works']))
+  expect([stateOf(last, 'make-sheet'), last.left]).toEqual([undefined, []])
 })

@@ -1,5 +1,5 @@
 /** Makes a project: its name, and what it begins with, which is nothing, a template (STU-4, TMS-2) or a file (FLW-8). */
-import { lazy, Suspense, useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind, type StudioTextInfo } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
@@ -91,6 +91,9 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const [file, setFile] = useState<FileToBeginWith | null>(null)
   /** Why it cannot begin with the file, or that there is none yet. */
   const [fileProblem, setFileProblem] = useState<string | null>(null)
+  /** The file is still read and looked at. A press in this time is kept, and the project is made when that is over. */
+  const [isReading, setReading] = useState(false)
+  const [isKept, setKept] = useState(false)
   /** The name that came with a file: another file brings another one, and what the person wrote stays. */
   const suggested = useRef('')
   const [access, setAccess] = useState<StudioProjectAccessKind | null>(null)
@@ -111,8 +114,9 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   // The same project for a second press after a lost answer, and a new one for another name or beginning
   const once = useOnce()
   const press = usePress()
-  const begin = (next: FileToBeginWith | null) => {
+  const begin = (next: FileToBeginWith | null, isBeingRead: boolean) => {
     setFile(next)
+    setReading(isBeingRead)
     setFileProblem(null)
     const name = nameOf(next?.title ?? '').slice(0, STUDIO_PROJECT_LIMITS.title)
     if (name === '') return
@@ -126,6 +130,8 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
     const wanted = nameOf(title)
     if (busy) return
     const withFile = beginning === 'file'
+    // Its name may come with the file, so nothing else is asked for before that
+    if (withFile && !file && isReading) return setKept(true)
     setIsMissing(wanted === '')
     setFileProblem(withFile && !file ? t('studio.asFile.missing') : null)
     if (withFile && !file) return document.querySelector<HTMLElement>('[data-take-in-choose]')?.focus()
@@ -153,6 +159,14 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       now.failed(caught)
     }
   }
+  const makeNow = useRef(make)
+  makeNow.current = make
+  useEffect(() => {
+    if (!isKept || (!file && isReading)) return
+    setKept(false)
+    // Refused or stopped: the words for that stand at the file already
+    if (file) void makeNow.current()
+  }, [isKept, file, isReading])
   const problem = error === null ? null : proposed.length > without.size ? textProblem(t, error) : studioProblem(error)
   return (
     <SettingsDialog
@@ -163,7 +177,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       busy={busy}
       onClose={onClose}
       onSubmit={() => void make()}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{t('studio.projects.make')}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || isKept}>{t('studio.projects.make')}</PrimaryButton></>}
     >
       <TextField
         ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
@@ -174,10 +188,11 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       {hasTexts && <ProposedTexts client={client} orgId={orgId} unitId={unitId} round={round} without={without} disabled={busy} onWithout={setWithout} onProposed={setProposed} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice
-        chosen={beginning} disabled={busy} onChoose={(next) => { setBeginning(next); setFile(null); setFileProblem(null) }}
+        chosen={beginning} disabled={busy || isKept} onChoose={(next) => { setBeginning(next); setFile(null); setReading(false); setKept(false); setFileProblem(null) }}
         file={canTakeIn ? (
           <div className="flex min-w-0 flex-col gap-2">
-            <Suspense fallback={<LoadingRows label={t('studio.asFile.opening')} />}><FileBeginning disabled={busy} onReady={begin} /></Suspense>
+            <Suspense fallback={<LoadingRows label={t('studio.asFile.opening')} />}><FileBeginning disabled={busy || isKept} onReady={begin} /></Suspense>
+            <p role="status" className="text-label-sm empty:hidden" data-file-kept="">{isKept ? t('studio.asFile.kept') : ''}</p>
             {fileProblem && <p role="alert" className="text-label-sm text-destructive" data-file-problem="">{fileProblem}</p>}
           </div>
         ) : undefined}

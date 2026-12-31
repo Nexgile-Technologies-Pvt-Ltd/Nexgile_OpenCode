@@ -8,11 +8,13 @@
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
-import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { asReadBy, readerLocale } from './reader.ts'
 
 const P = 'web.notifications.email'
+/** `12 March 2027`, for a date without a time. */
+const plainDate = (date: string): string => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`))
 /** The digest lists this many items, then "and N more". */
 export const DIGEST_MAX_ITEMS = 20
 
@@ -111,7 +113,7 @@ const thread =
   }
 
 function longDate(iso: string): string {
-  return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+  return `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
 /** WIS-5: the page of a kept answer. */
@@ -122,9 +124,9 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const { title, unit, value } = data
   if (ctx.detail === 'minimal') return { subject: { key: `${base}.minimal.subject` }, heading: { key: `${base}.minimal.subject` }, paragraphs: [{ key: `${base}.minimal.body` }], action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) }, reason: reason(ctx) }
   const say = (key: string, values: Record<string, unknown>) => String(ctx.t(key, values))
-  const amount = (number: string) => [numberInWords(number, unit, 'en'), unitBeside(unit)].filter(Boolean).join(' ')
-  const change = changeOf(data, 'en')
-  const time = `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
+  const amount = (number: string) => [numberInWords(number, unit, readerLocale()), unitBeside(unit)].filter(Boolean).join(' ')
+  const change = changeOf(data, readerLocale())
+  const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
   const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
   return {
     subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
@@ -156,9 +158,9 @@ function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_
 
 /** The person's own page about what they used, in this organisation; whoever looks after a group's budget answers there too. */
 const ownUsagePath = (ctx: RenderContext): string => `/account/usage?${new URLSearchParams({ space: ctx.orgSlug })}`
-const inDollars = (amount: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(amount)
+const inDollars = (amount: number): string => new Intl.NumberFormat(readerLocale(), { maximumFractionDigits: 2 }).format(amount)
 /** A moment as the clock of the organisation shows it. */
-const clockDate = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
+const clockDate = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
 
 /** CTL-2: which budget somebody asks about: "for today", of one kind of work, of a group or of the organisation. The name of a group only where an email may name things. */
 function askedParams(data: NotificationPayload<'budget.request' | 'budget.request_answered'>, ctx: RenderContext): Record<string, string> {
@@ -195,13 +197,13 @@ const budget =
     }
   }
 
-const usd = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(amount)
+const usd = (amount: number) => new Intl.NumberFormat(readerLocale(), { style: 'currency', currency: 'USD' }).format(amount)
 
 /** A reason of PLT-07's `WORKSPACE_FAILURE_REASONS`, or `other` for a code added since. */
 const failureReason = (code: string): string => ((WORKSPACE_FAILURE_REASONS as readonly string[]).includes(code) ? code : 'other')
 
 function longTime(iso: string): string {
-  return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+  return `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
 /** The settings page of each step of the setup that can be handed over (apps/web/src/setup-step/steps.ts). */
@@ -815,6 +817,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'chat.shared': (data, ctx) => {
+    const key = `${P}.chat.shared`
+    const who = data.actorName ? '' : 'NoName'
+    const params = { name: data.actorName ?? '', title: data.title }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject${who}`, params } : { key: `${key}.minimal${who}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.${data.can}` }, { key: `${key}.nothingElse` }],
+      action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/agents/shared/${enc(data.sharedChatId)}` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.retention_warning': (data, ctx) => {
     const params = { workspaceName: data.workspaceName, days: data.days, date: longDate(data.deleteAfter) }
     const subject: Msg = { key: `${P}.workspace.retention_warning.subject`, params }
@@ -1004,6 +1019,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
+  'studio.promotion.waits': (data, ctx) => studioPromotionEmail('waits', data, ctx),
+  'studio.promotion.decided': (data, ctx) => studioPromotionEmail(data.what, data, ctx),
   'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
@@ -1246,9 +1263,10 @@ function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended
     subject,
     heading: subject,
     paragraphs: [
-      { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
+      pages === 0 ? { key: `${key}.${costUsd === null ? 'noPage' : 'noPageFor'}`, params: took } : { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
       { key: `${key}.${things > 0 ? 'decide' : 'agrees'}${report.newProduct ? 'New' : ''}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
-      { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
+      // of a run that only compared what is new with the pages of earlier runs there is nothing to accept (#2420)
+      ...(pages === 0 && data.state === 'done' && data.failed === 0 ? [] : [{ key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` }]),
     ],
     action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },
     reason: reason(ctx),
@@ -1985,6 +2003,19 @@ function studioReleaseEmail(kind: 'waits' | NotificationPayload<'studio.release.
   }
 }
 
+/** BLD-9 (#2208): that a branch waits for the recipient's yes before it comes into another one, or what became of it. What changes is read on its page. Without a name it happened at the host. */
+function studioPromotionEmail(kind: 'waits' | NotificationPayload<'studio.promotion.decided'>['what'], data: NotificationPayload<'studio.promotion.waits'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, from: data.from, into: data.into, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.promotion.${kind}.subject`, params } : { key: `${P}.studio.promotion.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.promotion.${kind}.${kind === 'came_in' && data.actorName === null ? 'atHost' : 'body'}`, params }],
+    action: { label: { key: `${P}.studio.promotion.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/git?bring=${enc(data.promotionId)}` },
+    reason: reason(ctx),
+  }
+}
+
 /** SAF-1 (#2033): that a version of the organisation's content rules waits for the recipient, or what became of it. What it says is read on its page. */
 function studioRulesEmail(kind: 'waits' | NotificationPayload<'studio.rules.decided'>['what'], data: NotificationPayload<'studio.rules.waits'>, ctx: RenderContext): EmailBody {
   const params = { number: data.number, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
@@ -2241,7 +2272,7 @@ function givenWaitsEmail(data: NotificationPayload<'studio.given.waits'>): Email
 function allRuntimesEmail(data: NotificationPayload<'studio.all_runtimes.weekly'>, ctx: RenderContext): EmailBody {
   const key = (name: string) => `${P}.studio.all_runtimes.weekly.${name}`
   const params = { from: plainDate(data.from), to: plainDate(data.to) }
-  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  const number = (n: number) => new Intl.NumberFormat(readerLocale()).format(n)
   const subject: Msg = { key: key('subject'), params }
   const items: Msg[] = [
     ...(data.runs === null ? [] : [{ key: key(data.runsBefore === null ? 'runs' : 'runsBefore'), params: { runs: number(data.runs), ...(data.runsBefore !== null && { before: number(data.runsBefore) }) } }]),
@@ -2263,16 +2294,18 @@ const findingPath = (ctx: PathContext, data: { projectId: string; findingId: str
 function findingWords(data: Pick<NotificationPayload<'studio.finding.critical'>, 'name' | 'agent' | 'severity' | 'kind'>, ctx: RenderContext) {
   return { name: data.name, agent: data.agent ?? String(ctx.t(`${P}.studio.finding.severalAgents`)), severity: String(ctx.t(`studio.judges.severity.${data.severity}`)), kind: String(ctx.t(`studio.findings.kind.${data.kind}`)) }
 }
+/** What kind of mistake it is. "Something else" tells nobody anything, so then the line is not there. */
+const findingKind = (data: Pick<NotificationPayload<'studio.finding.critical'>, 'kind'>, params: ReturnType<typeof findingWords>): Msg[] => (data.kind === 'other' ? [] : [{ key: `${P}.studio.finding.kind`, params }])
 /** EVA-8: a finding of the work of an agent that is critical, or that came back. What, how often and where; its sentence comes out of cases, so it stands on its page alone. */
 function studioFindingEmail(what: 'critical' | 'back', data: NotificationPayload<'studio.finding.critical'>, ctx: RenderContext): EmailBody {
   const key = (name: string) => `${P}.studio.finding.${name}`
   const params = findingWords(data, ctx)
   const subject: Msg = ctx.detail === 'full' ? { key: key(`${what}.subject`), params } : { key: key(`${what}.subjectMinimal`) }
-  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  const number = (n: number) => new Intl.NumberFormat(readerLocale()).format(n)
   return {
     subject, heading: subject, paragraphs: [{ key: key(what === 'critical' && data.isBack ? 'critical.bodyBack' : `${what}.body`), params }],
     items: [
-      { key: key('kind'), params },
+      ...findingKind(data, params),
       { key: key(data.runs === null ? 'cases' : 'casesOf'), params: { count: data.cases, cases: number(data.cases), ...(data.runs !== null && { runs: number(data.runs) }) } },
       ...(data.more > 0 ? [{ key: key('more'), params: { count: data.more } }] : []),
     ],
@@ -2285,7 +2318,7 @@ function studioFindingGivenEmail(data: NotificationPayload<'studio.finding.given
   const params = { ...findingWords(data, ctx), actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), ...(data.until !== null && { until: longDate(data.until) }) }
   const subject: Msg = ctx.detail === 'full' ? { key: key('given.subject'), params } : { key: key('given.subjectMinimal') }
   return {
-    subject, heading: subject, paragraphs: [{ key: key(data.until === null ? 'given.body' : 'given.bodyUntil'), params }], items: [{ key: key('kind'), params }, { key: key('severity'), params }],
+    subject, heading: subject, paragraphs: [{ key: key(data.until === null ? 'given.body' : 'given.bodyUntil'), params }], items: [...findingKind(data, params), { key: key('severity'), params }],
     action: { label: { key: key('action') }, href: findingPath(ctx, data) }, reason: reason(ctx),
   }
 }
@@ -2465,13 +2498,13 @@ export function templateFor<T extends NotificationType>(type: T): EmailTemplate<
 export function renderEmail<T extends NotificationType>(type: T, data: unknown, given: RenderContext): RenderedEmail {
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
   const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
-  return renderBody(templateFor(type)(payload, ctx), ctx)
+  return asReadBy(ctx, () => renderBody(templateFor(type)(payload, ctx), ctx))
 }
 
 /** The same in a line, for a message on a phone (EVR-1): the subject, what it is about where the subject does not say it, and the page. */
 export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
   const ctx = inSpaceWording(given)
-  const { subject, about, action } = templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx)
+  const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx))
   const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
   return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
 }
@@ -2487,7 +2520,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
   const ctx = inSpaceWording(given)
   const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
-    const { subject, about, action } = (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx)
+    const { subject, about, action } = asReadBy(ctx, () => (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx))
     // five times "Dana accepted your suggestion" says nothing without where
     const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
     return { ...line, href: action?.href ?? null }

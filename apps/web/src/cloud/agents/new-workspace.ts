@@ -19,6 +19,7 @@
  *   `workspace=<the new id>` added, once the workspace's page had them trust the repositories.
  */
 import { browserTimeZone, currentZoneName } from '../../format'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName, type Workspace } from '@nexgile/platform-client'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
@@ -83,7 +84,7 @@ export function timeZoneChoices(preset: string, supported: () => string[] = () =
   } catch {
     names = []
   }
-  return [...new Set([...names.map(currentZoneName), 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b))
+  return [...new Set([...names.map(currentZoneName), 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b, shownLocale()))
 }
 
 /** "GitHub account" while the organisation's code is on GitHub only, else "Git account". */

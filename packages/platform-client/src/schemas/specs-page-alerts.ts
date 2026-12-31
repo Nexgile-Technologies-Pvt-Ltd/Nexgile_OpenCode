@@ -90,13 +90,14 @@ export const PageAlert = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('summary_behind'), ...Common, titles: z.array(z.string().max(300)).max(PAGE_ALERT_LIMITS.sources), gone: z.number().int().min(0) }),
   /**
    * The design is older than what it was made for. `requirements`: those of the same spec, with the version that was the newest when the
-   * design was last written. `finished_specs`: specs that changed the feature or the part since (MAP-4), and `spec` is the newest.
+   * design was last written; of the design of a feature of which nothing is built, those of the page of the feature, with its `name`.
+   * `finished_specs`: specs that changed the feature or the part since (MAP-4), and `spec` is the newest.
    */
   z.strictObject({
     kind: z.literal('design_behind'),
     ...Common,
     because: z.enum(['requirements', 'finished_specs']),
-    source: z.strictObject({ documentId: Id, kind: z.enum(['requirements', 'bugfix']), versionId: Id.nullable() }).nullable(),
+    source: z.strictObject({ documentId: Id, kind: z.enum(['requirements', 'bugfix', 'feature']), name: z.string().max(64).optional(), versionId: Id.nullable() }).nullable(),
     spec: z.strictObject({ title: z.string().max(200), slug: z.string().max(64) }).nullable(),
   }),
   /**

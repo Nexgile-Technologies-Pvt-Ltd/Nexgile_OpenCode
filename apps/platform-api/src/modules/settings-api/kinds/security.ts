@@ -1,5 +1,5 @@
-/** Settings: Secrets, Network access, Previews, and Sign-in and data; and the findings in the code. */
-import type { RouteResponse, Routes } from '@nexgile/platform-client'
+/** Settings: Secrets, Cloud sign-in, Network access, Previews, and Sign-in and data; and the findings in the code. */
+import { CODE_SEARCHES, type CodeSearchKind, type RouteResponse, type Routes } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
 import { needed, said } from './shared.ts'
@@ -14,6 +14,14 @@ const secret = (s: Secret): Found<Omit<SettingsValue<'secrets'>, 'value'>> => ({
 })
 const secrets = async (c: Calls) => (await c.call('secrets.org.list')).items
 const putSecret = async (c: Calls, { name, ...body }: SettingsValue<'secrets'>) => (await c.call('secrets.org.put', { params: { name }, body })).secret.id
+
+type CloudSignIn = RouteResponse<Routes['cloudSignIns.list']>['items'][number]
+const cloudSignIn = ({ id, name, settings, audience, minutes, outside, ...s }: CloudSignIn): Found<SettingsValue<'cloud-sign-ins'>> => ({
+  id,
+  value: { name, settings, audience, minutes, outside, repositoryIds: s.repositories.map((r) => r.id).sort(), ruleSetIds: s.ruleSets.map((r) => r.id).sort() },
+  about: { repositories: s.repositories.map((r) => r.name), ruleSets: s.ruleSets.map((r) => r.name), lastUsedAt: s.lastUsedAt, threads: s.threads, updatedAt: s.updatedAt },
+  seen: s.version,
+})
 
 type System = RouteResponse<Routes['network.systems.list']>['items'][number]
 const system = (s: System): Found<SettingsValue<'network-systems'>> => ({
@@ -31,11 +39,19 @@ const source = (s: Source): Found<SettingsValue<'security-sources'>> => ({
   seen: s.version,
 })
 
-async function search(c: Calls, repositoryId: string): Promise<Found<SettingsValue<'security-searches'>>> {
+/** Each kind of search of a repository has settings of its own: `<repository>-<search>`. */
+const searchOf = (id: string) => ({ repositoryId: id.slice(0, 36), search: id.slice(37) as CodeSearchKind })
+async function searchesOf(c: Calls, repositoryId: string): Promise<Found<SettingsValue<'security-searches'>>[]> {
   const { repository, searches } = await c.call('codeSearches.of', { params: { repositoryId } })
-  const { version, changedAt, nextAt, ...value } = searches.find((s) => s.search === 'weaknesses')!.settings
-  return { id: repositoryId, value, about: { repository: repository.fullName, changedAt, nextAt }, seen: version }
+  return searches.map(({ search, settings: { version, changedAt, nextAt, ...value } }) => ({
+    id: `${repositoryId}-${search}`,
+    value,
+    about: { name: `${repository.fullName} ${search}`, repository: repository.fullName, search, changedAt, nextAt },
+    seen: version,
+  }))
 }
+/** A page of repositories has several for each of them, so a cursor also says how many of the first repository were given. */
+const SEARCHES_CURSOR = /^(\d)\.(.*)$/s
 
 export const security = [
   driver('secrets', {
@@ -48,6 +64,13 @@ export const security = [
     },
     delete: async (c, was) => c.call('secrets.org.delete', { params: { name: was.value.name } }),
     lock: (tx, id) => tx.named('settings_api.lock_secret')`select 1 from secrets where org_id = ${tx.orgId} and id = ${id} for no key update`,
+  }),
+  driver('cloud-sign-ins', {
+    routes: { read: ['cloudSignIns.list'], create: ['cloudSignIns.create'], change: ['cloudSignIns.update'], delete: ['cloudSignIns.delete'] },
+    list: async (c) => ({ items: (await c.call('cloudSignIns.list')).items.map(cloudSignIn) }),
+    create: async (c, value) => (await c.call('cloudSignIns.create', { body: value })).id,
+    change: async (c, was, value) => void (await c.call('cloudSignIns.update', { params: { signInId: was.id }, body: { ...value, expectedVersion: was.seen as number } })),
+    delete: async (c, was) => c.call('cloudSignIns.delete', { params: { signInId: was.id }, query: { expectedVersion: was.seen as number } }),
   }),
   only('network', {
     read: 'orgs.egress.get',
@@ -76,6 +99,15 @@ export const security = [
     },
     set: (c, value, was) => c.call('orgs.containers.set', { body: { ...value, version: was.seen as number } }),
   }),
+  only('file-limit', {
+    read: 'orgs.fileLimit.get',
+    write: 'orgs.fileLimit.set',
+    async get(c) {
+      const { mb, mostMb } = await c.call('orgs.fileLimit.get')
+      return { value: { mb }, about: { mostMb }, seen: mb }
+    },
+    set: (c, value, was) => c.call('orgs.fileLimit.set', { body: { ...value, was: was.seen as number | null } }),
+  }),
   only('previews', {
     read: 'previews.rules',
     write: 'previews.saveRules',
@@ -84,6 +116,24 @@ export const security = [
       return { value: rules, about: { mostDays }, seen: revision }
     },
     set: (c, value, was) => c.call('previews.saveRules', { body: { ...value, revision: was.seen as number } }),
+  }),
+  only('published-pages', {
+    read: 'publications.rules',
+    write: 'publications.saveRules',
+    async get(c) {
+      const { rules, revision, heldBack } = await c.call('publications.rules')
+      return { value: rules, about: { heldBack }, seen: revision }
+    },
+    set: (c, value, was) => c.call('publications.saveRules', { body: { ...value, revision: was.seen as number } }),
+  }),
+  only('shared-chats', {
+    read: 'sharedChats.rules',
+    write: 'sharedChats.saveRules',
+    async get(c) {
+      const { most, revision } = await c.call('sharedChats.rules')
+      return { value: { most }, seen: revision }
+    },
+    set: (c, value, was) => c.call('sharedChats.saveRules', { body: { ...value, revision: was.seen as number } }),
   }),
   only('addresses', {
     read: 'addressList.get',
@@ -141,12 +191,16 @@ export const security = [
   driver('security-searches', {
     routes: { read: ['repositories.list', 'codeSearches.of'], change: ['codeSearches.settings'] },
     async list(c, page) {
-      const { items, nextCursor } = await c.call('repositories.list', { query: page })
+      const [, given = '0', cursor = ''] = SEARCHES_CURSOR.exec(page.cursor ?? '0.') ?? [undefined, '0', page.cursor]
+      const skipped = Number(given)
+      const limit = Math.max(1, Math.floor((page.limit + skipped) / CODE_SEARCHES.length))
+      const { items, nextCursor } = await c.call('repositories.list', { query: { limit, ...(cursor && { cursor }) } })
       const found: Found<SettingsValue<'security-searches'>>[] = []
-      for (const r of items) found.push(await search(c, r.id))
-      return { items: found, nextCursor }
+      for (const r of items) found.push(...(await searchesOf(c, r.id)))
+      const end = skipped + page.limit
+      return { items: found.slice(skipped, end), nextCursor: found.length > end ? `${end}.${cursor}` : nextCursor && `0.${nextCursor}` }
     },
-    find: search,
-    change: async (c, was, value) => void (await c.call('codeSearches.settings', { params: { repositoryId: was.id, search: 'weaknesses' }, body: { ...value, version: was.seen as number } })),
+    find: async (c, id) => (await searchesOf(c, searchOf(id).repositoryId)).find((s) => s.id === id) ?? null,
+    change: async (c, was, value) => void (await c.call('codeSearches.settings', { params: searchOf(was.id), body: { ...value, version: was.seen as number } })),
   }),
 ]

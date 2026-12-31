@@ -105,12 +105,13 @@ const tight = (text: string): string => plain(text).replace(/[\s.\-_/]/gu, '')
 /** `unreadable`: nobody can say where it leads, or two programs would read it in two ways. */
 type Host = { host: string } | { unreadable: true }
 
-const WEB = /(?:\b[a-z][a-z0-9+.-]{0,20}:)?[\\/]{2}[^\s"'<>`|]+/giu
+/** Programs take `https:evil.example` and `https:/evil.example` for the same as with two slashes. */
+const WEB = /(?:(?:\b[a-z][a-z0-9+.-]{0,20}:)?[\\/]{2}|\b(?:https?|wss?|ftp):[\\/]?(?=[^\s\\/]))[^\s"'<>`|]+/giu
 const MAIL = /[^\s"'<>`|,;:()[\]]+@[^\s"'<>`|,;()]+/gu
 
 function hostOfWeb(address: string): Host {
   // behind an address in a sentence stands what belongs to the sentence
-  const authority = (/^(?:[a-z][a-z0-9+.-]*:)?[\\/]{2,}([^/?#]*)/iu.exec(address)?.[1] ?? '').replace(/[.,;:!?)}*_…]+$/u, '')
+  const authority = (/^(?:(?:https?|wss?|ftp):[\\/]*|(?:[a-z][a-z0-9+.-]*:)?[\\/]{2,})([^/?#]*)/iu.exec(address)?.[1] ?? '').replace(/[.,;:!?)}*_…]+$/u, '')
   // programs do not agree who the server is in `//good.example\@bad.example` and in `//a@b@c`
   if (authority.includes('\\') || authority.split('@').length > 2 || /[\p{Cc}\p{Cf}]/u.test(address)) return { unreadable: true }
   try {
@@ -118,6 +119,16 @@ function hostOfWeb(address: string): Host {
   } catch {
     return { unreadable: true }
   }
+}
+
+const OF_WEB = /^(?:https?|wss?|ftp):/iu
+/** Programs leave a tab and a new line out of an address. Where that leads to another server than the one that can be read here, nobody can say where it goes. A list of addresses is none. */
+function isBroken(text: string, read: readonly Host[]): boolean {
+  const [first = '', ...more] = text.split(/[\t\n\r]+/)
+  const whole = [first, ...more].join('')
+  if (more.length === 0 || !OF_WEB.test(whole) || !URL.canParse(whole) || more.some((one) => OF_WEB.test(one))) return false
+  const { hostname } = new URL(whole)
+  return !read.some((one) => 'host' in one && one.host === plainHost(hostname))
 }
 
 function hostOfName(text: string): Host | null {
@@ -144,7 +155,8 @@ function hostsOf(leaf: Leaf, address: 'is' | 'may_be' | 'no'): Host[] {
   if (typeof leaf !== 'string') return address === 'is' && leaf !== null ? [{ unreadable: true }] : []
   const text = leaf.trim()
   if (text === '') return []
-  const web = text.match(WEB) ?? []
+  const web = (text.match(WEB) ?? []).map(hostOfWeb)
+  if (isBroken(text, web)) return [{ unreadable: true }]
   const rest = text.replace(WEB, ' ')
   const mail = (rest.match(MAIL) ?? []).map((one): Host => {
     try {
@@ -153,7 +165,7 @@ function hostsOf(leaf: Leaf, address: 'is' | 'may_be' | 'no'): Host[] {
       return { unreadable: true }
     }
   })
-  const all = [...web.map(hostOfWeb), ...mail]
+  const all = [...web, ...mail]
   if (all.length > 0) return all
   if (address !== 'is' && !LIKE_A_HOST.test(text) && !(address === 'may_be' && NAME.test(text))) return []
   const one = hostOfName(text)

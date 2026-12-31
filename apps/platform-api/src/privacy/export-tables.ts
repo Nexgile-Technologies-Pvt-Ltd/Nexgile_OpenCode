@@ -19,6 +19,7 @@ import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { CODE_TABLE_FILES } from './export-code-tables.ts'
 import { COWORK_TABLE_FILES } from './export-cowork-tables.ts'
+import { PUBLICATION_TABLE_FILES } from './export-publication-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -379,10 +380,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
   // and written is in the workspace's own export of its chats
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'measured', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
       select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, landed_commit, sources,
-        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, measured, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -703,6 +704,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...CODE_TABLE_FILES,
   ...REVIEW_TABLE_FILES,
   ...COWORK_TABLE_FILES,
+  ...PUBLICATION_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
@@ -726,6 +728,8 @@ export const OPENED_COLUMNS: Record<string, readonly string[]> = {
   studio_content_rules: ['rules_encrypted'],
   // studio-rule-examples.jsonl (SAF-2, the same file)
   studio_rule_examples: ['example_encrypted'],
+  // studio-control-states.jsonl (GRD-3, the same file)
+  studio_control_states: ['reason_encrypted'],
 }
 
 /**
@@ -821,7 +825,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
-    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'created_at', 'last_sign_in_at'],
+    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'language', 'browser_language', 'created_at', 'last_sign_in_at'],
     user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
     // git-identities.json (BRN-4), only when the person linked an account
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
@@ -912,7 +916,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-case-tests.json (QUA-3): which tests of real cases the person took over or declined
     studio_case_tests: ['org_id', 'id', 'project_id', 'title', 'state', 'decided_by', 'decided_at', 'project_version'],
     // studio-improve-decisions.json (QUA-5, studio/improve/privacy.ts): which changes the person took over or refused, and why
-    studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'body_encrypted', 'decided_by', 'decided_at'],
+    studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'branch_id', 'body_encrypted', 'decided_by', 'decided_at'],
     // studio-findings.json (EVA-7, the same file): what the person said about findings
     studio_finding_events: ['org_id', 'id', 'finding_id', 'project_id', 'at', 'what', 'details', 'body_encrypted', 'by_user', 'to_user'],
     studio_finding_choices: ['org_id', 'user_id', 'every', 'at_hour', 'time_zone', 'of_all', 'sent_at'],
@@ -953,6 +957,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
     studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
     studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
+    // the same file (GRD-3): when the person last said how it stands with a control, and when they added a file for an assessor
+    studio_control_states: ['org_id', 'changed_by', 'changed_at'],
+    studio_paper_files: ['org_id', 'added_by', 'added_at'],
     // studio-agents.json (LIB-1): the agents that the person answers for, the lists of agents that they keep, and the notes about agents that name them (BLD-3)
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
@@ -1048,6 +1055,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     message_rule_hits: ['org_id', 'at', 'rule_name', 'kind', 'count', 'outcome', 'place', 'workspace_id'],
     // editor-settings.json (SHW-6's part, modules/web-editor/privacy.ts): what the person has in the editor of the workspaces, opened
     web_editor_profiles: ['org_id', 'user_id', 'updated_at', 'profile_encrypted'],
+    // published-pages.json (SHW-3's part, modules/publications/privacy.ts): the creations that the person published, and what they wrote into published pages
+    publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
+    publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

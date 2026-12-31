@@ -71,6 +71,11 @@ export class FileModelStore {
     return undefined
   }
 
+  /** The files whose text is here, the oldest first. */
+  readyPaths(): string[] {
+    return [...this.entries.values()].filter(entry => entry.status === 'ready').map(entry => entry.path)
+  }
+
   get(path: string): FileEntry | undefined {
     return this.entries.get(path)
   }

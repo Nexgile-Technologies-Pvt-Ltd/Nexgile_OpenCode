@@ -423,6 +423,34 @@ describe('GitHostTokens: when the entries are read again', () => {
     expect(calls()).toBe(1)
   })
 
+  test('a repository that is opened while the entries are on their way: they are read once more, also when the GitHub broker asked (WIS-1)', async () => {
+    const gates: Array<() => void> = []
+    const { t, calls } = tokens(async () => {
+      await new Promise<void>(resolve => { gates.push(resolve) })
+      return { credentials: [gitlab({ repositories: gates.length === 1 ? ['acme/one'] : ['acme/one', 'acme/two'] })] }
+    })
+    const [one, two] = ['acme/one', 'acme/two'].map(fullName => ({ host: 'gitlab.example.com', fullName })) as [{ host: string; fullName: string }, { host: string; fullName: string }]
+    t.setConnected([one], ['1'])
+    const first = t.forGit('https', 'gitlab.example.com', 'acme/one.git')
+    t.setConnected([one, two], ['1', '2'])
+    const second = t.forGit('https', 'gitlab.example.com', 'acme/two.git')
+    gates[0]!()
+    while (gates.length < 2) await new Promise(r => setTimeout(r, 1))
+    gates[1]!()
+    expect((await Promise.all([first, second])).map(r => r.kind)).toEqual(['ok', 'ok'])
+    expect(calls()).toBe(2)
+    // The answer to a question of before: not what is connected now
+    const asked = t.asking()
+    t.setConnected([one, two, { ...one, fullName: 'acme/three' }], ['1', '2', '3'])
+    t.accept({ credentials: [gitlab()] }, asked)
+    const third = t.refreshIfDue()
+    while (gates.length < 3) await new Promise(r => setTimeout(r, 1))
+    gates[2]!()
+    await third
+    await t.refreshIfDue()
+    expect(calls()).toBe(3)
+  })
+
   test('a failure keeps the entries still valid, drops expired ones, waits a backoff from 1 s to 60 s and says why', async () => {
     let fail = false
     const { t, calls, advance } = tokens(() => {

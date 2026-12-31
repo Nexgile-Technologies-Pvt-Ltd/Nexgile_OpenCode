@@ -82,12 +82,15 @@ describe('the rules', () => {
   test('one belongs to a set of rules, says so, and goes with it', async () => {
     const set = await makeSet('Strict', {})
     const { rule } = await make({ name: 'Emails', what: EMAIL, setId: set.id })
+    const { rule: everywhere } = await make({ name: 'Keys', what: { kind: 'keys' } })
     expect(rule.set).toEqual({ id: set.id, name: 'Strict' })
     expect((await list()).sets).toEqual([{ id: set.id, name: 'Strict' }])
     expect(shown((await tried({ text: 'a@b.test' })).text)).toBe('a@b.test')
     expect(shown((await tried({ text: 'a@b.test', setId: set.id })).text)).toBe('<email 1>')
     await app.call(ctx.members.A.admin, 'DELETE', `/api/v1/orgs/${A()}/rule-sets/${set.id}?expectedVersion=1`)
-    expect((await list()).items).toEqual([])
+    expect((await list()).items.map(({ id }) => id)).toEqual([everywhere.id])
+    // who reads the audit log sees that this rule holds no more, and why
+    expect((await events()).slice(-1).map(({ action, target_id, details }) => ({ action, target_id, details }))).toEqual([{ action: 'message_rule.deleted', target_id: rule.id, details: { rule: 'Emails' } }])
   })
 
   test('what a newer version wrote is not shown, is not looked for, and nobody writes over it', async () => {
@@ -230,7 +233,8 @@ describe('Try it', () => {
     const seen = await tried({ text: `Mail a@b.test or c@d.test, not a@b.test, call +49 171 1234567, key ${key}` })
     expect(seen.then).toBe('ask')
     expect(shown(seen.text)).toBe('Mail <email 1> or <email 2>, not <email 1>, call +49 171 1234567, key <secret 1>')
-    expect(seen.found.map(({ rule, kind, did, count }) => ({ rule: rule.name, kind, did, count }))).toEqual([{ rule: 'Emails', kind: 'email', did: 'hide', count: 3 }, { rule: 'Keys', kind: 'secret', did: 'ask', count: 1 }])
+    // Two different addresses, one of them twice: the count is of values, not of places.
+    expect(seen.found.map(({ rule, kind, did, count }) => ({ rule: rule.name, kind, did, count }))).toEqual([{ rule: 'Emails', kind: 'email', did: 'hide', count: 2 }, { rule: 'Keys', kind: 'secret', did: 'ask', count: 1 }])
     expect(seen.file).toBeNull()
   })
 

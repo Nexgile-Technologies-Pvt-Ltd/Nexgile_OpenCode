@@ -226,7 +226,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         if (!cancelled) setLivePlan(previous => ({
           messageId: planPreviewMessageId,
           content: previous?.messageId === planPreviewMessageId ? previous.content : undefined,
-          error: 'The plan file could not be read. Showing the last available version; retrying automatically.',
+          error: t('chatView.thePlanFileCouldNotBe'),
         }))
       } finally {
         // Poll only the open plan; no overlapping reads or global file watcher to steal.
@@ -501,7 +501,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setMessagesRetrying(false)
 
     if (shouldForceInitialMessagesReload && autoForcedReloadSessionRef.current === sessionId) {
-      setMessagesLoadError('Session messages are not available')
+      setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
       return () => {
         cancelled = true
       }
@@ -519,7 +519,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     loadPromise
       .then((loadedSession) => {
         if (!cancelled && !loadedSession) {
-          setMessagesLoadError('Session messages are not available')
+          setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
         }
       })
       .catch((error: unknown) => {
@@ -540,7 +540,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     try {
       const loadedSession = await forceMessagesReload(sessionId)
       if (!loadedSession) {
-        setMessagesLoadError('Session messages are not available')
+        setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
       }
     } catch (error) {
       setMessagesLoadError(formatSessionLoadFailure(error))
@@ -1096,7 +1096,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         <LiveDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
       {shownImage && (
-        <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+        <section aria-label={t('chatView.imageSidePanel')} data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <ImagePreviewOverlay key={shownImage.filePath} isOpen embedded filePath={shownImage.filePath} title={shownImage.title} loadDataUrl={loadPreviewImage} onClose={closeImagePreview} />
         </section>
       )}

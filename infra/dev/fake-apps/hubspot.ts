@@ -90,7 +90,7 @@ export function createHubspot(around: Around): AppService {
   const linked = (item: Item, kind: string) => items.filter(one => one.kind === kind && !one.archived && item.links.has(keyOf(one)))
   const pairOf = (one: Item, other: Item) => `${keyOf(one)}>${keyOf(other)}`
   const offers = new Offers({ now, next: () => around.next(), linked, signers: quote => linked(quote, 'contacts').filter(one => labels.get(pairOf(quote, one))?.some(({ typeId, category }) => typeId === 702 && category === 'HUBSPOT_DEFINED')), write })
-  const marketing = new Marketing({ now, next: () => around.next(), items: () => items, kind: kindOf, asks, body: call => bodyOf(call), write })
+  const marketing = new Marketing({ now, next: () => around.next(), items: () => items, kind: kindOf, asks, body: call => bodyOf(call), write, begin: (kind, values) => put(kind, values, now()) })
   const contactOf = (email: string) => items.find(one => one.kind === 'contacts' && !one.archived && one.values.get('email') === email)!
 
   function reset(): void {

@@ -311,8 +311,10 @@ test('a run that failed says why in one sentence and offers to try again to who 
   expect(why).toMatch(/^[A-Z][^\n]{10,160}Try again$/)
   expect(await box(page).innerText()).not.toMatch(/xylophone|internal|next_year|\bat \w+ \(/)
   await failed.locator('[data-work-again]').click()
-  await expect(page).toHaveURL(/\/items\/FAIL-\d+\?/)
-  await expect(page.getByRole('dialog').or(page.locator('main'))).not.toHaveCount(0)
+  // the item's page with its dialog open; the page takes the question for it out of its address at once, so the address is not looked at for it
+  await expect(page).toHaveURL(/\/items\/FAIL-\d+(\?|$)/)
+  const key = /FAIL-\d+/.exec(page.url())![0]
+  await expect(page.getByRole('dialog', { name: en('specs.cloudRun.dialog.title', { key }) })).toBeVisible()
 
   // the same for who may only read: the sentence, and nothing to press again
   const viewer = team.people[VIEWER]!.page

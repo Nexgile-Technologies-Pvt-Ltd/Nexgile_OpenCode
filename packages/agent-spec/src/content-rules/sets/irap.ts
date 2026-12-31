@@ -10,7 +10,7 @@ const URL = 'https://www.cyber.gov.au/irap'
  * such assessment.**
  */
 export const irap: LawSet = {
-  id: 'irap', edition: 1, asOf: '2026-12-31', hasNote: true,
+  id: 'irap', edition: 2, asOf: '2026-12-31', hasNote: true,
   rules: rulesOf(URL, {
     record: 'Controls.5 Controls.14',
     'record-sealed': 'Controls.5',
@@ -41,6 +41,7 @@ export const irap: LawSet = {
     alerts: 'Controls.6',
     budgets: 'Controls.16',
     virus: 'Controls.14',
+    'class-rules': 'Boundary.6',
     watched: 'Papers.6',
     'roles-reviewed': 'Controls.3',
     'restore-tried': 'Papers.12',
@@ -49,6 +50,7 @@ export const irap: LawSet = {
     'up-to-date': 'Controls.7',
     'second-factor': 'Controls.2',
     abroad: 'Boundary.4',
+    'class-allowed': 'Plan.4 Boundary.6',
   }),
   points: {
     edition: 'the papers of August 2026',

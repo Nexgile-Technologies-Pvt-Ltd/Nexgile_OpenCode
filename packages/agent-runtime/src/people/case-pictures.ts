@@ -4,8 +4,8 @@
  * too, because nobody can say whether it belongs to a number that is to be hidden. So the picture never tells more words than the text.
  */
 import type { CasePictures, ShownFile } from '../agent-step/index.ts'
-import { type Clock, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentOf, isHiddenFromAgents, type ModelPicture, type RunScope } from '../contracts/index.ts'
-import { FileParts } from '../files/index.ts'
+import { type Clock, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentOf, isHiddenFromAgents, type LinkedSystems, type ModelPicture, type RunScope } from '../contracts/index.ts'
+import { FileParts, isLinked, type LinkedBytes } from '../files/index.ts'
 import type { GivenBytes } from '../own-process/index.ts'
 import { paperOf } from '../documents/index.ts'
 import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages } from '../recognition/index.ts'
@@ -27,6 +27,8 @@ export interface CasePicturesOptions {
   shower: Pick<PageShower, 'show'>
   papers: Pick<PapersOfFiles, 'of'>
   shownToModels(of: ContentOf): Promise<ShownToModels>
+  /** Whoever reads files that stay in the system in which they lie (STP-7). */
+  linked?: LinkedSystems | undefined
 }
 
 interface Wanted {
@@ -42,7 +44,7 @@ export class StoredCasePictures implements CasePictures {
   private readonly made = new Map<string, { jpeg: string; until: number }>()
 
   constructor(private readonly options: CasePicturesOptions) {
-    this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
+    this.parts = new FileParts({ objects: options.store.objects, keys: options.keys, linked: options.linked, isForRuns: true })
   }
 
   async forModel(scope: Pick<RunScope, 'areaId' | 'caseId'>, named: readonly ModelPicture[], checkedFor: { allowed: readonly ContentAllowed[]; about?: ContentAbout; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<{ pictures: ModelPicture[]; shown: ShownFile[] }> {
@@ -100,7 +102,7 @@ export class StoredCasePictures implements CasePictures {
     if (known && known.until > now) return known.jpeg
     const row = (found.ofRun ?? found.ofAnswer)!
     let bytes: GivenBytes | null = null
-    const load = async (): Promise<GivenBytes | null> => (bytes ??= await openedOf(this.parts, store, areaId, found))
+    const load = async (): Promise<GivenBytes | null> => (bytes ??= await openedOf(this.parts, store, areaId, found, signal))
     const at = paperOf(await papers.of(areaId, row, load, signal), number)
     if (!at || (await load()) === null) return null
     const shown = await shower.show(bytes!, {
@@ -108,6 +110,7 @@ export class StoredCasePictures implements CasePictures {
       ...(content && covers.length > 0 && { covers: { of: { width: content.width, height: content.height, angle: content.angle }, places: covers } }),
     }, signal)
     if (!shown.ok) return null
+    if (isLinked(bytes as unknown)) await (bytes as unknown as LinkedBytes).settled()
     const jpeg = Buffer.from(shown.bytes).toString('base64')
     this.keep(key, jpeg, now)
     return jpeg

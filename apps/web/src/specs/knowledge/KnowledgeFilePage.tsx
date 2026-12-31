@@ -39,6 +39,7 @@ import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { KnowledgePreview, type KnowledgePreviewClient, type KnowledgePreviewProps } from './KnowledgePreview'
 import { KnowledgeTextView } from './KnowledgeText'
 import { knowledgeDownloadPath } from './model'
+import { saidPassage } from './meeting/model'
 import type { TextOfMeeting } from './meeting/SpokenLines'
 import { OpenAtSource } from './OpenAtSource'
 import { pdfMark } from './pdf-mark'
@@ -209,7 +210,7 @@ export function FileContent({ detail, text: asRead, read, projectKey, passageId,
         {said && (
           <>
             <p data-passage-said="">{said}</p>
-            {passage!.headingPath.length > 0 && <p className="break-words text-label-sm text-foreground/70" dir="auto" data-passage-headings="">{passage!.headingPath.join(' › ')}</p>}
+            {passage!.headingPath.length > 0 && <p className="break-words text-label-sm text-foreground/70" dir="auto" data-passage-headings="">{saidPassage(text, t) ?? passage!.headingPath.join(' › ')}</p>}
             {passage!.quote !== null && !(passage!.state === 'marked' && /^\d+$/.test(passageId ?? '')) && (
               <blockquote className="max-h-40 overflow-auto break-words border-s-2 border-border ps-3 text-label-sm" dir="auto" data-passage-quote="">{passage!.quote}</blockquote>
             )}

@@ -10,7 +10,7 @@
  * What the two agents say to each other is in check-course.test.ts. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageTake, PageToTakeText, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
+import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageTake, PageToTakeText, RecoveryReport, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -496,6 +496,68 @@ describe('the pages of an answer', () => {
     await settle()
     const { cards } = await chatOf(a)
     expect(cards.map((c) => casedRequirementsOf(c.markdown, 'requirements')[0]!.criteria[0]!.text)).toEqual([open, closed, closed])
+  })
+
+  test('#2287: a criterion of a feature that goes further than the source beside it is marked as concluded, and so is one that follows from the page', async () => {
+    const [near, far, own, held] = [says('normal_way', 'close on Sundays'), says('limits', 'open at nine, and tell the owner'), says('limits', 'open at nine'), says('limits', 'open at nine on Mondays')]
+    const p = await newProject('The shop is closed on Sundays. It opens at nine.')
+    const quote = 'It opens at nine.'
+    const markdown = `# Hours\n\n## Requirements\n\n### REQ-HOU-001: Open the shop\n\n#### Acceptance Criteria\n\n${[near, far, own, held].map((text, i) => `${i + 1}. ${text}`).join('\n')}\n`
+    const at = (n: number, text: string) => ({ anchor: `AC-HOU-001.${n}`, anchorText: text })
+    const sources = [{ ...at(1, near), fileId: p.handbook, quote: 'closed on Sundays' }, { ...at(2, far), fileId: p.handbook, quote }, { ...at(3, own), fileId: p.handbook, quote }, { ...at(3, own), concluded: 'Nine in the morning.' }, { ...at(4, held), fileId: p.handbook, quote }]
+    const settled = { as: 'keep', text: held, why: null, by: P.eddie.userId, at: new Date(w.clock.now).toISOString(), line: held, wrote: null, was: { quote: null, answers: [], recommended: null } }
+    const flags = [{ kind: 'unclear', anchor: 'AC-HOU-001.4', anchorText: held, says: 'Which Mondays?', wrote: null, other: null, question: 'Which Mondays?', answers: [], recommended: null, quote: null, settled }]
+    const page = (id: string, more: object = {}) => card(id, markdown, { documentType: 'feature', title: `Hours ${id}`, name: `hours-${id}`, specType: null, flow: null, sources, flags, ...more } as never)
+    const why = 'The handbook says when it opens, and not who is told.'
+    const said: DepthPlay = {
+      fill: () => ({ do: 'criteria', criteria: [{ text: 'IF it is opened twice THEN THE SYSTEM SHALL do nothing (case done_twice).', from: 'R1.2', words: 'open at nine, and tell the owner' }] }),
+      further: ({ text }) => (text.includes('tell the owner') ? { part: 'tell the owner', why } : undefined),
+    }
+    play(said)
+    const a = await answered(p.id, [page('p1')])
+    await settle()
+    const asked = agent.requests.map((r) => r.prompt).filter((x) => depthPromptKind(x) === 'rests')
+    // what the agent says it concluded itself, and what a person decided, is not asked about
+    expect(asked.map((x) => x.match(/^- R\S+ names: .*/gm))).toEqual([['- R1.1 names: <untrusted_words>closed on Sundays</untrusted_words>', `- R1.2 names: <untrusted_words>${quote}</untrusted_words>`]])
+    const { depth, cards } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'done', reason: null, added: 1 })
+    const twice = casedRequirementsOf(cards[0]!.markdown, 'feature')[0]!.criteria.at(-1)!
+    const stored = async (id: string) => ((await w.t.admin`select proposals -> 0 -> 'sources' as sources from spec_agent_chat_messages where id = ${id}`) as Array<{ sources: unknown[] }>)[0]!.sources
+    expect(await stored(a.messageId)).toEqual([...sources, { anchor: twice.anchor, anchorText: twice.text, concluded: 'It follows from “open at nine, and tell the owner” on this page.' }, { ...at(2, far), concluded: why }])
+    expect(cards[0]!).toMatchObject({ sourceCount: 4, concludedCount: 3 })
+    // on the page that a person takes over, both stand beside it: the source, and that the rest is a conclusion
+    const documentId = await takeOver(a, false)
+    const { items } = good({ parse: (v) => v as { items: Array<{ anchor: string; kind: string; quote: string | null }> } }, await w.call(P.eddie, 'GET', `${org()}/documents/${documentId}/sources`))
+    expect(items.filter((s) => s.anchor === 'AC-HOU-001.2').map((s) => [s.kind, s.quote]).sort()).toEqual([['conclusion', why], ['knowledge', quote]])
+
+    // taken over at that very moment: the page is the person's, and nothing is written into it or its card
+    agent.requests.length = 0
+    let taken = ''
+    play(said, async (prompt) => { if (!taken && depthPromptKind(prompt) === 'rests') taken = await takeOver(b, false) })
+    const b = await answered(p.id, [page('p1', { title: 'Hours again', name: 'hours-again' })])
+    await settle()
+    expect(taken).not.toBe('')
+    expect(count('rests')).toBe(1)
+    expect((await stored(b.messageId)).filter((s) => (s as { concluded?: string }).concluded === why)).toEqual([])
+
+    // where a conclusion is not kept, nobody asks: a page without rules of a feature, and while the states are turned off
+    agent.requests.length = 0
+    play(said)
+    await answered(p.id, [card('p3', pageOf(requirement(1, 'Open the shop', [near, far])), { sources: [{ anchor: '1.2', anchorText: far, fileId: p.handbook, quote }] })])
+    await settle()
+    const states = async (on: boolean) => {
+      await changeFlag(w.t.db, 'specs.rule_certainty', () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: '#2287 test' })
+      await w.deps.flags.refresh()
+    }
+    await states(false)
+    try {
+      const off = await answered(p.id, [page('p4')])
+      await settle()
+      expect(await stored(off.messageId)).toEqual(sources)
+    } finally {
+      await states(true)
+    }
+    expect([count('rests'), count('look') > 0]).toEqual([0, true])
   })
 
   test('two pages are one check; a page without requirements has none, and an answer without such pages says nothing', async () => {
@@ -1035,7 +1097,7 @@ describe('the list of the pages that the agent wrote', () => {
     await settle()
     expect((await pagesOf(a)).map((x) => [x.proposalId, x.flag?.reason ?? null])).toEqual([['p1', 'asked'], ['p2', null]])
   })
-  test('WHL-7: a check that did not even begin, because the budget of the run is used up: each page says that nobody looked at it, and the report names them', async () => {
+  test('WHL-7: a check that did not even begin, because the budget of the run is used up: each page says that nobody looked at it, and the report names them, and later those with a question', async () => {
     const p = await newProject()
     const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
     await w.t.admin`update recovery_runs set budget_usd = 10, spent_usd = 9.99 where id = ${runId}`
@@ -1055,6 +1117,14 @@ describe('the list of the pages that the agent wrote', () => {
     await settle()
     expect((await pagesOf(a)).map((x) => x.flag?.reason ?? null)).toEqual(['asked', null])
     expect(await unlooked()).toEqual([])
+    // WLK-6: what it asks waits with the page and is no line of the report yet, so the report names the page
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = ${new Date(w.clock.now)} where id = ${runId}`
+    const missing = async () => good(RecoveryReport, await w.call(P.eddie, 'GET', `${org()}/spec-projects/${p.id}/recovery-runs/${runId}/report`)).missing.filter((m) => m.what === 'cases' || m.what === 'flags')
+    expect(await missing()).toEqual([{ what: 'flags', count: 1, names: ['Vouchers p1'] }])
+    // a question that the page asks itself is a line already
+    const { text } = (await pagesOf(a))[0]!.flag!
+    await w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags}', ${[{ kind: 'missing', anchor: '1.1', question: text, says: 'Nobody says it.', wrote: '', quote: null, anchorText: '', other: null, answers: [], recommended: null }]}::jsonb) where id = ${a.messageId}`
+    expect(await missing()).toEqual([])
   })
 })
 

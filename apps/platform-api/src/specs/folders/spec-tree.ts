@@ -18,6 +18,7 @@ import { SPEC_TREE_LIMITS } from '@nexgile/platform-client'
 import type { DocumentParts } from '@nexgile/spec-model/document-parts'
 import { flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState } from '@nexgile/spec-model/flows'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { JsonText } from '../../http/bind-routes.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { countFresh } from '../depth/fresh.ts'
 import { pageDepths } from '../depth/numbers.ts'
@@ -128,8 +129,16 @@ async function inDepth(env: TreeEnv, projectId: string, reader: TreeReader): Pro
   })
 }
 
-/** The tree of a project for somebody who reads its documents. */
-export async function specTree(env: TreeEnv, projectId: string, reader: TreeReader, rows: TreeRows): Promise<SpecTree> {
+/** The parts of a text as JSON, as long as the text is kept (`outlines.ts`): a large product has 14,000 of them, and the tree is asked for all day. */
+const jsonOfParts = new WeakMap<DocumentParts, string>()
+function keptJson(of: DocumentParts): string {
+  let json = jsonOfParts.get(of)
+  if (json === undefined) jsonOfParts.set(of, (json = JSON.stringify(of.parts)))
+  return json
+}
+
+/** The tree of a project for somebody who reads its documents, as the text that goes out. */
+export async function specTree(env: TreeEnv, projectId: string, reader: TreeReader, rows: TreeRows): Promise<JsonText<SpecTree>> {
   const parts = await partsOf(env.db, reader, projectId, rows.documents)
   const counted = await env.db
     .withOrg(reader.orgId, async (tx) => ({ flags: await readFlags(tx, projectId, reader.flags), suggestions: await pendingSuggestions(tx, projectId) }), { userId: reader.userId, name: 'specs.contents.tree.flags' })
@@ -139,50 +148,43 @@ export async function specTree(env: TreeEnv, projectId: string, reader: TreeRead
     })
   const { depths, places } = await inDepth(env, projectId, reader)
   const flags = new FlagsOf(counted?.flags ?? [], rows.documents, parts)
-  const partsJson = (id: string) => {
+  /** `about` with what every document has, as JSON. */
+  const documentJson = (id: string, about: object): string => {
     const of = parts.get(id)
     const suggestions = counted?.suggestions.get(id)
     const depth = depths.get(id)
     const open = flags.ofParts(id)
-    return {
-      openFlags: flags.ofDocument(id),
-      ...(suggestions ? { suggestions } : {}),
-      ...(depth ? { depth } : {}),
-      // most of the ten thousand parts of a large product have nothing open: they go out as they are kept
-      parts: open ? of!.parts.map((part, i) => (open.has(i) ? { ...part, openFlags: open.get(i)!.json() } : part)) : (of?.parts ?? []),
-      more: of?.more ?? 0,
-    }
+    const rest = JSON.stringify({ ...about, openFlags: flags.ofDocument(id), ...(suggestions ? { suggestions } : {}), ...(depth ? { depth } : {}), more: of?.more ?? 0 })
+    // most of the ten thousand parts of a large product have nothing open: they go out as they are kept
+    const own = !of ? '[]' : open ? JSON.stringify(of.parts.map((part, i) => (open.has(i) ? { ...part, openFlags: open.get(i)!.json() } : part))) : keptJson(of)
+    return `${rest.slice(0, -1)},"parts":${own}}`
   }
   const ofSpec = Map.groupBy(rows.documents, (d) => d.specId)
   const features = arrangeFeatures(rows.documents.flatMap((d) => (d.kind === 'feature' ? [{ ...d, updatedAt: new Date(d.updatedAt) }] : [])))
   const shown = new Set(features.map((f) => f.id))
-  return {
+  const list = (of: readonly string[]) => `[${of.join(',')}]`
+  const specs = rows.specs.map((spec) => {
+    // one that the reader does not see is not told
+    const featureIds = reader.onePage ? spec.featureIds.filter((id) => shown.has(id)) : []
+    const about = { id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, openFlags: flags.ofSpec(spec.id), ...(featureIds.length > 0 ? { featureIds } : {}) }
+    const documents = (ofSpec.get(spec.id) ?? []).map((d) => documentJson(d.id, { id: d.id, kind: d.kind, agreed: agreedOn(spec, d.kind) }))
+    return `${JSON.stringify(about).slice(0, -1)},"documents":${list(documents)}}`
+  })
+  const documents = (ofSpec.get(null) ?? []).flatMap((d) =>
+    d.kind === 'product' || d.kind === 'steering' || d.kind === 'system_design' ? [documentJson(d.id, { id: d.id, kind: d.kind, name: d.name, title: d.title, ...(d.featureId ? { featureId: d.featureId } : {}) })] : [],
+  )
+  const about = {
     enabled: reader.enabled,
     mayEdit: reader.mayEdit,
     partial: reader.partial,
     counted: counted !== null,
     tree: contentsOf(rows, reader.partial),
-    specs: rows.specs.map((spec) => {
-      // one that the reader does not see is not told
-      const featureIds = reader.onePage ? spec.featureIds.filter((id) => shown.has(id)) : []
-      return {
-        id: spec.id,
-        slug: spec.slug,
-        title: spec.title,
-        type: spec.type,
-        openFlags: flags.ofSpec(spec.id),
-        documents: (ofSpec.get(spec.id) ?? []).map((d) => ({ id: d.id, kind: d.kind, agreed: agreedOn(spec, d.kind), ...partsJson(d.id) })),
-        ...(featureIds.length > 0 ? { featureIds } : {}),
-      }
-    }),
-    documents: (ofSpec.get(null) ?? []).flatMap((d) =>
-      d.kind === 'product' || d.kind === 'steering' || d.kind === 'system_design' ? [{ id: d.id, kind: d.kind, name: d.name, title: d.title, ...(d.featureId ? { featureId: d.featureId } : {}), ...partsJson(d.id) }] : [],
-    ),
-    features: features.map((f) => ({ id: f.id, name: f.name, title: f.title, parentId: f.treeParentId, position: f.position ?? '', ...partsJson(f.id) })),
     // a feature that was deleted between the two readings is in neither
     ...(places ? { designPlaces: places.filter((p) => shown.has(p.featureId)) } : {}),
     ...(reader.onePage ? { onePage: true as const } : {}),
   }
+  const ofFeatures = features.map((f) => documentJson(f.id, { id: f.id, name: f.name, title: f.title, parentId: f.treeParentId, position: f.position ?? '' }))
+  return new JsonText(`${JSON.stringify(about).slice(0, -1)},"specs":${list(specs)},"documents":${list(documents)},"features":${list(ofFeatures)}}`)
 }
 
 /** The documents that have parts with all of the words of `text`, in their name or in what they say, and those parts. */
@@ -196,4 +198,4 @@ export async function searchTree(env: TreeEnv, projectId: string, reader: Pick<T
 }
 
 /** What the reader sees of the project, in their transaction: the texts that are not kept come along. */
-export const treeRows = (tx: Parameters<typeof readTree>[0], projectId: string): Promise<TreeRows> => readTree(tx, projectId, outlines.known(projectId))
+export const treeRows = (tx: Parameters<typeof readTree>[0], projectId: string): Promise<TreeRows> => readTree(tx, projectId, (kind, sha) => outlines.get(kind, sha))

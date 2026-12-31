@@ -147,7 +147,7 @@ const Heard = z.object({ by: z.string(), at: z.iso.datetime(), text: z.string() 
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message, or what the agent has made for its answer. `files.content` gives it. `type`: what a look into it has found. `isDrawn`: it is a picture that a model has made. */
-  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean() }),
+  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean(), /** Its bytes are not here, and `files.content` does not give them: how people call the system in which it lies. */ staysIn: z.string().optional() }),
   /**
    * The agent has read it beside the message, as data and not as the words of the person. `thread`: what others had written before in the same thread of a
    * chat program. `elsewhere`: what came to the conversation in the memory service of another company, where it goes on too.
@@ -466,7 +466,7 @@ export const conversationRoutes = [
       /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `ofArea`: the largest one that this area takes in a field that asks for it. `together`: so many bytes all files of one message may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
       files: HowTaken.nullable(),
     }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null } } },
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
     async handle({ runtime, area, caller }) {
       await runtime.areaSettings.look()
       return {
@@ -500,6 +500,7 @@ export const conversationRoutes = [
   }),
   route({
     id: 'conversations.list',
+    asks: true,
     method: 'GET',
     path: '/api/v1/areas/:area/conversations',
     who: OWN,

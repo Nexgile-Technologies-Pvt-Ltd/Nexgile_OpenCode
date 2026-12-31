@@ -8,7 +8,7 @@ import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { forSlack, fromSlack, numberIn } from '../messages/index.ts'
 import { attemptAt, CLOCKS_MS, isText } from './common.ts'
-import { wholeOf } from './files.ts'
+import { goingOut } from './files.ts'
 import type { AppFunction, AppFunctions, FunctionParts } from './index.ts'
 
 type Ask = FunctionParts['ask']
@@ -97,9 +97,9 @@ const putFile: AppFunction = async ({ input, file, known, writeDown, ask }) => {
   let id = known?.file as string | undefined
   if (id === undefined) {
     const given = file(input.file)
-    const data = await wholeOf(given, MOST_BYTES)
-    if (data.length === 0) throw new BadInput(`"${given.name}" is empty, and Slack takes no empty file.`)
-    const { value } = await ask({ method: 'POST', path: '/files.getUploadURLExternal', body: { filename: '${input.name}', length: String(data.length) }, as: 'form' }, { name: given.name }, { prepares: true, mayRepeat: true })
+    const data = goingOut(given, MOST_BYTES)
+    if (data.size === 0) throw new BadInput(`"${given.name}" is empty, and Slack takes no empty file.`)
+    const { value } = await ask({ method: 'POST', path: '/files.getUploadURLExternal', body: { filename: '${input.name}', length: String(data.size) }, as: 'form' }, { name: given.name }, { prepares: true, mayRepeat: true })
     const { upload_url: link, file_id: made } = value as JsonObject
     if (!isText(link) || !isText(made)) throw new TypeError('The answer of Slack does not say where the file goes.')
     await ask({ at: 'files', method: 'POST', path: '/' }, {}, { link, bytes: { data, type: given.type }, prepares: true, mayRepeat: true })

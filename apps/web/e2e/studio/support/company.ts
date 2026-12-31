@@ -54,7 +54,7 @@ export interface Company {
 
 /** The title of the private project. Nothing else has these words, so whoever may not see it can be tested for them. */
 export const PRIVATE = 'Letters with refunds'
-const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
+export const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 
 async function openPlace(request: APIRequestContext, org: TestOrg, what: { area: string; name: string; timeZone: string; publicKey: string; unitId: string; keepsBack?: string[]; talks?: boolean }): Promise<Place> {
   const client = platformClient(request)
@@ -146,5 +146,7 @@ export async function openConsole(browser: Browser, place: Place, name: string):
   await page.getByRole('button', { name: /sign in/i }).or(page.getByRole('link', { name: /sign in/i })).first().click()
   await page.getByText(name).first().click()
   await page.waitForURL(`${place.address}/**`)
+  // The start goes on to a page of an area by itself, and Firefox gives up a `goto` that begins before that
+  await page.getByRole('heading', { level: 1 }).first().waitFor()
   return page
 }

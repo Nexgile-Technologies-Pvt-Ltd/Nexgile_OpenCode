@@ -66,9 +66,12 @@ export class Wire {
 
 export async function until(what: string, holds: () => boolean | Promise<boolean>, ms = 60_000): Promise<void> {
   const end = Date.now() + ms
-  while (!(await holds())) {
+  // whoever asks the API gets so many answers in a minute of the test's clock, which stands still. On a busy machine 50 ms used them up in four seconds
+  for (let pause = 50; ; pause = Math.min(pause * 1.3, 1_500)) {
+    const held = holds()
+    if (await held) return
     if (Date.now() > end) throw new Error(`it did not come: ${what}`)
-    await Bun.sleep(50)
+    await Bun.sleep(typeof held === 'boolean' ? 50 : pause)
   }
 }
 

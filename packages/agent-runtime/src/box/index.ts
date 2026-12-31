@@ -1,6 +1,6 @@
 /** Sealed boxes for code (SBX-1, #2072): made by a service of its own, asked by the Runtime. docs/agents/sealed-box.md is the guide. */
 export { BenchKeeper } from './benches.ts'
-export { ComputerKeeper } from './computers.ts'
+export { ComputerKeeper, computersOf } from './computers.ts'
 export { DockerBoxes, type DockerOptions } from './docker.ts'
 export { BoxKeeper, type BoxUse, type KeeperOptions, MOST_PROGRAM } from './keeper.ts'
 export { KubernetesBoxes, type KubernetesOptions } from './kubernetes.ts'

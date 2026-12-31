@@ -4,6 +4,7 @@
  * often: each access key has so many requests in a minute as the settings of its area say.
  */
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { ActionGateway, Clock } from '@nexgile/agent-runtime/contracts'
@@ -34,6 +35,7 @@ export interface DoorBase {
   releases: Pick<StoredReleases, 'load'>
   hidesInName: HidesInName
   budgets: BudgetDesk
+  classes: Pick<ClassDesk, 'isOn'>
   room?: WholeRoom | undefined
   clock: Clock
   log: Log
@@ -45,8 +47,8 @@ export interface DoorInProgram {
   part: Part
 }
 
-export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, room, clock, log }: DoorBase): DoorInProgram {
-  const journal = new StoredJournal({ store, record, clock })
+export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, classes, room, clock, log }: DoorBase): DoorInProgram {
+  const journal = new StoredJournal({ store, record, clock, hasClasses: (areaId) => classes.isOn(areaId) })
   const stored = createStoredDoor({ store, choices: choicesNow(settings, areaSettings), gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, budgets, room, clock })
   // the words of an error can hold what a request said: the log gets its name and its words as every other error of the program
   const handler = createDoorHandler(stored.door, { version: VERSION, onError: (err) => log.warn('door_error', errorWords(err)) })

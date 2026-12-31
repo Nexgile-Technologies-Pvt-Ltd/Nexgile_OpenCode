@@ -10,6 +10,7 @@
  * - merged in the way that the target branch offers first, and only while its newest commit is the one that was read: it is
  *   read again right before, because Bitbucket takes no commit with a merge. Merge checks are never bypassed.
  */
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { FailedTest, HostJob, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { jobsOfChecks, runOfAddress } from '@nexgile/shared/threads/host-jobs'
@@ -72,6 +73,22 @@ export class BitbucketPullRequests implements PullRequestHost<BitbucketRepoRef, 
       if (!lacks) throw error
       return { jobs: jobsOfChecks(checks), lacks }
     }
+  }
+
+  /** A step of a pipeline by its name, which says how long it took; else a build status. */
+  async checkAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt> {
+    const client = this.of(r)
+    let refused: string | null = null
+    try {
+      const step = await client.pipelines?.stepAt(r, sha, name)
+      if (step && step.state !== 'none') return step
+    } catch (error) {
+      refused = this.lacks(error)
+      if (!refused) throw error
+    }
+    const status = await client.statusAt(r, sha, name)
+    if (refused && status.state === 'none') throw new Error(`the connection lacks ${refused}`)
+    return status
   }
 
   async log(r: BitbucketRepoRef, job: HostJob, open: () => LogReader): Promise<HostStreamed<LogReader>> {

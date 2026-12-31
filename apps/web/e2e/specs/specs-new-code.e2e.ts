@@ -20,11 +20,11 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
-import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, signedGitlabDelivery } from '../support/gitlab.ts'
+import { fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, ownGitlabProject, signedGitlabDelivery } from '../support/gitlab.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { shareConnection } from './support/chat-turns.ts'
+import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { closeAgent } from './support/side-panel.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -39,7 +39,7 @@ const WITHIN_A_MINUTE = { timeout: 60_000, intervals: [1_000] }
 interface Repository {
   id: string
   fullName: string
-  /** Paths of the test start here: the fake GitLab keeps one repository between runs. */
+  /** Paths of the test start here. */
   root: string
   push(files: Record<string, string>, message: string): Promise<string>
 }
@@ -61,15 +61,15 @@ async function onGitHub(team: SpecsTeam, fakeGithub: FakeGithubHelpers): Promise
 /** The fake GitLab sends no webhooks: they are signed here. */
 async function onGitLab(team: SpecsTeam): Promise<Repository> {
   const token = fakeGitlabToken()
-  const project = `/api/v4/projects/${encodeURIComponent(FAKE_GITLAB_PROJECT)}`
+  const own = await ownGitlabProject('new-code')
+  const project = `/api/v4/projects/${own.id}`
   const client = clientOf(team)
   const connected = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Fake GitLab' } })
   const signing = newGitlabSigningToken()
   await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: connected.installation.id }, body: { signingToken: signing.text } })
-  const projectId = ((await fakeGitlabRequest('GET', project, { token })).body as { id: number }).id
   const there = new Set<string>()
   return {
-    ...connected.repositories.find((r) => r.fullName === FAKE_GITLAB_PROJECT)!,
+    ...connected.repositories.find((r) => r.fullName === own.path)!,
     root: `new-code-${randomBytes(4).toString('hex')}/`,
     async push(files, message) {
       const res = await fakeGitlabRequest('POST', `${project}/repository/commits`, { token, body: { branch: 'main', commit_message: message, actions: Object.entries(files).map(([file_path, content]) => ({ action: there.has(file_path) ? 'update' : 'create', file_path, content })) } })
@@ -77,7 +77,7 @@ async function onGitLab(team: SpecsTeam): Promise<Repository> {
       const added = Object.keys(files).filter((path) => !there.has(path))
       for (const path of added) there.add(path)
       const made = res.body as { id: string; parent_ids: string[] }
-      const d = signedGitlabDelivery('Push Hook', { object_kind: 'push', before: made.parent_ids[0], after: made.id, ref: 'refs/heads/main', checkout_sha: made.id, project_id: projectId, project: { id: projectId, path_with_namespace: FAKE_GITLAB_PROJECT, default_branch: 'main', visibility_level: 0 }, commits: [{ id: made.id, message, added, modified: [], removed: [] }], total_commits_count: 1 }, signing.key)
+      const d = signedGitlabDelivery('Push Hook', { object_kind: 'push', before: made.parent_ids[0], after: made.id, ref: 'refs/heads/main', checkout_sha: made.id, project_id: own.id, project: { id: own.id, path_with_namespace: own.path, default_branch: 'main', visibility_level: 0 }, commits: [{ id: made.id, message, added, modified: [], removed: [] }], total_commits_count: 1 }, signing.key)
       expect((await fetch(`${stack.api}/api/v1/webhooks/gitlab/${connected.installation.id}`, { method: 'POST', headers: d.headers, body: d.body })).status).toBe(202)
       return made.id
     },
@@ -333,7 +333,10 @@ test('RPO-8, on GitLab: a push of new files is on the list with its commit on Gi
   const team = await specsTeam(browser, [])
   const repo = await onGitLab(team)
   const project = await projectOf(team, repo, 'NG')
-  await repo.push({ [`${repo.root}src/todo.ts`]: 'export const items = []\n' }, 'The todo code')
+  const todo = await repo.push({ [`${repo.root}src/todo.ts`]: 'export const items = []\n' }, 'The todo code')
+  // it is looked at after its webhook was answered. A look that comes only after the link below would take this push and the next one for one
+  const looks = `select status from jobs where kind = 'specs.new_code.look' and payload->>'commit' = ${literal(todo)}`
+  await expect.poll(async () => (JSON.parse(await systemSql([looks])) as Array<Array<{ status: string }>>)[0]!.map((job) => job.status), WITHIN_A_MINUTE).toEqual(['done'])
   const design = await designOf(team, project.id, 'todo', 'Todo service', [`#[[folder:${repo.root}src]]`])
   // a first push after the link: only what comes from now on is new
   const folder = `${repo.root}refunds`
@@ -342,7 +345,7 @@ test('RPO-8, on GitLab: a push of new files is on the list with its commit on Gi
 
   const page = team.owner.page
   await openShown(page, team, `${designPage(team, 'NG')}?view=text`, row(page, folder))
-  await expect(row(page, folder).locator('[data-new-code-commit]')).toHaveAttribute('href', new RegExp(`/${FAKE_GITLAB_PROJECT}/-/commit/${commit}$`))
+  await expect(row(page, folder).locator('[data-new-code-commit]')).toHaveAttribute('href', new RegExp(`/${repo.fullName}/-/commit/${commit}$`))
   await row(page, folder).locator('[data-new-code-leave-out]').click()
   await dialog(page, 'leave-out').locator('[data-new-code-reason-field]').fill('A spike')
   await dialog(page, 'leave-out').locator('[data-new-code-submit]').click()

@@ -8,7 +8,7 @@ import { bitbucketDelivery, bitbucketServerDelivery } from '../../../../../test/
 import { createFakeBitbucketServer } from '../../../../../test/fakes/fake-bitbucket-server.ts'
 import { createFakeBitbucketCloud, type FakeRefChange } from '../../../../../test/fakes/fake-bitbucket-cloud.ts'
 import { REFS_MAX, refPushes } from '../../ref-updates.ts'
-import { BITBUCKET_CLOUD_EVENTS, BITBUCKET_SERVER_EVENTS, bitbucketEventOf, bitbucketPullRequestOf, type BitbucketEvent } from '../events.ts'
+import { BITBUCKET_CLOUD_EVENTS, BITBUCKET_SERVER_EVENTS, BITBUCKET_STATUS_EVENTS, bitbucketEventOf, bitbucketPullRequestOf, type BitbucketEvent } from '../events.ts'
 import { BITBUCKET_WEBHOOKS, checkHubSignature, completeEvent } from '../webhooks.ts'
 
 const [A, B, C] = ['a', 'b', 'c'].map((c) => c.repeat(40)) as [string, string, string]
@@ -64,6 +64,24 @@ describe('a push', () => {
   })
 })
 
+describe('a build of a commit (AUT-3)', () => {
+  const commit = '9fec847784abb10b2fa567ee63b85bd238955d0e'
+  /** As the vendor's page of event payloads shows it: the commit stands in an address. */
+  const read = (more: object = {}, key = 'repo:commit_status_updated') =>
+    bitbucketEventOf(key, {
+      ...repository.event({ changes: [] }), push: undefined,
+      commit_status: {
+        name: 'Unit Tests (Python)', description: 'All tests passed', state: 'SUCCESSFUL', key: 'mybuildtool', url: 'https://my-build-tool.com/builds/MY-PROJECT/BUILD-792', type: 'build',
+        links: { commit: { href: `http://api.bitbucket.org/2.0/repositories/tk/test/commit/${commit}` }, self: { href: `http://api.bitbucket.org/2.0/repositories/tk/test/commit/${commit}/statuses/build/mybuildtool` } }, ...more,
+      },
+    })
+  test('is told of with its commit and nothing else, once it is over', () => {
+    for (const key of BITBUCKET_STATUS_EVENTS) expect(read({}, key)).toEqual({ repositoryId: repository.id, defaultBranch: null, fullName: 'contoso/shop', commit })
+    expect(read({ state: 'FAILED', links: undefined, commit: { hash: commit } })).toMatchObject({ commit })
+    for (const more of [{ state: 'INPROGRESS' }, { links: null }, { links: { commit: { href: 'https://example.test/commit/xyz' } } }, { links: { commit: { href: 7 } } }]) expect([more, read(more)]).toEqual([more, null])
+  })
+})
+
 describe('a pull request', () => {
   repository.write('main', { 'a.txt': 'one\n' })
   const head = repository.write('feature/x', { 'a.txt': 'two\n' })
@@ -74,7 +92,7 @@ describe('a pull request', () => {
   }
 
   test('its number, state, both branches and the beginning of its commits; the merge commit only once it is merged', () => {
-    for (const key of BITBUCKET_CLOUD_EVENTS.filter((k) => k !== 'repo:push')) {
+    for (const key of BITBUCKET_CLOUD_EVENTS.filter((k) => k !== 'repo:push' && !(BITBUCKET_STATUS_EVENTS as readonly string[]).includes(k))) {
       expect(read(key)).toEqual({ repositoryId: repository.id, defaultBranch: null, fullName: 'contoso/shop', pullRequest: { number: pr.id, state: 'open', branch: 'feature/x', headSha: head.slice(0, 12), mergeCommitSha: null, target: 'main' } })
     }
     expect(read('pullrequest:updated', { merge_commit: { hash: A.slice(0, 12) } })?.pullRequest?.mergeCommitSha).toBeNull()

@@ -42,6 +42,9 @@ export class GuestThreadRunner extends ThreadRunner {
       case 'budget':
         await this.answerBudget(workspaceId, projectId, threadId, note.approve)
         break
+      case 'goal_money':
+        this.goalMoneyCame(workspaceId, project, [threadId])
+        break
       case 'end_merge_grant':
         this.endMergeGrant(thread.sessionId)
         break

@@ -9,7 +9,7 @@
 import { BadInput, NotDone } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { sent } from '../../asking.ts'
-import { isText } from '../../common.ts'
+import { inAnswer, isText } from '../../common.ts'
 import { wholeOf } from '../../files.ts'
 import type { AppFunction, FunctionParts } from '../../index.ts'
 import { type DriveFile, KINDS } from '../drive.ts'
@@ -52,7 +52,7 @@ async function sendHelper(parts: FunctionParts, key: string, word: Uint8Array): 
   const link = begun.headerOf('location')
   if (link === null) throw new TypeError('Drive did not say where the file goes.')
   const { value } = await parts.ask({ method: 'PUT', at: 'drive-upload', path: '/files', headers: { 'Content-Range': `bytes 0-${word.length - 1}/${word.length}` } }, {}, { link, bytes: { data: word, type: WORD }, prepares: true })
-  return (value as unknown as DriveFile).id
+  return inAnswer((value as unknown as DriveFile).id, 'the number of the file')
 }
 async function removeHelper(parts: FunctionParts, id: string): Promise<void> {
   try {

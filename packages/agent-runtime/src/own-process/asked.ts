@@ -10,8 +10,11 @@ import type { FileBytes } from '@nexgile/file-readers/bytes'
 export const FILE_BYTES = 'FILE_BYTES'
 /** Bytes that are asked for at once, from a place that is a multiple of it. Most files lie in parts of this size in the object store. */
 export const BLOCK = 1024 * 1024
-/** So many blocks stay at hand: the list at the end of an archive, and the places at which somebody reads. */
-const KEPT = 8
+/** The name of the variable that says another size, for a file that comes over the line of another system: of one with a thousand pages, a few bytes are read at a thousand places. */
+export const FILE_BLOCK = 'FILE_BLOCK'
+export const BLOCK_FROM_AWAY = 64 * 1024
+/** So many bytes stay at hand: the list at the end of an archive, and the places at which somebody reads. */
+const KEPT_BYTES = 8 * BLOCK
 /** The memory of the older ones is free only when somebody tidies up, and by itself Bun does that late. */
 const TIDY_EVERY = 64 * BLOCK
 
@@ -22,14 +25,15 @@ export class AskedBytes implements FileBytes {
   private readonly blocks = new Map<number, Uint8Array>()
   private asked = 0
 
-  constructor(readonly length: number, private readonly ask: Ask) {}
+  constructor(readonly length: number, private readonly ask: Ask, private readonly size = BLOCK) {}
 
   subarray(from: number, to: number = this.length): Uint8Array {
     const start = Math.min(Math.max(0, from), this.length)
     const end = Math.min(Math.max(start, to), this.length)
     if (end === start) return new Uint8Array(0)
-    const first = Math.floor(start / BLOCK)
-    if (end <= (first + 1) * BLOCK) return this.block(first).subarray(start - first * BLOCK, end - first * BLOCK)
+    const { size } = this
+    const first = Math.floor(start / size)
+    if (end <= (first + 1) * size) return this.block(first).subarray(start - first * size, end - first * size)
     const all = new Uint8Array(end - start)
     this.copy(start, end, all)
     return all
@@ -37,11 +41,12 @@ export class AskedBytes implements FileBytes {
 
   /** Writes them there, and keeps none. */
   copy(from: number, to: number, into: Uint8Array): void {
+    const { size } = this
     for (let at = from; at < to; ) {
-      const number = Math.floor(at / BLOCK)
-      const until = Math.min(to, (number + 1) * BLOCK)
+      const number = Math.floor(at / size)
+      const until = Math.min(to, (number + 1) * size)
       const known = this.blocks.get(number)
-      if (known) into.set(known.subarray(at - number * BLOCK, until - number * BLOCK), at - from)
+      if (known) into.set(known.subarray(at - number * size, until - number * size), at - from)
       else this.fetch(at, until, into.subarray(at - from, until - from))
       at = until
     }
@@ -55,10 +60,10 @@ export class AskedBytes implements FileBytes {
       this.blocks.set(number, known)
       return known
     }
-    const from = number * BLOCK
-    const block = new Uint8Array(Math.min(BLOCK, this.length - from))
+    const from = number * this.size
+    const block = new Uint8Array(Math.min(this.size, this.length - from))
     this.fetch(from, from + block.length, block)
-    if (this.blocks.size === KEPT) this.blocks.delete(this.blocks.keys().next().value!)
+    if (this.blocks.size * this.size >= KEPT_BYTES) this.blocks.delete(this.blocks.keys().next().value!)
     this.blocks.set(number, block)
     return block
   }
@@ -90,5 +95,5 @@ const askRuntime: Ask = (from, to, into) => {
 /** The file on which this process works. */
 export async function givenFile(): Promise<FileBytes> {
   const length = process.env[FILE_BYTES]
-  return length === undefined ? new Uint8Array(await Bun.stdin.arrayBuffer()) : new AskedBytes(Number(length), askRuntime)
+  return length === undefined ? new Uint8Array(await Bun.stdin.arrayBuffer()) : new AskedBytes(Number(length), askRuntime, Number(process.env[FILE_BLOCK] ?? BLOCK))
 }

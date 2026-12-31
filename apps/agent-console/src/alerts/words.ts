@@ -211,7 +211,8 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return of === null ? said : t('alerts.found.cost.of', { said, whose: of })
     }
     case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
-    case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    // the page Quality has that of a week, so this one says of which days it is
+    case 'score': return t(found.days === undefined ? 'alerts.found.score' : 'alerts.found.score.days', { whose: of ?? '', score: scoreIn(language, number('score')), days: number('days') })
     case 'finding': {
       if (!isOfDay(told)) return t('alerts.found.finding.critical', { whose: of ?? '', judge: quoted(texts, String(found.title ?? about.judge)) })
       const some = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [t('alerts.found.finding.some', { number: number(word).toLocaleString(language), severity: t(`severity.${word}`) })]))

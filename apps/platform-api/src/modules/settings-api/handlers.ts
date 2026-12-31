@@ -14,7 +14,7 @@
  *
  * `org.read` opens these routes to a member only: the right that a setting needs is asked for by the route of its page, which does the work (run.ts, call.ts).
  */
-import { SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, SETTINGS_PROTECTED_SCOPE, type ROUTES, type SettingsKind } from '@nexgile/platform-client'
+import { SETTINGS_KIND_NAMES, settingsScopes, SETTINGS_PROTECTED_SCOPE, type ROUTES, type SettingsKind } from '@nexgile/platform-client'
 import { settingsKind, type SettingsKindInfo } from '@nexgile/platform-client/schemas/settings-kinds'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -24,7 +24,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { PageRoutes } from './call.ts'
 import { DRIVERS } from './kinds/index.ts'
 import { KIND_WORDS, NOT } from './kinds/words.ts'
-import { Settings } from './run.ts'
+import { canBeId, Settings } from './run.ts'
 
 type Routes = typeof ROUTES
 type Ids = Extract<keyof Routes, `settingsApi.${string}`>
@@ -36,12 +36,9 @@ const CHECKS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 const MEMBER = { action: 'org.read', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const PAGE_AUDIT = { none: 'the route of the page writes its own row in the transaction of the change, with the name of the token; settings.marked says that it is kept in code' }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
 /** An id that cannot be one of the kind is answered as one that is not there. */
 function idOf(kind: SettingsKind, id: string): string {
-  const { one, named } = settingsKind(kind)
-  if (one ? id !== SETTINGS_ONE : !named && !UUID.test(id)) throw new ApiError('not_found')
+  if (!canBeId(kind, id)) throw new ApiError('not_found')
   return id
 }
 
@@ -51,10 +48,8 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
   const settings = new Settings(deps, new PageRoutes(deps, pages), DRIVERS)
   const answered = <T extends { etag: string }>(ctx: RequestContext, item: T): T => {
     ctx.responseHeaders.set('ETag', item.etag)
-    ctx.responseHeaders.set('Cache-Control', 'no-store')
     return item
   }
-  const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
 
   return {
     'settingsApi.kinds': {
@@ -83,7 +78,7 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
               isOn: settings.isOn(kind, ctx),
             }
           }),
-          not: NOT.map(({ name, page, why }) => ({ name, page, why })),
+          not: NOT.map(({ name, page, why, readAs = null }) => ({ name, page, why, readAs })),
         }
       },
     },
@@ -92,8 +87,7 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        noStore(ctx)
-        return { items: await settings.managed(ctx, query.page) }
+        return { items: await settings.managed(ctx, query) }
       },
     },
     'settingsApi.unmark': {
@@ -110,8 +104,6 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
       rateLimit: CHECKS,
       audit: { none: 'nothing stays of it: what was tried is taken back, with its rows of the audit log' },
       async handle(ctx, { body }) {
-        noStore(ctx)
-        for (const { kind, id } of body.settings) if (id !== undefined) idOf(kind, id)
         const answers = await settings.check(ctx, body.settings, body.whole)
         return { settings: answers, changes: answers.filter((a) => a.what !== 'nothing' && !a.problem).length, problems: answers.filter((a) => a.problem).length }
       },
@@ -121,7 +113,6 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
       rateLimit: READS,
       audit: null,
       handle(ctx, { params, query }) {
-        noStore(ctx)
         return settings.list(params.kind, ctx, query)
       },
     },

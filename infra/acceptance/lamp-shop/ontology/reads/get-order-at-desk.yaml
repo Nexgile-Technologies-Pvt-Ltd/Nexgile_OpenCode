@@ -1,0 +1,22 @@
+id: get-order-at-desk
+title: Look at an order for a customer
+object: order
+connection: shop
+call: { method: GET, path: "/orders/{orderId}" }
+input:
+  type: object
+  properties:
+    orderId: { type: string, title: Number of the order, minLength: 1, maxLength: 40 }
+  required: [orderId]
+output:
+  type: object
+  properties:
+    orderId: { type: string }
+    status: { type: string, enum: [packed, sent, arrived] }
+    arrives: { type: string, format: date }
+    email: { type: string }
+  required: [orderId, status, email]
+state: approved
+source: { kind: service, ref: shop, place: "GET /orders/{orderId}" }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

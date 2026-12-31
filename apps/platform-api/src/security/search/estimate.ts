@@ -4,15 +4,19 @@
  */
 import type { CodeSearchKind, CodeSearchScope } from '@nexgile/platform-client'
 import { CODE_SEARCH_LIMITS } from '@nexgile/platform-client'
+import { isCoverageFile } from '@nexgile/shared/security-scan/coverage'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { isSearchedCode, surveyRepository } from '@nexgile/shared/security-scan/survey'
 import { ApiError } from '../../http/errors.ts'
 import { connected, type Connected, openSource, type Source, SourceError, sourceErrorOf } from '../../wiki/source.ts'
 import type { RepositoryRow } from '../../wiki/store.ts'
 import type { SearchEnv } from './env.ts'
 import { searchModel } from './model.ts'
-import { bytesOf, costOfParts, guessedParts, type PlannedPart, sampleOf } from './plan.ts'
+import { bytesOf, costOf, costOfParts, guessedParts, type PlannedPart, sampleOf } from './plan.ts'
+import { profileOf, readsParts, type SearchProfile } from './profiles.ts'
 import { usualRatio } from './run.ts'
 import { lastCompleted, type SearchRow } from './store.ts'
+import { UNUSED_MAX } from './unused.ts'
 
 export interface Estimate {
   usd: number | null
@@ -35,6 +39,10 @@ export interface Asked {
   branch: string
 }
 
+/** A larger test is not read for a guess. */
+const TEST_BYTES = 200_000
+/** Pieces of code that nobody uses, in a hundred files: what the code graph lists is known only when it was asked. */
+const UNUSED_IN_100 = 4
 /** For one file that changed, about one more that uses it is read. */
 const WITH_USERS = 2
 /** A limit with room for an estimate that was a third too low, in steps of half a dollar. */
@@ -68,28 +76,40 @@ function keptParts(env: SearchEnv, key: string, make: () => Promise<ProbablePart
   return parts
 }
 
+const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).split('.')[0]!.toLowerCase()
+/** For the search for missing tests: tests that are called like a file of the sample, and what the repository's own coverage file says. Without them everything looks untested. */
+function testsBeside(sample: ReadonlyArray<{ path: string }>, all: Source['files']): Array<{ path: string; bytes: number }> {
+  const names = new Set(sample.map(({ path }) => nameOf(path)).filter((name) => name.length > 2))
+  const files = [...all.values()].map(({ path, size }) => ({ path, bytes: size ?? 0 })).filter(({ bytes }) => bytes <= TEST_BYTES)
+  const isOf = (path: string): boolean => isTestPath(path) && names.has(nameOf(path).replace(/^(?:test|tests)[-_]?|[-_]?(?:tests?|specs?)$/g, ''))
+  return [...files.filter(({ path }) => isOf(path)).slice(0, 60), ...files.filter(({ path }) => isCoverageFile(path)).slice(0, 2)]
+}
+
 /** The parts that a search of these files will probably have. */
-async function probableParts(source: Source, files: ReadonlyArray<{ path: string; bytes: number }>): Promise<ProbablePart[]> {
+async function probableParts(source: Source, files: ReadonlyArray<{ path: string; bytes: number }>, { search, harm }: SearchProfile): Promise<ProbablePart[]> {
   const sample = sampleOf(files)
+  const read = search === 'missing_tests' ? [...sample, ...testsBeside(sample, source.files)] : sample
   const texts = new Map<string, string>()
   // a Git host that shows the names but not the files, or not as many of them at the moment: what is usual counts then
-  await source.readAll(sample.map((file) => file.path)).then(
-    (read) => read.forEach((file) => file && texts.set(file.path, file.lines.join('\n'))),
+  await source.readAll(read.map((file) => file.path)).then(
+    (all) => all.forEach((file) => file && texts.set(file.path, file.lines.join('\n'))),
     (err: unknown) => {
       if (!(err instanceof SourceError)) throw err
     },
   )
-  const survey = await surveyRepository({ commit: source.commit, files: sample.filter((f) => texts.has(f.path)).map(({ path, bytes: size }) => ({ path, size })), ruleFiles: [], since: null, read: async (path) => texts.get(path) ?? null })
-  return guessedParts(files, new Set(texts.keys()), new Map(survey.files.map((file) => [file.path, file]))).map(({ bytes, places }) => ({ bytes, places }))
+  const survey = await surveyRepository({ ...(search === 'weaknesses' ? {} : { search }), commit: source.commit, files: read.filter((f) => texts.has(f.path)).map(({ path, bytes: size }) => ({ path, size })), ruleFiles: [], since: null, read: async (path) => texts.get(path) ?? null })
+  return guessedParts(files, new Set(texts.keys()), new Map(survey.files.map((file) => [file.path, file])), harm).map(({ bytes, places }) => ({ bytes, places }))
 }
 
 export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked): Promise<Estimate> {
+  const profile = profileOf(asked.search)
+  const isRead = readsParts(profile)
   const { model, ratio, base } = await env.db.withOrg(
     orgId,
     async (tx) => ({
       model: await searchModel(tx),
       ratio: await usualRatio(tx, { repositoryId: asked.repository.id, search: asked.search }),
-      base: asked.scope === 'changed' ? await lastCompleted(tx, asked.repository.id, asked.search, [asked.branch, asked.repository.defaultBranch ?? asked.branch]) : null,
+      base: asked.scope === 'changed' && isRead ? await lastCompleted(tx, asked.repository.id, asked.search, [asked.branch, asked.repository.defaultBranch ?? asked.branch]) : null,
     }),
     { name: 'code_search.estimate' },
   )
@@ -99,7 +119,7 @@ export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked
     const at = connected(env.source, orgId, asked.repository)
     const head = await headOfBranch(at, asked.branch)
     const source = base?.commitSha === head.commitSha ? null : await openSource(env.source, at, head)
-    let files = [...(source?.files.values() ?? [])].filter((file) => isSearchedCode(file.path, file.size ?? 0))
+    let files = [...(source?.files.values() ?? [])].filter((file) => isSearchedCode(file.path, file.size ?? 0, asked.search))
     const inAll = bytesOf(files.map((file) => ({ bytes: file.size ?? 0 })))
     if (base?.commitSha && files.length > 0) {
       const old = await at.host.getCommit(at.ref, base.commitSha).catch((err: unknown) => {
@@ -110,9 +130,14 @@ export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked
         files = files.filter((file) => before.files.get(file.path)?.sha !== file.sha)
       }
     }
-    const parts = source ? await keptParts(env, [orgId, asked.repository.id, head.commitSha, base?.commitSha ?? ''].join(), () => probableParts(source, files.map((file) => ({ path: file.path, bytes: file.size ?? 0 })))) : []
+    if (!isRead) {
+      const questions = Math.ceil(Math.min(UNUSED_MAX, 1 + (files.length * UNUSED_IN_100) / 100) / profile.claims)
+      const usd = questions * costOf.disprove(model.price, inAll) * profile.disproveTimes * ratio
+      return { ...about, usd: Math.round(usd * 100) / 100, why: null, files: files.length, parts: questions, suggestedLimitUsd: limitFor(usd), head: head.commitSha }
+    }
+    const parts = source ? await keptParts(env, [orgId, asked.repository.id, asked.search, head.commitSha, base?.commitSha ?? ''].join(), () => probableParts(source, files.map((file) => ({ path: file.path, bytes: file.size ?? 0 })), profile)) : []
     const times = base ? WITH_USERS : 1
-    const usd = costOfParts(model.price, parts, base ? inAll : undefined) * ratio * times
+    const usd = costOfParts(model.price, parts, base ? inAll : undefined, profile.claimsEach) * ratio * times
     return { ...about, usd: Math.round(usd * 100) / 100, why: null, files: files.length, parts: parts.length * times, suggestedLimitUsd: limitFor(usd), head: head.commitSha }
   } catch (err) {
     if (!(err instanceof SourceError)) throw err

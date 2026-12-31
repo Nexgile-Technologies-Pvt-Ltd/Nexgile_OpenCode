@@ -398,14 +398,70 @@ describe('a no', () => {
     expect(codeOf(await decide(a.id, 'ada', 'no', '  '))).toBe('reason_missing')
     const no = await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'Half of it.', wanted: { invoiceId: 'INV-4711', amount: '400.00' } })
     expect(no).toMatchObject({ kind: 'taken', approval: { state: 'refused', decisions: [{ answer: 'no', reason: 'Half of it.', wanted: { amount: '400.00' } }] } })
-    // the run asks anew, with another digest, and who wanted it does not approve it
-    const b = await w.approvals.ask({ ...a.request, digest: digestOfText('400.00'), wantedBy: ['ada'] })
+    // the run asks anew, with another digest, and who wanted it does not approve it. Nobody has to tell the inbox who that was
+    const b = await w.approvals.ask({ ...a.request, digest: digestOfText('400.00'), input: { invoiceId: 'INV-4711', amount: '400' } })
     expect(b.state).toBe('open')
     expect(codeOf(await decide(b.approvalId, 'ada'))).toBe('wanted')
     expect((await decide(b.approvalId, 'ben')).kind).toBe('taken')
     // with a reason of the package too
     const c = await asked({ wantedBy: ['ada'], excluded: ['ada'], ownAllowed: 'x' })
     expect(codeOf(await decide(c.id, 'ada'))).toBe('wanted')
+  })
+
+  describe('and a text that the person wrote instead: another person says yes to it', () => {
+    const [WROTE, WANTED] = ['Our lamp of April!!! Only today!!!', 'Our lamp of April is made of brass from old ships.']
+    const post = (text: string, change: Partial<ApprovalRequest> = {}): Partial<ApprovalRequest> => ({ requestKey: 'write/1', digest: digestOfText(text), actionId: 'post-on-linkedin', input: { text, picture: 'file-1' }, amount: null, ...change })
+    const instead = async (person = 'ada', change: Partial<ApprovalRequest> = {}) => {
+      const a = await asked(post(WROTE, change))
+      const no = await w.approvals.decide({ ...area, approvalId: a.id, person, answer: 'no', reason: 'Please take my text.', wanted: { text: WANTED, picture: 'file-1' } })
+      expect(no.kind).toBe('taken')
+      return a
+    }
+    const wantedBy = async (id: string) => (await w.t.store.inArea('finance', (tx) => getApproval(tx, id)))!.wantedBy
+
+    test('in every request of the run that has it, on another network too', async () => {
+      const { runId } = await instead()
+      const again = await w.approvals.ask(refundRequest(w, runId, post(`${WANTED} #lamps`, { requestKey: 'write/2' })))
+      const other = await w.approvals.ask(refundRequest(w, runId, post(WANTED, { requestKey: 'write/3', actionId: 'post-on-x' })))
+      for (const { approvalId } of [again, other]) {
+        expect(await wantedBy(approvalId)).toEqual(['ada'])
+        expect(codeOf(await decide(approvalId, 'ada'))).toBe('wanted')
+        expect(await decide(approvalId, 'ben')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+      }
+      // the agent wrote this one by itself
+      const own = await w.approvals.ask(refundRequest(w, runId, post('Come and see our new lamp in the shop.', { requestKey: 'write/4' })))
+      expect(await decide(own.approvalId, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+    })
+
+    test('in a later run of the same case, and not in another case or in another area', async () => {
+      const first = await instead()
+      const later = await w.newRun()
+      await w.sql`update runs set case_id = (select case_id from runs where id = ${first.runId}) where id = ${later}`
+      expect(await wantedBy((await w.approvals.ask(refundRequest(w, later, post(WANTED)))).approvalId)).toEqual(['ada'])
+      expect(await wantedBy((await asked(post(WANTED))).id)).toEqual([])
+      const elsewhere = await w.newRun('sales')
+      const there = await w.approvals.ask({ ...refundRequest(w, elsewhere, post(WANTED)), scope: { areaId: 'sales', runId: elsewhere, caseId: 'case-1', releaseDigest: 'a'.repeat(64) } })
+      expect((await w.t.store.inArea('sales', (tx) => getApproval(tx, there.approvalId)))!.wantedBy).toEqual([])
+    })
+
+    test('by two people, each with a text of their own that stands in it: both have to leave it to somebody else', async () => {
+      const a = await instead()
+      const b = await w.approvals.ask(refundRequest(w, a.runId, post('Another text of the agent', { requestKey: 'write/2' })))
+      await w.approvals.decide({ ...area, approvalId: b.approvalId, person: 'ben', answer: 'no', reason: 'Rather so.', wanted: { text: 'Come and see it in the shop.' } })
+      const both = await w.approvals.ask(refundRequest(w, a.runId, post(`${WANTED} Come and see it in the shop.`, { requestKey: 'write/3' })))
+      expect((await wantedBy(both.approvalId)).toSorted()).toEqual(['ada', 'ben'])
+      expect([codeOf(await decide(both.approvalId, 'ada')), codeOf(await decide(both.approvalId, 'ben'))]).toEqual(['wanted', 'wanted'])
+      expect((await w.approvals.handOver({ ...area, approvalId: both.approvalId, person: 'ada' })).kind).toBe('taken')
+      expect(await decide(both.approvalId, 'cora')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+    })
+
+    test('but what somebody is asked alone about, because it is their own, they still decide in their own words', async () => {
+      const own: Partial<ApprovalRequest> = { excluded: ['ada'], ownAllowed: 'It is theirs.', people: { ...refundRequest(w, 'x').people, role: 'person:ada', ofRole: 'role:finance-lead' } }
+      const { runId } = await instead('ada', own)
+      const again = await w.approvals.ask(refundRequest(w, runId, post(WANTED, { ...own, requestKey: 'write/2' })))
+      expect(await wantedBy(again.approvalId)).toEqual([])
+      expect(await decide(again.approvalId, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+    })
   })
 
   test('is refused with a yes that wants something else, with a text that cannot be kept, or with one that is too long', async () => {

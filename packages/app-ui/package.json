@@ -74,11 +74,13 @@
     "sonner": "^2.0.8",
     "strip-markdown": "^6.0.0",
     "tailwindcss": "^4.1.18",
+    "three": "0.188.0",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
+    "@types/three": "0.188.0",
     "@types/ws": "^8.18.2",
     "ws": "^8.23.4"
   }

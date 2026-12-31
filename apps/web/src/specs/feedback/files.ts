@@ -19,7 +19,7 @@ import {
   type PlatformClient,
 } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
-import { xhrPut, type UploadFile } from '../../host/files/large-files'
+import { xhrPut, type UploadFile } from '../../host/files/signed-request'
 import { attachmentFailure, attachmentFailureKey, attachmentName, AttachmentUploadError, type AttachmentFailure, type UploadProgressEvent } from '../editor/attachments/upload'
 
 /** What the file picker offers. */

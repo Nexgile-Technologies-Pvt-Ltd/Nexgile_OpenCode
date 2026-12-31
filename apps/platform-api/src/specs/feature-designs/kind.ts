@@ -9,7 +9,7 @@
  * - **What nobody decided about the feature stands first** (DGN-3, with `specs.full_depth`): the prompt names the open flags of the feature before
  *   anything else, and the section at the beginning of the design is composed here from them and from what the answer says of each.
  * - A feature of which nothing is built gets a proposal from its requirements (DPH-7): its choices with what speaks for and against each, and one
- *   that is recommended.
+ *   that is recommended. When its page says something else since, the prompt names what is new, changed and gone (newer-page.ts).
  * - A suggestion that tells of the change and not of what is ("we will add …", `tellsOfChange`) is left out and counted as skipped.
  * - The specs whose suggestions still wait are read again, so the newest answer takes the place of those (`withdrawEarlier`). What people
  *   rejected of them is named in the prompt, so it does not come again.
@@ -23,6 +23,7 @@ import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { buildFeatureDesignPrompt, designNote, FEATURE_DESIGN_LIMITS, parseDesignReasons, parseOpenPoints, tellsOfChange, type DesignPart, type FinishedSpec } from '@nexgile/spec-model/feature-design'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { notLookedAt, withoutFlagKeys, withoutUnsettled, withUnsettled, type Unsettled } from '@nexgile/spec-model/unsettled'
+import { changedWords } from '@nexgile/spec-model/what-changed'
 import { bodyOfMarkdown, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { ApiError } from '../../http/errors.ts'
 import { planSuggestions, type SuggestionPlan } from '../agent-jobs/block-diff.ts'
@@ -41,6 +42,7 @@ import { withdrawSuggestion } from '../suggestions.ts'
 import { projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { placesInTree } from './in-tree.ts'
+import { newerPages } from './newer-page.ts'
 import { DESIGN_UPDATE_KIND, readDesign, type DesignDocument } from './store.ts'
 
 /** What `onResult` needs from the time the prompt was built. */
@@ -106,13 +108,14 @@ async function deepTemplate(tx: OrgTx, projectId: string, isPlanned: boolean): P
   return designPageTemplateLines('feature', language, await projectTemplateText(tx, projectId, 'system-design-feature'), isPlanned)
 }
 
-/** What people rejected of the answers about these specs, the newest first. */
-async function rejectedOf(tx: OrgTx, documentId: string, specIds: readonly string[]): Promise<string[]> {
-  if (specIds.length === 0) return []
+/** What people rejected of the answers about these specs, or of those from the requirements of a feature that is `planned`, the newest first. */
+async function rejectedOf(tx: OrgTx, documentId: string, about: readonly string[] | 'planned'): Promise<string[]> {
+  if (about.length === 0) return []
+  const isAbout = about === 'planned' ? tx.fragment`j.result->>'isPlanned' = 'true'` : tx.fragment`j.result->'specIds' ?| ${`{${about.join(',')}}`}::text[]`
   const rows = await tx.named('specs.feature_designs.rejected')<{ text: string }>`
     select coalesce(nullif(s.after_text, ''), s.before_text) as text from spec_suggestions s
     join agent_jobs j on j.org_id = s.org_id and j.id::text = s.source_ref->>'agentRunId' and j.kind = ${DESIGN_UPDATE_KIND}
-    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'rejected' and s.source = 'agent' and j.result->'specIds' ?| ${`{${specIds.join(',')}}`}::text[]
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'rejected' and s.source = 'agent' and ${isAbout}
     order by s.decided_at desc nulls last limit 20`
   return rows.map((row) => row.text).filter((text) => text.trim() !== '')
 }
@@ -176,12 +179,14 @@ export const designUpdateKind: AgentJobKind = {
       throw new ApiError('document_too_large', `This document is longer than ${AGENT_JOB_LIMITS.replyChars} characters: the agent cannot return it whole.`, { details: { max: AGENT_JOB_LIMITS.replyChars } })
     }
     const { specIds, isFirst, isPlanned } = input.designUpdate
+    // which text of the page the agent reads: that much is in the design once it answered (newer-page.ts)
+    const [page] = isPlanned && design.featureId !== null ? await tx.named('specs.feature_designs.page')<{ sha: string }>`select markdown_sha256 as sha from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}` : []
     return {
       specId: null,
       documentId: design.id,
       target: null,
       baseVersions: [{ documentId: design.id, revision: design.revision }],
-      result: { kind: DESIGN_UPDATE_KIND, specIds, isFirst, ...(isPlanned ? { isPlanned } : {}), counts: { specs: specIds.length } },
+      result: { kind: DESIGN_UPDATE_KIND, specIds, isFirst, ...(isPlanned ? { isPlanned, pageSha256: page?.sha ?? null } : {}), counts: { specs: specIds.length } },
     }
   },
 
@@ -191,12 +196,14 @@ export const designUpdateKind: AgentJobKind = {
     const { specIds, isFirst, isPlanned } = askedOf(job)
     const specs = await readSpecs(tx, design.projectId, specIds)
     const repositories = isFirst && ctx.repositoryAvailable ? readingSplit(await connectedRepositories(tx, design.projectId)).main.map((r) => r.fullName) : []
-    if (specs.length === 0 && !isFirst) throw new AgentJobTargetGone('spec_deleted')
+    if (specs.length === 0 && !isFirst && !isPlanned) throw new AgentJobTargetGone('spec_deleted')
     if (specs.length === 0 && repositories.length === 0 && !isPlanned) throw new AgentJobTargetGone('no_repository', 'no_repository')
     const [feature] = design.featureId
       ? await tx.named('specs.feature_designs.feature_text')<{ name: string; title: string; markdown: string }>`select name, title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}`
       : []
     if (isPlanned && !feature) throw new AgentJobTargetGone('document_deleted')
+    // what the page says anew since the design was written; without a version of then the whole page is compared
+    const [newer] = isPlanned && !isFirst ? await newerPages(tx, design.projectId, { designIds: [design.id] }) : []
     // (a proposal is there in full depth alone: DPH-7)
     const isDeep = design.featureId !== null && (isPlanned || fullDepthOf(tx.orgId))
     const place = isDeep && feature ? (await placesInTree(tx, design.projectId)).get(feature.name) : undefined
@@ -208,9 +215,10 @@ export const designUpdateKind: AgentJobKind = {
       specs,
       isFirst,
       isPlanned,
+      ...(newer?.was ? { changes: changedWords(newer.was, newer.now) } : {}),
       parts: design.scope === 'feature' ? await partsFor(tx, design) : [],
       repositories,
-      rejected: await rejectedOf(tx, design.id, specIds),
+      rejected: await rejectedOf(tx, design.id, isPlanned && !isFirst ? 'planned' : specIds),
       ...(deep ? { deep } : {}),
       // DSI-4: the team's words
       ...(ctx.terms ? { terms: await ctx.terms({ texts: [design.markdown, ...(feature ? [feature.markdown] : []), ...specs.flatMap((s) => [s.title, ...s.documents.map((d) => d.markdown)])] }) } : {}),

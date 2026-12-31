@@ -9,7 +9,7 @@ import { ENV, SOUND } from './sound-settings.ts'
 /** The run `strict` is of a package that says no to addresses, the others are not. */
 const files = (area: ContentPolicy, isAskedOutside = false) => createFiles({
   settings: parseSettings(SOUND.replace(/^( {4})timeZone: /m, '$1files: { pictures: { toModels: checked } }\n$1timeZone: '), { folder: '/tmp', env: ENV }),
-  store: {}, record: {}, clock: { now: Date.now }, log: { warn() {} },
+  store: {}, record: {}, clock: { now: Date.now }, log: { warn() {} }, links: { systems: {} },
   policyOf: async (_areaId: string, { about, release }: Partial<Pick<ContentOf, 'about' | 'release'>>) =>
     about?.run === 'strict' || release === 'strict' ? withPackage(area, policyOfPackage({ data: [{ kinds: ['email'], places: ['to_model', 'to_system'], then: 'refuse' }] })) : area,
   companyLooks: () => isAskedOutside,

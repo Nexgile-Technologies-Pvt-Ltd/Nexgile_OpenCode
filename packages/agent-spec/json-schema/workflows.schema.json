@@ -41,6 +41,27 @@
               "type": "string",
               "pattern": "^([1-9][0-9]{0,6})([smhd])$",
               "description": "For this time, the same key gives the run that is there. 30 days when nothing is written."
+            },
+            "class": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "unofficial",
+                    "official",
+                    "official-sensitive",
+                    "protected",
+                    "secret",
+                    "top-secret"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              ],
+              "description": "The class of its information, for the rules of the organisation: one that every case has, such as \"protected\", or the field that says it, such as \"${input.class}\". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names."
             }
           },
           "required": [
@@ -778,7 +799,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 104857600,
-              "description": "The largest file, in bytes."
+              "description": "The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that."
             },
             "types": {
               "minItems": 1,
@@ -6216,6 +6237,22 @@
               "minProperties": 1,
               "maxProperties": 100,
               "description": "The columns that are needed. Each one becomes a field of the item."
+            },
+            "where": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "minProperties": 1,
+              "maxProperties": 100,
+              "description": "Only the rows in which each of these fields has this value, or one of this list: { part: \"pick(${steps.order.output.lines}, \\\"part\\\")\" }. The others are passed over while the file is read, so it can be much longer than the list that comes out."
             }
           },
           "required": [

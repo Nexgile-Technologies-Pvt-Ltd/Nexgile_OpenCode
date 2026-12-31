@@ -17,12 +17,13 @@ const NOT_SEALED = new Set([
   ...['api_tokens.token_hash', 'connected_system_sign_ins.state_hash', 'email_sign_in_codes.browser_binding_hash', 'email_sign_in_codes.code_hash', 'email_suppressions.address_hash', 'file_transfers.sha256'],
   ...['git_install_attempts.state_hash', 'git_token_credentials.webhook_secret_hash', 'guest_invitations.token_hash', 'idempotency_keys.request_hash', 'invitations.token_hash', 'setup_handovers.token_hash'],
   ...['knowledge_mails.message_digest', 'knowledge_reader_lists.digest', 'oauth_codes.code_hash', 'oauth_tokens.token_hash', 'objects.sha256', 'org_address_ways_back.token_hash', 'org_domains.token_hash', 'outside_actions.approved_digest', 'person_git_sign_ins.state_hash', 'person_source_tries.state_hash', 'own_machine_keys.key_hash'],
-  ...['relays.code_hash', 'runner_credentials.token_hash', 'sign_in_attempts.browser_binding_hash', 'sign_in_attempts.state_hash', 'source_sign_ins.state_hash'],
+  ...['publications.address_hash', 'relays.code_hash', 'runner_credentials.token_hash', 'sign_in_attempts.browser_binding_hash', 'sign_in_attempts.state_hash', 'source_sign_ins.state_hash'],
   ...['plan_tickets.seen', 'studio_runtimes.code_hash', 'studio_hosted.list_hash', 'studio_trial_passes.hash', 'preview_passes.hash', 'preview_guest_passes.hash', 'studio_try_pins.place_hash', 'studio_answer_marks.tool_hash', 'studio_try_steps.key_hash', 'tracker_items.aside_digest', 'tracker_items.digest', 'tracker_links.seen', 'tracker_links.sent_seen'],
   ...['cowork_chat_installs.state_hash', 'user_git_link_attempts.state_hash', 'user_sessions.csrf_token_hash', 'user_sessions.token_hash', 'approval_signatures.seal'],
   ...['code_import_objects.data', 'repository_trees.data', 'cowork_thread_files.bytes', 'spec_document_snapshots.state', 'spec_document_updates.update', 'spec_document_versions.state'],
   ...['studio_mail_design_versions.file', 'studio_release_files.archive', 'studio_releases.statement', 'studio_test_reports.report'],
   ...['org_keys.wrapped', 'org_keys.iv', 'org_keys.tag', 'signing_keys.private_wrapped', 'signing_keys.iv', 'signing_keys.tag'],
+  ...['identity_keys.private_wrapped', 'identity_keys.iv', 'identity_keys.tag'],
   // push_devices.sealed is under a key made of the push key itself (notifications/push/keys.ts), and rotation.ts goes over push_keys
   ...['push_devices.endpoint_hash', 'push_devices.sealed', 'push_keys.private_wrapped', 'push_keys.iv', 'push_keys.tag', 'repository_wikis.files'],
   // rotation.ts goes over these two itself; the other columns of a test account's row go with its ciphertext
@@ -73,6 +74,10 @@ test('rotate-org puts every one under the new key, page by page; one that does n
     t.admin`insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, key_ciphertext, key_last4)
       values (${m.id}, ${orgId}, ${`model-${i}`}, 'Model', 'anthropic', 'anthropic', ${await seal(orgId, 'org-ai-connection', m.id, m.text)}, 'key0')`
   for (const [i, m] of models.entries()) await addModel(ORG, m, i)
+  // SCN-7: the one row of an organisation
+  await t.admin`
+    insert into public_code_settings (org_id, rules, changed_at, service_address, service_agreed_at, service_key)
+    values (${ORG}, '{}', now(), 'https://compare.example.test', now(), ${await seal(ORG, 'public-code-service', ORG, 'made-up-service-key')})`
   const theirs = { id: Bun.randomUUIDv7(), text: 'their-made-up-key' }
   await addModel(OTHER, theirs, 0)
   // a value of another row: it cannot be opened here
@@ -80,7 +85,7 @@ test('rotate-org puts every one under the new key, page by page; one that does n
   await t.admin`update org_ai_connections set key_ciphertext = (select key_ciphertext from org_ai_connections where id = ${models[0]!.id}) where id = ${bad}`
 
   const done = await rotateOrg(t.db, keys.keyring, ORG, { batchSize: 2 })
-  expect(done).toMatchObject({ toVersion: 2, others: 7, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
+  expect(done).toMatchObject({ toVersion: 2, others: 8, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
   const versions = async (orgId: string) =>
     ((await t.admin`
       select encode(substring(v from 2 for 4), 'hex') as version, count(*)::int as n from (
@@ -91,11 +96,13 @@ test('rotate-org puts every one under the new key, page by page; one that does n
     const [row] = (await t.admin`select token_enc from org_domains where id = ${d.id}`) as { token_enc: Uint8Array }[]
     expect(await open(ORG, 'sso-domain-token', d.id, row!.token_enc)).toBe(d.text)
   }
+  const [compare] = (await t.admin`select service_key from public_code_settings where org_id = ${ORG}`) as { service_key: Uint8Array }[]
+  expect([await open(ORG, 'public-code-service', ORG, compare!.service_key), compare!.service_key[4]]).toEqual(['made-up-service-key', 2])
   const [audit] = (await t.admin`select details from audit_events where org_id = ${ORG} and action = 'keys.org_rotated'`) as { details: { values_reencrypted: number } }[]
-  expect(audit?.details.values_reencrypted).toBe(7)
+  expect(audit?.details.values_reencrypted).toBe(8)
 
   const checked = await verifyKeys(t.db, keys.keyring, { batchSize: 2 })
-  expect(checked).toMatchObject({ others: 8, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
+  expect(checked).toMatchObject({ others: 9, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
   await t.admin`delete from org_ai_connections where id = ${bad}`
   expect((await rotateOrg(t.db, keys.keyring, ORG, { batchSize: 2 })).failures).toEqual([])
   expect(await versions(ORG)).toEqual([[3, 7]])

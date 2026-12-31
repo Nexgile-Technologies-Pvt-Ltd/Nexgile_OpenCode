@@ -8,7 +8,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { HeldTexts } from './HeldTexts'
 
 export default function WaitingTextsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {

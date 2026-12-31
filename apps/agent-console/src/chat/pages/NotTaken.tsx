@@ -5,7 +5,7 @@ import { Lost } from '../../state/lost.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { refusalWords } from '../words.ts'
+import { refusalWords } from '../refusal.ts'
 
 /** `at`: when the conversation was heard last. The page itself has to see that it was taken, and shows this no more then. */
 export function NotTaken({ error, at }: { error: ApiError | Lost | null; at: number | null }) {

@@ -20,8 +20,10 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
+import { useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
+import { useWorkflowView } from '../agent/chat/GetStarted'
 import { useMayAsk } from '../agent/may-ask'
 import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
@@ -32,7 +34,7 @@ import { atMostEvery } from '../menu/use-menu-counts'
 import { GET_STARTED_HASH } from '../paths'
 import { projectAllows } from '../permissions'
 import { openChatWithSkill, watchDrawerClose } from '../tests/draft-with-agent'
-import { hasFirstSteps, isAllDone, stepPlace } from './first-steps'
+import { hasFirstSteps, isAllDone, isNewProduct, stepPlace } from './first-steps'
 import { focusControl } from './focus-control'
 
 /** The drawer's element id (the entry's `aria-controls`). */
@@ -51,6 +53,8 @@ export interface FirstSteps {
   /** The side menu has the entry. */
   hasEntry: boolean
   isShown: boolean
+  /** WLK-1: the agent plans a product here that is new, and another step is the next one. Null until that is known. */
+  isNew: boolean | null
   retry(): void
   /** `from`: what gets the focus back. */
   open(from?: Element | null): void
@@ -117,6 +121,12 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   // Their rights changed while the page was open: the server gives them no step any more
   const hasSteps = now?.steps.length !== 0
   const isShown = isOpen && hasSteps
+  // ── a product that is new ───────────────────────────────────────────────────
+  const inDepth = useSetFlag('specs.full_depth', orgId)
+  const hasNoCode = now?.steps.some((one) => one.step === 'code' && !one.done) === true
+  // asked for beside the steps, not after them: they are shown once, in their order
+  const { view: plan, isRead } = useWorkflowView(client, orgId, projectId ?? '', inDepth && isShown && (now === null || hasNoCode))
+  const isNew = now === null || !isRead ? null : isNewProduct(now, plan)
 
   // ── the end ─────────────────────────────────────────────────────────────────
   const isDone = now !== null && isAllDone(now.steps)
@@ -157,7 +167,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
-    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk })
+    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk, plansProduct: isNew === true && plan?.offer === true })
     if (!to) return
     // Over the page it would hide what it leads to
     if (roomInWindow() < DRAWER_BESIDE_MIN_PX) choose('closed')
@@ -181,5 +191,5 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   }, [isAskedFor, open])
 
   if (!mine) return null
-  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, isNew, retry: ask, open, close, leave, goOn }
 }

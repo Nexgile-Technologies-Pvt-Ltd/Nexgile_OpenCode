@@ -110,10 +110,10 @@ export interface AgentJobsEnv {
   /** PLT-15's runner calls (the worker's, and the API's for cancel). */
   runnerCalls: RunnerCallDeps
   /**
-   * SAG-07's `searchCodeAcross` on the agent workspace's repositories (null: no index to use, the job goes on
-   * without snippets). Without it no job searches.
+   * SAG-07's `searchCodeAcross` on the project's repositories, in the index of its agent workspace (`workspaceId` null: it has
+   * none) or of the platform (null: no index to use, the job goes on without snippets). Without it no job searches.
    */
-  searchCode?: (input: { orgId: string; workspaceId: string; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
+  searchCode?: (input: { orgId: string; projectId: string; workspaceId: string | null; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
   /**
    * SAG-02's knowledge search (knowledge/agent-context.ts) in a transaction of the job's organisation as the person who
    * asked; it finds nothing while `specs.knowledge` is off. Without it no job searches knowledge.

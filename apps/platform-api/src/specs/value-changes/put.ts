@@ -261,7 +261,7 @@ async function suggest(env: ValueChangesEnv, w: Writing, documentId: string, p: 
   const { mark, right } = markOf(p, w)
   // an agent worded the sentences that tell a rule that was decided anew
   const isWorded = w.change.kind === 'rule' && w.change.now !== null
-  const made = await createWrittenSuggestion(env.suggestions, { userId: w.userId, source: isWorded ? 'agent' : 'person' }, w.orgId, documentId, { id, write: suggestPlace(mark, right), ...(isWorded ? { note: decidedWords(w.change) } : {}) })
+  const made = await createWrittenSuggestion(env.suggestions, { userId: w.userId, source: isWorded ? 'agent' : 'person' }, w.orgId, documentId, { id, write: suggestPlace(mark, right), note: noteOf(w.change) })
   return 'skipped' in made ? isLeft(p, w, made.skipped === 'changed' ? 'in_the_way' : 'changed_meanwhile') : { ...suggested, suggestionId: id }
 }
 
@@ -371,13 +371,17 @@ async function writeTerm(env: ValueChangesEnv, w: Writing, places: readonly Plac
   })
 }
 
+const inQuotes = (words: string): string => `“${words.replace(/\s+/g, ' ').slice(0, 300)}”`
+/** For a comment, which is Markdown. */
 const quoted = (words: string): string => `“${words.replace(/\s+/g, ' ').replace(/[`*_[\]<>]/g, '\\$&').slice(0, 300)}”`
 /** What a comment says of the change: nobody has to look it up. */
-function decidedWords({ kind, was, now }: Pick<ChangeRow, 'kind' | 'was' | 'now'>): string {
-  if (kind !== 'rule') return `It is ${quoted(now!)} now, and no longer ${quoted(was)}.`
-  if (now === null) return `The rule ${quoted(was)} was taken back.`
-  return now === was ? `It was decided: ${quoted(now)}` : `A rule says something else now: ${quoted(now)} It said: ${quoted(was)}`
+function decidedWords({ kind, was, now }: Pick<ChangeRow, 'kind' | 'was' | 'now'>, quote = quoted): string {
+  if (kind !== 'rule') return `It is ${quote(now!)} now, and no longer ${quote(was)}.`
+  if (now === null) return `The rule ${quote(was)} was taken back.`
+  return now === was ? `It was decided: ${quote(now)}` : `A rule says something else now: ${quote(now)} It said: ${quote(was)}`
 }
+/** What a suggestion says of the change: its note is plain text. */
+const noteOf = (change: ChangeRow): string => (change.kind === 'rule' ? decidedWords(change, inQuotes) : `The value was changed. ${decidedWords(change, inQuotes)}`)
 
 /** An open comment that quotes the old value gets an answer; going back takes the answer away. */
 async function answerComment(env: ValueChangesEnv, w: Writing, p: PlaceRow): Promise<PlaceRow> {

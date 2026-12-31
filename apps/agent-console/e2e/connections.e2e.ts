@@ -131,6 +131,7 @@ test('an action in full: its fields, its limits, what a second request does, and
   await expect(page).toHaveURL(/connection=with-key&action=make-task/)
   await expect(chosen('Make a task').getByRole('heading', { name: 'Make a task' })).toBeFocused()
   await expect(chosen('Make a task')).toContainText('The same request twice does it once.')
+  await expect(chosen('Make a task')).toContainText('“Delete a task” takes it back.')
   await expect(chosen('Make a task')).toContainText('The settings of the area can hold project to a list. They do not yet.')
   await expect(chosen('Make a task')).toContainText('one of: urgent, high, medium, normal')
   await expect(chosen('Make a task').getByRole('link', { name: 'What Todoist says about it' })).toHaveAttribute('href', /^https:\/\/developer\.todoist\.com\//)
@@ -140,6 +141,9 @@ test('an action in full: its fields, its limits, what a second request does, and
   await looksRight(page)
   await page.goBack()
   await expect(chosen('Find tasks')).toBeVisible()
+  await expect(chosen('Find tasks')).not.toContainText('takes it back')
+  await main(page).getByRole('link', { name: 'Delete a task' }).click()
+  await expect(chosen('Delete a task')).toContainText('Nothing takes it back. What it removes is gone for good.')
 
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
   await expect(page).toHaveURL(/connection=few/)
@@ -334,7 +338,18 @@ test('an area without a connection to the system gets the lines for its settings
   await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await expect(setUp).toContainText(`${bench.address}/connect/callback`)
+  // before somebody registers the program, they read which rights it needs, and what each is for
+  await expect(setUp).toContainText('When somebody agrees, Todoist is asked for these rights.')
+  await expect(setUp.getByRole('group', { name: /^When somebody agrees, Todoist is asked/ })).toHaveText('data:delete\ndata:read_write')
+  await expect(setUp.getByText('Make and change tasks')).toBeHidden()
+  await setUp.getByText('What each one is for').press('Enter')
+  await expect(setUp.getByRole('listitem').filter({ hasText: /^data:delete/ })).toBeVisible()
+  await setUp.getByRole('button', { name: 'Copy the rights' }).click()
+  await expect(voice(page)).toContainText('The rights are copied.')
+  expect(await pasted(page)).toBe('data:delete\ndata:read_write')
+  await looksRight(page)
   await setUp.getByRole('radio', { name: /With a key or a token/ }).check()
+  await expect(setUp).not.toContainText('these rights')
   await expect(setUp).toContainText('It is called “Personal API token” there.')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
   await expect(voice(page)).toContainText('The lines are copied.')
@@ -363,7 +378,7 @@ test('an area without a connection to the system gets the lines for its settings
 test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
   await open(page, bench, 'chandlery', '?system=google-workspace')
-  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Docs, Sheets')
+  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Docs, Sheets and Tasks')
   await expect(row(page, 'office-of-each')).toContainText('Each person signs in')
   await expect(row(page, /^office(?!-)/)).toContainText('A service account, for 2 addresses')
   await looksRight(page)
@@ -491,16 +506,16 @@ for (const language of ['en', 'de'] as const) for (let from = 0; from < OF_MICRO
   })
 }
 
-test('Slack, Discord, Telegram and Calendly: what each one can do, that it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {
+test('Slack, Discord, Telegram and Calendly: what each one can do, whether it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
-  for (const [app, action, about] of [
-    ['slack', 'Send a message to a channel', '"@channel" in the text stays plain text'],
-    ['discord', 'Send a message to a channel', '2,000'],
-    ['telegram', 'Send a message to a chat', 'only to people who wrote to it before'],
-    ['calendly', 'Cancel a date', 'the guest has to book again'],
+  for (const [app, action, about, back] of [
+    ['slack', 'Send a message to a channel', '"@channel" in the text stays plain text', 'For good'],
+    ['discord', 'Send a message to a channel', 'A long text becomes several messages', 'Can be put back'],
+    ['telegram', 'Send a message to a chat', 'only to people who wrote to it before', 'Can be put back'],
+    ['calendly', 'Cancel a date', 'the guest has to book again', 'For good'],
   ] as const) {
     await open(page, bench, 'chandlery', `/ready/${app}`)
-    await expect(row(page, action)).toContainText('For good')
+    await expect(row(page, action)).toContainText(back)
     await row(page, action).getByRole('link', { name: action }).click()
     await expect(main(page)).toContainText(about)
     if (app !== 'calendly') await expect(main(page)).toContainText('Nothing goes out before an administrator has listed')
@@ -556,6 +571,26 @@ test('the page warns that the key of a service account reaches everybody, and ha
   await looksRight(page)
   await german(page)
   await expect(main(page)).toContainText('Dieser Schlüssel erreicht alle')
+  await looksRight(page)
+})
+
+test('whoever sets Microsoft 365 up reads which rights are needed and how many of them need an administrator there, on a phone in German too', async ({ page, context, bench }) => {
+  await bench.asWritten('hatchery')
+  await asAdministrator(bench, context, 'hatchery')
+  await page.goto(`${bench.address}/areas/hatchery/connections/ready/microsoft-365/accounts`)
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  await expect(setUp).toContainText(/An administrator of Microsoft 365 has to agree to \d+ of them\./)
+  await setUp.getByText('What each one is for').click()
+  const each = setUp.getByRole('listitem').filter({ has: page.locator('code') })
+  await expect(each.filter({ hasText: /^ChannelMessage\.Read\.All / })).toHaveText(/· an administrator agrees over there$/)
+  await expect(each.filter({ hasText: /^Mail\.Send / })).toHaveText('Mail.Send Send mails in the own name')
+  // a program without a person gets a list of its own, and that one alone
+  await setUp.getByRole('radio', { name: /as a program, without a person/ }).check()
+  await expect(setUp.getByRole('button', { name: 'Copy the rights' })).toHaveCount(1)
+  await setUp.getByRole('radio', { name: /Each person uses their own account/ }).check()
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await expect(main(page)).toContainText(/\d+ davon muss die Verwaltung von Microsoft 365 zustimmen\./)
+  await main(page).getByText('Wofür jedes davon ist').click()
   await looksRight(page)
 })
 

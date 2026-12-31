@@ -162,9 +162,20 @@ export async function serviceRule(tx: OrgTx, id: string): Promise<ServiceRow | n
   return row && what ? { ...row, what } : null
 }
 
+/** For whom a runner says it asks; null: nobody in this organisation. */
+export async function memberNamed(tx: OrgTx, userId: string): Promise<{ id: string; email: string } | null> {
+  const [row] = await tx.named('message_rules.person')<{ id: string; email: string }>`
+    select u.id::text as id, u.primary_email::text as email from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
+  return row ?? null
+}
+
 export async function deleteRuleRow(tx: OrgTx, id: string): Promise<void> {
   await tx.named('message_rules.delete')`delete from org_message_rules where org_id = ${tx.orgId} and id = ${id}`
 }
+
+/** The rules that hold only with this set. */
+export const deleteRuleRowsOfSet = (tx: OrgTx, setId: string): Promise<Array<{ id: string; name: string }>> =>
+  tx.named('message_rules.delete_of_set')<{ id: string; name: string }>`delete from org_message_rules where org_id = ${tx.orgId} and set_id = ${setId} returning id::text as id, name::text as name`
 
 export async function setsByName(tx: OrgTx): Promise<Array<{ id: string; name: string }>> {
   return tx.named('message_rules.sets')<{ id: string; name: string }>`select id::text as id, name::text as name from org_rule_sets where org_id = ${tx.orgId} order by lower(name::text), id limit 200`
@@ -229,7 +240,7 @@ export async function insertHits(tx: OrgTx, hits: readonly NewHit[]): Promise<vo
       values (${tx.orgId}, ${h.id}, ${h.at}, (select id from org_message_rules where org_id = ${tx.orgId} and id = ${h.ruleId}), ${h.ruleName}, ${h.kind}, ${h.count}, ${h.outcome}, ${h.place},
         (select id from users where id = ${h.userId}::uuid), (select id from workspaces where org_id = ${tx.orgId} and id = ${h.workspaceId}::uuid), ${h.excerpt})
       on conflict (org_id, id) do update set outcome = excluded.outcome
-        where was.outcome = 'hidden_asked' and excluded.outcome = 'let_through' and was.workspace_id = excluded.workspace_id
+        where was.outcome = 'hidden_asked' and excluded.outcome = 'let_through' and (was.workspace_id = excluded.workspace_id or (was.workspace_id is null and excluded.workspace_id is null and was.user_id = excluded.user_id))
       returning rule_id::text as "ruleId", xmax = 0 as "isNew"`
     if (rows[0]?.isNew && rows[0].ruleId) await count(tx, h.ruleId, h.at, { hits: 1 })
   }

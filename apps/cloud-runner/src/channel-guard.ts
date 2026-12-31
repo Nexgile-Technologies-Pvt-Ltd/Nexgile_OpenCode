@@ -6,7 +6,9 @@
  * 2. a channel whose entry is not `runner` + `available` (or has no entry, or is a push) →
  *    `NOT_OFFERED_IN_CLOUD`, even when core registers a handler for it;
  * 3. a platform principal (`platform:<service>`, RUN-01) outside its service's `channels` in PLT-15's
- *    `PLATFORM_SERVICES` → `NOT_OFFERED_IN_CLOUD`; its permission is the service's entry, not a role;
+ *    `PLATFORM_SERVICES` → `NOT_OFFERED_IN_CLOUD`; its permission is the service's entry, not a role. One that acts for
+ *    somebody who has one chat and nothing else (`actingFor.chat`, SHW-4) may call only what `one-chat.ts` lists, for that
+ *    chat → else `NOT_OFFERED_IN_CLOUD`, or `FORBIDDEN_ROLE` for another chat; and what is listed there only such a caller may call;
  * 4. a person on a `callers: 'platform'` channel → `NOT_OFFERED_IN_CLOUD`;
  * 5. a person whose role is below the entry's `minRole` (viewer < editor < owner) → `FORBIDDEN_ROLE`;
  * 6. a person without a right that the call needs (CTL-3, `callNeeds`; their token names the rights of somebody who does not have
@@ -30,6 +32,7 @@ import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/s
 import { CodedError, type ErrorCode, type PushTarget } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS, cloudChannel, roleAtLeast, type CloudChannelEntry } from '@nexgile/shared/protocol/cloud-availability'
 import { callNeeds, missingRights } from '@nexgile/shared/protocol/cloud-rights'
+import { oneChatRefusal } from '@nexgile/shared/protocol/one-chat'
 import { PLATFORM_SERVICES, platformServiceEntry, type PlatformServiceEntry } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
 
@@ -137,6 +140,8 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
     }
     if (principal.kind === 'platform') {
       checkPlatform(ctx, principal, channel)
+      const held = oneChatRefusal(channel, args ?? [], principal.actingFor?.chat)
+      if (held) refuse(ctx, channel, held === 'channel' ? 'NOT_OFFERED_IN_CLOUD' : 'FORBIDDEN_ROLE', `${channel} is not a call that somebody with one chat may make${held === 'chat' ? ' for another chat' : ''}`)
       if (!OFTEN.has(channel)) logEvent('runner.platform_request', { service: serviceOf(principal), channel, actingFor: principal.actingFor?.sub ?? null, result: 'allowed' })
       return
     }
@@ -200,7 +205,7 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
     },
     canReceivePush(principal, channel) {
       if (!principal) return true
-      if (principal.kind === 'platform') return serviceEntry(serviceOf(principal))?.pushes.includes(channel) ?? false
+      if (principal.kind === 'platform') return principal.actingFor?.chat === undefined && (serviceEntry(serviceOf(principal))?.pushes.includes(channel) ?? false)
       return cloudChannel(channel, table)?.callers !== 'platform'
     },
     registered: () => registered,

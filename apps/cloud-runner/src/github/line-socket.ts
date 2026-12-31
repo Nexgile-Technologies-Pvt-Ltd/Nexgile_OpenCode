@@ -22,7 +22,8 @@ export interface LineSocketOptions {
   maxBytes: number
   readMs: number
   maxConnections: number
-  answer(line: string): Promise<SocketAnswer>
+  /** Written as JSON. */
+  answer(line: string): Promise<object>
   /** A connection that asked nothing it could answer, and why. */
   refused(reason: string): void
 }
@@ -52,7 +53,7 @@ export async function startLineSocket({ path, name, maxBytes, readMs, maxConnect
     let done = false
     const chunks: Buffer[] = []
     let length = 0
-    const finish = (body: SocketAnswer) => {
+    const finish = (body: object) => {
       if (done) return
       done = true
       clearTimeout(timer)

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Report something broken: Town hall</title>
+  <link rel="stylesheet" href="/css/town.css">
+  <script src="/js/report.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Report something broken</h1>
+    <form id="report" novalidate>
+      <p>What is it?</p>
+      <p><input type="radio" name="what" value="lamp" id="lamp"> <label for="lamp">A lamp</label></p>
+      <p><input type="radio" name="what" value="road" id="road"> <label for="road">A road</label></p>
+      <p><input type="radio" name="what" value="tree" id="tree"> <label for="tree">A tree</label></p>
+      <p><label for="where">Where is it?</label><br><input id="where" name="where" autocomplete="off" aria-describedby="where-hint"></p>
+      <p id="where-hint" class="hint">The street and the number of the nearest house.</p>
+      <p>What is wrong?<br><textarea name="text" rows="4"></textarea></p>
+      <p><label>Your phone number, if we may call you<br><input name="phone" type="tel" autocomplete="tel"></label></p>
+      <div id="errors" class="errors" hidden></div>
+      <p id="photo" class="drop">Drag a photo here</p>
+      <button>Send</button>
+    </form>
+    <div id="done" role="status"></div>
+  </main>
+</body>
+</html>

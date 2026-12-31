@@ -33,6 +33,7 @@
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
@@ -136,7 +137,7 @@ function AiSettings() {
   const [snapshot, list] = usePagedList<AiConnection>(`ai-connections:${org.orgId}`, async () => {
     const answer = await platform.call('ai.connections.list', { params: { orgId: org.orgId } })
     limit.current = answer.limit
-    return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }
+    return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name, shownLocale())), nextCursor: null }
   })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -347,7 +348,7 @@ function AiSettings() {
           }}
           onSaved={(connection, mode, check) => {
             closeAdded()
-            list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name)))
+            list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name, shownLocale())))
             const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
             setNotice(said)
             void list.refresh()

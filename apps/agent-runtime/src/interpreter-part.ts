@@ -2,6 +2,7 @@
  * Connects the interpreter of workflows with the other parts of the program. It has to happen before the engine opens, because that lets
  * open runs go on at once.
  */
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
 import { type AgentMemoryOptions, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
@@ -87,6 +88,8 @@ export interface InterpreterBase {
   search: { memory: NonNullable<AgentMemoryOptions['search']>; topics: TopicsByMeaning }
   memoryServices: NonNullable<AgentMemoryOptions['services']>
   memoryWritten(areaId: string): void
+  /** What the rules say about classes such as PROTECTED (GRD-3). */
+  classes: Pick<ClassDesk, 'closedRuns' | 'isOn' | 'raiseIn' | 'stateIn'>
   memoryRules: NonNullable<AgentMemoryOptions['rulesOf']>
   clock: Clock
   log: Log
@@ -105,14 +108,14 @@ export interface Workflows {
 export function connectInterpreter(base: InterpreterBase): Workflows {
   const { store, record, engine, approvals, releases, clock } = base
   const journal = new StoredJournal({
-    store, record, clock,
+    store, record, clock, hasClasses: (areaId) => base.classes.isOn(areaId),
     onCallsTold: (areaId, runId, callKeys) => void Promise.all(callKeys.map((callKey) => base.budgetDesk.endCall({ areaId, runId, callKey }))).catch((error: unknown) => base.log.warn('budgets.call_not_ended', errorWords(error))),
   })
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
-  const runs = new StoredInnerRuns({ store, choices: base.choices, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others })
+  const runs = new StoredInnerRuns({ store, choices: base.choices, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others, classes: base.classes })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
-  const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
+  const kept = new StoredKeptValues({ store, clock, classes: base.classes, content: base.content, keys: base.settings.encryptionKeys })
   const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs, computers: base.computers, workbenches: base.workbenches }, request)
   const services: InterpreterServices = {
     ...base,
@@ -127,8 +130,8 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     files: base.caseFiles,
     protectedFiles: new StoredProtectedFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area) }),
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, given: base.filesToSend, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
-    pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
-    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten, rulesOf: base.memoryRules }),
+    pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels, linked: base.files.linked }),
+    memory: new StoredAgentMemory({ store, clock, classes: base.classes, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten, rulesOf: base.memoryRules }),
     topicsByMeaning: base.around?.topics?.(base.search.topics) ?? base.search.topics,
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,

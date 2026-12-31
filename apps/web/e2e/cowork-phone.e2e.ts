@@ -14,6 +14,7 @@ import { SETTINGS_PAGES } from '../../../packages/app-ui/src/shared/settings-reg
 import { autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, messageText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { OFFLINE_ERRORS } from './support/guards.ts'
 import { onPhone } from './support/phone.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, gate, landingPush, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -56,8 +57,7 @@ async function accessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     await expect(page.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b)/)
-    // The colours of code are too pale on every screen, not only on a phone: #2413
-    await expectNoSeriousViolations(page, { allow: [{ rule: 'color-contrast', selector: '.shiki .line > span' }] })
+    await expectNoSeriousViolations(page)
   }
 }
 
@@ -109,7 +109,8 @@ test.describe('Cowork on a phone', () => {
     // A new organisation's plan has no single sign-on: its page reads the domains, and the browser logs the 402
     consoleGuard.allow(/status of 402/)
     // One step takes the network away
-    consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to send message/)
+    consoleGuard.allow(/Failed to send message/)
+    consoleGuard.allow(OFFLINE_ERRORS)
     const working = gate()
     const model = await scriptedModel((body) => {
       const text = lastUserText(body), role = lastMessageRole(body)

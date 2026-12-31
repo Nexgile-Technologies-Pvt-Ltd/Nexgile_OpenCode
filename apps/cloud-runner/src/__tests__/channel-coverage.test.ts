@@ -14,6 +14,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 
 const TABLE_FILE = 'packages/protocol/src/cloud-availability.ts'
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-coverage-'))
@@ -55,7 +56,7 @@ async function load(testHandlers: boolean): Promise<Loaded> {
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof registerRunnerHandlers>[2]
   // The browser host (RUN-14): registration only subscribes to its pushes
   const browser = new Proxy({}, { get: () => () => undefined }) as Parameters<typeof registerRunnerHandlers>[4]['browser']
-  registerRunnerHandlers(guard, server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers, browser })
+  registerRunnerHandlers(guard, server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers, browser, codeCompletion: {} as CodeCompletion })
   return { table: runnerChannelTable(testHandlers) as Loaded['table'], server, unused: guard.unusedOverrides() }
 }
 

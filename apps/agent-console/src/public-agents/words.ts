@@ -20,6 +20,9 @@ export const nameOf = ({ release, name }: Pick<OpenedAgent, 'release' | 'name'>)
 export const pageOf = (address: string, area: string, name: string): string => `${address}/talk/${encodeURIComponent(area)}/${name}`
 export const lineOf = (page: string): string => `<script async src="${page}/window.js"></script>`
 
+/** Where a program of somebody else reads what this agent is (A2A 1.0). */
+export const cardOf = (page: string): string => `${page}/a2a/.well-known/agent-card.json`
+
 /** `shop.example`, because every website begins with https:// but on a developer's machine. */
 export const shortSite = (site: string): string => site.replace(/^https:\/\//, '')
 

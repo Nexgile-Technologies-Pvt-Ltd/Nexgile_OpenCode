@@ -2,14 +2,15 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check as Tick, X } from 'lucide-react'
-import { AUTOMATION_LIMITS, TASK_TRIGGER_LIMITS, type TaskTriggerChoice } from '@nexgile/platform-client'
+import { AUTOMATION_LIMITS, hasEvent, isRepositoryEventType, TASK_TRIGGER_LIMITS, type TaskTriggerChoice, type TriggerSystem } from '@nexgile/platform-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { SYSTEM_NAMES } from '../../../shell/trigger-names'
+import { PLACE_NAMES, SYSTEM_NAMES } from '../../../shell/trigger-names'
 import { Problem } from '../parts'
 import type { TaskPlace, TasksClient } from '../task-page'
 import { taskProblem } from '../task-words'
-import { withWords, type Field, type FlagField, type MinutesField, type OneField, type PlaceField, type Releases, type ReleasesField, type SetField, type WordsField } from './trigger-form'
+import { Hosts, Rules, Writers } from './RepositoryFields'
+import { rulesOf, withRule, withWords, type Draft, type Field, type FlagField, type MinutesField, type OneField, type PlaceField, type Releases, type ReleasesField, type SetField, type WordsField } from './trigger-form'
 import { useChoices, type Chosen } from './use-choices'
 
 export interface Asks {
@@ -17,6 +18,7 @@ export interface Asks {
   place: TaskPlace
 }
 interface FieldProps<F extends Field> extends Asks {
+  draft: Draft
   field: F
   values: Readonly<Record<string, unknown>>
   /** The names of the ids that were chosen, for this form and as the platform told them. */
@@ -29,6 +31,10 @@ interface FieldProps<F extends Field> extends Asks {
   onTyped(name: string, text: string): void
   /** What stands there is a word now. */
   onSettled(name: string): void
+  /** Another host, whose repositories are offered then. */
+  onSystem(system: TriggerSystem): void
+  /** What is wrong with the rows of a filter, by their names. */
+  problems: Readonly<Record<string, string>>
 }
 
 const BOX = 'max-h-56 min-w-0 overflow-y-auto rounded-md border border-border'
@@ -50,11 +56,24 @@ const describedBy = (id: string, field: Field, problem: string | undefined): { '
 }
 
 export function TriggerField(props: FieldProps<Field>) {
-  const { field } = props
+  const { t } = useTranslation()
+  const { client, place, draft, field, problems, values, onChange, onSystem } = props
+  const { type, system } = draft
   switch (field.kind) {
     case 'place':
+      return field.hasHosts && isRepositoryEventType(type) ? (
+        <>
+          <Hosts client={client} place={place} type={type} system={system} onSystem={onSystem} />
+          {/* another host is another list, with a search of its own */}
+          <PickOne key={system ?? ''} {...props} field={field} />
+        </>
+      ) : <PickOne {...props} field={field} />
     case 'one':
       return <PickOne {...props} field={field} />
+    case 'rules':
+      return isRepositoryEventType(type) ? <Rules type={type} system={system} label={t(field.label)} rules={rulesOf(draft)} problems={problems} onChange={(rules) => onChange(field.name, rules)} onAdd={() => onChange(field.name, rulesOf(withRule(draft)))} /> : null
+    case 'writers':
+      return <Writers label={t(field.label)} isOn={values[field.name] !== false} onChange={(isOn) => onChange(field.name, isOn)} />
     case 'words':
       return <Words {...props} field={field} />
     case 'set':
@@ -68,7 +87,9 @@ export function TriggerField(props: FieldProps<Field>) {
   }
 }
 
-const besides = ({ system, more }: Pick<TaskTriggerChoice, 'system' | 'more'>): string => [system ? SYSTEM_NAMES[system] : null, more].filter(Boolean).join(' · ')
+/** The tool stands there where several are mixed. Below their host the repositories of Bitbucket's second product are told apart. */
+const besides = ({ system, more, place }: TaskTriggerChoice, isOfHost: boolean): string =>
+  [isOfHost ? (place === 'bitbucket_server' ? PLACE_NAMES[place] : null) : system ? SYSTEM_NAMES[system] : null, more].filter(Boolean).join(' · ')
 
 function Answers({ chosen, none }: { chosen: Chosen; none: ReactNode }) {
   const { t } = useTranslation()
@@ -85,15 +106,17 @@ function Answers({ chosen, none }: { chosen: Chosen; none: ReactNode }) {
 }
 
 /** One of what there is: chosen it stands alone, with a button to choose another one. */
-function PickOne({ client, place, field, values, names, problem, onChange, onNamed }: FieldProps<PlaceField | OneField>) {
+function PickOne({ client, place, draft, field, values, names, problem, onChange, onNamed }: FieldProps<PlaceField | OneField>) {
   const { t } = useTranslation()
   const id = useId()
   const value = typeof values[field.name] === 'string' ? (values[field.name] as string) : null
   const [isOpen, setOpen] = useState(value === null)
   const [q, setQ] = useState('')
-  const at = field.kind === 'one' ? ((values[field.in] as string | undefined) ?? null) : undefined
+  /** Null: the host is not chosen yet. */
+  const host = field.kind === 'place' && field.hasHosts ? (draft.system ?? null) : undefined
+  const at = field.kind === 'one' ? ((values[field.in] as string | undefined) ?? null) : host === null ? null : undefined
   const shown = isOpen || (value === null && field.kind === 'place')
-  const chosen = useChoices(client, place, field.of, shown ? at : null, q)
+  const chosen = useChoices(client, place, field.of, shown ? at : null, q, host ?? undefined)
   const { choices } = chosen
   const box = useRef<HTMLDivElement>(null)
   /** Whoever chose, or presses "Change", goes on here: what they pressed is gone. */
@@ -116,7 +139,7 @@ function PickOne({ client, place, field, values, names, problem, onChange, onNam
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('input, [data-trigger-option]')]
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('input, [data-trigger-option]:not(:disabled)')]
     all[Math.min(Math.max(all.indexOf(document.activeElement as HTMLElement) + (event.key === 'ArrowDown' ? 1 : -1), 0), all.length - 1)]?.focus()
   }
   const label = <span className="text-label font-medium text-foreground">{t(field.label)}</span>
@@ -144,10 +167,13 @@ function PickOne({ client, place, field, values, names, problem, onChange, onNam
         {((choices?.length ?? 0) > 0 || field.kind === 'one') && (
           <ul className={BOX}>
             {field.kind === 'one' && q === '' && <Option isChosen={value === null} onPick={() => pick(null)} title={t(field.any)} />}
-            {choices?.map((choice) => <Option key={choice.value} isChosen={choice.value === value} onPick={() => pick(choice)} title={choice.name} more={besides(choice)} />)}
+            {choices?.map((choice) => {
+              const lacks = choice.place && !hasEvent(choice.place, draft.type) ? t('cloud.taskStarts.triggers.lacks.place', { system: PLACE_NAMES[choice.place] }) : null
+              return <Option key={choice.value} isChosen={choice.value === value} isOff={lacks !== null} onPick={() => pick(choice)} title={choice.name} more={lacks ?? besides(choice, host !== undefined)} />
+            })}
           </ul>
         )}
-        <Answers chosen={chosen} none={q !== '' ? t('cloud.taskStarts.triggers.nothingFound') : field.kind === 'place' ? t('cloud.taskStarts.triggers.nothingToChoose') : null} />
+        <Answers chosen={chosen} none={q !== '' ? t('cloud.taskStarts.triggers.nothingFound') : field.kind === 'place' ? t(field.none ?? 'cloud.taskStarts.triggers.nothingToChoose') : null} />
         {chosen.more && <p className="mt-1 text-label-sm text-secondary">{t('cloud.taskStarts.triggers.moreChoices')}</p>}
         <Hint id={id} field={field} problem={problem} />
       </fieldset>
@@ -155,18 +181,19 @@ function PickOne({ client, place, field, values, names, problem, onChange, onNam
   )
 }
 
-function Option({ isChosen, onPick, title, more }: { isChosen: boolean; onPick(): void; title: string; more?: string }) {
+function Option({ isChosen, isOff = false, onPick, title, more }: { isChosen: boolean; isOff?: boolean; onPick(): void; title: string; more?: string }) {
   return (
     <li className="border-b border-separator last:border-b-0">
       <button
         type="button"
-        className="flex min-h-control w-full cursor-pointer items-start gap-2 px-3 py-1.5 text-left -outline-offset-2 hover:bg-fill-hover max-sm:min-h-11"
+        className="flex min-h-control w-full cursor-pointer items-start gap-2 px-3 py-1.5 text-left -outline-offset-2 hover:bg-fill-hover disabled:cursor-not-allowed disabled:hover:bg-transparent max-sm:min-h-11"
         aria-pressed={isChosen}
+        disabled={isOff}
         onClick={onPick}
         data-trigger-option=""
       >
         <span className="min-w-0 flex-1 text-label [overflow-wrap:anywhere]">
-          <bdi className="block text-foreground">{title}</bdi>
+          <bdi className={`block ${isOff ? 'text-secondary' : 'text-foreground'}`}>{title}</bdi>
           {more && <bdi className="block text-label-sm text-secondary">{more}</bdi>}
         </span>
         {isChosen && <Tick aria-hidden className="mt-0.5 size-4 shrink-0 text-accent" />}

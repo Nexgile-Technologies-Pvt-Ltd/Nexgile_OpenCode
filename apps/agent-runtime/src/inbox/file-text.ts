@@ -1,4 +1,5 @@
 /** A page and a file for a program as they are written (BLD-5), for whoever may open the file (`given-file.ts`): to look at before they leave, and what did not fit the shape of a file. */
+import { isAskedFor } from '@nexgile/agent-runtime/own-process'
 import type { FileRow } from '@nexgile/agent-runtime/store'
 import { cleanPage } from '@nexgile/agent-runtime/sheets'
 import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
@@ -7,7 +8,7 @@ import { shownPage } from '@nexgile/agent-spec/sheets'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
-import { bytesOf, fileLost } from './file-pages.ts'
+import { bytesOf, fileLost, lookedInto } from './file-pages.ts'
 import type { Found } from './given-file.ts'
 
 /** Characters. As many as somebody reads before they save the file. */
@@ -54,11 +55,12 @@ export async function textOf(runtime: Runtime, area: string, found: Found): Prom
     const begin = beginOf(text)
     return { kind, text: begin.text, isWhole: begin.isWhole && !isCut, page: null, misfits }
   }
-  const bytes = await bytesOf(runtime, area, found)
-  if (bytes === null) throw fileLost()
   // a character has at most four bytes
-  const isLong = kind !== 'html' && bytes.length > MOST * 4
-  const text = new TextDecoder().decode(isLong ? bytes.subarray(0, MOST * 4) : bytes)
+  const { text, isLong } = await lookedInto(runtime, area, found, true, async (given, isAll) => {
+    const size = isAskedFor(given) ? given.size : given.length
+    const end = kind === 'html' ? size : Math.min(size, MOST * 4)
+    return { text: new TextDecoder().decode(isAskedFor(given) ? await given.read(0, end) : given.subarray(0, end)), isLong: !isAll || end < size }
+  })
   const { text: begin, isWhole } = beginOf(kind === 'html' ? withoutPictures(text) : text)
   return { kind, text: begin, isWhole: isWhole && !isLong, page: kind === 'html' ? aboutPage(text) : null, misfits: null }
 }

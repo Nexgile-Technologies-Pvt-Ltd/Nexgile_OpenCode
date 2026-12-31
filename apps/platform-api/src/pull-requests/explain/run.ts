@@ -9,12 +9,12 @@ import { throughOutage, type OrgTx } from '@nexgile/db'
 import { PULL_REQUEST_EXPLANATION_PROBLEMS, type PullRequestExplanation, type PullRequestExplanationProblem } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { ModelRefused } from '../../wiki/model.ts'
+import { isKeptFrom, ModelRefused } from '../../wiki/model.ts'
 import type { PullRequestsEnv } from '../env.ts'
 import { problemOf, type Change, type PullRequestReader } from '../read.ts'
 import { repositoryById } from '../store.ts'
 import { explainedIn, saidView, stillThere } from './answer.ts'
-import { QUESTION_LIMITS, questionOf } from './question.ts'
+import { forModel, QUESTION_LIMITS, questionOf } from './question.ts'
 import { dropExplanation, holdExplanation, letExplanationGo, saveExplanation, type ExplanationRow, type HeldExplanation, type Spent } from './store.ts'
 
 export const EXPLAIN_JOB = 'pull_requests.explain'
@@ -83,9 +83,9 @@ async function write(env: PullRequestsEnv, reader: PullRequestReader, orgId: str
   const { files, groups } = await reader.differences(orgId, repository, number, headSha)
   // what the commits say helps, and is not worth to fail for
   const commits = await reader.commits(orgId, repository, number, headSha).then((c) => c.commits, () => [])
-  const question = questionOf({ title: request.title, body: request.body, headRef: request.headRef, baseRef: request.baseRef, commits }, files, groups)
-  if (!question) throw new Ends('nothing')
   const model = await env.models.of(orgId, null, { userId: held.askedBy, repositoryIds: [repositoryId] })
+  const question = questionOf({ title: request.title, body: request.body, headRef: request.headRef, baseRef: request.baseRef, commits }, forModel(files, (path) => model !== null && isKeptFrom(model, path)), groups)
+  if (!question) throw new Ends('nothing')
   if (!model) throw new Ends('no_model')
   try {
     const answer = await model.ask(question, { signal, maxTokens: QUESTION_LIMITS.answerTokens })

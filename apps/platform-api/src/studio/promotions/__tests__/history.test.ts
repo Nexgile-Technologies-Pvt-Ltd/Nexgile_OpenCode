@@ -1,28 +1,44 @@
 /**
  * What the branches of a project have of each other (BLD-9), with histories made by chance. The files of a version are a set of numbers here, one
  * for each change that somebody ever made. So what comes out of joining two of them can be compared with what the history says, change by change.
+ * Some changes also write at one place that all of them share. What stands there has to be of a change that is still there.
  */
-import { describe, expect, test } from 'bun:test'
-import { BranchHistory, type Edge, type Has, type Point, type Rest } from '../history.ts'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { BranchHistory, type Edge, type Has, type Part, type Point, type Rest } from '../history.ts'
 
-type Files = ReadonlySet<number>
+// the long histories take three seconds, and more on a busy machine
+setDefaultTimeout(60_000)
+
+/** `word`: the change that wrote what stands at the one place which all of them write. */
+interface Files {
+  all: ReadonlySet<number>
+  word: number
+}
 const chance = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
-const join = (base: Files, theirs: Files, mine: Files): Files => new Set([...new Set([...base, ...theirs, ...mine])].filter((x) => (theirs.has(x) === mine.has(x) ? theirs.has(x) : base.has(x) !== theirs.has(x) ? theirs.has(x) : mine.has(x))))
+type Side = 'base' | 'theirs' | 'mine'
+/** `take`: whose word stands there when both changed it. */
+const join = (base: Files, theirs: Files, mine: Files, take: () => Side): Files => ({
+  all: new Set([...new Set([...base.all, ...theirs.all, ...mine.all])].filter((x) => (theirs.all.has(x) === mine.all.has(x) ? theirs.all.has(x) : base.all.has(x) !== theirs.all.has(x) ? theirs.all.has(x) : mine.all.has(x)))),
+  word: theirs.word === mine.word || mine.word === base.word ? theirs.word : theirs.word === base.word ? mine.word : { base, theirs, mine }[take()].word,
+})
+const EMPTY: Files = { all: new Set(), word: -1 }
 
 class World {
-  versions: Files[][] = [[new Set(), new Set([0])]]
+  /** `side`: whose word a person takes. `writes`: whether a change also writes at the one place. */
+  constructor(private readonly side: () => Side, private readonly writes: () => boolean) {}
+  versions: Files[][] = [[EMPTY, { all: new Set([0]), word: 0 }]]
   edges: Edge[] = []
   /** Where each change was made. */
   made = new Map<number, Point>([[0, { branch: '0', version: 1 }]])
   get history(): BranchHistory { return new BranchHistory(this.edges) }
   files({ branch, version }: Point): Files { return this.versions[Number(branch)]![version]! }
   newest(branch: number): Point { return { branch: String(branch), version: this.versions[branch]!.length - 1 } }
-  should(of: Point): Files {
+  should(of: Point): ReadonlySet<number> {
     const has = this.history.has(of)
     return new Set([...this.made].filter(([, at]) => (has.get(at.branch) ?? 0) >= at.version).map(([change]) => change))
   }
@@ -30,36 +46,49 @@ class World {
     const change = this.made.size
     const { version } = this.newest(branch)
     this.made.set(change, { branch: String(branch), version: version + 1 })
-    this.versions[branch]!.push(new Set([...this.versions[branch]![version]!, change]))
+    const { all, word } = this.versions[branch]![version]!
+    this.versions[branch]!.push({ all: new Set([...all, change]), word: this.writes() ? change : word })
   }
   make(from: number): void {
     const at = this.newest(from)
     this.edges.push({ from: at.branch, s: at.version, to: String(this.versions.length), t: 1, undone: null, made: true })
-    this.versions.push([new Set(), this.files(at)])
+    this.versions.push([EMPTY, this.files(at)])
   }
   private as(of: Point, seen: Has): Files {
     let files = this.files(of)
     const { edges, ...rest } = this.history.toTakeOut(of, seen)
-    for (const { to, t } of edges) files = join(this.files({ branch: to, version: t }), files, this.files({ branch: to, version: t - 1 }))
-    return this.rest(files, rest)
+    for (const { to, t } of edges) files = join(this.files({ branch: to, version: t }), files, this.files({ branch: to, version: t - 1 }), () => 'theirs')
+    return this.said(this.rest(files, rest), [this.files(of)], of, this.history.has(of, seen), rest.back)
+  }
+  /** Where one of the others says something else, the last word that is still there counts. */
+  private said(files: Files, others: readonly Files[], of: Point, known: Has, again: readonly Part[] = []): Files {
+    if (others.every(({ word }) => word === files.word)) return files
+    const last = this.history.lastWords(of, known, (at) => ({ value: this.files(at).word, since: at.version }), again)
+    return { all: files.all, word: last?.value ?? files.word }
   }
   private rest(files: Files, { parts, back }: Rest): Files {
     const at = (branch: string, version: number): Files => this.files({ branch, version })
-    for (const { branch, after, upTo } of parts) for (let version = upTo; version > after; version--) if (!this.history.isJoint({ branch, version })) files = join(at(branch, version), files, at(branch, version - 1))
-    for (const { branch, after, upTo } of back) for (let version = after + 1; version <= upTo; version++) if (!this.history.isJoint({ branch, version })) files = join(at(branch, version - 1), files, at(branch, version))
+    for (const { branch, after, upTo } of parts) for (let version = upTo; version > after; version--) if (!this.history.isJoint({ branch, version })) files = join(at(branch, version), files, at(branch, version - 1), () => 'theirs')
+    for (const { branch, after, upTo } of back) for (let version = after + 1; version <= upTo; version++) if (!this.history.isJoint({ branch, version })) files = join(at(branch, version - 1), files, at(branch, version), () => 'theirs')
     return files
   }
   private base(a: Point, b: Point, seen: Has, depth = 0): Files {
     const [first, ...others] = this.history.basesOf(a, b, seen)
-    let files = first ? this.as(first, seen) : new Set<number>()
-    for (const other of others) files = join(depth > 6 ? new Set() : this.base(first!, other, seen, depth + 1), files, this.as(other, seen))
+    let files = first ? this.as(first, seen) : EMPTY
+    for (const other of others) files = join(depth > 6 ? EMPTY : this.base(first!, other, seen, depth + 1), files, this.as(other, seen), () => 'base')
     return files
   }
   /** `source` may be older than the newest version: somebody had to say yes first, and the branch went on meanwhile. */
   bring(source: Point, into: number): void {
     const target = this.newest(into)
     const seen = this.history.together(target, source)
-    const files = join(this.base(target, source, seen), this.as(target, seen), this.as(source, seen))
+    const base = this.base(target, source, seen)
+    const [theirs, mine] = [this.as(target, seen), this.as(source, seen)]
+    const sideOf = (of: Point, side: Files, other: Files): Files => {
+      const { edges, parts, back } = this.history.toTakeOut(of, seen)
+      return edges.length + parts.length + back.length === 0 ? side : this.said(side, [base, other], of, this.history.has(of, seen))
+    }
+    const files = join(base, sideOf(target, theirs, mine), sideOf(source, mine, theirs), this.side)
     this.versions[into]!.push(files)
     this.edges.push({ from: source.branch, s: source.version, to: target.branch, t: target.version + 1, undone: null, made: false })
   }
@@ -67,7 +96,11 @@ class World {
     if (this.history.laterWith(edge).length > 0) return false
     const now = this.newest(Number(edge.to))
     const at = (version: number) => this.files({ branch: edge.to, version })
-    this.versions[Number(edge.to)]!.push(this.rest(join(at(edge.t), this.files(now), at(edge.t - 1)), this.history.afterUndo(edge, now)))
+    const known = this.history.knownAfter(edge, now)
+    const [came, before] = [at(edge.t), at(edge.t - 1)]
+    const files = join(came, this.said(this.files(now), [came, before], now, known), this.said(before, [came, this.files(now)], { branch: edge.to, version: edge.t - 1 }, known), this.side)
+    const rest = this.history.afterUndo(edge, now)
+    this.versions[Number(edge.to)]!.push(this.said(this.rest(files, rest), [files], now, known, rest.back))
     edge.undone = now.version + 1
     return true
   }
@@ -83,9 +116,11 @@ test.each([
   for (let round = FROM; round < FROM + rounds * TIMES; round++) {
     const next = chance(round + 1)
     const below = (n: number): number => Math.floor(next() * n)
-    const world = new World()
+    const world = new World(() => (next() < 0.5 ? 'theirs' : 'mine'), () => next() < 0.5)
     const check = (now: Point): void => {
-      if (world.files(now).symmetricDifference(world.should(now)).size > 0) throw new Error(`round ${round}: ${JSON.stringify({ edges: world.edges, now, is: [...world.files(now)], should: [...world.should(now)] })}`)
+      const [{ all, word }, should] = [world.files(now), world.should(now)]
+      if (!should.has(word)) throw new Error(`round ${round}: the word of ${word}, which is gone: ${JSON.stringify({ edges: world.edges, now })}`)
+      if (all.symmetricDifference(should).size > 0) throw new Error(`round ${round}: ${JSON.stringify({ edges: world.edges, now, is: [...all], should: [...should] })}`)
     }
     for (let step = 4 + below(steps); step > 0; step--) {
       const [what, branch] = [below(11), below(world.versions.length)]

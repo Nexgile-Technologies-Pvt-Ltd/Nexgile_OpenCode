@@ -1,5 +1,6 @@
 /** What a person reads while a model still writes (CHT-2): nothing that an area hides shows, not for a moment and not in part, wherever the text is cut. */
 import { describe, expect, test } from 'bun:test'
+import { SECRET_PATTERNS } from '@nexgile/agent-spec/secrets'
 import { CONTENT_MEANINGS, type ContentShape, type ModelAnswer, USUAL_SHAPES } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, judgedCheck, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../index.ts'
 import { brokenAt } from '../harm/__tests__/ways-to-write.ts'
@@ -7,6 +8,8 @@ import { scriptedJudge } from '../judged/__tests__/scripted-judge.ts'
 import { chosenTexts } from './chosen-texts.ts'
 import { MORE_FORMS, numberSamples } from './number-samples.ts'
 import { Maker, randomFrom, testSet } from './test-set.ts'
+import { WIDE_SHAPES } from '../find.ts'
+import { MORE_PATTERNS } from '../find-more.ts'
 import { openAt, unfinished } from '../unfinished.ts'
 
 const AT = { areaId: 'finance', caseId: 'chat-1' }
@@ -244,6 +247,25 @@ describe('a pattern whose text goes on', () => {
   ])('%s in "%s"', (pattern, text, wanted) => {
     expect(openAt(unfinished(pattern), text, 0)).toBe(wanted)
   })
+
+  test('where a pattern says that no try is worth it, a try finds nothing', () => {
+    const patterns = [...Object.values(WIDE_SHAPES).flat(), ...SECRET_PATTERNS, ...MORE_PATTERNS.map(({ pattern }) => pattern)].map(unfinished)
+    const make = new Maker(randomFrom(Number(process.env.SEED ?? 1984)))
+    const values = [
+      ...numberSamples(make, 1).map(({ text }) => text), ...testSet().slice(0, 200).map(({ text }) => text.slice(0, 60)), CARD, IBAN, 'ana at example dot org', 'ana [at] example.org', 'ana.12@example.org', `sk-ant-${make.chars(40)}`,
+      'Bearer eyJhbGciOi.eyJzdWIi', 'half past ten', 'twenty-first of May', '1990年3月12日', '10:30 pm', 'her age, 42', 'in May 2020', '192.168.0.1', 'tel=%2B4930123', '😀', '\u0301', '\u00a0', '\u3000', '\n', '| ', '**', '-', '/', ',',
+    ]
+    let found = 0
+    for (let n = 0; n < 400; n++) {
+      const text = Array.from({ length: make.int(1, 6) }, () => make.pick(values).slice(0, make.int(1, 60)) + make.pick(['', ' ', ' ', '\n', ', '])).join('').toWellFormed()
+      for (const pattern of patterns) {
+        const at = openAt(pattern, text, 0)
+        if (at < text.length) found++
+        expect(at, `${pattern.whole.source} in ${JSON.stringify(text)}`).toBe(openAt({ whole: pattern.whole, start: null, isInWord: false }, text, 0))
+      }
+    }
+    expect(found).toBeGreaterThan(1_000)
+  }, 60_000)
 })
 
 test('a long answer is looked at in some milliseconds, whatever stands in it', async () => {

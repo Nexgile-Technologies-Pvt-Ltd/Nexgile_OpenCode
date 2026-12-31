@@ -291,10 +291,10 @@ function sized(path: string, bytes: number): string {
 }
 
 describe('THR-19: the limits, in the Coding Agent\'s words', () => {
-  it('refuses a file over 480 MB and a pick over 2 GB, copying nothing', () => {
+  it('refuses a file over 1 GB and a pick over 2 GB, copying nothing', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
-    const big = sized(join(outside, 'big.bin'), 480 * 1024 * 1024 + 1);
-    expect(() => addProjectLibraryFiles(workspaceRoot, slug, [big])).toThrow(`${big} is larger than 480 MB, the most one file can be.`);
+    const big = sized(join(outside, 'big.bin'), 1024 * 1024 * 1024 + 1);
+    expect(() => addProjectLibraryFiles(workspaceRoot, slug, [big])).toThrow(`${big} is larger than 1 GB, the most one file can be.`);
     const parts = Array.from({ length: 5 }, (_, i) => sized(join(outside, `part${i}.bin`), 450 * 1024 * 1024));
     expect(() => addProjectLibraryFiles(workspaceRoot, slug, parts)).toThrow('These files come to more than 2 GB, the most one pick can be.');
     expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
@@ -371,13 +371,13 @@ describe('THR-19: files a thread delivers', () => {
     expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(1);
   });
 
-  it('skips a file outside where the thread works, a link, a folder and one over 480 MB', () => {
+  it('skips a file outside where the thread works, a link, a folder and one over 1 GB', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
     const work = join(tempDir, 'worktree');
     const secret = write(join(outside, 'secret.txt'), 'x');
     mkdirSync(join(work, 'dir'), { recursive: true });
     symlinkSync(secret, join(work, 'link.txt'));
-    sized(join(work, 'huge.bin'), 480 * 1024 * 1024 + 1);
+    sized(join(work, 'huge.bin'), 1024 * 1024 * 1024 + 1);
     const result = saveThreadDeliveriesToLibrary(workspaceRoot, slug, {
       threadId: 'thr_aaa', threadTitle: 'T', where: work, files: [secret, '../outside/secret.txt', 'link.txt', 'dir', 'huge.bin', 'missing.txt'],
     });
@@ -385,7 +385,7 @@ describe('THR-19: files a thread delivers', () => {
     // The two names of the secret are one file, skipped once.
     expect(result.skipped.map(s => s.reason)).toEqual([
       'it is not where the thread works', 'it is not a file', 'it is not a file',
-      `${join(work, 'huge.bin')} is larger than 480 MB, the most one file can be.`, 'it is not a file',
+      `${join(work, 'huge.bin')} is larger than 1 GB, the most one file can be.`, 'it is not a file',
     ]);
     expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
   });

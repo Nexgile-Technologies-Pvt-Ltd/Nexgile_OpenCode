@@ -265,7 +265,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
-| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about. A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
+| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about; or, while nothing of a feature is built, its page has [another rule than when its design was written](features.md#how-a-feature-works-inside). A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
 | **N work items were begun with other words** | work items of the spec that somebody began, or finished, name requirements that [say something else since](work-items.md#when-a-requirement-changes) | **Open SHOP-4**, or **See the items** for the list of them; there **It still fits** or a new state settles each |
 | **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked. Cases without an answer keep it from nothing: the card says how many there are | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
@@ -319,6 +319,11 @@ The writing agent then closes what they found, with a new criterion, with the wo
 the first reader looks again at what is new. A rule of the page that holds for everything ("of two changes the first is saved") answers its case for each requirement.
 That happens three times at most.
 
+Last, on a page of a feature that is still a card, the agent holds each criterion that names a source against all sources once more. A writer goes one step further than the
+source in about one of five without saying so: the brief says "reminded after three working days", and the criterion says from which day they count. Such a criterion
+stays as it is and keeps its source, and is marked as **concluded**, with what the sources say and what they leave open. So a person sees what is still theirs to decide. A
+criterion that this check wrote because it follows from another one of the page says that too. What a person decided is not looked at.
+
 **What becomes of it.**
 
 - On a card of the chat the new criteria stand in the text of the page. In a document they are suggestions; nothing that a person wrote is changed.
@@ -355,8 +360,9 @@ That happens three times at most.
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
 writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
 requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
-did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
-limit was reached, says why, and what it did not look at can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
+did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
+which it waits for a free place on the machine of the workspace, because the agents of a long run write there, does not count, up to 20 minutes. A check that ended early,
+for example because the day's limit was reached or its time was over, says why, and what it did not look at, and the gaps that it did not come to, can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
 when the check never began because the budget of a run was used up, and [the report](recovery-runs.md#the-report) names these pages under **What is missing**.
 
 When the server that works on a check is killed, another one goes on with it after about two minutes, from the last step that was kept: nothing is written twice,

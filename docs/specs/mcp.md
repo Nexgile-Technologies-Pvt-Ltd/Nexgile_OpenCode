@@ -1889,7 +1889,7 @@ they are gone. One of somebody else, of another document, or that was decided re
 (`invalid_input`), and nothing is withdrawn; one that is withdrawn already is passed over. DBR-2: a source may name one value of a [configuration table](#read_config_tables) in place of a file (`cell`: the `table`, its `system` when several
 have the name, the `row` by its key columns, the `column` and the `value`): a table, a row or a value that is not there refuses the
 call. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
-place of `fileId` and `quote`. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
+place of `fileId` and `quote`. TRC-1: `sources` (up to 200, not with `delete`) says which sentence of
 which file the text rests on ([sources.md](sources.md)): `anchor`, the place as the document will have it (a criterion's
 or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a file attached to the chat, `section`, the
 heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
@@ -3166,6 +3166,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   and a requirement whose cases all have an answer is left alone, however short it is. One with fewer than eight criteria and more than three reasons is
   named once with the cases that it leaves out. Without `cases` it asks for them. A page is never refused over
   how the cases are written down, and nothing of it is kept (`specs/agent-chat/said-cases.ts`). Some descriptions are shorter; they say the same.
+  Since 31 December the answer also names the cases for which the named criterion cannot be the answer (one that only holds a day, for the form and the
+  language of dates; one without a field or a button, for these), and those that a question is said to ask while the page has none at the requirement.
   `suggest_spec_change` takes the same field and answers the same way for requirements that it brings into a page that exists; the descriptions of its
   `insteadOf` and `answersThread` say what they said in fewer words.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or

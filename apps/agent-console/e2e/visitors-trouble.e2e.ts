@@ -88,6 +88,8 @@ test('closed by an administrator: whoever comes now finds no button, and an open
   try {
     await write(talk, 'Still there?')
     await expect(talk.getByRole('alert')).toContainText('This agent is not here any more.')
+    // whoever walks through the page with a screen reader does not read that it still writes
+    await expect(talk.getByRole('status')).not.toContainText('The program writes.')
     await expect(talk.getByRole('alert')).toContainText(OTHER_WAY)
     // a browser that has the script keeps it for a minute, and its window says the same
     await fresh.goto(`${bench.shop}/lamps`)

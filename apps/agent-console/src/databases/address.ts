@@ -2,6 +2,9 @@
 import { onePath } from '../connections/address.ts'
 import { areaPath } from '../state/address.ts'
 
-/** Null: a new one. */
-export const databasePath = (area: string, name: string | null, system: string | null = null): string =>
-  name === null ? `${areaPath(area, 'connections', 'new-database')}${system === null ? '' : `?${new URLSearchParams({ system })}`}` : onePath(area, name)
+/** `name` null: a new one. Then a release can say what it calls it, and to which page somebody goes on (`cameFrom`). */
+export const databasePath = (area: string, name: string | null, system: string | null = null, { name: wanted, back }: { name?: string | null; back?: string | null } = {}): string => {
+  if (name !== null) return onePath(area, name, '', back)
+  const query = new URLSearchParams({ ...(system !== null && { system }), ...(wanted && { name: wanted }), ...(back && { back }) })
+  return `${areaPath(area, 'connections', 'new-database')}${query.size === 0 ? '' : `?${query}`}`
+}

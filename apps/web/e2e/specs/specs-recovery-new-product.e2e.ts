@@ -15,6 +15,7 @@ import { BRIEF, MINUTES } from '../../../platform-api/src/specs/recovery/__tests
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
+import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { uploadFile } from './support/meeting.ts'
 import { IN_ONE_GO, newProductModel, type NewProductScript } from './support/new-product.ts'
@@ -186,8 +187,13 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await fits(owner, 'the page of the run')
     await numbersFill(owner)
     await expect.poll(() => script.asked.length, { timeout: 60_000 }).toBe(1)
-    // whoever looks for the features meanwhile finds the way back
-    await openShown(owner, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, owner.locator('[data-whole-product="see"]'))
+    // whoever looks for the pages meanwhile is told that they are being written, and finds the way back
+    for (const place of ['requirements', 'features']) {
+      await openShown(owner, team, `${specsPaths.project(team.orgSlug, KEY)}/${place}`, owner.locator('main [data-whole-product]'))
+      await expect(owner.getByRole('heading', { name: en('specs.wholeProduct.underWayTitle') })).toBeVisible()
+      await expect(owner.getByText(en('specs.wholeProduct.underWaySays'))).toBeVisible()
+    }
+    await expect(owner.locator('[data-whole-product]')).toHaveAttribute('data-whole-product', 'see')
     await owner.locator('[data-whole-product]').click()
     await expect(board(owner)).toBeVisible({ timeout: 30_000 })
     open()

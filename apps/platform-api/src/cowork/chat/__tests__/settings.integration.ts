@@ -75,7 +75,7 @@ describe('a program', () => {
       expect([path, (await W.api(null, method, path, body)).status]).toEqual([path, 401])
     }
     // a token of a person or of a service opens none of it, whatever it may do elsewhere
-    const scopes = API_TOKEN_SCOPES.filter(({ scope, minRole }) => minRole !== 'owner' && scope !== 'directory:sync').map(({ scope }) => scope)
+    const scopes = API_TOKEN_SCOPES.filter(({ minRole, madeElsewhere, mostDays }) => minRole !== 'owner' && !madeElsewhere && mostDays === undefined).map(({ scope }) => scope)
     const own = await W.api(P.admin, 'POST', '/me/api-tokens', { name: 'everything', scopes })
     const service = await W.api(P.admin, 'POST', '/api-tokens', { name: 'service', role: 'admin', scopes: ['org:read', 'workspaces:write'] })
     for (const { body } of [own, service]) {

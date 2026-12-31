@@ -61,6 +61,8 @@ areas:
 
 **3. Try it.** `try-read --connection web.yaml` asks the search once with your key, and `--read` shows what a read of a package gives.
 
+The page **Sealed box and computers** of the Console has a card **Search in the web** for the same. Choose the service, write a question, and press **Try it**. It shows what the service finds on the allowed sites, and beside it the answer of a service that answers questions itself. **News**, **Pictures** and **Videos** search with the same words. A try goes the way of every search of a package: what must not leave the area is refused, the limits hold, and the try stands in the record. So it needs an area [for tests](runtime.md#settings) and a connection with `test: true`, and the role builder, operator or administrator.
+
 The Runtime has to reach the service that searches and every site on the list, over `https:`. The proxy and the certificates of the setting [`network`](runtime.md#settings) hold for all of them. When the sites of the internet have a proxy of their own, name it there: `otherProxies: [{ hosts: [.example.com], proxy: "http://filter.example.com:3128" }]`.
 
 ## What a package writes

@@ -659,6 +659,26 @@ describe('a project that is there already', () => {
       expect((await sources()).at(-1)).toEqual(['Welcome.md', 'not_read', 'waiting'])
     })
 
+    test('WLK-1: what people added is in another language than the documents of the project: the start says which, by the files, and without any by what was written for the product', async () => {
+      const s = await scene()
+      const said = async () => (({ language, sourcesLanguage }) => [language, sourcesLanguage ?? null])((await startOf(s)).start!)
+      expect(await said(), 'nobody can tell').toEqual(['en', null])
+      await w.t.admin`update spec_projects set description = 'Die Kunden bestellen das Brot am Tag vorher und holen es mit einer Nummer ab.' where id = ${s.projectId}`
+      expect(await said()).toEqual(['en', 'de'])
+      const file = await paper(s, 'Brief.md', 'Customers order the bread the day before.')
+      const inLanguage = (code: string) => w.t.admin`update knowledge_files set languages = array[${code}] where id = ${file}`
+      await inLanguage('en')
+      expect(await said()).toEqual(['en', null])
+      await inLanguage('fr')
+      expect(await said()).toEqual(['en', 'fr'])
+      // no document can be written in it, so there is nothing to offer
+      await inLanguage('es')
+      expect(await said()).toEqual(['en', null])
+      await inLanguage('de')
+      await w.t.admin`update spec_projects set settings = jsonb_set(settings, '{requirementsStandard}', '{"language":"de"}'::jsonb) where id = ${s.projectId}`
+      expect(await said()).toEqual(['de', null])
+    })
+
     test('a document and a source that are left out: no agent is given a word of them, the tree says why, and a newer version is left out too', async () => {
       const s = await scene(APP)
       const [stays, out] = [await paper(s, 'Handbook.md', 'Customers send an order back within 14 days.'), await paper(s, 'Old plan.md', `An old plan about ${SECRET}.`)]
@@ -929,6 +949,37 @@ describe('a second run says only what is new (WLK-3)', () => {
     expect(requests.map((r) => JSON.stringify(r)).join('\n')).not.toMatch(/What the pages know already|told on P/)
   })
 
+  test('what the guide and the code said differently when the page was written is known: no line of the report, until one of them changes', async () => {
+    const { s, pages } = await wroteOnce()
+    // the agent of the tree sees whose page the returns are
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      if (asked.step !== 'tree') return undefined
+      const isOrders = (p: { name: string }) => p.name === 'Orders'
+      return makesTree({ ...asked, pages: asked.pages.filter((p) => !isOrders(p)) }, { 'ORD-RET': { page: asked.pages.find(isOrders)!.key } })
+    }
+    const GUIDE = 'The guide says 14 days'
+    const later = async (body: object = {}) => {
+      const id = await readAll(s, body)
+      const back = byCode(await treeOf(id)).get('ORD-RET') ?? (await treeOf(id)).features.find((f) => f.documentId === pages.ORD)!
+      expect(back).toMatchObject({ documentId: pages.ORD, differences: [{ kind: 'differs', text: expect.stringContaining(GUIDE) }] })
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/report`), RecoveryReport)
+      await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
+      return [back.differences[0]!.known ?? false, report.lines.filter((l) => l.title.includes(GUIDE)).length]
+    }
+    expect(await later()).toEqual([true, 0])
+    // something else of the feature is new, and neither of the two sides
+    await push(OWN, { 'src/orders/gift.ts': 'export const gift = 1\n' })
+    expect(await later()).toEqual([true, 0])
+    // everything is asked again
+    expect(await later({ withCovered: true })).toEqual([false, 1])
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    expect(await later()).toEqual([false, 1])
+    await fill(OWN, { ...SHOP[SERVICE], 'README.md': `${SHOP[SERVICE]['README.md']}\nWrite to us first.\n` })
+    expect(await later()).toEqual([false, 1])
+  })
+
   test('nothing is left out of a first run, of one that takes everything again, when the page is gone, and when nobody can say what changed', async () => {
     const { s, first, pages } = await wroteOnce()
     expect(Object.values(seen(await treeOf(first)))).toEqual(['in', 'in', 'in', 'in', 'in'])
@@ -1015,6 +1066,49 @@ describe('a second run says only what is new (WLK-3)', () => {
     // and since the run that read it, a file of it changed
     await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
     expect((await later({}, 'stopped')).tree).toEqual({ ...all, ORD: 'in', 'ORD-RET': 'in' })
+  })
+
+  test('what a person left out of the last tree stays out with their reason, in every run after it, until they take it back or its code changes', async () => {
+    const { s, first } = await wroteOnce()
+    // with the feature above it went the one below, which has no reason of its own
+    await w.t.admin`update recovery_features set state = 'left_out', document_id = null, changed = '{left_out}', changed_by = 'person', reason = case code when 'ORD' then 'The shop next door sells.' end,
+      left_with = case code when 'ORD' then null else (select id from recovery_features where run_id = ${first} and code = 'ORD') end where run_id = ${first} and code like 'ORD%'`
+    await w.t.admin`update spec_documents set deleted_at = now() where title = 'Orders' and project_id = ${s.projectId}`
+    const later = async () => {
+      const id = await readAll(s)
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      return { id, ...ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree) }
+    }
+    const orders = (tree: Awaited<ReturnType<typeof later>>) => tree.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state, f.reason, f.changed, f.changedBy, tree.features.find((x) => x.id === f.leftWith)?.code])
+    const out: ReturnType<typeof orders> = [['ORD', 'left_out', 'The shop next door sells.', ['left_out'], 'person', undefined], ['ORD-PAY', 'left_out', null, ['left_out'], 'person', 'ORD'], ['ORD-RET', 'left_out', null, ['left_out'], 'person', 'ORD']]
+    const second = await later()
+    expect(orders(second).toSorted()).toEqual(out)
+    expect(second.features.find((f) => f.code === 'CAT')).toMatchObject({ state: 'left_out', reason: 'Catalogue', changed: [] })
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${second.id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'person')).toMatchObject([{ text: 'The shop next door sells.' }])
+    // the run after that asks the one before it, and finds the same
+    expect(orders(await later()).toSorted()).toEqual(out)
+    // the code of the returns is another one: they are asked about again, with the feature that holds them
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    const changed = await later()
+    expect(Object.fromEntries(changed.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state]))).toEqual({ ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'left_out' })
+  })
+
+  test('what was a shared part of a run is known in every run after it, also when each of them calls it a feature, until its code changes', async () => {
+    const { s, first } = await wroteOnce()
+    await w.t.admin`update recovery_runs r set tree = jsonb_set(r.tree, '{shared}', jsonb_build_array(jsonb_build_object('name', 'Payments', 'places', f.places, 'usedBy', '[]'::jsonb)))
+      from recovery_features f where r.id = ${first} and f.run_id = r.id and f.code = 'ORD-PAY'`
+    await w.t.admin`delete from recovery_features where run_id = ${first} and code = 'ORD-PAY'`
+    // and no page names a line of it
+    await w.t.admin`delete from requirement_source_code where project_id = ${s.projectId} and path like 'src/payments/%'`
+    const later = async () => {
+      const id = await readAll(s)
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      return byCode(await treeOf(id)).get('ORD-PAY')
+    }
+    for (let i = 0; i < 3; i++) expect(await later()).toMatchObject({ state: 'left_out', reason: null, changed: [], changedBy: null })
+    await push(OWN, { 'src/payments/charge.ts': 'export const TRIES = 9\n' })
+    expect(await later()).toMatchObject({ state: 'in' })
   })
 
   test('a document that came after the last run keeps the feature that it speaks of', async () => {
@@ -1229,6 +1323,24 @@ describe('what the agents get wrong', () => {
     expect(Object.values(placesOf(s, await treeOf(id), shopOf(SERVICE))).filter((x) => / places/.test(x))).toEqual([])
   })
 
+  test('after a try that failed it says until when nothing starts, and goes on by itself', async () => {
+    const s = await scene(SERVICE)
+    script = () => ({ ok: false, error: 'turn_failed', reply: undefined })
+    const id = await created(s, { budgetUsd: 100 })
+    await settle()
+    const rests = await get(s, id)
+    expect(rests).toMatchObject({ state: 'reading', noMachine: false })
+    expect(Date.parse(rests.restsUntil!)).toBeGreaterThan(w.clock.now)
+    const asked = requests.length
+    await settle()
+    expect(requests).toHaveLength(asked)
+    // it goes on by itself, and says so no longer
+    script = () => undefined
+    await settleLater()
+    const read = await get(s, id)
+    expect([read.state, read.restsUntil]).toEqual(['planned', undefined])
+  })
+
   test('five in a row that fail: the run waits for a person, and goes on where it was', async () => {
     const s = await scene(SERVICE, WEB, APP)
     limit.orgConcurrentJobs = 2
@@ -1304,6 +1416,22 @@ describe('going on', () => {
     ok(await act(s, id, 'continue'), RecoveryRun)
     await settleLater()
     expect(await get(s, id)).toMatchObject({ state: 'planned', budgetUsd: 10, spentUsd: 2.25 })
+  })
+
+  test('an agent whose machine is lost before it says what it cost: the run goes on, and counts three times its dearest part for it (WLK)', async () => {
+    const s = await scene(SERVICE, WEB, APP)
+    limit.orgConcurrentJobs = 1
+    // with its limit counted, the second answer would take all that the run has left
+    script = (_, nth) => {
+      if (nth !== 1) return undefined
+      setTimeout(() => runner.end('specs:agentJobFinished'), 1)
+      return { jobId: 'nobody hears this one' }
+    }
+    const id = await readAll(s, { budgetUsd: 5 })
+    await settleLater()
+    const run = await get(s, id)
+    expect(run).toMatchObject({ state: 'planned', pause: null })
+    expect(run.spentUsd).toBe(0.25 * (requests.length - 1) + 0.75)
   })
 
   test('without a budget a reading has a limit of its own', async () => {
@@ -1682,6 +1810,9 @@ describe('a product without code', () => {
     await settleLater()
     const done = await get(s, first.id)
     expect([done.state, done.isNew, done.repositories, planned()]).toEqual(['planned', true, [], ['read', 'tree', 'compare']])
+    // WLK-1: the page of the run names all that was read, and not only the files of Knowledge
+    const reads = ok(await app.call(P.editor, 'GET', `${s.runs}/${first.id}/sources`), RecoverySources)
+    expect([reads.written.map((x) => x.kind), reads.files.map((f) => f.name).toSorted()]).toEqual([['description'], ['Brief.md', 'Minutes.md']])
 
     const t = await treeIn(s, first.id)
     expect(t.features.map((f) => [f.code, f.sources.map((x) => x.kind === 'description' ? 'description' : x.title), f.later ?? false, f.idea ?? null, f.requirements, f.files])).toEqual([

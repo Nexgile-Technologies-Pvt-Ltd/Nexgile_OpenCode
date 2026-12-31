@@ -443,6 +443,22 @@ describe('what an answer says is a source', () => {
     expect(list.filter((s) => s.kind === 'statement').map((s) => [s.anchor, s.quote, s.headingPath, (s.said as { byName: string }).byName])).toEqual([['REQ-INV-001', 'Two different people, always', [APPROVES.question], expect.stringMatching(/./)]])
   })
 
+  test('WLK-1: what somebody writes in a chat of theirs is one too; not what an automation or a long run says in their name, and not what somebody else writes', async () => {
+    const { projectId, chatId } = await asked()
+    const messageId = await send(chatId, { text: 'I changed my mind: the clerk must also be able to name a deputy. Change the pages. GEHEIM-4711' })
+    const agent = await writer(projectId, chatId, messageId)
+    const theirs = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${theirs}, ${A}, ${projectId}, ${P.other.userId}, 'Chat', now(), now())`
+    await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, seq, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${theirs}, 'person', 'Nobody but the owner names a deputy.', 'done', 1, now())`
+    const propose = async (quote: string) => refusal(await agent.call('propose_document', rests({ quote })))
+    expect(await propose('Nobody but the owner names a deputy.')).toBe('source_refused')
+    const own = 'the clerk must also be able to name a deputy'
+    await w.t.admin`update spec_agent_chats set automation_message_id = ${Bun.randomUUIDv7()} where id = ${chatId}`
+    expect(await propose(own)).toBe('source_refused')
+    await w.t.admin`update spec_agent_chats set automation_message_id = null where id = ${chatId}`
+    expect(await propose(own)).toBeNull()
+  })
+
   test('an answer that was changed, one that is none, and one of somebody else are no source', async () => {
     const { projectId, chatId, cardId } = await asked([APPROVES, ARRIVE])
     await end(await send(chatId, { answers: { messageId: cardId, answers: [{ questionId: 'q1', optionId: 'a' }, { questionId: 'q2', as: 'decide' }] } }))

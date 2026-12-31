@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { CODE_FINDING_LIMITS, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS } from './code-findings.ts'
+import { CODE_FINDING_LIMITS, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, FindingArea } from './code-findings.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** `pipeline`: files in the SARIF format among the results of a pipeline at GitHub or GitLab. */
@@ -45,6 +45,8 @@ export const FINDING_SOURCE_LIMITS = {
   /** Groups that are offered, and packages that one names. */
   groups: 50,
   packages: 200,
+  /** Files that one pull request of `CODE_QUALITY_AREAS` changes at the most. */
+  smallFiles: 5,
   /** Starts that are shown, and pull requests of one. */
   batches: 20,
   pieces: 100,
@@ -185,6 +187,8 @@ export const RepairGroupsQuery = z.strictObject({
   /** No more pull requests than this: the worst first. */
   most: z.coerce.number().int().min(1).max(L.pieces).default(L.pieces),
   key: z.string().min(1).max(400).optional(),
+  /** What one of the other searches found (`CODE_QUALITY_AREAS`). Left out: what is about security. */
+  area: FindingArea.optional(),
 })
 export const RepairGroups = z.strictObject({
   items: z.array(RepairGroup).max(L.groups),
@@ -258,7 +262,7 @@ export const FINDING_SOURCE_ROUTES = {
     id: 'security.sources.project', method: 'PUT', path: `${PATH}/sources/:sourceId/projects/:projectId`, params: z.strictObject({ orgId: Id, sourceId: Id, projectId: Id }), body: SetFindingSourceProjectBody, response: FindingSourceProject, ...manage,
   }),
   'security.batches.offer': defineRoute({ id: 'security.batches.offer', method: 'GET', path: `${PATH}/repair-groups`, params: OrgParams, query: RepairGroupsQuery, response: RepairGroups, ...read }),
-  'security.batches.list': defineRoute({ id: 'security.batches.list', method: 'GET', path: `${PATH}/batches`, params: OrgParams, response: RepairBatches, ...read }),
+  'security.batches.list': defineRoute({ id: 'security.batches.list', method: 'GET', path: `${PATH}/batches`, params: OrgParams, query: z.strictObject({ area: FindingArea.optional() }), response: RepairBatches, ...read }),
   'security.batches.start': defineRoute({ id: 'security.batches.start', method: 'POST', path: `${PATH}/batches`, params: OrgParams, body: StartRepairBatchBody, response: RepairBatch, status: 202, auth: 'session', scope: 'org', idempotency: 'supported' }),
   'security.batches.stop': defineRoute({ id: 'security.batches.stop', method: 'POST', path: `${PATH}/batches/:batchId/stop`, params: z.strictObject({ orgId: Id, batchId: Id }), response: RepairBatch, ...write }),
 } as const

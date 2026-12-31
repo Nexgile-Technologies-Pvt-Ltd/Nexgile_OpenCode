@@ -50,9 +50,9 @@ export function Refused({ error, problemOf = rulesProblem, stays = false }: { er
 export const placeOf = (edit: NonNullable<CardProps['edit']>, name: string, of = ''): string => `rules.${name}.${edit.orgId}.${of}`
 
 /** A dialog that changes one part of the rules. `press`: the words of its button, when the change does not go into the draft. `change`: null when something is wrong with it, and then the dialog has said so. `forget`: of its texts, when they are saved or taken back. */
-export function ChangeDialog<T = Change>({ name, title, about, wide = 'lg', press, save, change, forget, onClose, children }: { name: string; title: string; about?: ReactNode; wide?: boolean | 'lg' | 'xl'; press?: string; save(change: T): Promise<void>; change(): T | null; forget?(): void; onClose(): void; children: ReactNode }) {
+export function ChangeDialog<T = Change>({ name, title, about, wide = 'lg', press, save, change, forget, problemOf = rulesProblem, onClose, children }: { name: string; title: string; about?: ReactNode; wide?: boolean | 'lg' | 'xl'; press?: string; save(change: T): Promise<void>; change(): T | null; forget?(): void; problemOf?: ProblemOf; onClose(): void; children: ReactNode }) {
   const { t } = useTranslation()
-  const { busy, error, run } = useStep(undefined, rulesProblem)
+  const { busy, error, run } = useStep(undefined, problemOf)
   const close = () => { forget?.(); onClose() }
   return (
     <SettingsDialog
@@ -64,7 +64,7 @@ export function ChangeDialog<T = Change>({ name, title, about, wide = 'lg', pres
       actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rules-save="">{busy ? t('studio.contentRules.saving') : press ?? t('studio.contentRules.saveInDraft')}</PrimaryButton></>}
     >
       {children}
-      <Refused error={error} />
+      <Refused error={error} problemOf={problemOf} />
     </SettingsDialog>
   )
 }

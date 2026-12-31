@@ -12,10 +12,14 @@
  * the hits; an empty list is `empty`. Every hit's text passes `redactSecretsInText` here too (the runner masks them
  * already): hits go into prompts, so to the organisation's model provider.
  *
+ * `searchCodeAcross` asks the platform's own index for the repositories that this had no answer for, where there is one
+ * (WIS-1, `hosted/search/for-projects.ts`).
+ *
  * Logged `code_index.search` (result, hits, duration_ms; never the query or a path) and counted in
  * `code_index_search_total{result}` and `code_index_search_seconds`.
  */
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import type { CodebaseSearchHit } from '@nexgile/shared/codebase-index'
 import { RULES_LANGUAGES, type RulesLanguage } from '@nexgile/shared/codebase-index/readers'
 import { CODE_INDEX_LIMITS, type CodeIndexRepoStatus, type CodeIndexSearchResult } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -50,6 +54,15 @@ export interface SearchCodeInput {
   maxChars?: number
   /** Whom the runner call acts for (the person whose job asks); the automation `code-index` otherwise. */
   actingFor?: PlatformCallActingFor
+}
+
+export interface SearchCodeAcross extends Omit<SearchCodeInput, 'repository' | 'workspaceId'> {
+  workspaceId: string | null
+  /** The Specs project that asks; its repositories may be on the platform (WIS-1). */
+  projectId?: string
+  repositories: readonly string[]
+  maxHits: number
+  maxChars: number
 }
 
 const PATH_MAX = 1_024
@@ -147,22 +160,23 @@ function relatedOf(raw: unknown): string[] {
 /**
  * Searches several repositories of one workspace and keeps the best hits in all: at most `maxHits` and `maxChars`
  * characters of text (SAG-01: 5 and 6,000), in the order of each repository's hits, repositories taken in turn. Null
- * when every repository answered null (nothing to use), so the caller can tell "no index" from "no hit".
+ * when every repository answered null (nothing to use), so the caller can tell "no index" from "no hit". `elsewhere`
+ * answers for the repositories that the workspace does not, or for all without one (`workspaceId` null).
  */
-export async function searchCodeAcross(
-  env: CodeIndexEnv,
-  input: Omit<SearchCodeInput, 'repository'> & { repositories: readonly string[]; maxHits: number; maxChars: number },
-): Promise<CodeSnippet[] | null> {
-  const lists: CodeSnippet[][] = []
-  let any = false
-  for (const repository of input.repositories) {
-    const hits = await searchCode(env, { ...input, repository })
-    if (hits) {
-      any = true
-      lists.push(hits)
+export async function searchCodeAcross(env: CodeIndexEnv, input: SearchCodeAcross, elsewhere?: (repositories: string[]) => Promise<ReadonlyMap<string, readonly CodebaseSearchHit[]>>): Promise<CodeSnippet[] | null> {
+  const { workspaceId, repositories, ...asked } = input
+  const lists = new Map<string, CodeSnippet[]>()
+  if (workspaceId !== null) {
+    for (const repository of repositories) {
+      const hits = await searchCode(env, { ...asked, workspaceId, repository })
+      if (hits) lists.set(repository, hits)
     }
   }
-  return any ? mergeSnippets(lists, input.maxHits, input.maxChars) : null
+  const left = repositories.filter((repository) => !lists.has(repository))
+  if (left.length > 0 && elsewhere && env.enabled(input.orgId) && input.query.trim()) {
+    for (const [repository, hits] of await elsewhere(left)) lists.set(repository, snippetsOf(repository, { hits: [...hits] }))
+  }
+  return lists.size > 0 ? mergeSnippets(repositories.flatMap((r) => (lists.has(r) ? [lists.get(r)!] : [])), input.maxHits, input.maxChars) : null
 }
 
 /**

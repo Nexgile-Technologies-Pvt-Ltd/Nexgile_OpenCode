@@ -36,9 +36,31 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isKeyMadeThere(app, way as SignInWay))) : []),
   }
 }
+
+/** What a release does in a system that the area does not have yet, and whose account it wants. */
+export interface Needed {
+  access: string | null
+  actions: readonly string[]
+  starts: readonly string[]
+}
+export function neededIn(query: URLSearchParams): Needed | null {
+  const listOf = (name: string): string[] => (query.get(name) ?? '').split(',').filter((id) => id !== '')
+  const needed = { access: query.get('access'), actions: listOf('actions'), starts: listOf('starts') }
+  return needed.actions.length + needed.starts.length > 0 ? needed : null
+}
+/** An agent with an account of its own begins with the one for the area, where an administrator agrees once. */
+function wayFor({ signIn }: Form, usual: string, access: string | null): string {
+  const ways = signIn.map(({ way }) => way)
+  if (access === 'person') return ways.includes('person') ? 'person' : usual
+  return access === 'itself' && usual === 'person' ? (ways.includes('area') ? 'area' : (ways.find((way) => way !== 'person') ?? usual)) : usual
+}
 /** Where a smaller key opens some of the actions, a connection begins with these. */
-export function draftForApp(form: Form, app: AppDescription): Draft {
+export function draftForApp(form: Form, app: AppDescription, needed: Needed | null = null): Draft {
   const draft: Draft = { ...emptyDraft(form), more: { app: app.id } }
+  if (needed) {
+    const known = (ids: readonly string[], all: object): Set<string> => new Set(ids.filter((id) => Object.hasOwn(all, id)))
+    return withRules({ ...draft, way: wayFor(form, draft.way, needed.access) }, { actions: known(needed.actions, app.actions), starts: known(needed.starts, app.starts ?? {}) })
+  }
   const first = openedByFirst(app)
   return first === null ? draft : withRules(draft, { actions: new Set(first), starts: new Set() })
 }
@@ -151,6 +173,8 @@ export interface Bound {
   field: string
   /** Nothing goes there without a list. */
   isNeeded: boolean
+  /** What lies in a value of the list may go too, such as a thread in its channel. */
+  hasInside: boolean
   of: 'values' | 'mail_domains' | 'paths'
 }
 export function boundsOf(app: AppDescription, rules: Rules): Bound[] {
@@ -158,23 +182,28 @@ export function boundsOf(app: AppDescription, rules: Rules): Bound[] {
   return [
     ...allowedBy(app, rules).flatMap((id) => {
       const { title, bounds = {} } = actions[id]!
-      return Object.entries(bounds).map(([field, { needed = false, of }]) => ({ id, title, field, isNeeded: needed, of }))
+      return Object.entries(bounds).map(([field, { needed = false, within, of }]) => ({ id, title, field, isNeeded: needed, hasInside: within !== undefined, of }))
     }),
-    ...Object.entries(starts).flatMap(([id, { title, only = {} }]) => (rules.starts === null || rules.starts.has(id) ? Object.keys(only).map((field) => ({ id, title, field, isNeeded: false, of: 'values' as const })) : [])),
+    ...Object.entries(starts).flatMap(([id, { title, only = {} }]) => (rules.starts === null || rules.starts.has(id) ? Object.keys(only).map((field) => ({ id, title, field, isNeeded: false, hasInside: false, of: 'values' as const })) : [])),
   ]
 }
 /** From this many on, one list for all of them stands in the place of one for each: nobody writes the same repository into 45 boxes. */
 const MANY = 4
 /**
  * What names the same field in many actions of the catalogue, whether they are allowed now or not. The same name can mean something else in another
- * action, so the title has to be the same too. A start is never among them.
+ * action, so the title has to be the same too. One that needs a list stands only with others that need one. A start is never among them.
  */
 export function sharedBy({ actions }: AppDescription, { id, field, isNeeded, of }: Bound): string | null {
-  const titleOf = (one: string): string | null => (actions[one]?.bounds?.[field]?.of === of && !actions[one].bounds[field].needed ? JSON.stringify((actions[one].input.properties?.[field] as { title?: unknown } | undefined)?.title ?? null) : null)
+  const titleOf = (one: string): string | null => {
+    const bound = actions[one]?.bounds?.[field]
+    return bound?.of === of && (bound.needed ?? false) === isNeeded ? JSON.stringify((actions[one]!.input.properties?.[field] as { title?: unknown } | undefined)?.title ?? null) : null
+  }
   const title = titleOf(id)
-  return !isNeeded && title !== null && Object.keys(actions).filter((one) => titleOf(one) === title).length >= MANY ? `${field}/${of}/${title}` : null
+  return title !== null && Object.keys(actions).filter((one) => titleOf(one) === title).length >= MANY ? `${field}/${of}/${title}${isNeeded ? '/needed' : ''}` : null
 }
 export const isAlike = (draft: Draft, bounds: readonly Bound[]): boolean => new Set(bounds.map((bound) => JSON.stringify([...listOf(draft, bound)].sort()))).size <= 1
+/** What stands in one of the lists or in more of them, for whoever makes one list of many. */
+export const listOfAll = (draft: Draft, bounds: readonly Bound[]): string[] => [...new Set(bounds.flatMap((bound) => listOf(draft, bound)))]
 export const withListFor = (draft: Draft, bounds: readonly Bound[], values: readonly string[]): Draft => bounds.reduce((all, bound) => withList(all, bound, values), draft)
 /** An action that is allowed now too gets the list that all others have, so that it does not reach further than they do. */
 export function heldAlike(app: AppDescription, before: Draft, now: Draft): Draft {

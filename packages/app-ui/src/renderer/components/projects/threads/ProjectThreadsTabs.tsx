@@ -64,6 +64,8 @@ import { projectSettingsOpenAtom } from '@/atoms/project-page'
 import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
+import { GoalNewsLine } from '@/components/projects/goal/GoalLines'
+import { builtInLine } from '@nexgile/shared/i18n/built-in'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -165,7 +167,7 @@ export function LoadError({ error }: { error: string }) {
  * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
  * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
  */
-export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, onOpenThread, onSideQuestion, onCommand, onCompare }: {
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
   workspaceId: string
   projectSlug: string
   projectName: string
@@ -174,6 +176,11 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   project?: LoadedProject
   state: ProjectThreadsState
   reload: () => void
+  /** AUT-7: the page Goal in place of the messages; the message box stays below it. */
+  instead?: React.ReactNode
+  onOpenGoal?: (() => void) | undefined
+  /** The person sent a message. */
+  onSent?: () => void
   onOpenThread: (threadId: string, runInsights?: boolean) => void
   onSideQuestion: (question: string) => void
   /** The project chat's own `/` commands (`/goal`, `/context`, `/model`, …), run by the page. */
@@ -261,11 +268,12 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   return (
     <ChatReplyContext.Provider value={chatReply}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-chat">
+      {instead}
       <div
         ref={scrollRef}
         // Positioned, so it clips what is positioned inside it (a screen-reader label): out of it, that
         // stretched the whole window's panels, which a focus could then scroll up.
-        className="relative min-h-0 flex-1 overflow-y-auto"
+        className={cn('relative min-h-0 flex-1 overflow-y-auto', instead != null && 'hidden')}
       >
         {/* A long path or link breaks where it must: nothing in the column is wider than it, which would
             make the whole project chat scroll sideways (a code block scrolls in its own box) */}
@@ -300,6 +308,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
                   decisions={decisions}
                   onCardAction={onCardAction}
                   onOpen={onOpenThread}
+                  onOpenGoal={onOpenGoal}
                   onCompare={onCompare}
                   onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
                   startedFor={startedFor}
@@ -356,7 +365,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
           onStop={stopCoordinator}
-          onSent={showNewest}
+          onSent={() => { showNewest(); onSent?.() }}
           leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={openFolderSettings} /> : undefined}
           // As the chat's row: the chat's model chip, then its context meter
           toolbar={project && !state.runningElsewhere ? (
@@ -399,7 +408,7 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onCompare, startedFor, retryable, onRetry, held, isNewestReport }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onOpenGoal, onCompare, startedFor, retryable, onRetry, held, isNewestReport }: {
   entry: ProjectChatEntry
   /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
   held: boolean
@@ -423,6 +432,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   onCardAction: (cardId: string, action: CardAction) => Promise<boolean>
   /** THR-07: open the thread's pane (and run What went wrong? there). */
   onOpen: (threadId: string, runInsights?: boolean) => void
+  /** AUT-7: open the page Goal; undefined where there is none. */
+  onOpenGoal?: (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
   switch (entry.kind) {
@@ -551,6 +562,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </li>
         )
       }
+      if (entry.event === 'goal') return entry.goal ? <GoalNewsLine entry={{ ...entry, goal: entry.goal }} onOpenGoal={onOpenGoal} /> : null
       if (LIMIT_EVENTS.has(entry.event)) return <LimitEventLine entry={entry} thread={thread} />
       if (entry.event === 'update_from_base') {
         return <UpdateFromBaseLine entry={entry} thread={thread} />
@@ -662,7 +674,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: entry.detail ?? '' })}</span>
+          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: builtInLine(entry.detail ?? '') })}</span>
           {/* THR-09: Retry sends what the failed turn carried again. */}
           {retryable && (
             <Button size="sm" variant="secondary" onClick={onRetry} data-testid="coordinator-retry">

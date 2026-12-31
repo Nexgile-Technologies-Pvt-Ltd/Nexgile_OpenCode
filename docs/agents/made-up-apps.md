@@ -172,12 +172,14 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
+| `POST /_dev/slack/react` | `{ person, ts, reaction, channel?, remove? }` a person puts an emoji on a message, such as "bug" |
+| `POST /_dev/slack/program` | `{ name, channel, text?, blocks?, attachments?, thread_ts? }` another program writes into a channel, such as one that tells of errors |
 | `POST /_dev/slack/language` | `{ person, locale }` the language in which a person uses Slack, such as de-DE |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
 | `POST /_dev/slack/person` | `{ key, name, guest?, bot?, elsewhere?, outside? }` somebody more is in the workspace: a guest, a program of somebody else, somebody of another workspace of the same company, or of another company |
 | `POST /_dev/slack/channel` | `{ name, private?, shared?, people? }` a new channel, in which everybody of the workspace is, or the people that are named by their keys. The app is not in it until somebody invites it |
-| `POST /_dev/slack/join` | `{ person, channel }` a person goes into a channel |
+| `POST /_dev/slack/join` | `{ person, channel, leave? }` a person goes into a channel, or leaves it |
 | `POST /_dev/slack/rename` | `{ channel, name }` a channel gets another name |
 | `POST /_dev/slack/archive` | `{ channel, undo? }` a channel is put away, or comes back |
 | `POST /_dev/slack/share` | `{ channel, undo? }` a channel is shared with another company, or no longer |
@@ -202,12 +204,16 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | A webhook over HTTP to another machine, or a secret with other signs than A-Z a-z 0-9 _ - | 400 | [core.telegram.org](https://core.telegram.org/bots/api#setwebhook) |
 | getUpdates while a webhook is set | 409 | [core.telegram.org](https://core.telegram.org/bots/api#getupdates) |
 | A file above 20 MB to load, above 50 MB to send, a photo above 10 MB | 400, 413 | [core.telegram.org](https://core.telegram.org/bots/api#getfile) |
+| The number that a group had before it became a supergroup | 400 with parameters.migrate_to_chat_id | [core.telegram.org](https://core.telegram.org/bots/api#responseparameters) |
+| To pin, to invite and to delete the messages of others without the right of an administrator | 400 not enough rights | [core.telegram.org](https://core.telegram.org/bots/api#chatmemberadministrator) |
+| A poll with more than 12 choices, a question above 300 characters, a choice above 100 | 400 | [core.telegram.org](https://core.telegram.org/bots/api#sendpoll) |
+| A second getUpdates at the same moment | 409 | [core.telegram.org](https://core.telegram.org/bots/api#getupdates) |
 | A button with more than 64 bytes of data | 400 | [core.telegram.org](https://core.telegram.org/bots/api#inlinekeyboardbutton) |
 | More than one message a second in a chat, 20 a minute in a group | 429 with parameters.retry_after | [core.telegram.org](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this) |
 
 It does not play: channels, payments, inline mode, games and mini apps; a file that Telegram loads from an address; parse_mode Markdown (the old one) is taken as plain text; rich messages (sendRichMessage); the texts of errors are not documented and are written from what the server is known to say.
 
-It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](https://core.telegram.org/bots/api), [core.telegram.org/bots/webhooks](https://core.telegram.org/bots/webhooks), [core.telegram.org/bots/faq](https://core.telegram.org/bots/faq).
+It follows these documents, read on 2026-12-31: [core.telegram.org/bots/api](https://core.telegram.org/bots/api), [core.telegram.org/bots/webhooks](https://core.telegram.org/bots/webhooks), [core.telegram.org/bots/faq](https://core.telegram.org/bots/faq).
 
 | Command | What it takes and does |
 | --- | --- |
@@ -216,6 +222,9 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 | `POST /_dev/telegram/language` | `{ person, code }` the language of the app of a person, such as "de" |
 | `POST /_dev/telegram/start` | `{ person, payload? }` a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start |
 | `POST /_dev/telegram/press` | `{ person, message_id, data }` a person presses a button of a message |
+| `POST /_dev/telegram/vote` | `{ person, message_id, choices }` a person votes in a poll, with the numbers of the choices from 0. An empty list takes the vote back |
+| `POST /_dev/telegram/admin` | `{ may? }` the owner of the group makes the bot an administrator, with these of its rights, or with all of them. An empty list: it is one no more |
+| `POST /_dev/telegram/elsewhere` | `{ times? }` another program asks for the updates of this bot at the same moment, so many times |
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |
 | `POST /_dev/telegram/block` | `{ person, blocked? }` a person blocks the bot, or takes that back with blocked: false |
 | `POST /_dev/telegram/delete_account` | `{ person }` a person deletes their account in Telegram. The bot is not told |
@@ -233,16 +242,22 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 | An empty text, and one with more than 2,000 characters | 400 with the codes 50006 and 50035 | [docs.discord.com](https://docs.discord.com/developers/resources/message#create-message) |
 | The same nonce once more within minutes, with enforce_nonce | the first message once more, and no second one | [docs.discord.com](https://docs.discord.com/developers/resources/message#create-message) |
 | The text of others without the intent | an empty text | [docs.discord.com](https://docs.discord.com/developers/events/gateway#message-content-intent) |
+| To change or to delete a message that somebody else has written | 403 with the codes 50005 and 50013 | [docs.discord.com](https://docs.discord.com/developers/resources/message#edit-message) |
+| A second thread for one message | 400 with the code 160004 | [docs.discord.com](https://docs.discord.com/developers/resources/channel#start-thread-from-message) |
+| A role that stands above the one of the bot, or that belongs to a program | 403 with the code 50013 | [docs.discord.com](https://docs.discord.com/developers/topics/permissions#permission-hierarchy) |
+| The list of the members without the intent "Server Members" | 403 with the code 50001 | [docs.discord.com](https://docs.discord.com/developers/resources/guild#list-guild-members) |
+| A file above 20 MiB, or above 25 MiB in a server with the boost level 2 | 413 with the code 40005 | [docs.discord.com](https://docs.discord.com/developers/reference#uploading-files) |
 | Too many messages in a channel | 429 with retry_after and Retry-After | [docs.discord.com](https://docs.discord.com/developers/topics/rate-limits) |
 
-It does not play: the gateway and everything that Discord sends; servers, roles and threads: four channels stand still; files, embeds and components; the consent of a person (OAuth).
+It does not play: the gateway and everything that Discord sends; the four channels that stand there cannot be changed or deleted; categories, voice channels and forums; embeds and components; the consent of a person (OAuth).
 
-It follows these documents, read on 2026-12-29: [docs.discord.com/developers/reference](https://docs.discord.com/developers/reference), [docs.discord.com/developers/resources/message](https://docs.discord.com/developers/resources/message), [docs.discord.com/developers/topics/rate-limits](https://docs.discord.com/developers/topics/rate-limits), [docs.discord.com/developers/topics/opcodes-and-status-codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes), [docs.discord.com/developers/events/gateway#message-content-intent](https://docs.discord.com/developers/events/gateway#message-content-intent).
+It follows these documents, read on 2026-12-31: [docs.discord.com/developers/reference](https://docs.discord.com/developers/reference), [docs.discord.com/developers/resources/message](https://docs.discord.com/developers/resources/message), [docs.discord.com/developers/resources/channel](https://docs.discord.com/developers/resources/channel), [docs.discord.com/developers/resources/guild](https://docs.discord.com/developers/resources/guild), [docs.discord.com/developers/topics/permissions](https://docs.discord.com/developers/topics/permissions), [docs.discord.com/developers/topics/rate-limits](https://docs.discord.com/developers/topics/rate-limits), [docs.discord.com/developers/topics/opcodes-and-status-codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes), [docs.discord.com/developers/events/gateway#message-content-intent](https://docs.discord.com/developers/events/gateway#message-content-intent).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/discord/say` | `{ person, text, channel?, answers? }` a person writes in a channel: general when none is named |
-| `POST /_dev/discord/bot` | `{ reads_text?, keeps_nonce? }` whether the bot has the intent for the text of others, and whether an older message shows its nonce |
+| `POST /_dev/discord/say` | `{ person, text, channel?, answers? }` a person writes in a channel or in a thread: general when none is named |
+| `POST /_dev/discord/server` | `{ level?, more_roles?, is_out? }` the boost level of the server, so many more roles that Mia has all of them, and whether the bot was thrown out |
+| `POST /_dev/discord/bot` | `{ reads_text?, keeps_nonce?, lists_members? }` whether the bot has the intents for the text of others and for the members, and whether an older message shows its nonce |
 
 ### Microsoft Teams, for a bot
 
@@ -1231,23 +1246,31 @@ It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jir
 | A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has | 403, 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post) |
 | A page that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get) |
 | A change of a page that this account may only read | 404 for a page and its comments, 403 for labels and files | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| Names for who may change a page without the account that asks | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-permissions/#api-pages-id-permissions-put) |
+| A value of a program at a page whose version is not the next one | 409 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-properties/#api-pages-page-id-properties-property-id-put) |
 | A question of the search with a field or a sign that it does not have | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/cql-fields/) |
 
-It does not play: blog posts, databases, live documents, templates and tasks as such; a text in the other format beyond its paragraphs; the points that a call costs in an hour; webhooks, which only an app inside of Confluence has.
+It does not play: databases, live documents, whiteboards and tasks as such; who may see a space, as something that a call changes; the roles of a space, and templates as something that a call changes; a text in the other format beyond its paragraphs; the points that a call costs in an hour; webhooks, which only an app inside of Confluence has.
 
 It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/confluence/rest/v2/intro](https://developer.atlassian.com/cloud/confluence/rest/v2/intro/), [developer.atlassian.com/cloud/confluence/rest/v1/intro](https://developer.atlassian.com/cloud/confluence/rest/v1/intro/), [developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps](https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/), [developer.atlassian.com/cloud/confluence/rate-limiting](https://developer.atlassian.com/cloud/confluence/rate-limiting/), [developer.atlassian.com/cloud/confluence/advanced-searching-using-cql](https://developer.atlassian.com/cloud/confluence/advanced-searching-using-cql/).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/confluence/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space is one of SALES, OPS, STAFF, ~mia |
+| `POST /_dev/confluence/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space by its key: SALES, OPS, STAFF, ~mia, or one that a call has made |
+| `POST /_dev/confluence/space` | `{ "space": "OLD", "title": "Old things", "archived"?: true, "people"?: ["olivia"], "pages"?: 5000 }` makes a space, for these people only when they are named, with a tree of so many pages in it |
+| `POST /_dev/confluence/post` | `{ "space": "SALES", "title": "…", "text"?, "person"?: "eddie", "labels"?: [] }` writes a blog post as a person |
 | `POST /_dev/confluence/change` | `{ "page": "Price list 2027", "title"?, "text"?, "person"?: "eddie", "note"? }` changes a page as a person, which makes a new version |
-| `POST /_dev/confluence/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true }` comments as a person |
+| `POST /_dev/confluence/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "is_settled"?: true, "at_blog_post"?: true }` comments as a person |
 | `POST /_dev/confluence/edit_comment` | { "comment": "<number>", "text": "…" }: its writer changes a comment |
 | `POST /_dev/confluence/file` | `{ "page": "Price list 2027", "name": "a.txt", "text": "…", "person"?: "eddie" }` attaches a file as a person, or a new version of it |
 | `POST /_dev/confluence/label` | `{ "page": "Price list 2027", "label": "old", "on"?: false }` gives a page a label, or takes it away |
 | `POST /_dev/confluence/state` | { "page": "Office keys", "to": "trashed" }: somebody moves a page to the trash or the archive ("archived"), or back ("current") |
 | `POST /_dev/confluence/delete` | `{ "page": "Office keys" }` deletes a page for good |
-| `POST /_dev/confluence/readers` | { "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody |
+| `POST /_dev/confluence/readers` | { "page": "Discounts", "people": ["mia"], "groups"?: ["Finance"], "editors"?: ["mia"] }: only they see the page from now on, and only the editors change it. "people": null for everybody |
+| `POST /_dev/confluence/members` | { "group": "Finance", "people": ["olivia", "mia"] }: who is in a group from now on |
+| `POST /_dev/confluence/template` | { "name": "…", "text": "<p>…</p>", "about"?, "space"?: "SALES" }: a template of the site, or of one space, as Confluence keeps it |
+| `POST /_dev/confluence/folder` | { "title": "…", "space": "OPS", "below"?: "Operations" }: a folder, below a page by its title or a folder by its number, which can have pages below it |
+| `POST /_dev/confluence/copies` | { "at_once": 1 }: how many pages of a copy with what is below it are made with each call. 0: it stands still |
 | `POST /_dev/confluence/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
 | `POST /_dev/confluence/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
 | `POST /_dev/confluence/revoke` | { "person": "mia" }: the person takes the access of the app away |
@@ -1268,23 +1291,28 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/c
 | A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has | 403, 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post) |
 | A page that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get) |
 | A change of a page that this account may only read | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| Names for who may change a page without the account that asks | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-permissions/#api-pages-id-permissions-put) |
+| A value of a program at a page whose version is not the next one | 409 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-properties/#api-pages-page-id-properties-property-id-put) |
 | A question of the search with a field or a sign that it does not have | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/cql-fields/) |
 
-It does not play: blog posts, databases, live documents, templates and tasks as such; a text in the other format beyond its paragraphs; the points that a call costs in an hour; the pause after five messages that nobody took.
+It does not play: databases, live documents, whiteboards and tasks as such; who may see a space, as something that a call changes; a text in the other format beyond its paragraphs; the points that a call costs in an hour; the pause after five messages that nobody took.
 
 It follows these documents, read on 2026-12-28: [developer.atlassian.com/server/confluence/rest](https://developer.atlassian.com/server/confluence/rest/), [confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html), [confluence.atlassian.com/doc/managing-webhooks-1021225606.html](https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/confluence_data_center/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space is one of SALES, OPS, STAFF, ~mia |
+| `POST /_dev/confluence_data_center/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space by its key: SALES, OPS, STAFF, ~mia, or one that a call has made |
+| `POST /_dev/confluence_data_center/space` | `{ "space": "OLD", "title": "Old things", "archived"?: true, "people"?: ["olivia"], "pages"?: 5000 }` makes a space, for these people only when they are named, with a tree of so many pages in it |
+| `POST /_dev/confluence_data_center/post` | `{ "space": "SALES", "title": "…", "text"?, "person"?: "eddie", "labels"?: [] }` writes a blog post as a person |
 | `POST /_dev/confluence_data_center/change` | `{ "page": "Price list 2027", "title"?, "text"?, "person"?: "eddie", "note"? }` changes a page as a person, which makes a new version |
-| `POST /_dev/confluence_data_center/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true }` comments as a person |
+| `POST /_dev/confluence_data_center/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "is_settled"?: true, "at_blog_post"?: true }` comments as a person |
 | `POST /_dev/confluence_data_center/edit_comment` | { "comment": "<number>", "text": "…" }: its writer changes a comment |
 | `POST /_dev/confluence_data_center/file` | `{ "page": "Price list 2027", "name": "a.txt", "text": "…", "person"?: "eddie" }` attaches a file as a person, or a new version of it |
 | `POST /_dev/confluence_data_center/label` | `{ "page": "Price list 2027", "label": "old", "on"?: false }` gives a page a label, or takes it away |
 | `POST /_dev/confluence_data_center/state` | { "page": "Office keys", "to": "trashed" }: somebody moves a page to the trash or the archive ("archived"), or back ("current") |
 | `POST /_dev/confluence_data_center/delete` | `{ "page": "Office keys" }` deletes a page for good |
-| `POST /_dev/confluence_data_center/readers` | { "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody |
+| `POST /_dev/confluence_data_center/readers` | { "page": "Discounts", "people": ["mia"], "groups"?: ["Finance"], "editors"?: ["mia"] }: only they see the page from now on, and only the editors change it. "people": null for everybody |
+| `POST /_dev/confluence_data_center/members` | { "group": "Finance", "people": ["olivia", "mia"] }: who is in a group from now on |
 | `POST /_dev/confluence_data_center/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
 | `POST /_dev/confluence_data_center/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
 | `POST /_dev/confluence_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "events"?: ["page_created"] }: an administrator enters a webhook. An empty address: there is none any more |
@@ -1680,18 +1708,29 @@ It follows these documents, read on 2026-12-29: [developer.clickup.com/docs/auth
 | A page that is moved below itself | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/move-page) |
 | Deleting a comment of somebody else | 404 object_not_found | [developers.notion.com](https://developers.notion.com/reference/delete-a-comment) |
 | A comment with "rich_text" and "markdown", or for a page and a discussion | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/create-a-comment) |
+| A new database without a title among its fields, and one below a page in the trash | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/create-database) |
+| A field of a database with a name that is there already, with the settings of two kinds, or with a relation or a field that is not there | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/update-data-source-properties) |
+| Another kind for the title, for a place, or a title that is deleted | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/update-data-source-properties) |
+| More than 1,000 choices, and a choice with a comma | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/property-object) |
+| A formula that cannot be read, or with a field that is not there | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/property-object) |
+| A text beside a template, a template that is not there, and the default one of a database without one | 400 validation_error | [developers.notion.com](https://developers.notion.com/guides/data-apis/creating-pages-from-templates) |
+| More than 100 blocks at once, lists that lie more than two levels deep, and a language that is not known | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/patch-block-children) |
+| A block as one of another type | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/update-a-block) |
+| A change of a block in the trash, but for taking it out | 404 object_not_found | [developers.notion.com](https://developers.notion.com/reference/update-a-block) |
 | A file that was not sent yet, or that was made more than an hour ago | 400 validation_error | [developers.notion.com](https://developers.notion.com/guides/data-apis/uploading-small-files) |
 | A sign-in of an unknown program, a code that was used before, and a token request that is no JSON | a page that says so, 400 invalid_grant and 400 invalid_json | [developers.notion.com](https://developers.notion.com/reference/create-a-token) |
 | A link to a file after an hour, or with a sign-in beside it | 403 and 400 | [developers.notion.com](https://developers.notion.com/reference/file-object) |
 | More than 180 calls in a minute, or more than three questions to a database in a second | 429 rate_limited with Retry-After | [developers.notion.com](https://developers.notion.com/reference/request-limits) |
 
-It does not play: Versions of the API before 2026-12-01; Making databases and changing their fields; Views, templates, agents, teamspaces and guests; Blocks one by one, but for files that are added; The commands update_content and anchors of a text; Files over 20 MB and files from an address; Editing a comment, and comments that are done; Rollups, buttons, places and verifications; That events about one page are put together for a minute; An answer 503 after a change was saved.
+It does not play: Versions of the API before 2026-12-01; Databases of a type that Notion knows, and more than one table in a new database; Views, agents, teamspaces and guests; Adding columns, synced blocks and tables of contents as blocks, and deleting a row of a table; The commands update_content and anchors of a text; Files over 20 MB and files from an address; Editing a comment, and comments that are done; Buttons, verifications and the values of places; Formulas but for numbers, texts, if and format, and some functions of a rollup; Which values Notion keeps when a field changes its kind: its documents say that some cannot be read, and here most are lost; That events about one page are put together for a minute; An answer 503 after a change was saved.
 
-It follows these documents, read on 2026-12-29: [developers.notion.com/reference/authentication](https://developers.notion.com/reference/authentication), [developers.notion.com/guides/get-started/authorization](https://developers.notion.com/guides/get-started/authorization), [developers.notion.com/reference/versioning](https://developers.notion.com/reference/versioning), [developers.notion.com/reference/post-search](https://developers.notion.com/reference/post-search), [developers.notion.com/reference/query-a-data-source](https://developers.notion.com/reference/query-a-data-source), [developers.notion.com/reference/filter-data-source-entries](https://developers.notion.com/reference/filter-data-source-entries), [developers.notion.com/reference/page-property-values](https://developers.notion.com/reference/page-property-values), [developers.notion.com/reference/post-page](https://developers.notion.com/reference/post-page), [developers.notion.com/reference/patch-page](https://developers.notion.com/reference/patch-page), [developers.notion.com/reference/move-page](https://developers.notion.com/reference/move-page), [developers.notion.com/reference/retrieve-page-markdown](https://developers.notion.com/reference/retrieve-page-markdown), [developers.notion.com/reference/update-page-markdown](https://developers.notion.com/reference/update-page-markdown), [developers.notion.com/guides/data-apis/notion-flavored-markdown](https://developers.notion.com/guides/data-apis/notion-flavored-markdown), [developers.notion.com/reference/create-a-comment](https://developers.notion.com/reference/create-a-comment), [developers.notion.com/guides/data-apis/uploading-small-files](https://developers.notion.com/guides/data-apis/uploading-small-files), [developers.notion.com/reference/webhooks](https://developers.notion.com/reference/webhooks), [developers.notion.com/reference/webhooks-events-delivery](https://developers.notion.com/reference/webhooks-events-delivery), [developers.notion.com/reference/request-limits](https://developers.notion.com/reference/request-limits), [developers.notion.com/reference/status-codes](https://developers.notion.com/reference/status-codes).
+It follows these documents, read on 2026-12-31: [developers.notion.com/reference/authentication](https://developers.notion.com/reference/authentication), [developers.notion.com/guides/get-started/authorization](https://developers.notion.com/guides/get-started/authorization), [developers.notion.com/reference/versioning](https://developers.notion.com/reference/versioning), [developers.notion.com/reference/post-search](https://developers.notion.com/reference/post-search), [developers.notion.com/reference/query-a-data-source](https://developers.notion.com/reference/query-a-data-source), [developers.notion.com/reference/filter-data-source-entries](https://developers.notion.com/reference/filter-data-source-entries), [developers.notion.com/reference/page-property-values](https://developers.notion.com/reference/page-property-values), [developers.notion.com/reference/post-page](https://developers.notion.com/reference/post-page), [developers.notion.com/reference/patch-page](https://developers.notion.com/reference/patch-page), [developers.notion.com/reference/move-page](https://developers.notion.com/reference/move-page), [developers.notion.com/reference/create-database](https://developers.notion.com/reference/create-database), [developers.notion.com/reference/update-database](https://developers.notion.com/reference/update-database), [developers.notion.com/reference/property-object](https://developers.notion.com/reference/property-object), [developers.notion.com/reference/update-data-source-properties](https://developers.notion.com/reference/update-data-source-properties), [developers.notion.com/reference/list-data-source-templates](https://developers.notion.com/reference/list-data-source-templates), [developers.notion.com/guides/data-apis/creating-pages-from-templates](https://developers.notion.com/guides/data-apis/creating-pages-from-templates), [developers.notion.com/reference/block](https://developers.notion.com/reference/block), [developers.notion.com/reference/patch-block-children](https://developers.notion.com/reference/patch-block-children), [developers.notion.com/reference/update-a-block](https://developers.notion.com/reference/update-a-block), [developers.notion.com/reference/delete-a-block](https://developers.notion.com/reference/delete-a-block), [developers.notion.com/reference/get-users](https://developers.notion.com/reference/get-users), [developers.notion.com/reference/retrieve-page-markdown](https://developers.notion.com/reference/retrieve-page-markdown), [developers.notion.com/reference/update-page-markdown](https://developers.notion.com/reference/update-page-markdown), [developers.notion.com/guides/data-apis/notion-flavored-markdown](https://developers.notion.com/guides/data-apis/notion-flavored-markdown), [developers.notion.com/reference/create-a-comment](https://developers.notion.com/reference/create-a-comment), [developers.notion.com/guides/data-apis/uploading-small-files](https://developers.notion.com/guides/data-apis/uploading-small-files), [developers.notion.com/reference/webhooks](https://developers.notion.com/reference/webhooks), [developers.notion.com/reference/webhooks-events-delivery](https://developers.notion.com/reference/webhooks-events-delivery), [developers.notion.com/reference/request-limits](https://developers.notion.com/reference/request-limits), [developers.notion.com/reference/status-codes](https://developers.notion.com/reference/status-codes).
 
 | Command | What it takes and does |
 | --- | --- |
 | `POST /_dev/notion/page` | `{ "title": "…", "person"?: "mia", "database"?: "Tasks", "below"?: "Handbook", "text"?: "Markdown", "values"?: { "Status": "Done", "Effort": 3 } }` makes a page as a person or as "connection", a row when it names a database |
+| `POST /_dev/notion/template` | `{ "title": "…", "database": "Tasks", "text"?: "Markdown", "values"?: { "Status": "Done" }, "is_default"?: true }` makes a template for new rows of a database, as people do in Notion |
+| `POST /_dev/notion/slow` | `{ "looks": 1 }` says how many looks at a page from a template find it still blank, before Notion has filled it |
 | `POST /_dev/notion/change` | `{ "page": "its number or title", "person"?: "mia", "title"?, "text"?: "Markdown", "values"?: { "Status": "Done" } }` changes a page as a person |
 | `POST /_dev/notion/comment` | `{ "page": "its number or title", "text": "Markdown in one line", "person"?: "mia", "answerTo"?: "the number of a comment" }` comments on a page as a person |
 | `POST /_dev/notion/trash` | `{ "page": "its number or title", "out"?: true }` puts a page into the trash, or takes it out |
@@ -1743,6 +1782,11 @@ It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/
 | An upload whose bytes stand in front of its name | 400 "metadata_after_file_contents" | [developer.box.com](https://developer.box.com/reference/post-files-content) |
 | An upload whose sum is another one | 400 "bad_digest" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
 | An upload when no room is left | 403 "storage_limit_exceeded" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| More than 50 MB in one request | 403 "file_size_limit_exceeded" | [developer.box.com](https://developer.box.com/guides/uploads) |
+| An upload in parts of a file under 20 MB, without its size, its name or its folder | 400 "file_size_too_small", "missing_file_size", "missing_file_name", "missing_destination" | [developer.box.com](https://developer.box.com/reference/post-files-upload-sessions) |
+| A part that is not as large as the session has said, or stands at another place | 416 "range_not_satisfiable" | [developer.box.com](https://developer.box.com/reference/put-files-upload-sessions-id) |
+| Another part at a place that has one, and one whose sum is another one | 409 "conflict", 412 "precondition_failed" | [developer.box.com](https://developer.box.com/reference/put-files-upload-sessions-id) |
+| A commit that does not name every part, or whose sum is not the one of the whole file | 400 "bad_request", 412 "precondition_failed" | [developer.box.com](https://developer.box.com/reference/post-files-upload-sessions-id-commit) |
 | A change of a file that has another version by now | 412 "precondition_failed" | [developer.box.com](https://developer.box.com/reference/post-files-id-content) |
 | A change of a file that somebody has locked | 403 "access_denied_item_locked" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
 | The deletion of a folder with something in it | 400 "folder_not_empty" | [developer.box.com](https://developer.box.com/reference/delete-folders-id) |
@@ -1750,9 +1794,9 @@ It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/
 | A right for somebody outside when the company does not allow it | 403 "forbidden_by_policy" | [developer.box.com](https://developer.box.com/reference/post-collaborations) |
 | More than 1,000 requests, 240 uploads or 60 searches a minute | 429 "rate_limit_exceeded" with Retry-After | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits) |
 
-It does not play: files of more than 50 MB, which go in parts; events that Box sends (webhooks); groups, tasks, comments, metadata, signatures and Box AI; the minutes until the search knows a new file: here it knows it at once.
+It does not play: the list of the parts of an upload; events that Box sends (webhooks); groups, tasks, comments, metadata, signatures and Box AI; the minutes until the search knows a new file: here it knows it at once.
 
-It follows these documents, read on 2026-12-29: [developer.box.com/reference](https://developer.box.com/reference), [developer.box.com/guides/api-calls/permissions-and-errors/common-errors](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors), [developer.box.com/guides/authentication/client-credentials](https://developer.box.com/guides/authentication/client-credentials), [developer.box.com/guides/api-calls/permissions-and-errors/scopes](https://developer.box.com/guides/api-calls/permissions-and-errors/scopes), [developer.box.com/guides/uploads/direct/file](https://developer.box.com/guides/uploads/direct/file), [developer.box.com/guides/downloads/file](https://developer.box.com/guides/downloads/file), [developer.box.com/guides/api-calls/permissions-and-errors/rate-limits](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits).
+It follows these documents, read on 2026-12-29: [developer.box.com/reference](https://developer.box.com/reference), [developer.box.com/guides/api-calls/permissions-and-errors/common-errors](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors), [developer.box.com/guides/authentication/client-credentials](https://developer.box.com/guides/authentication/client-credentials), [developer.box.com/guides/api-calls/permissions-and-errors/scopes](https://developer.box.com/guides/api-calls/permissions-and-errors/scopes), [developer.box.com/guides/uploads/direct/file](https://developer.box.com/guides/uploads/direct/file), [developer.box.com/guides/uploads/chunked](https://developer.box.com/guides/uploads/chunked), [developer.box.com/guides/downloads/file](https://developer.box.com/guides/downloads/file), [developer.box.com/guides/api-calls/permissions-and-errors/rate-limits](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits).
 
 | Command | What it takes and does |
 | --- | --- |
@@ -1762,6 +1806,7 @@ It follows these documents, read on 2026-12-29: [developer.box.com/reference](ht
 | `POST /_dev/box/link` | `{ item, access }` a person makes a link: "open", "company" or "collaborators" |
 | `POST /_dev/box/lock` | `{ item, person? }` a person locks a file. Without a person, nobody has it locked any more |
 | `POST /_dev/box/bin` | `{ item }` a person puts something into the bin. { "keeps": false } makes it one that keeps nothing: what is deleted is gone at once |
+| `POST /_dev/box/assembling` | `{ times }` so many commits of an upload in parts say that Box still puts the parts together (202) |
 | `POST /_dev/box/not_ready` | `{ item, times }` so many questions for the bytes of a file come too early (202) |
 | `POST /_dev/box/busy` | `{ name? , folder? }` another request is just taking this name, or moving this folder. Without either, nothing is busy |
 | `POST /_dev/box/company` | `{ full?, app?, outside?, company_links? }` what the administrators have set: no room left, whether the app is allowed, whether somebody outside gets a right, and whether a link can be for the whole company |

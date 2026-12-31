@@ -2,6 +2,7 @@
  * The ready skills (BLD-6) on the local stack, behind the switch of the library:
  *
  * - Found by the words of people, looked at, tried in a chat with an own example, taken into a project and used there: in less than two minutes. With axe in both themes.
+ * - Into a branch (BLD-8), a protected one, and an agent that may call no tool.
  * - A newer version: named at the card, at the copy and above the project, compared, and taken with the own changes. Where both changed the same place, a person says whose words count.
  * - Into the library: it waits for a second person, a project takes it, and its newer versions come from there. A name that is taken. Two people at once.
  * - An agent that cannot do what the skill needs yet, a project with as many skills as it can have, a project without an agent, one that somebody changed meanwhile, a press twice.
@@ -178,6 +179,72 @@ test('found by the words of people, looked at, tried, taken into a project and u
   await openReady(page, org, 'meeting-minutes')
   await expect(page.locator('[data-ready-skill="meeting-minutes"] [data-ready-has="2"]')).toBeVisible()
   await expect(open.locator(`[data-ready-copy="${project.id}"]`)).toHaveAttribute('data-ready-copy-of', NEWEST)
+})
+
+test('into a branch: a protected one cannot be chosen, whoever comes out of one finds it chosen, and an agent that may call no tool gets some calls', async ({ page: owner, org, addMember, browser }) => {
+  test.slow()
+  const client = platformClient(owner.request)
+  const main = await makeProject(owner.request, org, 'Bills to pay', example('bills'))
+  const ofMain = { orgId: org.id, projectId: main.id }
+  const make = (name: string) => client.call('studio.branches.make', { params: ofMain, body: { name } })
+  const [autumn, spring] = [await make('team/autumn'), await make('team/spring')]
+  const protect = (branchId: string) => client.call('studio.branches.rules', { params: { ...ofMain, branchId }, body: { protected: true, mayRelease: true, was: { protected: false, mayRelease: branchId === main.id } } })
+  await protect(main.id)
+  const limitOf = async (project: { id: string }) => /max_tool_calls: (\d+)/.exec((await filesNow(owner.request, org, project)).find(({ path }) => path === 'agents/bill-reader.yaml')!.content)![1]
+  expect(await limitOf(autumn)).toBe('0')
+
+  // whoever may release changes a protected branch too, so nothing is different for them
+  await openReady(owner, org, 'meeting-minutes')
+  await detail(owner, 'meeting-minutes').locator('[data-ready-take]').click()
+  await chooseProject(owner, main)
+  await expect(dialog(owner).getByLabel(en('studio.improve.into.branch'))).toHaveValue(main.id)
+
+  const editor = await member(org, addMember, 'editor')
+  await as(browser, editor, async (page) => {
+    const branch = dialog(page).getByLabel(en('studio.improve.into.branch'))
+    // from the list: the main branch is protected, so the first that the person may change stands there
+    await openReady(page, org, 'meeting-minutes')
+    await detail(page, 'meeting-minutes').locator('[data-ready-take]').click()
+    await chooseProject(page, main)
+    await expect(branch.locator('option').filter({ hasText: words('studio.skills.ready.take.branchProtected', { name: 'main' }) })).toBeDisabled()
+    await expect(branch).not.toHaveValue(main.id)
+    await branch.selectOption(autumn.id)
+    await expect(dialog(page).locator('[data-text-reader]')).toHaveValue('when_needed')
+    await expect(dialog(page).locator('[data-text-first-calls="1"]')).toBeVisible()
+    // what an agent does not read needs no call
+    await dialog(page).locator('[data-text-reader]').selectOption('')
+    await expect(dialog(page).locator('[data-text-first-calls]')).toHaveCount(0)
+    await dialog(page).locator('[data-text-reader]').selectOption('when_needed')
+    await expectAccessible(page)
+    await shot(page, 'branch')
+    await dialog(page).locator('[data-take-send]').click()
+    await expect(dialog(page).locator('[data-ready-taken="project"]')).toContainText('team/autumn')
+    await expect(dialog(page).locator('[data-taken-open]')).toHaveAttribute('href', projectPath(org, autumn))
+    expect(await folderIn(owner, org, autumn)).toEqual({ ...MINUTES.files.en })
+    expect(await limitOf(autumn)).toBe('5')
+    for (const other of [main, spring]) expect([await folderIn(owner, org, other), await limitOf(other)]).toEqual([{}, '0'])
+
+    // out of a branch: it is chosen, and nobody has to look for its project
+    await openReady(page, org, 'excel-files', `?project=${spring.id}`)
+    await detail(page, 'excel-files').locator('[data-ready-take]').click()
+    await expect(dialog(page).locator(`[data-take-project="${main.id}"]`)).toBeChecked()
+    await expect(branch).toHaveValue(spring.id)
+    // somebody protects it meanwhile: the dialog says so, reads the branches again, and what is still open stands there
+    await protect(spring.id)
+    await expect(dialog(page).locator('[data-take-send]')).toBeEnabled()
+    await dialog(page).locator('[data-take-send]').click()
+    await expect(branch).toHaveValue(autumn.id)
+    await expect(branch.locator(`option[value="${spring.id}"]`)).toBeDisabled()
+    expect(await folderIn(owner, org, spring, 'excel-files')).toEqual({})
+
+    // when nobody may change any of them, the dialog says where a branch is made, and takes nothing
+    await protect(autumn.id)
+    await openReady(page, org, 'excel-files', `?project=${autumn.id}`)
+    await detail(page, 'excel-files').locator('[data-ready-take]').click()
+    await expect(dialog(page).locator('[data-protected-branch="main"]')).toBeVisible()
+    await expect(branch).toHaveCount(0)
+    await expect(dialog(page).locator('[data-take-send]')).toBeDisabled()
+  })
 })
 
 test('a newer version is named, compared and taken, and what people changed themselves stays', async ({ page, org, consoleGuard }) => {

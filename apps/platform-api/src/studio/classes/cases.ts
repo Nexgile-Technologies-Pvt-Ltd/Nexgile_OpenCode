@@ -17,6 +17,7 @@ import { placesOf } from '../judges/measure-view.ts'
 import type { Writer } from '../judges/library.ts'
 import { openProject, type StudioEnv } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
+import type { Seen } from '../tests/store.ts'
 import { measurementJson } from './measure-view.ts'
 import * as db from './store.ts'
 
@@ -53,15 +54,16 @@ export async function unseal<T>(env: Pick<ClassEnv, 'decryptForOrg'>, tx: OrgTx,
 
 const KEPT_PAGE = 100
 /**
- * A new branch gets the cases of the one that it is made from (BLD-8), with the classes that people marked. With `since`, a branch that is there gets
- * those that came after that (BLD-9), as long as their step has room for them.
+ * A new branch gets the cases of the one that it is made from (BLD-8), with the classes that people marked. With `seen`, what each of the two knows, a
+ * branch that is there gets those that are new to it, as long as their step has room for them, and what somebody marked of the others (BLD-9).
  */
-export async function copyCases(env: Pick<ClassEnv, 'encryptForOrg' | 'decryptForOrg'>, tx: OrgTx, from: string, to: string, since: Date | null = null): Promise<void> {
+export async function copyCases(env: Pick<ClassEnv, 'encryptForOrg' | 'decryptForOrg'>, tx: OrgTx, from: string, to: string, seen: { target: Seen; source: Seen } | null = null): Promise<void> {
+  if (seen) await db.bringMarks(tx, from, to, seen)
   const taken = new Map<string, { count: number; bytes: number }>()
   for (let after: string | null = null; ; ) {
-    const page: db.KeptCase[] = await db.keptCases(tx, from, after, KEPT_PAGE, since)
+    const page: db.KeptCase[] = await db.keptCases(tx, from, after, KEPT_PAGE, seen && { to, seen: seen.target })
     for (const row of page) {
-      if (since) {
+      if (seen) {
         const at = { projectId: to, workflow: row.workflow, step: row.step }
         const step = `${at.workflow}/${at.step}`
         const has = taken.get(step) ?? (await db.takenByCases(tx, at))

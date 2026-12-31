@@ -96,8 +96,8 @@ describe('the program', () => {
     expect(readTestCommand([...one, '--release', '--locked', 'c.json', '--area', 'try-out'])).toMatchObject({ area: 'try-out', release: { locked: 'c.json' } })
     expect(readTestCommand([...one, '--release', '--first-models'])).toMatchObject({ release: { before: null, firstModels: true } })
     expect(readTestCommand([...one, '--first-models'])).toBeNull()
-    expect(readTestCommand([...one, '--area', 'try-out', '--models-on-input'])).toEqual({ package: 'a.tar.gz', area: 'try-out', modelsOnInput: true, release: null })
-    expect(readTestCommand([...one, '--models-on-input'])).toBeNull()
+    expect(readTestCommand([...one, '--area', 'try-out', '--pages-on-input'])).toEqual({ package: 'a.tar.gz', area: 'try-out', pagesOnInput: true, release: null })
+    expect(readTestCommand([...one, '--pages-on-input'])).toBeNull()
   })
 
   test('test: beside a Runtime with real work, only in an area for tests and with a server for its databases. What is wrong is said to a program too', async () => {
@@ -157,6 +157,13 @@ describe('the program', () => {
     const { code, err } = await run(['run', '--settings', '/not/there.yaml'])
     expect(code).toBe(2)
     expect(err[0]).toContain('/not/there.yaml: cannot be read (ENOENT)')
+  })
+
+  test('run: a certificate that the settings name and that is not there is told by its field, and is not taken for the one of the database', async () => {
+    const path = file(`${SOUND}network: { certificates: [./gone/authority.pem] }\n`)
+    expect(await run(['run', '--settings', path], ENV)).toEqual({
+      code: 2, out: [], err: [`${path}: a setting is wrong.\nnetwork.certificates.0: the file ./gone/authority.pem cannot be read`],
+    })
   })
 
   test('migrate: needs the login of the owner', async () => {

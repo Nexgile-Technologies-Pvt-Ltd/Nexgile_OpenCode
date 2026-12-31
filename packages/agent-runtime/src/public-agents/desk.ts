@@ -30,6 +30,8 @@ export interface PublicDeskOptions {
   looksForHarm(): Promise<boolean>
   /** A proxy stands in front of the Runtime, and no setting says so. */
   isProxyUnsaid(): boolean
+  /** Whether programs of others can come over A2A: the part of the area is on. */
+  hasA2a(areaId: string): boolean
   /** Ends the answer that is on its way. */
   stop(areaId: string, personId: string, conversation: string): Promise<unknown>
   /** What holds for the visitors of this area is another now. */
@@ -41,8 +43,9 @@ export interface PublicDeskOptions {
  * account any more. `stopped`: somebody has stopped it. `no_mail`: nobody gets a code, so what needs one is shown to nobody. `no_harm_check`: the
  * strict rules cannot look at a text, so none goes on. `few_at_once`: the budget of the day is so small that only few answers can be written at the
  * same time. `plain_http`: whoever sits between the website and its reader can read along. `proxy_unsaid`: all visitors seem to come from one network, so its limit is for all of them.
+ * `no_a2a`: programs may come over A2A, and that part of the area is off.
  */
-export type PublicTrouble = 'gone' | 'not_public' | 'release_revoked' | 'stopped' | 'no_mail' | 'no_harm_check' | 'few_at_once' | 'plain_http' | 'proxy_unsaid'
+export type PublicTrouble = 'gone' | 'not_public' | 'release_revoked' | 'stopped' | 'no_mail' | 'no_harm_check' | 'few_at_once' | 'plain_http' | 'proxy_unsaid' | 'no_a2a'
 export interface PublicTool {
   /** `read:search-help` */
   use: string
@@ -230,6 +233,7 @@ export class PublicDesk {
       ...(!looksForHarm ? ['no_harm_check' as const] : []),
       ...(atOnce !== null && atOnce < FEW_AT_ONCE ? ['few_at_once' as const] : []),
       ...(row.byWindow && row.sites.some((site) => site.startsWith('http:')) ? ['plain_http' as const] : []),
+      ...(row.byA2a && !this.options.hasA2a(areaId) ? ['no_a2a' as const] : []),
       ...(row.state === 'open' && this.options.isProxyUnsaid() ? ['proxy_unsaid' as const] : []),
     ]
     const { publicId: _, ...counted } = today ?? { publicId: '', ...NOTHING }

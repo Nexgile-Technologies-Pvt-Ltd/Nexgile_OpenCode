@@ -20,14 +20,14 @@ export const SETTINGS_PROTECTED_DAYS = 1
  * (`settings-kinds.ts`), which only the server reads: a page asks `settingsApi.kinds`.
  */
 export const SETTINGS_KIND_NAMES = [
-  'organization', 'time-zone', 'messages', 'invitations', 'members', 'groups', 'roles', 'role-holders', 'guests', 'company-domain', 'git',
+  'organization', 'time-zone', 'language', 'messages', 'invitations', 'members', 'groups', 'roles', 'role-holders', 'guests', 'company-domain', 'single-sign-on', 'git',
   'git-connections', 'git-sign-ins', 'repositories', 'signing-keys', 'comment-commands', 'reviews', 'approval-rules', 'wiki', 'repository-wikis',
-  'repository-templates', 'repository-names', 'secrets', 'network', 'network-systems', 'containers', 'previews', 'addresses', 'ai-connections',
+  'repository-templates', 'repository-names', 'secrets', 'network', 'network-systems', 'containers', 'file-limit', 'previews', 'published-pages', 'shared-chats', 'addresses', 'ai-connections',
   'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'dictation', 'helpers', 'cowork-specs', 'web-search', 'pictures', 'skills-library',
   'knowledge-connections', 'knowledge-sources', 'person-sources', 'outside-actions', 'publish-targets', 'data-connections', 'chat-programs',
   'chat-rooms', 'ticket-answers', 'ticket-starts', 'budgets', 'group-budgets', 'budget-raises', 'group-choices', 'agent-limits', 'rule-sets',
-  'rule-places', 'message-rules', 'message-rules-for-all', 'personal-data', 'secret-files', 'recordings', 'real-test-data', 'accept-one-by-one',
-  'labels', 'label-defaults', 'approval-templates', 'spec-templates', 'requirement-cases', 'spec-terms', 'spec-topics', 'quality-entries',
+  'rule-places', 'message-rules', 'message-rules-for-all', 'cloud-sign-ins', 'personal-data', 'secret-files', 'recordings', 'real-test-data',
+  'accept-one-by-one', 'labels', 'label-defaults', 'approval-templates', 'spec-templates', 'requirement-cases', 'spec-terms', 'spec-topics', 'quality-entries',
   'standards', 'security', 'security-sources', 'security-projects', 'public-code', 'security-searches', 'environments', 'machine-pools',
   'automation-pause', 'automations', 'incident-agents',
 ] as const
@@ -91,7 +91,13 @@ export const SettingsKindRow = z.strictObject({
   isOn: z.boolean(),
 })
 export type SettingsKindRow = z.infer<typeof SettingsKindRow>
-export const SettingsNotRow = z.strictObject({ name: z.string().max(200), page: z.string().max(60).nullable(), why: z.string().max(400) })
+export const SettingsNotRow = z.strictObject({
+  name: z.string().max(200),
+  page: z.string().max(60).nullable(),
+  why: z.string().max(400),
+  /** The kind in which a token can read it nevertheless. */
+  readAs: Kind.nullable(),
+})
 
 export const SettingsCatalogue = z.strictObject({
   kinds: z.array(SettingsKindRow),
@@ -101,7 +107,18 @@ export const SettingsCatalogue = z.strictObject({
 export type SettingsCatalogue = z.infer<typeof SettingsCatalogue>
 
 /** A setting that is kept in code, for the page that shows it. */
-export const ManagedSetting = z.strictObject({ kind: Kind, id: ItemId, page: z.string().max(60), /** Its name, for a person; null for one that an organisation has once. */ name: z.string().max(400).nullable(), mark: SettingsMark })
+export const ManagedSetting = z.strictObject({
+  kind: Kind,
+  id: ItemId,
+  page: z.string().max(60),
+  /** What its kind is, as in `settingsApi.kinds`. */
+  title: z.string().max(300),
+  /** Its name, for a person; null for one that an organisation has once, and where nothing names it. */
+  name: z.string().max(400).nullable(),
+  mark: SettingsMark,
+  /** Whether the caller may change it, and say that it is not kept in code any more. */
+  mayChange: z.boolean(),
+})
 export type ManagedSetting = z.infer<typeof ManagedSetting>
 
 /** Its value is set with this. `managedByCode`: true says on the page that it is kept in code; false takes that away; left out, nothing changes about it. */
@@ -168,7 +185,7 @@ const NEVER_TWICE = 'the body can hold a secret; what is there already is answer
 
 export const SETTINGS_API_ROUTES = {
   'settingsApi.kinds': defineRoute({ id: 'settingsApi.kinds', method: 'GET', path: CONFIG, params: Org, response: SettingsCatalogue, ...reads }),
-  'settingsApi.managed': defineRoute({ id: 'settingsApi.managed', method: 'GET', path: `${CONFIG}/managed`, params: Org, query: z.strictObject({ page: z.string().max(60).optional() }), response: z.strictObject({ items: z.array(ManagedSetting) }), ...reads }),
+  'settingsApi.managed': defineRoute({ id: 'settingsApi.managed', method: 'GET', path: `${CONFIG}/managed`, params: Org, query: z.strictObject({ page: z.string().max(60).optional(), kind: Kind.optional() }), response: z.strictObject({ items: z.array(ManagedSetting) }), ...reads }),
   'settingsApi.unmark': defineRoute({ id: 'settingsApi.unmark', method: 'DELETE', path: `${CONFIG}/managed/:kind/:id`, params: One, response: z.undefined(), status: 204, ...writes }),
   'settingsApi.check': defineRoute({ id: 'settingsApi.check', method: 'POST', path: `${CONFIG}/check`, params: Org, body: CheckSettingsBody, response: CheckSettingsAnswer, maxBodyBytes: CHECK_BYTES, answerSeconds: 100, ...reads }),
   'settingsApi.list': defineRoute({

@@ -89,6 +89,8 @@ export const CLOUD_RUN_ERRORS = {
   disk_full: 'specs.cloudRun.errors.diskFull',
   /** CWK-2: a change was asked for, and the workspace no longer has the run's thread. */
   thread_gone: 'specs.cloudRun.errors.threadGone',
+  /** A rule of the organisation for messages refuses the text (CTL-13); its sentence is the run's `errorMessage`. */
+  message_rules: 'specs.cloudRun.errors.messageRules',
   /** The thread failed (its summary is the run's `errorMessage`). */
   thread_failed: 'specs.cloudRun.errors.threadFailed',
   /** The thread was stopped by a person (Stop on the run or in its pane). */

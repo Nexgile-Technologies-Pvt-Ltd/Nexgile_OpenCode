@@ -14,12 +14,12 @@ import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'lists.sent v1': true, 'lists.read v1': true, 'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.not_written v1': true, 'protect.used v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'results.left v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.page_read v1': true, 'file.piece_corrected v1': true, 'file.reading_asked v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'run.tried_again v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'rule.decided v3': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'fit.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.done v6': true, 'action.refused v1': true, 'action.refused v2': true,
+  'lists.sent v1': true, 'lists.read v1': true, 'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'case.classed v1': true, 'case.class_asked v1': true, 'case.class_decided v1': true, 'file.given v2': true, 'file.came v1': true, 'file.sent v1': true, 'file.not_written v1': true, 'protect.used v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'results.left v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.page_read v1': true, 'file.piece_corrected v1': true, 'file.reading_asked v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'run.tried_again v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'rule.decided v3': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'fit.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.done v6': true, 'action.refused v1': true, 'action.refused v2': true,
   'workbench.opened v1': true, 'workbench.did v1': true, 'workbench.loaded v1': true, 'workbench.taken v1': true, 'workbench.given_back v1': true, 'workbench.ended v1': true, 'workbench.folder_deleted v1': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.asked v4': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.said v3': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.asked v2': true, 'outside.sent v1': true, 'outside.sent v2': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.answered v2': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
-const REFUSALS = all<Refusal>({ needs_proof: true, stopped: true, cannot_undo: true, not_valid: true, no_person: true, person_unknown: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
+const REFUSALS = all<Refusal>({ needs_proof: true, stopped: true, cannot_undo: true, not_valid: true, no_person: true, person_unknown: true, not_named: true, no_access: true, not_for_class: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
 const CONTENT_KINDS = all<ContentKind>({
   card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, name: true, address: true, birth_date: true, user_name: true, tax_id: true, national_id: true, health_id: true, passport: true,
@@ -166,6 +166,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     data: state === 'completed' ? [{ status: 'delivered' }] : [], files: state === 'completed' ? ['Ada Example.pdf'] : [], marks: state === 'auth_required' ? ['wants_secret'] : state === 'failed' ? ['wants_secret', 'speaks_of_approval'] : [],
   })),
   ...['ClamAV', null].map((lookedBy): RunEvent => ({ type: 'file.given', v: 1, file: 'file-1', field: 'letter', name: 'Letter of Ada Example.pdf', mediaType: 'application/pdf', size: 1_400_000, digest: 'd'.repeat(64), lookedBy })),
+  { type: 'file.given', v: 2, file: 'file-1', field: 'letter', name: 'Letter of Ada Example.pdf', mediaType: 'application/pdf', size: 1_400_000, digest: 'd'.repeat(64), lookedBy: 'ClamAV', link: null },
+  ...([[true, true, null], [true, false, null], [false, false, 'ClamAV'], [false, true, null], [false, false, null]] as const).map(([stays, looksItself, lookedBy]): RunEvent => ({
+    type: 'file.given', v: 2, file: 'file-1', field: 'measurements', name: 'Measurements of Ada Example.csv', mediaType: 'text/csv', size: 1_800_000_000, digest: stays ? null : 'd'.repeat(64), lookedBy,
+    link: { place: 'plans', title: 'SharePoint · Plans', connection: 'plans', path: 'Hall of Ada Example/measurements.csv', version: '"{5C2E},4"', stays, looksItself },
+  })),
   ...([['ClamAV', null], [null, 'file-1']] as const).map(([lookedBy, replaces]): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, {
     type: 'file.made', v: 1, step: 'read-letter', requestKey: 'program-1', file: 'file-2', name: 'Spend of Ada Example.png', mediaType: 'image/png', size: 23_000, digest: 'd'.repeat(64), lookedBy, replaces,
   }]),
@@ -201,6 +206,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'plan.told', v: 1, step: 'offer', person: 'person-2', words: 'Ada Example wants no blue ones.' },
   ...PLAN_ENDS.map((stopped): RunEvent => ({ type: 'plan.ended', v: 1, step: 'offer', version: 3, stopped, complete: stopped === 'enough', missing: stopped === 'enough' ? [] : ['The price for Ada Example'] })),
   ...[1, 2].map((times): RunEvent => ({ type: 'computer.opened', v: 1, step: 'read-letter', times, sites: ['portal.example.test'], never: [], forms: [], ms: 1200 })),
+  ...['browserbase', 'a-later-one'].map((place): RunEvent => ({ type: 'computer.opened', v: 1, step: 'read-letter', times: 1, sites: ['portal.example.test'], never: [], forms: [], ms: 1200, place })),
   ...DOES.flatMap((act) => [{ act, with: act === 'key' ? 'Enter' : act === 'fill' ? 'Ada Example' : null }, { act, on: null }]).map((more): [Actor, RunEvent] => [letterReader, acted(more)]),
   ...ACT_ENDS.map((end): [Actor, RunEvent] => [letterReader, acted({ end, says: 'Ada Example says no.', refused: ['collect.example.test'], file: 'file-7' })]),
   [person, acted({ act: 'point', on: null, why: null })],
@@ -212,6 +218,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     packages: times === 1 ? [] : [{ from: 'pypi', host: 'pypi.example.test', only: ['pandas', 'numpy'] }, { from: 'npm', host: 'npm.example.test', only: null }], entries: 3, ms: 2100,
   })),
   ...BENCH_DOES.map((act): [Actor, RunEvent] => [letterReader, worked({ act, ...(act !== 'run' && act !== 'start' && { on: 'letters/ada-example.txt', folder: null, code: null }), ...((act === 'write' || act === 'ask_for_package') && { with: 'Ada Example wants it.' }) })]),
+  [{ kind: 'system' }, worked({ act: 'fetch_repository', on: 'acme/shop', folder: null })],
   ...BENCH_ENDS.map((end): [Actor, RunEvent] => [letterReader, worked({ end, code: end === 'failed' ? 1 : null, says: 'Ada Example says no.', reached: ['files.example.test'], refused: [{ what: 'ada.example.test', why: 'It is not on the list.' }], files: ['file-7', 'file-9'] })]),
   [person, worked({ output: null })],
   ...[1, 2].map((count): RunEvent => ({
@@ -267,7 +274,15 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...[[], ...['own', 'id', 'date', 'by_hand'].map((kind) => [{ kind, count: 1 }]), [...CONTENT_KINDS, 'id', 'date', 'by_hand'].map((kind, index) => ({ kind, count: index + 1 }))].map((replaced): [Actor, RunEvent] => [
     person, { type: 'case.given_out', v: 1, test: 'test-1', askedBy: 'person-1', agreedBy: 'person-2', replaced, digest: 'a'.repeat(64), file: 'title: Ada Example has asked twice' },
   ]),
-  ...[true, false].map((mayHaveLeft): [Actor, RunEvent] => [person, { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft }]),
+  ...(['text', 'file', 'not_read', 'document', 'workflow', 'run', 'kept'] as const).map((because): [Actor, RunEvent] => [{ kind: 'system' }, { type: 'case.classed', v: 1, class: 'protected', before: 'official', because, source: null }]),
+  [person, { type: 'case.classed', v: 1, class: 'official-sensitive', before: null, because: 'person', source: 'person-1' }],
+  ...[null, 'file-1'].flatMap((file) => ([null, 'official'] as const).flatMap((to): Array<[Actor, RunEvent]> => [
+    [person, { type: 'case.class_asked', v: 1, change: 'change-1', file, before: 'protected', class: to, person: 'person-1', reason: 'Ada Example sent the wrong paper' }],
+    ...(['approved', 'rejected', 'withdrawn', 'outdated'] as const).map((decision): [Actor, RunEvent] => [
+      person, { type: 'case.class_decided', v: 1, change: 'change-1', file, before: 'protected', class: to, decision, askedBy: 'person-1', person: decision === 'outdated' ? null : 'person-2', note: decision === 'rejected' ? 'It is not deleted yet' : null },
+    ]),
+  ])),
+  ...[person, { kind: 'system' } as const].flatMap((actor) => [true, false].map((mayHaveLeft): [Actor, RunEvent] => [actor, { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft }])),
   program({}), [letterReader, program({ writtenBy: 'agent', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] })],
   ended('done', { files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] }), ended('failed', { exit: 1, errors: 'Ada Example is missing' }), ended('lost', { exit: null, output: '' }),
   ...LIMITS.map((limit) => ended('broke_off', { limit, exit: null })),
@@ -422,6 +437,7 @@ function emptied(event: RunEvent): RunEvent {
   const fields = Object.entries(event).map(([field, value]) => [field, isPersonal(field) ? (Array.isArray(value) ? [] : field in EMPTY ? EMPTY[field] : '') : value])
   if (event.type === 'computer.acted') return { ...event, on: null, with: null, why: null, says: null, page: null, file: null }
   if (event.type === 'workbench.did') return { ...event, on: null, with: null, folder: null, says: null, output: null, refused: [] }
+  if (event.type === 'file.given' && event.v === 2) return { ...event, name: '', field: '', link: event.link && { ...event.link, path: '' } }
   // since their second version, of a problem too
   const problem = event.v === 2 && 'problem' in event && event.problem ? { problem: { code: event.problem.code, by: event.problem.by, message: '' } } : {}
   const drawn = event.type === 'file.written' && event.v === 2 && event.drawn ? { drawn: { ...event.drawn, words: null } } : {}
@@ -605,6 +621,22 @@ test('a table with variants: which one decided, by which value it was chosen, an
   expect(said({}, { values: 'hidden' })).toEqual(['The rule “Which refund needs a person?”, in its variant “Austria”, decided by its row “medium”: Austria asks its own people.', 'About this variant: A small team.'])
   // a variant that the package has no more, and one that is called like a part of the language
   expect(said({ variant: 'constructor' })[0]).toStartWith('The rule “Which refund needs a person?”, in its variant “constructor”, decided')
+})
+
+test('a program that ran in an account outside of the network says where, and one in the own box says nothing of it', () => {
+  const at = (language: 'en' | 'de', result: string, way: string | null): string[] =>
+    sentenceOf(views([ended(result, { way })])[0]!, other, wordsFor(language, events)).facts.filter(({ label }) => label === (language === 'en' ? 'Runs at' : 'Läuft bei')).flatMap(({ values }) => values.map(({ value }) => value))
+  for (const result of ['done', 'failed', 'broke_off', 'lost']) {
+    expect(at('en', result, 'e2b')).toEqual(['E2B, outside of your network'])
+    expect(at('de', result, 'e2b')).toEqual(['E2B, außerhalb Ihres Netzes'])
+    for (const own of ['gvisor', 'container', null]) expect(at('en', result, own)).toEqual([])
+  }
+})
+
+test('what the Runtime itself does on a workbench has somebody who did it, too', () => {
+  const [fetched] = views([[{ kind: 'system' }, worked({ act: 'fetch_repository', on: 'acme/shop' })]])
+  expect(sentenceOf(fetched!, other, wordsFor('en', events)).text).toBe('The Runtime did this on the workbench: fetch a repository.')
+  expect(sentenceOf(fetched!, other, wordsFor('de', events)).text).toMatch(/^Die Runtime hat das an der Werkbank getan: /)
 })
 
 test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {

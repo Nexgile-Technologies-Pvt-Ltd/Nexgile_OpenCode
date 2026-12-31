@@ -3,13 +3,14 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one. The rules of an organisation have the same form.
  */
 
+import { type ClassRules, classRulesIn } from '@nexgile/agent-spec/classes'
 import {
   AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
   onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
   type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
-import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, PLACE_MEANINGS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import { withTable } from './follows.ts'
 import type { OwnRule } from './own-rules.ts'
@@ -57,6 +58,12 @@ export interface ContentPolicy {
   severity: SeverityRules | null
   /** What a model of the area judges in a text (GRD-4). Null: nothing. */
   judged: JudgedRules | null
+  /** Which models read a text of a class such as PROTECTED, where it may go, and who sees it (GRD-3). Each of them has to be kept. Empty: classes say nothing. */
+  classes: readonly ClassRules[]
+  /** Passwords and keys by the name before them too, as settings files and commands have them. For the texts of developers in Cowork; no area asks for it. */
+  secretsByName?: true
+  /** What everybody may read where it is the whole find, and not as a part of one. For the names of the product in Cowork. */
+  readableAlone?: readonly string[]
 }
 
 /**
@@ -84,6 +91,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   sense: null,
   severity: null,
   judged: null,
+  classes: [],
 }
 
 /** What the rules of an organisation leave to its areas: everything that they do not name (SAF-1). */
@@ -98,25 +106,27 @@ export const NOTHING_ASKED: ContentPolicy = {
 /** The kinds of which the area keeps only the sign. One that it does nothing with, anywhere, stands in its texts as it came. */
 export const kindsNotKept = ({ notKept, places }: ContentPolicy): ContentShape[] => notKept.filter((kind) => CONTENT_PLACES.some((place) => places[place][kind] !== 'let_through' && places[place][kind] !== 'note'))
 
-/** Where a rule stands for a kind that an area asks for by its name (GRD-7), and what else belongs to that: `hiddenAs`. */
-export function chosenIn({ places, hiddenAs, notKept }: Pick<ContentPolicy, 'places' | 'hiddenAs' | 'notKept'>): Array<Array<string>> {
+type Chosen = Pick<ContentPolicy, 'places' | 'hiddenAs' | 'notKept' | 'classes'>
+/** Where a rule stands for a kind that an area asks for by its name (GRD-7), and what else belongs to that: `hiddenAs`. And the rules for classes (GRD-3). */
+export function chosenIn({ places, hiddenAs, notKept, classes }: Chosen): Array<Array<string>> {
   return [
     ...CONTENT_PLACES.flatMap((place) => SHAPES_BY_CHOICE.filter((kind) => places[place][kind] !== 'let_through').map((kind) => ['places', place, kind])),
     ...(['date', 'link'] as const).filter((kind) => hiddenAs[kind] !== WHOLLY_HIDDEN[kind]).map((kind) => ['hiddenAs', kind]),
     ...notKept.flatMap((kind, index) => (SHAPES_BY_CHOICE.some((one) => one === kind) ? [['notKept', String(index)]] : [])),
+    ...(classes.length > 0 ? [['classes']] : []),
   ]
 }
 /** The same as the lines of the rules that nobody holds without this part: `content.places.input.date`, `content.hiddenAs`. */
-export const chosenLines = (policy: Pick<ContentPolicy, 'places' | 'hiddenAs' | 'notKept'>): string[] =>
+export const chosenLines = (policy: Chosen): string[] =>
   [...new Set(chosenIn(policy).map(([part, place, kind]) => (part === 'places' ? `content.places.${place}.${kind}` : `content.${part}`)))]
 const LEFT_OUT = Object.fromEntries(SHAPES_BY_CHOICE.map((kind) => [kind, 'let_through'])) as Record<(typeof SHAPES_BY_CHOICE)[number], ContentRule>
 const without = new WeakMap<ContentPolicy, ContentPolicy>()
-/** The rules without these kinds, for an area that does not have the part that finds them (`organization_rules`). The same object each time. */
+/** The rules without these kinds and without those for classes, for an area that does not have the part that holds them (`organization_rules`). The same object each time. */
 export function withoutChosen(policy: ContentPolicy): ContentPolicy {
   if (chosenIn(policy).length === 0) return policy
   const known = without.get(policy)
   if (known) return known
-  const made: ContentPolicy = { ...policy, hiddenAs: WHOLLY_HIDDEN, places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...policy.places[place], ...LEFT_OUT }])) as ContentPolicy['places'], notKept: policy.notKept.filter((kind) => !Object.hasOwn(LEFT_OUT, kind)) }
+  const made: ContentPolicy = { ...policy, classes: [], hiddenAs: WHOLLY_HIDDEN, places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...policy.places[place], ...LEFT_OUT }])) as ContentPolicy['places'], notKept: policy.notKept.filter((kind) => !Object.hasOwn(LEFT_OUT, kind)) }
   without.set(policy, made)
   return made
 }
@@ -204,6 +214,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     sense: senseIn(own(stored, 'sense')),
     severity: severityIn(own(stored, 'severity')),
     judged: (Array.isArray(own(stored, 'judged')) ? list(own(stored, 'judged')) : [own(stored, 'judged')]).map(judgedOf).reduce(joinJudged, null),
+    classes: (Array.isArray(own(stored, 'classes')) ? list(own(stored, 'classes')) : [own(stored, 'classes')]).flatMap((rules) => classRulesIn(rules) ?? []),
   })
 }
 
@@ -263,6 +274,7 @@ function sourcesIn(value: unknown): SourcesRule | null {
  *
  * - `pictures`: sound and video, and text in pictures that nobody has read. A text that holds a picture is noted in the record
  * - `names`: a few names and addresses in a hundred that the small model misses, and names in letters that are neither Latin, Greek nor Cyrillic
+ * - `places`: about one in ten regions, organisations and jobs that the small model misses, and a few towns. Only for an area that asks for one of them (`limitsOf`)
  * - `passwords`: one without a known shape
  * - `spread`: a number that is spread over several fields of a system, or written in words
  * - `own_words`: a word or a pattern of the area in other words, in another language, spelled letter by letter, or longer than 500 characters
@@ -270,4 +282,7 @@ function sourcesIn(value: unknown): SourcesRule | null {
  *   only harmful because of what was said before
  * - `other_orders`: the marks know the usual sentences in English, German and Spanish, and somebody who knows the rules can write around them
  */
-export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'passwords', 'spread', 'other_orders', 'own_words', 'harm'] as const
+export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'places', 'passwords', 'spread', 'other_orders', 'own_words', 'harm'] as const
+/** Those of an area with these rules. */
+export const limitsOf = ({ places }: Pick<ContentPolicy, 'places'>): Array<(typeof CONTENT_CHECK_LIMITS)[number]> =>
+  CONTENT_CHECK_LIMITS.filter((limit) => limit !== 'places' || CONTENT_PLACES.some((place) => PLACE_MEANINGS.some((kind) => places[place][kind] !== 'let_through')))

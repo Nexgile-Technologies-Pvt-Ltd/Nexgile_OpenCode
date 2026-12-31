@@ -3,10 +3,10 @@
  * `studio.gaps.saf`. Every member reads them; whoever only reads does not see the words of a list that is marked as secret. Owners and Admins
  * write. Owners, Admins and Studio approvers approve, after they signed in again, and never what they wrote themselves. The page to try the rules and the
  * examples that must stay right (SAF-2) are in try-routes.ts. What Runtimes and tests say of the ready sets for laws, and the report for an auditor (SAF-8), are read by every member. The report for a
- * time (GRD-1) is read by Owners, Admins and auditors.
+ * time (GRD-1) is read by Owners, Admins and auditors. The papers for an assessor (GRD-3) are in papers-routes.ts.
  */
 import type { SaysTopics } from '@nexgile/agent-runtime/content-checks/alone'
-import { STUDIO_CONTENT_RULES_LIMITS as L, STUDIO_RULES_PERIOD_LIMITS, type STUDIO_CONTENT_RULES_ROUTES, type STUDIO_RULE_MEASURE_ROUTES, type STUDIO_RULE_SETS_ROUTES, type STUDIO_RULE_TRY_ROUTES, type STUDIO_RULES_PERIOD_ROUTES } from '@nexgile/platform-client'
+import { STUDIO_CONTENT_RULES_LIMITS as L, STUDIO_RULES_PERIOD_LIMITS, type STUDIO_CONTENT_RULES_ROUTES, type STUDIO_RULE_MEASURE_ROUTES, type STUDIO_RULE_PAPERS_ROUTES, type STUDIO_RULE_SETS_ROUTES, type STUDIO_RULE_TRY_ROUTES, type STUDIO_RULES_PERIOD_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -17,6 +17,7 @@ import { pdfOf } from '../../specs/doc-files/one-pdf.ts'
 import { translator } from '../../specs/doc-files/words.ts'
 import { releaseEnvOf } from '../releases/routes.ts'
 import { rulesActor as who } from './env.ts'
+import { studioRulePapersHandlers } from './papers-routes.ts'
 import { countPeriod } from './period.ts'
 import { periodFile } from './period-file.ts'
 import { periodJson } from './period-json.ts'
@@ -41,7 +42,7 @@ const APPROVE = { action: 'studio.release.approve', orgFrom: 'params.orgId' } as
 const AUDIT = { action: 'audit.read', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const OWN_ROWS = { none: 'writes its own studio.rules.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-export function studioContentRulesHandlers(deps: AppDeps): Handlers<typeof STUDIO_CONTENT_RULES_ROUTES & typeof STUDIO_RULE_SETS_ROUTES & typeof STUDIO_RULE_MEASURE_ROUTES & typeof STUDIO_RULE_TRY_ROUTES & typeof STUDIO_RULES_PERIOD_ROUTES> {
+export function studioContentRulesHandlers(deps: AppDeps): Handlers<typeof STUDIO_CONTENT_RULES_ROUTES & typeof STUDIO_RULE_SETS_ROUTES & typeof STUDIO_RULE_MEASURE_ROUTES & typeof STUDIO_RULE_TRY_ROUTES & typeof STUDIO_RULES_PERIOD_ROUTES & typeof STUDIO_RULE_PAPERS_ROUTES> {
   const env = releaseEnvOf(deps)
   let byMeaning: SaysTopics | null = null
   const topicsFor = (orgId: string): SaysTopics | null => (deps.embedder && deps.flags.isEnabled('specs.knowledge_meaning', { orgId }) ? (byMeaning ??= topicsHere(() => deps.embedder!)) : null)
@@ -51,6 +52,7 @@ export function studioContentRulesHandlers(deps: AppDeps): Handlers<typeof STUDI
 
   return {
     ...studioRuleTryHandlers(deps, env, checks),
+    ...studioRulePapersHandlers(deps, env),
     'studio.contentRules.page': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => pageOf(env, orgScope(ctx).tx, who(ctx)) },
     'studio.contentRules.versions': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => versionsOf(orgScope(ctx).tx, query.before ?? null, query.limit) },
     'studio.contentRules.version': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => versionOf(env, orgScope(ctx).tx, who(ctx), params.number) },

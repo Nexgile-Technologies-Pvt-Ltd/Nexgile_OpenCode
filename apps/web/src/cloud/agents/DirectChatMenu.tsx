@@ -1,6 +1,7 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { History } from 'lucide-react'
+import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { navigate, routes } from '@/lib/navigate'
 import type { HostWorkspaceMenu } from '@/host/types'
 import { workspacePath } from './agents-model'
@@ -51,7 +52,7 @@ function ChatHistory({ book, orgId, userId, slug }: Props) {
           onClick={() => {
             book.select(thread.id)
             navigate(routes.view.allSessions())
-          }}>{title}</button>
+          }}><TextWithSigns text={title ?? ''} /></button>
       })}
       {personal?.lastActiveAt && personal.cowork?.canRun && (
         <a className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-label-sm text-secondary hover:bg-fill-hover"

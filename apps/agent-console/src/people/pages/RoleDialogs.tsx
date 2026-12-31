@@ -53,7 +53,7 @@ export function GiveRole({ area, person, at, refresh, onDone }: DialogProps) {
   const [isMissing, setMissing] = useState(false)
   const name = visible(person.name)
   const byHand = (one: string): boolean => person.roles.some(({ role: has, source }) => has === one && source === 'hand')
-  const free = (data?.roles ?? []).filter((one) => !byHand(one.role))
+  const free = (data?.roles ?? []).filter((one) => !byHand(one.role) && !one.isOfVisitors)
   const chosen = free.find((one) => one.role === role)
   const does = asks(chosen)
   return (

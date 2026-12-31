@@ -16,14 +16,14 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { factsModel } from './facts-model.ts'
 import { newRelease } from './installed-release.ts'
-import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
+import { createInstallation, quietSignInService, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(90_000)
 const AREA = '/api/v1/areas/finance'
 const BASES = `${AREA}/knowledge-bases`
 const WORD = `Word-MARKER-${crypto.randomUUID()}`
-const ON: AreaFeature[] = ['knowledge', 'knowledge_facts', 'settings', 'connections']
+const ON: AreaFeature[] = ['knowledge', 'knowledge_facts', 'settings', 'connections', 'organization_rules']
 const KINDS = {
   kinds: [{ id: 'part', title: 'Part' }, { id: 'unit', title: 'Unit' }, { id: 'order', title: 'Order' }],
   links: [{ id: 'built_into', title: 'is built into', back: 'contains', from: 'part', to: 'unit' }, { id: 'waited_for', title: 'is waited for by', back: 'waits for', from: 'unit', to: 'order' }],
@@ -55,7 +55,7 @@ beforeAll(async () => {
   model.script = careful
   neo = await startNeo4j({ user: 'writer', password: WORD })
   eyes = new FactGraphLines({ connectionOf: async () => ({ settings: { base: 'none', store: 'neo4j', host: '127.0.0.1', port: neo.port, database: 'neo4j', user: 'writer', tls: 'off' }, secret: WORD }) })
-  t = await createInstallation((text) => `${text.replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n')}models:
+  t = await createInstallation((text) => `${withFeatures(...ON)(text).replace(/^( {2}finance:\n)/m, `$1    connectionHosts: [127.0.0.1]\n    content: ${JSON.stringify({ classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems: [] }] }] })}\n`)}models:
   exchangeRates: { EUR: "1.10" }
   connections:
     own: { kind: openai-compatible, address: "${model.url}", key: none }
@@ -278,6 +278,26 @@ test('a database that is away costs no answer. Whoever cannot wait leaves our no
   expect((await api('ada', 'PUT', `/connections/${connection}/secret`, { parts: { password: WORD } })).status).toBe(200)
   await until('it has gone on', async () => { const { state } = await page(base); return state?.problem === null && state.facts === 5 })
 })
+
+test('a document with a class that may not lie there takes our facts away (GRD-3), and they come back when it is erased', async () => {
+  const base = await newBase()
+  await connected(base)
+  await ready(base)
+  const ours = async (): Promise<number> => (await there("MATCH (n:Nx_Unit { name: 'U-9' }) RETURN count(n) AS count"))[0]!.count
+  await bring(base, { more: '# May\n\nUnit U-9 is waited for by order 4790.' })
+  await until('the new one lies there', async () => (await ours()) === 1)
+  await bring(base, { plan: 'PROTECTED\n\n# July\n\nUnit U-9 is waited for by order 4791.\n\nPROTECTED' })
+  await until('all of it is gone over there', async () => (await ours()) === 0)
+  expect((await page(base)).state).toMatchObject({ state: 'classed', problem: null })
+  expect((await api('sven', 'GET', `/knowledge-bases/${base}/facts`)).graph).toMatchObject({ state: 'classed', differences: 0 })
+  const questions = neo.questions.length
+  expect(await ask(base, 'Which orders wait because of P-20?')).toMatchObject({ cannot: null, answers: [{ thing: { name: '4711' } }] })
+  expect(neo.questions.length).toBe(questions)
+
+  expect((await api('ada', 'DELETE', `/knowledge-bases/${base}/document?name=plan`)).status).toBe(204)
+  await ready(base)
+  expect(await ours()).toBe(1)
+}, 90_000)
 
 test('without its switch nothing of it is there, and with it again the facts lie where they lay', async () => {
   const base = await newBase()

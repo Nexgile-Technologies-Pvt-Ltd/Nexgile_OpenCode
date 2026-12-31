@@ -86,9 +86,13 @@ export function withCaseFiles(folder: readonly FolderFile[], coming: readonly Ca
   const ofCase = files.flatMap(({ from, bytes }) => (from.kind === 'case' ? [{ id: from.id, bytes }] : []))
   const there = new Set(ofCase.map(({ id }) => id))
   let room = MOST_OF_CASE_FILES - ofCase.reduce((all, { bytes }) => all + bytes, 0)
-  for (const { id, name: given, bytes, digest, isTold } of coming) {
+  for (const { id, name: given, bytes, digest, isTold, staysIn } of coming) {
     if (there.has(id)) continue
     there.add(id)
+    if (staysIn !== undefined) {
+      lines.push(`not here: the file "${given}" (${sizeOf(bytes)}), because it stays in "${staysIn}". Read it by its number`)
+      continue
+    }
     if (bytes > room) {
       lines.push(`not here: the file "${given}" (${sizeOf(bytes)}), because the files are too large together`)
       continue

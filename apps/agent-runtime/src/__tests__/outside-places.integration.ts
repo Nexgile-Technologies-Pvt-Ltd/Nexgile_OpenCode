@@ -211,6 +211,23 @@ describe('the key', () => {
   })
 })
 
+test('with an account for browsers, the page of a connection to the web asks for the browser, its forms and its sign-ins, also where the network has no browser of its own', async () => {
+  const asked = async (): Promise<string[]> => {
+    const { body } = await call(program, who.adam, 'GET', `${areaOf('adam')}/connection-forms`)
+    const names = body.forms.find(({ kind }: { kind: string }) => kind === 'web').fields.map(({ name }: { name: string }) => name)
+    return ['browser', 'forms', 'sign_ins'].filter((name) => names.includes(name))
+  }
+  expect((await call(program, who.adam, 'POST', `${areaOf('adam')}/secrets`, { name: 'browserbase-key', value: PLACE_KEYS.browserbase[0], ...why })).status).toBe(201)
+  await withFile((text) => text.replace(/^ {4}features: \[/m, '$&computers, web, files, '), async () => {
+    expect(await asked()).toEqual([])
+    const value = { key: { named: 'browserbase-key' }, region: 'eu-central-1', uses: 'first', atOnce: 2, leavesTheNetwork: true, address: places.browserbaseUrl }
+    const { status, body } = await call(program, who.adam, 'PUT', `${areaOf('adam')}/settings/outsidePlaces.browserbase`, { value, replaces: null, ...why })
+    expect([status, body.error]).toEqual([200, undefined])
+    expect(await asked()).toEqual(['browser', 'forms', 'sign_ins'])
+  }, {})
+  // the part of the agents with a computer is off again, and with it all that is only for them
+  expect(await asked()).toEqual([])
+})
 test('an area whose part is off has none of its addresses, and nobody connects one there', async () => {
   await withFile((text) => text.replace(/^ {4}features: .*$/m, '    features: [settings]'), async () => {
     expect((await look()).status).toBe(404)

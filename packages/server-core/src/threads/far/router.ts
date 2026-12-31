@@ -114,7 +114,7 @@ export const THERE: Readonly<Record<string, There>> = {
   ...each([terminal.WRITE, terminal.RESIZE, terminal.CLOSE, terminal.STOP, terminal.GET_OUTPUT, terminal.LIST], shows('first')),
   // Its files
   ...each([
-    file.EXISTS, file.READ, file.READ_DATA_URL, file.READ_PREVIEW_DATA_URL, file.READ_BINARY, file.STAT, file.OFFICE_PREVIEW, file.READ_ATTACHMENT, file.EXPORT_TRANSFER, fs.SEARCH,
+    file.EXISTS, file.READ, file.READ_DATA_URL, file.READ_PREVIEW_DATA_URL, file.READ_BINARY, file.STAT, file.OFFICE_PREVIEW, file.READ_ATTACHMENT, file.EXPORT_TRANSFER, file.TRANSFER_ROOM, fs.SEARCH,
     fs.LIST_DIRECTORY, git.GET_BRANCH, workbench.READ_TEXT_FILE, workbench.READ_DIRECTORY, workbench.EXPLORER_STATUS, workbench.LIST_FILES, workbench.SEARCH_TEXT,
   ], shows('any', 120_000)),
   [file.IMPORT_TRANSFER]: does('any', LONG),
@@ -125,7 +125,7 @@ export const THERE: Readonly<Record<string, There>> = {
     sourceControl.INIT, sourceControl.STAGE, sourceControl.UNSTAGE, sourceControl.DISCARD, sourceControl.COMMIT, sourceControl.CREATE_BRANCH, sourceControl.SWITCH_BRANCH, sourceControl.FETCH,
     sourceControl.PULL, sourceControl.PUSH, sourceControl.SYNC, sourceControl.GENERATE_COMMIT_MESSAGE,
   ], does('first', LONG)),
-  ...each([lsp.DID_OPEN, lsp.DID_CHANGE, lsp.DID_CLOSE, lsp.DID_SAVE, lsp.GET_STATE, lsp.ASK], shows('any')),
+  ...each([lsp.DID_OPEN, lsp.DID_CHANGE, lsp.DID_CLOSE, lsp.DID_SAVE, lsp.GET_STATE, lsp.ASK, workbench.COMPLETE_CODE], shows('any')),
   [debug.START]: does('any', 120_000),
   ...each([
     debug.STOP, debug.RESTART, debug.COMMAND, debug.SET_BREAKPOINTS, debug.GET_STATE, debug.SCOPES, debug.VARIABLES, debug.EVALUATE,

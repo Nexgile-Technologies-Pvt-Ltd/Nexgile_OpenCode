@@ -271,9 +271,15 @@ describe('the pieces of a page', () => {
 
   test('what the pieces rest on comes together once, and is counted by its kind', () => {
     const file = (n: number) => ({ anchor: `R${n}`, anchorText: 't', fileId: 'f', quote: 'q' }) as unknown as ProposalSource
-    const code = { anchor: 'R1', anchorText: 't', code: { path: 'a.ts' } } as unknown as ProposalSource
+    const code = { anchor: 'R1', anchorText: 't', code: { repository: 'a/b', path: 'a.ts', lineFrom: 1, lineTo: 2, text: 'x' } } as unknown as ProposalSource
     expect(sourcesOfPieces([file(1), code], [file(1), file(2)])).toEqual({ sources: [file(1), code, file(2)], sourceCount: 2, evidenceCount: 1 })
     expect(sourcesOfPieces([], [])).toEqual({})
+  })
+
+  test('lines of code that a later piece names again are one source, as they were read last; other lines and other words are others (WLK)', () => {
+    const lines = (over: object = {}, anchorText = 't') => ({ anchor: 'AC-1', anchorText, code: { repository: 'a/b', path: 'a.ts', lineFrom: 1, lineTo: 2, text: 'x', state: 'unchecked', checkedAt: null, ...over } }) as unknown as ProposalSource
+    const again = lines({ state: 'checked', checkedAt: '2027-01-01T10:00:00.000Z', commit: 'c2' })
+    expect(sourcesOfPieces([lines(), lines({ lineTo: 3 })], [again, lines({}, 'other words')])).toEqual({ sources: [again, lines({ lineTo: 3 }), lines({}, 'other words')], evidenceCount: 3 })
   })
 
   test('the agent reads what the page has now, and what is left', () => {

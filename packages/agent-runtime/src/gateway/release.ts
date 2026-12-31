@@ -12,8 +12,9 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
+import type { ClassDesk } from '../classes/index.ts'
 import { baseAccount, createStandIn, groupAccount, KNOWLEDGE } from '../connectors/knowledge/index.ts'
-import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
+import { createOwnDocuments, OWN_DOCUMENTS, ownDocumentsFor, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
@@ -128,10 +129,10 @@ export class PreparedRelease {
   private readonly standIns = new Map<string, ToolConnector | null>()
 
   /** `searched`: the index over its documents. Without it, their words are compared. `given`: the tables in the files that people add to a case. */
-  constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null, given: ReadsGivenTables | null = null) {
+  constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null, given: ReadsGivenTables | null = null, classes: Pick<ClassDesk, 'forWork' | 'tookClasses'> | null = null) {
     this.name = pkg.manifest.name
     this.title = pkg.manifest.title
-    this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
+    this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, classes ? ownDocumentsFor(pkg, classes, { searched }) : createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (this.itself.has(kind) ? [name] : []))
     this.callConnections = this.name === CALL_PACKAGE ? Object.keys(pkg.connections?.connections ?? {}) : []
     this.baseConnections = new Map([...[...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)] as const), ...[...groupsIn(pkg)].map(([name, group]) => [name, groupAccount(group)] as const)])

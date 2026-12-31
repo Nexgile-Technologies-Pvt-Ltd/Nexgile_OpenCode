@@ -1001,7 +1001,7 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
     const allowed = (env: 'development' | 'staging' | 'production') => new Map(gatewayEnvOf(req, { module: dockerEgress, allowList: (l) => workspaceGatewayAllowList(env, l) })).get('NEXGILE_EGRESS_ALLOWED_DOMAINS')!
     expect(allowed('production')).toBe(list)
     expect(allowed('staging')).toBe(list)
-    expect(allowed('development').split(',')).toEqual(expect.arrayContaining(['github.com', 'host.docker.internal', 'host.docker.internal:4120', 'host.docker.internal:4130']))
+    expect(allowed('development').split(',')).toEqual(expect.arrayContaining(['github.com', 'host.docker.internal', 'host.docker.internal:4120', 'host.docker.internal:4130', 'host.docker.internal:4146']))
     expect(new Map(gatewayEnvOf(req, EGRESS)).get('NEXGILE_EGRESS_PRIVATE_ALLOW')).toBe('git.test.internal:443')
     expect(new Map(gatewayEnvOf(req, EGRESS)).get('NEXGILE_ENV')).toBe('test')
   })

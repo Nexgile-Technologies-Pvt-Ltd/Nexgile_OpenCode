@@ -305,6 +305,7 @@ An answer over both names both: the document with its place beside each fact of 
 - An account that may only read is enough. The Runtime asks for nothing else, and tells the database that the question only reads.
 - When two of your nodes have the same name, both are found, and the answer shows both.
 - When the database is away, an answer that needs it says that it is missing, and gives what your documents say.
+- When a document of the base has a [class of information](classes-of-information.md) that your rules keep from this database, our nodes and relations are taken away there, questions are answered here, and the page says so. They come back when the document was erased or your rules allow it.
 
 ## Limits
 

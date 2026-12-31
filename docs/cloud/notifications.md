@@ -54,6 +54,7 @@ an agent said or a credential.
 | `thread.reminder` | agents | PLT-15 | the workspace's owner and editors | on | on | Once for each wait, also when the workspace starts again. Not its viewers. |
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
 | `workspace.asked_for` | agents | TIM-4 | whoever's work has the workspace: a workspace's owner, or the person who asked the agent | on | off | All workspaces are busy, somebody waits for one and asks whether this one can be stopped ([who is busy](workspaces-and-runners.md#who-is-busy)). It says who asks, and stops nothing. Once an hour for each person who asks and workspace. |
+| `chat.shared` | agents | SHW-4 | the person with whom somebody shared a chat | on | on | Who shared it, what it is called, and whether they may write in it ([share one chat](share-a-chat.md)). Not for the people of a group, nor when it is changed or ends. |
 | `workspace.task_full` | agents | AUT-5 | the workspace's owner | on | on | A [limit of a scheduled task](task-limits.md) skipped starts: which limit, how many, and when there is room again. Once a day for each task, a minute after the first one. |
 | `workspace.task_off` | agents | AUT-5 | the workspace's owner | on | on | A scheduled task switched itself off, because so many starts in a row were skipped by its limits or failed. Each time. |
 | `workspace.transferred` | agents | PLT-07 | the workspace's new owner | on | on | An owner or admin of the organisation gave them a workspace whose owner left. Nothing is sent to somebody who took it over themselves. |
@@ -301,7 +302,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
-`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.promotion.decided`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
 about a document, each with its link, then "and N more", and a link

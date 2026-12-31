@@ -114,10 +114,15 @@ const HostedKey = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('own'), provider: z.enum(STUDIO_HOSTED_KEY_PROVIDERS), id: z.string().trim().min(1).max(500).refine(isOneLine, ONE_LINE_MESSAGE) }),
 ])
 export type StudioHostedKey = z.infer<typeof HostedKey>
+/** A host that the gateway in front of the Runtime can let through: it goes by names, and does not begin with a list that holds a number. */
+export function isNamedHost(hostname: string): boolean {
+  const labels = hostname.replace(/\.$/, '').split('.')
+  return hostname.length <= 253 && labels.every((label) => /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/i.test(label)) && !/^(?:\d+|0x[0-9a-f]*)$/i.test(labels.at(-1)!)
+}
 const Issuer = z.string().trim().min(1).max(500).refine((text) => {
   const url = URL.parse(text)
-  return url !== null && !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || (url.protocol === 'http:' && /^(?:localhost|127\.0\.0\.1|.+\.localhost)$/.test(url.hostname)))
-}, 'is an https address, without "?" and "#"')
+  return url !== null && isNamedHost(url.hostname) && !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || (url.protocol === 'http:' && /^(?:localhost|.+\.localhost)$/.test(url.hostname)))
+}, 'is an https address with the name of the service, not a number, and without "?" and "#"')
 
 export const StudioHosted = z.strictObject({
   id: Id,

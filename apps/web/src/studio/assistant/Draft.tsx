@@ -170,9 +170,12 @@ export function Draft({ draft, before, place, pathOf, mapPath, isWriting, doing,
     }
     const { changes, form, unreadable, total } = comparison
     const all = total.riskier + total.unclear + total.neutral + total.safer
+    // an action that was taken from a ready connection has gaps until somebody fills them, and often the assistant does
+    const [broken, repaired] = [true, false].map((isBroken) => unreadable.filter(({ after }) => after === isBroken).map(({ file }) => file)) as [string[], string[]]
     return (
       <div className="flex min-w-0 flex-col gap-5" data-in-words={changes.length}>
-        {unreadable.length > 0 && <Notice>{t('studio.assistant.draft.unreadable', { count: unreadable.length, files: formatList(unreadable.map(({ file }) => file)) })} {toFiles}</Notice>}
+        {broken.length > 0 && <Notice>{t('studio.assistant.draft.unreadable', { count: broken.length, files: formatList(broken) })} {toFiles}</Notice>}
+        {repaired.length > 0 && <Notice tone="info"><span data-draft-repairs={repaired.length}>{t('studio.assistant.draft.repairs', { count: repaired.length, files: formatList(repaired) })}</span> {toFiles}</Notice>}
         {changes.length < all && <Notice tone="info">{t('studio.changes.note.first', { shown: formatNumber(changes.length), all: formatNumber(all) })}</Notice>}
         {changes.length === 0 && form.length > 0 && <p className="text-label">{t('studio.assistant.draft.sameMeaning')}</p>}
         <Sentences of={comparison} talk={talk} titles={titles} />

@@ -1,5 +1,5 @@
 /** Settings: AI, Connections, Databases, Chat programs, and what agents may do outside. */
-import { KnowledgeConnectionCreateBody, type RouteResponse, type Routes } from '@nexgile/platform-client'
+import { type DataWay, KnowledgeConnectionCreateBody, type RouteResponse, type Routes, saidByRelay } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
 import { ApiError } from '../../../http/errors.ts'
 import { lockAiSettings } from '../../ai-settings/service.ts'
@@ -49,7 +49,7 @@ const knowledge = (k: Knowledge): Found<SettingsValue<'knowledge-connections'>> 
     isPaused: k.state === 'paused',
   },
   about: { state: k.state, account: k.account, signIn: k.credential, lastCheckedAt: k.lastCheckedAt, problem: k.lastErrorCode, sources: k.sourceCount, files: k.fileCount, offers: (k.tools ?? []).map((t) => t.name), updatedAt: k.updatedAt },
-  stamp: k.credential,
+  stamp: k.updatedAt,
 })
 const forms = new Map(KnowledgeConnectionCreateBody.options.map((form) => [form.shape.kind.value as string, form.shape as Record<string, unknown>]))
 
@@ -62,13 +62,19 @@ const target = (t: Target): Found<SettingsValue<'publish-targets'>> => ({
 })
 
 type Data = RouteResponse<Routes['data.list']>['items'][number]
+/** Where a database is, as it is written: how its account signs in stands beside it, and what the relay says of its system is no setting. */
+function placeOf({ settings, relay }: Data): Pick<SettingsValue<'data-connections'>, 'way' | 'settings'> {
+  const { sign_in: way, ...rest } = settings ?? {}
+  const said = relay ? saidByRelay(relay).filter((name) => name !== 'host') : []
+  return { way: way as DataWay, settings: Object.fromEntries(Object.entries(rest).filter(([name]) => !said.includes(name))) }
+}
 const data = (d: Data): Found<SettingsValue<'data-connections'>> => ({
   id: d.id,
   value: {
     name: d.name,
     about: d.about,
     system: d.system,
-    settings: d.settings ?? {},
+    ...placeOf(d),
     relaySystemId: d.relay?.systemId ?? null,
     seen: d.seen,
     hidden: d.hidden,
@@ -78,7 +84,7 @@ const data = (d: Data): Found<SettingsValue<'data-connections'>> => ({
     audience: d.audience,
     people: d.people.flatMap((p) => (p.id ? [p.id] : [])).sort(),
     isPaused: d.state === 'paused',
-  } as Omit<SettingsValue<'data-connections'>, 'way' | 'secret'> as SettingsValue<'data-connections'>,
+  } as Omit<SettingsValue<'data-connections'>, 'secret'> as SettingsValue<'data-connections'>,
   about: { state: d.state, account: d.account, isChecking: d.isChecking, secretSetAt: d.secretSetAt, updatedAt: d.updatedAt },
   stamp: d.secretSetAt,
   seen: d.version,
@@ -90,7 +96,7 @@ const changeData = async (c: Calls, id: string, version: number, value: Settings
     body: {
       expectedVersion: version,
       ...those(value, changed, 'name', 'about', 'seen', 'hidden', 'trustedViews', 'limits', 'price', 'isPaused'),
-      ...(isElsewhere && { place: { way: value.way ?? needed('way', 'it says how the account signs in there'), settings: value.settings, relaySystemId: value.relaySystemId, ...(changed.has('secret') && { secret: value.secret }) } }),
+      ...(isElsewhere && { place: { way: value.way, settings: value.settings, relaySystemId: value.relaySystemId, ...(changed.has('secret') && { secret: value.secret }) } }),
       ...((changed.has('audience') || changed.has('people')) && { audience: { of: value.audience, people: value.people } }),
     },
   })

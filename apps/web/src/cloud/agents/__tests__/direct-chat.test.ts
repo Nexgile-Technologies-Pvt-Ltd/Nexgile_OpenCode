@@ -154,3 +154,92 @@ test('only the most recent bounded history is sent', () => {
   turns.at(-2)!.answer = 'x'.repeat(20000)
   expect(contextFor({ id: 't', updated: 0, turns })).toHaveLength(1)
 })
+
+const lines = (...events: object[]) => new Response(events.map(event => JSON.stringify(event) + '\n').join(''))
+const answered = [{ model: 'test' }, { text: 'Hello' }, { done: true }]
+const [KEY, NAME] = ['k'.repeat(43), 'n'.repeat(22)]
+
+test('what a rule hid stands in the chat as the model got it, and the next message brings what the server has to know again', async () => {
+  const calls: { rules?: unknown; turns: unknown }[] = []
+  const answers = [
+    lines({ ruled: 'kept', did: 'hid', rules: ['Addresses'], contact: 'Ask Petra', message: 'to [email 1 kfzqt]\n\nAttached document "a.txt":\n[email 2 bcdfg]', key: KEY, through: [] }, ...answered),
+    lines(...answered), lines(...answered),
+  ]
+  const book = new ChatBook('rules/kept', async input => { calls.push(input); return answers.shift()! })
+  const seen: (string | undefined)[] = []
+  book.subscribe(() => seen.push(book.snapshot().pending?.text))
+  await book.ask(draft('to eva@acme.test'))
+  expect(seen).toContain('to [email 1 kfzqt]')
+  expect(book.current()?.turns[0]).toMatchObject({ question: 'to [email 1 kfzqt]\n\nAttached document "a.txt":\n[email 2 bcdfg]', answer: 'Hello', underRules: { did: 'hid', rules: ['Addresses'], contact: 'Ask Petra' } })
+  expect(JSON.stringify(book.current())).not.toContain('eva@')
+  await book.ask(draft('and now?'))
+  await book.ask(draft('last'))
+  expect(book.current()?.turns.map(turn => turn.underRules)).toEqual([expect.anything(), undefined, undefined])
+  // A server without the rules, and a chat with which none had to do, never see the field
+  expect(calls.map(call => call.rules)).toEqual([undefined, { key: KEY, through: [] }, { key: KEY, through: [] }])
+  expect(book.current()?.rules).toEqual({ key: KEY, through: [] })
+})
+
+test('a rule that asks: nothing is kept until the person answers, and what went on as it is may do so for the rest of the chat', async () => {
+  const asks = { ruled: 'asks', rules: ['Heron'], of: '0197a000-0000-7000-8000-000000000001', asked: [NAME], key: KEY }
+  const calls: { message: string; rules?: unknown }[] = []
+  const THROUGH = 't'.repeat(22)
+  let answers = [lines(asks), lines({ ruled: 'kept', did: 'let_through', rules: ['Heron'], message: 'Project Heron', key: KEY, through: [THROUGH] }, ...answered), lines(...answered)]
+  const book = new ChatBook('rules/asks', async ({ message, rules }) => { calls.push({ message, rules }); return answers.shift()! })
+  await book.ask(draft('Project Heron'))
+  expect(book.snapshot()).toMatchObject({ asks: { rules: ['Heron'] }, draft: { text: 'Project Heron' }, pending: null, error: null, threads: [] })
+  await book.answerRule(true)
+  expect(book.snapshot()).toMatchObject({ asks: null, draft: { text: '' } })
+  expect(book.current()?.turns).toMatchObject([{ question: 'Project Heron', underRules: { did: 'let_through', rules: ['Heron'] } }])
+  await book.ask(draft('Heron again'))
+  expect(calls).toEqual([{ message: 'Project Heron', rules: undefined }, { message: 'Project Heron', rules: { key: KEY, through: [], said: { of: asks.of, goesOn: true, asked: [NAME] } } }, { message: 'Heron again', rules: { key: KEY, through: [THROUGH] } }])
+
+  // Kept hidden: what was let through before stays so, and the new one is not among it
+  const other = 'o'.repeat(22)
+  answers = [lines({ ...asks, asked: [other] }), lines({ ruled: 'kept', did: 'hid', rules: ['Heron'], message: '[own 1 kfzqt]', key: KEY, through: [] }, ...answered)]
+  await book.ask(draft('Project Egret'))
+  await book.answerRule(false)
+  expect(calls.at(-1)).toEqual({ message: 'Project Egret', rules: { key: KEY, through: [THROUGH], said: { of: asks.of, goesOn: false, asked: [other] } } })
+  expect(book.current()?.turns.at(-1)).toMatchObject({ question: '[own 1 kfzqt]', underRules: { did: 'hid' } })
+  expect(book.current()?.rules).toEqual({ key: KEY, through: [THROUGH] })
+})
+
+test('the question of a rule goes when the person writes on, takes it back or opens another chat; the words stay in their box', async () => {
+  const asks = { ruled: 'asks', rules: ['Heron'], of: '0197a000-0000-7000-8000-000000000001', asked: [NAME], key: KEY }
+  const book = new ChatBook('rules/gone', async () => lines(asks))
+  for (const [go, text] of [[() => book.letRuleGo(), 'Heron'], [() => book.edit(draft('Heron, or')), 'Heron, or'], [() => book.select(null), '']] as const) {
+    await book.ask(draft('Heron'))
+    expect(book.snapshot().asks).not.toBeNull()
+    go()
+    expect([book.snapshot().asks, book.snapshot().draft.text]).toEqual([null, text])
+    // Nobody asks any more, so an answer that comes late sends nothing
+    await book.answerRule(true)
+    expect(book.snapshot().pending).toBeNull()
+  }
+})
+
+test('a message that a rule refuses stays in its box, with the rule and whom to ask; one that nobody could check may be tried again', async () => {
+  let said: object = {}
+  const book = new ChatBook('rules/refused', async () => lines(said))
+  for (const [line, error] of [
+    [{ rules: ['Keys', 'Own words'], contact: 'Ask Petra' }, { key: 'cloud.cowork.direct.refused', values: { count: 2, names: '“Keys”, “Own words”' }, contact: 'Ask Petra', isFinal: true }],
+    [{ rules: ['Ours'], isUnchecked: true }, { key: 'cloud.cowork.direct.unchecked', values: { count: 1, names: '“Ours”' } }],
+    [{ rules: [], isUnchecked: true }, { key: 'cloud.cowork.direct.uncheckedAll' }],
+  ] as const) {
+    said = { ruled: 'refused', ...line }
+    await book.ask(draft('the key is …'))
+    expect(book.snapshot().error).toEqual(error as never)
+    expect([book.snapshot().draft.text, book.snapshot().threads, book.snapshot().pending]).toEqual(['the key is …', [], null])
+  }
+})
+
+test('a task for a workspace stands in this browser as the workspace keeps it, also when its rules are done only with the answer', async () => {
+  const book = new ChatBook('rules/run', async () => ok())
+  const kept = { question: 'to [email 1 kfzqt]', underRules: { did: 'hid' as const, rules: ['Addresses'] } }
+  await book.run(draft('to eva@acme.test'), async () => ({ session: '/one', kept, reply: Promise.resolve({ answer: 'done', kept }) }))
+  await book.run(draft('to tom@acme.test'), async () => ({ session: '/two', reply: Promise.resolve({ answer: 'done', kept }) }))
+  await book.run(draft('nothing in it'), async () => ({ session: '/three', reply: Promise.resolve({ answer: 'done' }) }))
+  expect(book.current()?.turns.map(({ question, answer, session, underRules }) => [question, answer, session, underRules?.did])).toEqual([
+    [kept.question, 'done', '/one', 'hid'], [kept.question, 'done', '/two', 'hid'], ['nothing in it', 'done', '/three', undefined],
+  ])
+})

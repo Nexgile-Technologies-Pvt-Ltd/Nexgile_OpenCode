@@ -107,8 +107,8 @@ import { connectedRepositories, opensOnDemand, readingSplit } from './project-re
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
-import { LOST_AT_MOST, runTurns, signOfLife, type TurnRunner } from './turns.ts'
-import { jobWatch, readStatus, startOf, turnsSession } from './watch.ts'
+import { LOST_AT_MOST, ROOM_AT_MOST_MS, runTurns, signOfLife, type TurnRunner } from './turns.ts'
+import { isOfTurns, jobWatch, readStatus, startOf, turnsSession } from './watch.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A job over the concurrency limit is looked at again this much later. */
@@ -192,7 +192,7 @@ export function resetAgentJobShutdownForTests(): void {
   shuttingDown = false
 }
 
-/** The job waits for the next instance. `lost`: how often it was lost with one that was killed. */
+/** The job waits for the next instance. `lost`: how often it was lost, with an instance that was killed or with the line to its runner. */
 async function putBack(env: Pick<AgentJobsEnv, 'db' | 'now'>, tx: OrgTx, jobId: string, lost = 0): Promise<void> {
   await tx.named('specs.agent_jobs.hand_on')`update agent_jobs set status = 'queued', started_at = null, runner_session_id = null where id = ${jobId} and org_id = ${tx.orgId}`
   const at = env.now()
@@ -202,6 +202,33 @@ async function putBack(env: Pick<AgentJobsEnv, 'db' | 'now'>, tx: OrgTx, jobId: 
     { kind: DISPATCH_JOB, payload: { jobId, wait, ...(lost > 0 ? { lost } : {}) }, dedupeKey: `agent-job:${jobId}:${wait}`, maxAttempts: DISPATCH_MAX_ATTEMPTS, runAt: new Date(at + HAND_ON_MS) },
     tx,
   )
+}
+
+/**
+ * The line to the runner was cut while the job's turn ran there, for example because the machine was too busy to answer. The turn goes on and
+ * its answer is kept, so the job goes back to the queue and joins it again. False when that happened too often: whoever cuts it each time is
+ * not waited for without end.
+ */
+async function waitAnew(h: HeldJob, lostBefore: number, reason: string | null): Promise<boolean> {
+  const lost = lostBefore + 1
+  if (h.answered || h.handedOn || lost > LOST_AT_MOST) return false
+  const { env, job } = h
+  const isBack = await asked(env, job, () =>
+    env.db.withOrg(
+      job.orgId,
+      async (tx) => {
+        const current = await readJob(tx, job.id, { lock: true })
+        if (current?.status !== 'running') return false
+        await putBack(env, tx, job.id, lost)
+        return true
+      },
+      { name: 'specs.agent_jobs.hand_on' },
+    ),
+  )
+  if (!isBack) return false
+  h.handedOn = true
+  env.logger.warn('Agent job: the line to its runner was cut; it waits for the same turn again', { event: 'specs.agent_job.line_cut', job_id: job.id, org_id: job.orgId, lost, reason })
+  return true
 }
 
 async function handOn(h: HeldJob): Promise<void> {
@@ -276,7 +303,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0,
 
 interface Prepared {
   job: AgentJobRow
-  /** How often it was lost with an instance that was killed. */
+  /** How often it was lost, with an instance that was killed or with the line to its runner. */
   lost: number
   plan: AgentJobRequestPlan
   /** SRC-15: the AI connection it runs on: all that is read for it is read for that model. */
@@ -722,6 +749,7 @@ async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, 
   try {
     const hits = await env.searchCode({
       orgId: job.orgId,
+      projectId: job.projectId,
       workspaceId,
       repositories: p.repositoryNames,
       query: search.query,
@@ -1037,7 +1065,7 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
     env,
     hold,
     runnerWs.id,
-    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan, hold).finally(isOver),
+    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan, hold, p.lost).finally(isOver),
     // The turn of a job that was handed on goes on with its token, which expires on its own
     () => (hold.handedOn ? undefined : revokeJobToken(env, job, token)),
   )
@@ -1053,7 +1081,7 @@ interface Subscription {
   abort: AbortController
 }
 
-async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: string, sub: Subscription, plan: AgentJobRequestPlan, hold: HeldJob): Promise<void> {
+async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: string, sub: Subscription, plan: AgentJobRequestPlan, hold: HeldJob, lost: number): Promise<void> {
   const pollMs = env.waitPollMs ?? 2_000
   const watch = jobWatch(env, job)
   const deadline = Date.now() + env.config.jobTimeoutMs + WAIT_GRACE_MS
@@ -1076,6 +1104,8 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
       if (hold.handedOn) return
       if (step.type === 'value') {
         if (step.r.done) {
+          if (await waitAnew(hold, lost, 'subscription_closed')) return
+          await stopRunnerJob(env, job, runnerWsId)
           await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: 'subscription_closed' })
           return
         }
@@ -1090,6 +1120,7 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
         return
       }
       if (step.type === 'error') {
+        if (step.e instanceof RunnerCallError && step.e.reason === 'disconnected' && (await waitAnew(hold, lost, step.e.detail))) return
         await stopRunnerJob(env, job, runnerWsId)
         await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: detailOf(step.e) })
         return
@@ -1186,7 +1217,9 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
         return null
       }
       // A later attempt started after this watchdog was set: its own deadline counts.
-      const due = Math.max(planned, (await placeSince(tx, job, ctx.now())) + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS, job.startedAt ? job.startedAt.getTime() + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS : 0)
+      // Questions that waited for the runner's memory may have made the job longer (turns.ts)
+      const mostMs = env.config.jobTimeoutMs + (isOfTurns(job) ? ROOM_AT_MOST_MS : 0) + WATCHDOG_GRACE_MS
+      const due = Math.max(planned, (await placeSince(tx, job, ctx.now())) + mostMs, job.startedAt ? job.startedAt.getTime() + mostMs : 0)
       if (due > nowMs) {
         await ctx.queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId, deadline: due }, dedupeKey: `agent-job-watchdog:${jobId}:at:${due}`, maxAttempts: 3, runAt: new Date(due) }, tx)
         return null

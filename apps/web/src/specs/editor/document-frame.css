@@ -221,7 +221,7 @@
 .frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
 @container panel-head (width < 30rem) {
   .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]),
-  .frame-panel .frame-tabs[data-depth]:has(> :is([data-frame-tab=connections], [data-frame-tab=history])[aria-selected=true]) > button[aria-selected=false] {
+  .frame-panel:is([data-tab=connections], [data-tab=history]) .frame-tabs[data-depth] > button[aria-selected=false] {
     padding-inline: .375rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
@@ -396,13 +396,25 @@
 .frame-agent { display: flex; flex-direction: column; }
 .frame-agent[hidden] { display: none; }
 .frame-agent-seat { min-height: 0; flex: 1; }
-.frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
+/* `position`: words for a screen reader lie outside of the flow, and would make the page behind the panel longer */
+.frame-agent > [data-frame-slot] { position: relative; max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
 /* Whoever fills in what the agent has to do sees the whole form with its button */
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
+
+/* A small phone and a phone that was turned have no room for both: while something of the meeting waits to be taken over, the panel is its own, with the
+   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx) */
+@media (height < 600px) {
+  .frame-agent > [data-frame-slot]:has(> .meeting-panel .meeting-buttons) {
+    max-height: none;
+    flex: 1;
+
+    & ~ .frame-agent-seat { display: none; }
+  }
+}
 
 .frame-agent-job {
   position: relative;

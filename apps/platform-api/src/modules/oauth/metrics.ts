@@ -5,18 +5,21 @@
  *   `specs.oauth_registration` is off). OPS-04's ticket fires above 1,000 created in a day.
  * - `oauth_resource_defaulted_total`: authorization requests without `resource`, given `/mcp`.
  * - `oauth_tokens_issued_total{grant_type,client_kind}`: token pairs issued by the token endpoint, by
- *   `authorization_code` or `refresh_token` and the client's kind.
+ *   `authorization_code`, `refresh_token` or `device_code` (CLI-1) and the client's kind.
  * - `oauth_verify_total{outcome}`: `verifyAccessToken` calls, by `ok` or why the token was refused; `error` is a
  *   database failure, which OPS-04 pages on above 1 percent for 5 minutes (verify.ts lists the outcomes).
  * - `oauth_refresh_reuse_total`: rotated refresh tokens presented again more than 10 seconds later (the first such
  *   use revokes the grant, `oauth.refresh_reuse`); OPS-04's ticket fires above 10 in an hour.
  * Each is exported at 0 from the start for its known results, so `increase()` sees an instance's first.
  */
-import { OAUTH_CLIENT_KINDS } from '@nexgile/platform-client'
+import { DEVICE_GRANT_TYPE, OAUTH_CLIENT_KINDS } from '@nexgile/platform-client'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 
 /** The grant types of the token endpoint. */
-export const TOKEN_GRANT_TYPES = ['authorization_code', 'refresh_token'] as const
+export const TOKEN_GRANT_TYPES = ['authorization_code', 'refresh_token', 'device_code'] as const
+export type TokenGrantType = (typeof TOKEN_GRANT_TYPES)[number]
+/** The short name of a `grant_type`, which for a sign-in with a code is a whole address. */
+export const grantTypeLabel = (grantType: 'authorization_code' | 'refresh_token' | typeof DEVICE_GRANT_TYPE): TokenGrantType => (grantType === DEVICE_GRANT_TYPE ? 'device_code' : grantType)
 
 /** `oauth_verify_total`'s outcomes (verify.ts says what each means). */
 export const VERIFY_OUTCOMES = ['ok', 'malformed', 'unknown', 'not_access', 'expired', 'revoked', 'grant_revoked', 'client_disabled', 'user_inactive', 'wrong_resource', 'error'] as const

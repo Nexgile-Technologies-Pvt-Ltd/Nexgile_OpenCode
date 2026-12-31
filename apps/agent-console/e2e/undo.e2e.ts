@@ -54,7 +54,7 @@ test('from the sentence about the action to the end: what was done, what takes i
 
   // the run tells it, and does not ask again whether it can be taken back
   await main(page).getByRole('link', { name: 'Back to the run' }).click()
-  await expect(main(page).getByText(`Otto Meyer took back “${refund.receipt}” with “Cancel a refund”.`)).toHaveCount(1)
+  await expect(main(page).getByText(`Otto Meyer took back “Book a refund” (${refund.receipt}) with “Cancel a refund”.`)).toHaveCount(1)
   await expect(main(page).getByRole('link', { name: 'Can this be taken back?' })).toHaveCount(0)
 })
 

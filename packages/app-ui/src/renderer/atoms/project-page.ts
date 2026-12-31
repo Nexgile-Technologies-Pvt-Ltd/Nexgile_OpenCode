@@ -17,6 +17,7 @@ export type ProjectPageTab =
   | 'schedules'
   | 'memory'
   | 'settings'
+  | 'goal'
 
 /** The tabs that belong to Threads: hidden while `threads.enabled` is off. */
 export const THREADS_PROJECT_TABS: readonly ProjectPageTab[] = ['chat', 'threads', 'overview']
@@ -70,6 +71,30 @@ export type ProjectPanel = 'threads' | 'library' | 'schedules' | 'side' | 'artif
 export const projectPanelAtom = atom<Record<string, ProjectPanel | undefined>>({})
 /** ART-25: the artifact the project's panel shows (panel `artifact`), per project slug. */
 export const projectArtifactAtom = atom<Record<string, { id: string; version?: number } | undefined>>({})
+
+const GOAL_PAGES_KEY = 'nexgile:goal-pages'
+const readGoalPages = (): readonly string[] => {
+  try {
+    const kept: unknown = JSON.parse(window.sessionStorage.getItem(GOAL_PAGES_KEY) ?? '[]')
+    return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+const goalPagesAtom = atom<readonly string[] | null>(null)
+/** AUT-7: the projects (by id) that show their page Goal in place of the chat's messages. A reload of the tab finds them so. */
+export const projectGoalPagesAtom = atom(
+  get => get(goalPagesAtom) ?? readGoalPages(),
+  (get, set, projectId: string, isOpen: boolean) => {
+    const before = get(projectGoalPagesAtom)
+    if (before.includes(projectId) === isOpen) return
+    const next = isOpen ? [...before, projectId] : before.filter(id => id !== projectId)
+    set(goalPagesAtom, next)
+    try {
+      window.sessionStorage.setItem(GOAL_PAGES_KEY, JSON.stringify(next))
+    } catch { /* A browser that keeps nothing */ }
+  },
+)
 
 /** The sections of a project's Settings pop-up. */
 export type ProjectSettingsSection = 'general' | 'memory' | 'environment' | 'tools' | 'approvals' | 'usage' | 'notifications' | 'advanced'

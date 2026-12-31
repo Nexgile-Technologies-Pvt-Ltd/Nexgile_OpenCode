@@ -4,10 +4,15 @@
  * makes this fail; so does a new page of the settings that nobody says anything about.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { z } from 'zod'
 import { API_TOKEN_SCOPES, ROUTES, SETTINGS_KIND_NAMES, type RouteId } from '@nexgile/platform-client'
 import { SETTINGS_VALUES, settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
+import { SETTING_REQUESTS, settingChangedBy } from '@nexgile/platform-client/schemas/settings-requests'
 import { SETTINGS_GUIDE, settingsGuide } from '../../../../scripts/settings-kinds.ts'
+import { PROVIDER, providerFiles, providerKinds, providerPages, type Shape } from '../../../../scripts/settings-provider.ts'
+import { pathsWithWords } from '../kinds/field-words.ts'
 import { DRIVERS } from '../kinds/index.ts'
 import { ELSEWHERE, KIND_WORDS, NOT } from '../kinds/words.ts'
 import { OUTSIDE } from './outside.ts'
@@ -23,7 +28,7 @@ const WORK: Record<string, readonly string[]> = {
     'test-executions', 'test-runs', 'themes', 'theme-proposals', 'feedback', 'feedback-forms', 'feedback-links', 'feedback-quotes', 'feedback-senders', 'feature-comparisons', 'security-findings', 'standard-exceptions', 'programmes', 'trackers',
     'tracker-mapping-sets', 'guest', 'cloud-runs', 'agent-chats', 'agent-jobs', 'automation-runs',
   ],
-  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
+  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'shared-chats', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
   'files of the library': ['knowledge', 'knowledge-folders', 'knowledge-links', 'knowledge-places', 'objects', 'skills'],
   'questions to databases and their answers': ['data-answers', 'data-pages'],
   'a person, for themselves': ['me', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
@@ -34,14 +39,15 @@ const WORK: Record<string, readonly string[]> = {
 
 /** In the same part of the path as a setting, and nevertheless something that is done. */
 const DOING: Record<string, readonly RouteId[]> = {
-  'tries whether it works': ['git.signing.check', 'messageRules.try', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'audit.seal.prove'],
+  'tries whether it works': ['git.signing.check', 'messageRules.try', 'cloudSignIns.check', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'audit.seal.prove'],
   'starts, stops or repeats work': [
     'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start',
     'security.batches.stop', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
+  'asks something of the code and changes nothing': ['codeIndex.search'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
   'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
-  'ends what is running for people now': ['guests.end', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
+  'ends what is running for people now, or what is left of somebody who went': ['guests.end', 'orgs.members.withdrawAccess', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
   'what somebody says about one finding, one pull request, one page or one row of the audit log': [
     'audit.look.see', 'audit.look.unsee',
     'reviews.findings.update', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.approvals.takeBack', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take', 'pullRequests.readFiles',
@@ -49,6 +55,32 @@ const DOING: Record<string, readonly RouteId[]> = {
   ],
   'what people and agents note about a database': ['data.addNote', 'data.updateNote', 'data.deleteNote'],
   'this API itself': ['settingsApi.create', 'settingsApi.change', 'settingsApi.delete', 'settingsApi.check', 'settingsApi.unmark'],
+}
+
+/** Ids of what is made elsewhere: a relay, an application at another company, a workspace, and what is in a project of Specs. */
+const NO_SETTING = new Set(['connectionId', 'clientId', 'workspaceId', 'workspaceIds', 'projectId', 'projectIds', 'onlyProjects', 'specId', 'phaseId', 'themeId', 'documentId', 'knowledgeFileId'])
+interface JsonSchema {
+  format?: string
+  $ref?: string
+  $defs?: Record<string, JsonSchema>
+  properties?: Record<string, JsonSchema>
+  items?: JsonSchema
+  anyOf?: JsonSchema[]
+  oneOf?: JsonSchema[]
+}
+/** Where a value holds an id: `people[]`, `policy.steps[].approvers[]`. */
+function idsIn(schema: z.ZodType): string[] {
+  const whole = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
+  const found = new Set<string>()
+  const walk = (at: JsonSchema, path: string): void => {
+    if (at.$ref) walk(whole.$defs![at.$ref.split('/').at(-1)!]!, path)
+    if (at.format === 'uuid') found.add(path)
+    for (const [name, inner] of Object.entries(at.properties ?? {})) walk(inner, path ? `${path}.${name}` : name)
+    if (at.items) walk(at.items, `${path}[]`)
+    for (const one of [...(at.anyOf ?? []), ...(at.oneOf ?? [])]) walk(one, path)
+  }
+  walk(whole, '')
+  return [...found]
 }
 
 const named = (kind: (typeof SETTINGS_KIND_NAMES)[number]): RouteId[] => Object.values(DRIVERS[kind].routes).flat()
@@ -81,6 +113,12 @@ describe('every setting of an organisation', () => {
     for (const { starts = [] } of NOT) expect(starts.filter((s) => !changing.some((id) => id.startsWith(s)))).toEqual([])
   })
 
+  test('the web app knows the requests that change or delete one, and each of them changes one kind', () => {
+    const called = Object.fromEntries(SETTINGS_KIND_NAMES.map((kind) => [kind, [...new Set([...(DRIVERS[kind].routes.change ?? []), ...(DRIVERS[kind].routes.delete ?? [])])]]))
+    expect(SETTING_REQUESTS as Record<string, readonly string[]>).toEqual(called)
+    for (const kind of SETTINGS_KIND_NAMES) for (const route of SETTING_REQUESTS[kind]) expect([route, settingChangedBy(route)]).toEqual([route, kind])
+  })
+
   test('each page of the settings holds a kind, or a reason', () => {
     const text = readFileSync(new URL('../../../../../web/src/settings/pages/index.ts', import.meta.url), 'utf8')
     const pages = [...text.matchAll(/registerOrgSettingsPage\(\{ id: '([^']+)'/g)].map((m) => m[1]!)
@@ -98,16 +136,51 @@ describe('every setting of an organisation', () => {
       const info = settingsKind(kind)
       const fields = Object.keys(SETTINGS_VALUES[kind].shape)
       expect({ kind, title: KIND_WORDS[kind].title.length > 10, tried: Boolean(SAMPLES[kind]) !== Boolean(OUTSIDE[kind]) }).toEqual({ kind, title: true, tried: true })
-      expect({ kind, unknown: [...(info.fixed ?? []), ...(info.writeOnly ?? []), ...(info.sets ?? []), ...Object.keys(info.refs ?? {})].filter((f) => !fields.includes(f)) }).toEqual({ kind, unknown: [] })
+      expect({ kind, unknown: [...(info.fixed ?? []), ...(info.writeOnly ?? []), ...(info.sets ?? [])].filter((f) => !fields.includes(f)) }).toEqual({ kind, unknown: [] })
       if (info.key && !info.key.startsWith('about.')) expect({ kind, key: fields.includes(info.key) }).toEqual({ kind, key: true })
       // what cannot be done says why, except where the page cannot do it either because there is one of it from the start
-      if (!info.one && info.may.length < 3) expect({ kind, why: KIND_WORDS[kind].why !== undefined }).toEqual({ kind, why: true })
+      if (info.may.length < (info.one ? 1 : 3)) expect({ kind, why: KIND_WORDS[kind].why !== undefined }).toEqual({ kind, why: true })
       for (const to of Object.values(info.refs ?? {})) expect(to in SETTINGS_VALUES || fields.includes(to) ? to : `${kind} points at ${to}`).toBe(to)
+    }
+  })
+
+  test('each id in a value says of which setting it is, or belongs to something that is no setting', () => {
+    for (const kind of SETTINGS_KIND_NAMES) {
+      const refs = Object.keys(settingsKind(kind).refs ?? {})
+      const ids = idsIn(SETTINGS_VALUES[kind])
+      const isElsewhere = (path: string) => NO_SETTING.has(path.split('.').at(-1)!.replace('[]', ''))
+      expect({ kind, unsaid: ids.filter((path) => !refs.includes(path) && !refs.includes(path.replace(/\[\]$/, '')) && !isElsewhere(path)) }).toEqual({ kind, unsaid: [] })
+      expect({ kind, gone: refs.filter((path) => !ids.includes(path) && !ids.includes(`${path}[]`) && !(path in SETTINGS_VALUES[kind].shape)) }).toEqual({ kind, gone: [] })
     }
   })
 
   test('the lists of the guide are those of the code (run: cd apps/platform-api && bun scripts/settings-kinds.ts)', () => {
     expect(readFileSync(SETTINGS_GUIDE, 'utf8') === settingsGuide()).toBe(true)
+  })
+
+  test('the provider for Terraform and OpenTofu, and its pages, are written from the code of today (run: cd apps/platform-api && bun scripts/settings-provider.ts)', () => {
+    const files = providerFiles()
+    expect([...files].filter(([path, text]) => !existsSync(join(PROVIDER, path)) || readFileSync(join(PROVIDER, path), 'utf8') !== text).map(([path]) => path)).toEqual([])
+    expect(providerPages().filter((path) => !files.has(path))).toEqual([])
+  })
+
+  test('each field that the provider has is said in words, and no words are left of a field that is gone', () => {
+    // a field without words makes providerKinds throw, and names it
+    const asked = new Set<string>()
+    const kinds = providerKinds((kind, path) => asked.add(`${kind} ${path}`))
+    expect(kinds.map((k) => k.kind)).toEqual([...SETTINGS_KIND_NAMES])
+    expect(SETTINGS_KIND_NAMES.flatMap((kind) => pathsWithWords(kind).map((path) => `${kind} ${path}`)).filter((is) => !asked.has(is))).toEqual([])
+    // and each is one sentence that begins with a capital letter, without the point that the provider puts there
+    const odd: string[] = []
+    const walk = (kind: string, shape: Shape): void => {
+      for (const f of shape.fields ?? []) {
+        if (!/^[A-Z`][^]*\.$/.test(f.words) || /\.\.$/.test(f.words)) odd.push(`${kind}.${f.as}: ${f.words}`)
+        walk(`${kind}.${f.as}`, f)
+      }
+      if (shape.of) walk(kind, shape.of)
+    }
+    for (const k of kinds) walk(k.name, { type: 'object', fields: k.fields })
+    expect(odd).toEqual([])
   })
 
   test('a scope that another route needs is one that a token can have', () => {

@@ -16,7 +16,7 @@ import {
 } from '../../store/index.ts'
 import { type GivenPages, whereIn } from '../given.ts'
 import { keyToKeep, type Owner } from '../owner.ts'
-import { LEASE_MS, shared, whileOurs } from '../share.ts'
+import { type BetweenPages, LEASE_MS, shared, whileOurs } from '../share.ts'
 import type { PageOfFile } from '../text.ts'
 import { isUnclear, type KeptPage } from '../words.ts'
 import { UNSURE_FROM } from './clear.ts'
@@ -136,11 +136,11 @@ export class PagePieces {
   }
 
   /** Reads these pages, whose words are read already. Rejects when `signal` ends it. Whoever is away or costs too much is no reason to: the page says it. */
-  async read(owner: Owner, file: GivenPages, pages: readonly PageOfFile[], signal?: AbortSignal, onKept?: () => Promise<void>): Promise<void> {
+  async read(owner: Owner, file: GivenPages, pages: readonly PageOfFile[], signal?: AbortSignal, between: BetweenPages = {}): Promise<void> {
     const plan = await this.planOf(owner, { wanted: pages.some(({ pieces }) => pieces?.isWanted) })
     if (plan === null) return
     const byNumber = new Map(pages.map((page) => [page.page, page]))
-    await shared([...byNumber.keys()], plan.atOnce, this.options.clock, signal, (page, all) => this.readOnce(owner, file, byNumber.get(page)!, plan, all, onKept))
+    await shared([...byNumber.keys()], plan.atOnce, this.options.clock, signal, (page, all) => this.readOnce(owner, file, byNumber.get(page)!, plan, all, between))
   }
 
   /** The pages of an area whose time has come, those of one file together. `file`: only of this one. */
@@ -161,12 +161,13 @@ export class PagePieces {
   }
 
   /** Reads the page, unless it is read already, or waits. False: somebody else reads it now. */
-  private async readOnce(owner: Owner, file: GivenPages, page: PageOfFile, plan: PiecesPlan, signal: AbortSignal, onKept?: () => Promise<void>): Promise<boolean> {
+  private async readOnce(owner: Owner, file: GivenPages, page: PageOfFile, plan: PiecesPlan, signal: AbortSignal, { onKept, mayBegin }: BetweenPages): Promise<boolean> {
     const { store, clock, keys } = this.options
     const { areaId } = owner
     const runId = 'file' in owner ? null : owner.runId
     const place = { fileId: file.id, page: page.page }
     signal.throwIfAborted()
+    if (mayBegin && !(await mayBegin())) return true
     const isStopped = await this.options.isStopped(areaId)
     const now = clock.now()
     const until = new Date(now.getTime() + this.leaseMs)

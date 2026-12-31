@@ -65,13 +65,7 @@ public final class Memory {
     public Api.MemoryHistory get(String id) { return Api.MemoryHistory.of(area.call("memory_entries.get", Map.of("entry", id))); }
 
     /** Changes the version of an entry that was read. {@link NexgileException.Refused} with the reason {@code changed} when somebody was faster. */
-    public Api.MemoryResult change(String id, long version, Change to) {
-        var body = new LinkedHashMap<String, Object>(Map.of("version", version));
-        if (to.text() != null) body.put("text", to.text());
-        if (to.kind() != null) body.put("kind", to.kind());
-        if (to.at() != null) body.put("at", to.at());
-        return Api.MemoryResult.of(area.call("memory_entries.change", Map.of("entry", id), body, Map.of()));
-    }
+    public Api.MemoryResult change(String id, long version, Change to) { return Api.MemoryResult.of(area.call("memory_entries.change", Map.of("entry", id), Json.of("version", version, "text", to.text(), "kind", to.kind(), "at", to.at()), Map.of())); }
 
     /** Deletes an entry with all its versions. Its key is free again. */
     public void delete(String id) { area.call("memory_entries.delete", Map.of("entry", id)); }

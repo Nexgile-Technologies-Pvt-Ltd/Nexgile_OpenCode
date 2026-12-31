@@ -23,6 +23,8 @@ import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
 import { GroupsRow } from './GroupsRow'
 import { SourcesRow } from './SourcesRow'
+import { publicIn } from './visitors'
+import { VisitorsRow } from './VisitorsRow'
 import { textsKnown } from './texts-known'
 import { TextsRow } from './TextsRow'
 import { titleOfThing, valueIn } from './things'
@@ -55,6 +57,10 @@ const CALCULATE: StepPath = ['calculate']
 const WORKBENCH: StepPath = ['workbench']
 const WRITE_FILES: StepPath = ['write_files']
 const WRITTEN = ['kinds', 'templates', 'language']
+const PUBLIC: StepPath = ['chat', 'public']
+const OF_WINDOW = ['texts', 'look', 'privacy', 'hand_over'] as const
+/** They stand above it, each with its title and what can be proven. */
+const isToolsOfPublic = (at: StepPath): boolean => at.length === 3 && at[2] === 'tools'
 const LIMITS = ['seconds', 'memory_mb'] as const
 const OF_WORKBENCH = ['image', 'network', 'keep'] as const
 const ENOUGH = ['least', 'below'] as const
@@ -120,7 +126,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const git = agent ? gitToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
   const switched = new Set([...(web ? Object.values(web).flatMap(({ has }) => has) : []), ...(git?.has ?? [])].map(({ index }) => index))
-  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
+  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && ((at[0] === 'tools' && switched.has(Number(at[1]))) || (at[0] === 'chat' && at[1] === 'public'))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
@@ -179,6 +185,14 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
       <ThingForm editing={editing} file={file} path={ALIKE} title={t('studio.edit.groups')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} first={ALIKE_FIRST} opened={ALIKE_OPENED} isHidden={isCompared} />
     </GroupsRow>
   )
+  const visitorsRow = () => agent && (groupsOn.has('cht') || publicIn(agent) !== undefined) && (
+    <VisitorsRow
+      id={partOfPath(file)!.id!} title={title} agent={agent} files={files} model={editing.model} disabled={isLocked} findings={findings.filter((one) => one.file === file && !ABOUT_RIGHTS.has(one.code))}
+      onRun={(commands, changed) => void run(commands, t('studio.edit.did.changed', { field: changed, title }))}
+    >
+      <ThingForm editing={editing} file={file} path={PUBLIC} title={t('studio.edit.visitors')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} first={OF_WINDOW} opened={OF_WINDOW} isHidden={isToolsOfPublic} />
+    </VisitorsRow>
+  )
   /** Below the texts that an agent knows, and among its tools while it knows none. */
   const knowsTexts = texts === null && Array.isArray(agent?.skills)
   const rowsBelow = (at: StepPath): ReactNode => {
@@ -187,7 +201,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
+    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}{visitorsRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
   const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && ['template', 'content', 'blocks'].includes(String(at.at(-1)))) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))

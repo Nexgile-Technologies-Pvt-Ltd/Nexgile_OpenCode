@@ -19,6 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { StudioBranchName } from './studio-branches.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
@@ -137,6 +138,11 @@ export const StudioImproveDecision = z.strictObject({
   reason: z.string().nullable(),
   /** The version that it became. */
   version: Version.nullable(),
+  /**
+   * The branch in which it became that version. Null: in this one. `id` is null when the branch is gone. `arrivedIn`: the version of this one that has it, since the branch was brought in.
+   * Gone before that: nobody has it, and it can be decided again.
+   */
+  branch: z.strictObject({ id: Id.nullable(), name: z.string(), arrivedIn: Version.nullable() }).nullable(),
   by: StudioPerson.nullable(),
   at: Timestamp,
 })
@@ -224,7 +230,11 @@ export const STUDIO_IMPROVE_ROUTES = {
   'studio.improve.take': defineRoute({
     ...studioPeople('assistant'), id: 'studio.improve.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/changes/:changeId/take`, params: ofChange,
     /** The newest version that the person sees. When there is a newer one, the answer is 409 `changed`. */
-    body: z.strictObject({ newestVersion: Version }), response: StudioImproveDecision,
+    body: z.strictObject({
+      newestVersion: Version,
+      /** Into another branch of the project: a new one with this name that begins with the newest version, or one that is there, with its newest version that the person sees. Left out: into this one. */
+      into: z.union([z.strictObject({ name: StudioBranchName }), z.strictObject({ branchId: Id, version: Version })]).optional(),
+    }), response: StudioImproveDecision,
   }),
   'studio.improve.refuse': defineRoute({
     ...studioPeople('assistant'), id: 'studio.improve.refuse', method: 'POST', path: `${IMPROVE}/changes/:changeId/refuse`, params: ofChange,

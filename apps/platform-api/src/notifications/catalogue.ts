@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, STUDIO_SEVERITIES, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -262,6 +262,8 @@ const StudioReleasePayload = z.strictObject({
   version: z.string().min(1).max(60),
   actorName: Display.nullable(),
 })
+/** BLD-9 (#2208): a branch that somebody brings into another one, by the project's title and the names of both. Never what changes, or what somebody wrote. */
+const StudioPromotionPayload = z.strictObject({ projectId: Id, promotionId: Id, name: Display, from: Display, into: Display, actorName: Display.nullable() })
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
@@ -669,6 +671,14 @@ export const NOTIFICATION_TYPES = {
     owner: 'TIM-4',
     payload: z.strictObject({ name: Display, work: z.enum(WORKSPACE_WORK_KINDS), byName: Display }),
     defaults: { inApp: true, email: false },
+  },
+  // SHW-4: somebody shared one chat with this person (docs/cloud/share-a-chat.md). title: what the chat is called; actorName: who shared it.
+  'chat.shared': {
+    push: 'named',
+    category: 'agents',
+    owner: 'SHW-4',
+    payload: z.strictObject({ sharedChatId: Id, title: Display, can: SharedChatCan, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
   },
   // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
   'quota.warning': {
@@ -1985,6 +1995,25 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'STU-8',
     payload: StudioReleasePayload.extend({ what: z.enum(['approved', 'refused', 'signed', 'taken_back']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
+  // BLD-9 (#2208): somebody brings a branch of a project into another one, and it waits for a yes: to everybody whose yes it needs.
+  'studio.promotion.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'BLD-9',
+    payload: StudioPromotionPayload,
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // BLD-9 (#2208): what became of it: to whoever asked for it, and to whoever said yes when it ended or somebody brought it back. No name: it happened
+  // at the host. Batched: the yes and the merge often come within a minute.
+  'studio.promotion.decided': {
+    category: 'agents',
+    owner: 'BLD-9',
+    payload: StudioPromotionPayload.extend({ what: z.enum(['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone']) }),
     defaults: { inApp: true, email: true },
     batch: true,
     resource: ofStudioProject,

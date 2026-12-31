@@ -93,6 +93,9 @@ of either name with any other shape, any other policy that names one of the thre
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
+The statement that sets them goes out together with the first question of `fn`, without a way to the server and back of its own.
+PostgreSQL answers the statements of a connection one after the other, so that question already runs with the settings. If setting them
+fails, the transaction is broken for whatever follows, and the caller gets the first error.
 Inside `withOrg(B)` a row of organisation A cannot be read, updated or deleted (it is not visible), and an insert or an
 update with A's `org_id` fails with `new row violates row-level security policy` (SQLSTATE `42501`). Without
 `app.org_id` (`withUser`), no tenant row is visible.
@@ -2239,7 +2242,7 @@ The base tables:
   column, false in every row of before.
 - `0607_security_findings.sql` (SCN-1, [security findings of the code](security-findings.md)) adds five tables on the tenant convention: `security_findings`, one
   weakness in one repository with its state and the hashes by which it is known again; `security_finding_places`, which source sees it on which branch;
-  `security_finding_events`, its history; `security_takes`, each time a source brought what it found; and `security_settings`, what an organisation chose. They go
+  `security_finding_events`, its history; `security_takes`, each time a source brought what it found (of one that is not about security, `area` says which search it was); and `security_settings`, what an organisation chose. They go
   with the repository. Expand only: new tables.
 - `0608_cowork_threads.sql` (DOR-1, [threads that start outside the app](threads-from-outside.md)) adds four tables on the tenant convention:
   `cowork_threads`, one row for each thread that a door started, with who it works for, its door and the key of that door (unique, so that the same
@@ -2625,6 +2628,50 @@ The base tables:
 - `0747_settings_api.sql` (CLI-10, [settings through the API](settings-api.md)) adds `settings_marks` on the tenant convention: which settings a token keeps in
   code, by the kind and the id of the setting, without a reference to it, so that the pages can say so. A deleted token takes its marks along. It also lets a
   token have up to 200 scopes, because the settings bring two for each area.
+- `0748_cowork_chat_sees_rooms.sql` (AUT-2, [a message in a channel](start-a-task.md#a-message-in-a-channel)) adds `cowork_chat_accounts.sees_rooms`: which channels somebody
+  reads in the chat program, as it answered last, by the id of their `cowork_chat_rooms`. Expand only: a column with a constant default.
+- `0749_studio_ways.sql` (BLD-9, [the way of an organisation](../agents/ways.md)) adds, on the tenant convention with `guest_limit`, `studio_ways`: a way from development to live, with
+  its steps in one column: the branch of each, what must be true before something comes into it, and the areas of Runtimes that get its releases; and with `project_access` besides,
+  `studio_project_ways`: which way a project goes, and `studio_step_values`: the places of its files whose value belongs to the step, without the value. The functions `studio_way_of()` and
+  `studio_step_of()` say which way a project goes and which step a branch is there, for the queries that ask what holds for a branch. `studio_releases.places` says which areas get a release;
+  empty means every one, as before. Expand only: new tables and functions, and a column that may be empty.
+- `0750_publications.sql` (SHW-3, [published creations](published-creations.md)) adds six tables on the tenant convention with `guest_limit`: `publications`, a creation with an address, found by the
+  SHA-256 of the name in it and kept when its workspace is deleted; `publication_versions`, the copies that are kept, each an object of the class `published_page`; `publication_people`, whom it names;
+  `publication_visitors`, who opened it; `publication_rows`, what is kept with it, where `is_visitors` marks what the next version leaves alone; and `publication_rules`, how far people may publish. Expand
+  only: new tables.
+- `0751_hosted_code_index.sql` (WIS-1, [the code index on the platform](code-index-on-the-platform.md)) adds, on the tenant convention with `guest_limit`, `hosted_code_indexes`, one row for
+  a connected repository: whether it is to have an index (`choice`; null follows `org_git_settings.code_index_scope`), how far it is, the newest push that no build has begun with, and which
+  copy of the service has the row until when; and `hosted_code_files`, the file of its words and the one of its graph, with their keys under the organisation's key. Their bytes are objects of
+  the class `code_index`. `code_index_copies` is global: the copies of platform-api that answer questions now. `workspaces.kind` gets `code_index`, the machine that reads the repositories.
+  Expand only.
+- `0752_studio_improve_branches.sql` (END-2, [into another branch](../agents/improve.md#into-another-branch)) adds to `studio_improve_decisions` in which branch a change was taken over (`branch_id`, without a
+  reference, because the decision outlives the branch) and with which version of the project that branch came in (`arrived_version`, `arrived_at`). `studio_finding_events.what` takes `arrived`. Expand only: columns that may be empty.
+  `0753_studio_improve_branches_index.sql` builds the index of what has not come in yet, while people write.
+- `0754_shared_chats.sql` (SHW-4, [share one chat](share-a-chat.md)) adds, on the tenant convention with `guest_limit`, seven tables. `shared_chats`: a chat of a workspace that is
+  shared now, with what is left out and how far its copy is; everything else goes with its row. `shared_chat_people`: with whom, a person, a group or a group of the directory, one row
+  each, with a reference to the membership of whoever shared it, so that it ends when they leave. `shared_chat_entries`: the copy, one row for each message or step at its place, sealed
+  with the organisation's key; `n` is the state of the copy that brought it, so that a reader asks for what is newer. `shared_chat_files` (the objects that it shows, by SHA-256),
+  `shared_chat_words` (messages on their way to the chat), `shared_chat_reads` (who has it open) and `shared_chat_rules` (how far an organisation lets its people share).
+  Expand only: new tables.
+- `0756_code_search_numbers.sql` (SCN-5, [searches for slow places, unused code, missing tests and barriers](quality-searches.md)) adds the numbers of these searches: `security_findings.amount`,
+  how much of it there is; `security_takes.area`, which search a take-in was of, where null means about security; `security_repairs.measured` and `cowork_threads.measured`, what was counted before
+  and after a repair; and `security_repair_findings.n`, which number a finding has in the thread's task. Expand only: columns that may be null or have a constant default.
+- `0757_studio_cases_of_branches.sql` (BLD-9, [one branch into another](../agents/bring-into.md)) says of each test set, test case and marked case of a step where it began: `made_in` on `studio_test_sets`, `studio_test_cases`
+  and `studio_class_cases` is the branch in which somebody added it, `decided_in` and `marked_in` the one in which somebody decided about it or marked it (null: this one), and `first_id` the number of the first one of its
+  copies. With the time beside it, Studio knows whether another branch has seen it. Expand only: a null in every row of before.
+- `0758_cowork_repository_looks.sql` (AUT-3, [events of a Git host](start-a-task.md#events-of-a-git-host)) adds `cowork_repository_looks` on the tenant convention with
+  `guest_limit`: one row for each part of a repository that a task of Cowork listens to, with when it was looked at, what the next look compares with, and why a look failed. It goes
+  with its repository. `cowork_tasks.enabled_at` says when a task was switched on again last. Expand only: a new table, and a column that may be empty.
+- `0759_oauth_device_codes.sql` (CLI-1, [sign in with a code](oauth.md#sign-in-with-a-code)) adds the global table `oauth_device_codes`: a program that waits for a person to type its code. It hangs on an
+  `oauth_requests` row and goes with it; `nexgile_app` has no grant. Expand only: a new table.
+- `0760_rule_papers.sql` (GRD-3, [papers for an assessor](../agents/papers-for-an-assessor.md)) adds, on the tenant convention with `guest_limit`, two tables. `studio_control_states`:
+  how it stands with a control of a security standard, one row for each, with the reason sealed with the organisation's key; `revision` counts the changes, so that nobody overwrites
+  what another person has just written. `studio_paper_files`: a file for an assessor (an object of class `studio_rule_paper`) and which points it shows; it goes when its object goes.
+  Expand only: new tables.
+- `0761_cloud_sign_ins.sql` (MCH-13, [sign-in to a cloud account](cloud-sign-in.md)) adds, on the tenant convention with `guest_limit`: `identity_names`, how tokens
+  name an organisation, which stays after its deletion so that nobody gets the name again (so its `org_id` has no foreign key); `cloud_sign_ins`, what an administrator
+  allows, with the names that the cloud gave; `cloud_sign_in_places`, for which repositories and sets of rules; and `cloud_sign_in_uses`, for which thread there was a token
+  in the last 30 days. And the global table `identity_keys`, the keys that sign these tokens, apart from `signing_keys`. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2880,8 +2927,10 @@ server has none, and fail in CI if they would be.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
   jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
-  without an organisation (the platform's own) take their turn like one. When nobody else waits, one organisation gets
-  every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
+  without an organisation (the platform's own) take their turn like one. A job of some milliseconds is over before the
+  next claim could see it running, so each worker also tells its claims which jobs it ran in the last 10 to 20 seconds:
+  among organisations (and then kinds) with equally many running, the one with the fewest of those is next. When nobody
+  else waits, one organisation gets every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
   claim reads every due job, without a lock, and keeps the first few: about 2 ms with a short queue, 15 ms with 15,000
   due jobs, 50 ms with 60,000.
 - A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is
@@ -2982,6 +3031,30 @@ Channels in use:
   compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
   `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
   100 ms.
+- A transaction of Specs (its name begins with `specs.`, or `route.specs.` and `authz.specs.` for its routes) sets `plan_cache_mode` to
+  `force_generic_plan`: a connection plans a statement once, for any values, and keeps the plan. Left alone PostgreSQL plans a statement
+  anew for each of its first five runs. With row policies that takes longer than most answers: beside forty people in a project of 1,000
+  features the database planned for 88 s and answered for 64 s in one and a half minutes. With kept plans it was 10 s and 39 s, and the
+  slowest pages opened in 0.9 s in place of 3.7 s (31 December 2026). The 915 statements behind those pages were run with both kinds of
+  plan: none took longer with the kept one than with a new one and the planning of it. All other transactions leave the choice to
+  PostgreSQL (`auto`). A plan that was made while a table had a few rows stays when thousands were written, until autovacuum has counted them.
+  So after a statement that took 5 s or more with its kept plan, all of them are planned anew for three minutes (`db_plans_anew`,
+  `packages/db/src/kept-plans.ts`). And some kept plans are bad ones for good: with the row policies PostgreSQL counts on one row for a project,
+  so it may read all documents of the project again for each of its specs or designs. One such question, which every page of a project asks,
+  took 1.7 s with 1,000 features and 1,000 designs, and 0.02 s with a plan for its values. So when a statement took 100 ms or more twice in a
+  row, its next run is planned for its values, and when that is at least three times as fast, this statement alone gets such plans for an hour
+  (`db_plan_anew`); otherwise it is left in peace for a quarter of an hour. The first run on a connection does not count: it also plans. **When you write a statement for Specs, think of the plan for any
+  values:**
+  - Two long lists of a project that are joined (its features and their designs) are read one by one through an index that is unique, or
+    asked in two questions and put together in the code.
+  - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
+  - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
+    transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
+- What every request asks (whose session it is, whether its limit is reached) goes to the database as one question alone, without a
+  transaction around it: `db.system(task, fn, { name, isOneQuestion: true })`. That is one way there and back in place of four. A second
+  question in `fn` is refused. The connection's own `statement_timeout`, the same 15 s, holds for it, and nothing else of what a transaction
+  sets does: never use it for a table whose rows depend on who reads. Together with the settings that go out with the first question, a small
+  request of a signed-in person asks 9 times in place of 16, and takes the API 1.7 ms of computing in place of 2.3 ms (31 December 2026).
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.

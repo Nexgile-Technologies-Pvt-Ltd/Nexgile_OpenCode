@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '@nexgile/agent-connectors/files'
 import { exampleSettings, setUpPage, settingsText, waysOf } from '@nexgile/agent-connectors/settings'
 import { appTests } from './app-tests.ts'
+import type { JsonObject } from '../../../contracts/index.ts'
+import { lookAtSecret, partsOf, secretText } from '../../secret-look.ts'
 import { appSettingsProblem } from '../index.ts'
 
 for (const id of appIds()) {
@@ -10,6 +12,12 @@ for (const id of appIds()) {
   describe(id, () => appTests(app, readExamples(id)))
   // `nexgile-agents dev` prints them
   test(`${id}: the settings that people get as an example are right`, () => expect(appSettingsProblem(exampleSettings(app), { [id]: app })).toBeNull())
+  // the page looks at a key before it is kept, and a key that is a part of the address is one like any other
+  test.if(waysOf(app).includes('key'))(`${id}: a key can be kept`, async () => {
+    const { settings } = (Bun.YAML.parse(settingsText(app, { name: 'our-own', way: 'key' })) as { 'our-own': { settings: JsonObject } })['our-own']
+    const text = secretText({ kind: 'app', settings }, Object.fromEntries(partsOf({ kind: 'app', settings }).map(({ name }) => [name, 'made-up-key-with-more-than-24-signs'])))
+    expect(await lookAtSecret({ kind: 'app', name: 'our-own', settings }, 'text' in text ? text.text : '', new Date())).toMatchObject({ ok: true })
+  })
   // the page of the system in the Console has them to copy
   test.each(waysOf(app))(`${id}: the lines for the settings file are right, signed in by %s`, (way) => {
     const { settings, ...rest } = (Bun.YAML.parse(settingsText(app, { name: 'our-own', way })) as { 'our-own': { settings: unknown } })['our-own']

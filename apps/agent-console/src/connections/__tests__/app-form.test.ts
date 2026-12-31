@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { allowedBy, asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, rulesIn, sharedBy, toBeNamed, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, listOfAll, neededIn, rulesIn, sharedBy, toBeNamed, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -18,6 +18,19 @@ test('the lists stand in the settings in the order of the alphabet, and "everyth
   const some = withRules(draft(), { actions: set('find-tasks', 'add-task'), starts: set() })
   expect(some.more).toEqual({ app: 'todoist', actions: ['add-task', 'find-tasks'], starts: [] })
   expect(withRules(some, { actions: null, starts: null }).more).toEqual({ app: 'todoist' })
+})
+
+test('whoever comes from a release begins with what it does there, and with the account that it wants (#2211)', async () => {
+  const [google, microsoft] = [(await loadApp('google-workspace'))!, (await loadApp('microsoft-365'))!]
+  const formWith = (...ways: string[]) => ({ kind: 'app', fields: [], account: [], signIn: ways.map((way) => ({ way, isOne: false, isUsual: false, fields: [] })) }) as unknown as Form
+  const begun = (app: typeof google, query: string, ...ways: string[]) => { const { way, more } = draftForApp(formOfApp(formWith(...ways), app), app, neededIn(new URLSearchParams(query))); return [way, more] }
+  expect(begun(microsoft, 'access=itself&actions=read-rows', 'person', 'area')).toEqual(['area', { app: 'microsoft-365', actions: ['read-rows'], starts: [] }])
+  expect(begun(google, 'access=person&actions=put-text-back,insert-text', 'person', 'area')).toEqual(['person', { app: 'google-workspace', actions: ['insert-text', 'put-text-back'], starts: [] }])
+  // what this version of the catalogue does not know is left out: the Runtime would refuse it
+  expect(begun(todoist, 'access=itself&actions=find-tasks,of-later&starts=task-finished,of-later', 'key')).toEqual(['key', { app: 'todoist', actions: ['find-tasks'], starts: ['task-finished'] }])
+  // without a release everything is as before
+  expect(neededIn(new URLSearchParams('kind=app&app=todoist&access=itself'))).toBeNull()
+  expect(begun(microsoft, '', 'person', 'area')).toEqual(['person', { app: 'microsoft-365' }])
 })
 
 test('a field that can be held to a list stands there while its action is allowed, and loses the list with it', () => {
@@ -217,6 +230,27 @@ test('one list holds for all actions that have the same field, and what is allow
   // and one that somebody has freed stays free
   const freed = withList(three, { id: 'make-commit', field: 'repo' }, [])
   expect(only(heldAlike(github, freed, freed), 'make-commit')).toEqual([])
+})
+
+test('what needs a list has one for all of its actions, and stands never together with what needs none', async () => {
+  for (const [id, name, count] of [['discord', 'channel', 9], ['telegram', 'chat', 14]] as const) {
+    const app = (await loadApp(id))!
+    const all = boundsOf(app, { actions: null, starts: null }).filter(({ field, isNeeded }) => field === name && isNeeded)
+    const shared = Map.groupBy(all, (bound) => sharedBy(app, bound))
+    // "make-thread" says "Number of the channel" and means no thread, so it has a list of its own
+    expect([...shared].filter(([key]) => key !== null).map(([, some]) => some.length), id).toEqual([count])
+    expect(all.every(({ hasInside }) => hasInside === (id === 'discord')), id).toBeTrue()
+    const some = shared.get(sharedBy(app, all[0]!))!
+    // whoever had a list for one of them only gets one list with everything that stood there
+    const old = withList(draftForApp({ fields: [], account: [], signIn: [] } as unknown as Form, app), some[1]!, ['1', '2'])
+    const other = withList(old, some[3]!, ['2', '3'])
+    expect([isAlike(other, some), listOfAll(other, some), isAlike(withListFor(other, some, listOfAll(other, some)), some)]).toEqual([false, ['1', '2', '3'], true])
+  }
+  // Notion holds nothing back without a list, so its fields stay with each other
+  const notion = (await loadApp('notion'))!
+  const mixed = { ...notion, actions: { ...notion.actions, 'make-row': { ...notion.actions['make-row']!, bounds: { database: { of: 'values' as const, needed: true } } } } } as unknown as typeof notion
+  const [needed] = boundsOf(mixed, { actions: null, starts: null }).filter((bound) => bound.isNeeded)
+  expect(sharedBy(mixed, needed!)).toBeNull()
 })
 
 test('no page has a box for each of a hundred actions', async () => {

@@ -34,7 +34,7 @@ export function budgetGoesOn(end: Pick<BudgetEndNotice, 'resetsAt' | 'timeZone'>
 }
 
 /** The kinds of work that a budget can be for alone, by the key of their name. */
-const WORKS = new Set(['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio', 'transcription', 'other']);
+const WORKS = new Set(['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio', 'transcription', 'typing', 'other']);
 
 export interface BudgetEndWords {
   /** "Your 25 US dollars for today are used." */
@@ -53,6 +53,8 @@ export function budgetEndWords(end: Omit<BudgetEndNotice, 'amountUsd'> & { amoun
   const title =
     end.scope === 'organization'
       ? say(`chat.budgetEnd.organization.${end.period}`)
+      : end.scope === 'goal'
+        ? say(`chat.budgetEnd.goal.${end.period}`)
       : end.scope === 'group'
         ? !isOwn
           ? say(`chat.budgetEnd.itsGroup.${end.period}`)
@@ -95,6 +97,7 @@ export const BUDGET_END_ENGLISH: Record<string, string> = {
   'chat.budgetEnd.itsGroup.day': "Today's budget of the group that this work counts in is used.",
   'chat.budgetEnd.itsGroup.week': "This week's budget of the group that this work counts in is used.",
   'chat.budgetEnd.itsGroup.month': "This month's budget of the group that this work counts in is used.",
+  'chat.budgetEnd.goal.week': 'The money that the goal of this workstream may cost in a week is used.',
   'chat.budgetEnd.organization.day': "The organisation's budget for today is used.",
   'chat.budgetEnd.organization.week': "The organisation's budget for this week is used.",
   'chat.budgetEnd.organization.month': "The organisation's budget for this month is used.",
@@ -108,6 +111,7 @@ export const BUDGET_END_ENGLISH: Record<string, string> = {
   'chat.budgetEnd.works.specs': 'Specs',
   'chat.budgetEnd.works.studio': 'Studio',
   'chat.budgetEnd.works.transcription': 'transcriptions',
+  'chat.budgetEnd.works.typing': 'suggestions while typing',
   'chat.budgetEnd.works.other': 'other work',
   'chat.budgetEnd.stepFinished': 'The step was finished, and nothing is lost.',
   'chat.budgetEnd.kept': 'Nothing is lost.',

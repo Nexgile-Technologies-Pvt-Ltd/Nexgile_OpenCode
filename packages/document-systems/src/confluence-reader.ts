@@ -67,6 +67,7 @@ interface PageBody {
   storage: string
   version: string | null
   modifiedAt: Date | null
+  createdAt: Date | null
   /** REG-3: its status (Cloud) or its labels (Data Center); absent when the account may not see that. */
   stateWords?: string[]
   /** SRC-15: Data Center: its labels. */
@@ -268,7 +269,7 @@ function confluenceCloud(connection: ConnectionReader, settings: ConfluenceSetti
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
       const status = await statusOf(id)
-      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.createdAt), ...(status ? { stateWords: status } : {}) }
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.createdAt, p.createdAt), ...(status ? { stateWords: status } : {}) }
     },
     async file(id, pageId, version) {
       // the only documented way to an attachment's bytes for a token with scopes; it leads to Atlassian's host for files
@@ -293,10 +294,10 @@ function confluenceCloud(connection: ConnectionReader, settings: ConfluenceSetti
   }
 }
 
-function bodyOf(title: unknown, storage: unknown, version: unknown, modifiedAt: unknown): PageBody {
+function bodyOf(title: unknown, storage: unknown, version: unknown, modifiedAt: unknown, createdAt: unknown): PageBody {
   // a page without a body in storage format is not an empty one: it is left out, and says so
   if (typeof storage !== 'string') throw new ConnectorError('unsupported_type')
-  return { title: textOf(title) ?? '', storage, version: textOf(version), modifiedAt: momentOf(modifiedAt) }
+  return { title: textOf(title) ?? '', storage, version: textOf(version), modifiedAt: momentOf(modifiedAt), createdAt: momentOf(createdAt) }
 }
 
 // ── Confluence Data Center ───────────────────────────────────────────────────
@@ -373,18 +374,18 @@ function confluenceDataCenter(connection: ConnectionReader, settings: Confluence
       return { nodes: nodes.flat(), next: nextV1(answer) }
     },
     async page(id) {
-      const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version,metadata.labels`)
+      const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version,history,metadata.labels`)
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
-      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when), stateWords: labelsOf(p), labels: labelsOf(p) }
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when, recordOf(p.history).createdDate), stateWords: labelsOf(p), labels: labelsOf(p) }
     },
     async file(id) {
       // the address of its bytes, which has its version in it
-      const a = await get(`/rest/api/content/${encodeURIComponent(id)}?expand=version`)
+      const a = await get(`/rest/api/content/${encodeURIComponent(id)}?expand=version,history`)
       const download = textOf(recordOf(a?._links).download)
       if (!a || !download?.startsWith('/')) throw new ConnectorError('not_found')
       const version = recordOf(a.version)
-      return { body: await connection.download(download, { ...opts, maxRedirects: 1 }), version: textOf(version.number), modifiedAt: momentOf(version.when) }
+      return { body: await connection.download(download, { ...opts, maxRedirects: 1 }), version: textOf(version.number), modifiedAt: momentOf(version.when), createdAt: momentOf(recordOf(a.history).createdDate) }
     },
     async addressOf(spaceKey, title) {
       const [page] = listOf(recordOf(await get(`/rest/api/content?type=page&status=current&limit=1&spaceKey=${encodeURIComponent(spaceKey)}&title=${encodeURIComponent(title)}`)).results)
@@ -533,7 +534,7 @@ export class ConfluenceReader implements SourceReader {
     if (!page) throw new ConnectorError('not_found')
     const { links } = this.place
     const storage = links ? links.into(page.storage, await this.addresses(links, page.storage, product)) : page.storage
-    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}), ...(page.labels ? { labels: labelled(page.labels) } : {}) }
+    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, createdAt: page.createdAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}), ...(page.labels ? { labels: labelled(page.labels) } : {}) }
   }
 
   /**

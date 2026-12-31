@@ -130,6 +130,9 @@ test('slides viewer: filmstrip, Present, notes, PowerPoint with 3 slides and a 3
 
   // Exports: PowerPoint with 3 slides
   await viewer.getByRole('button', { name: 'Export' }).click()
+  await expect(window.getByRole('menuitem', { name: 'Download PowerPoint (.pptx)' })).toBeVisible()
+  // SHW-3: only a workspace in the cloud publishes at an address
+  await expect(window.getByTestId('artifact-put-online')).toHaveCount(0)
   await window.getByRole('menuitem', { name: 'Download PowerPoint (.pptx)' }).click()
   const pptx = unzipSync(new Uint8Array(readFileSync(await waitForFile(downloads, '.pptx'))))
   expect(Object.keys(pptx).filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))).toHaveLength(3)

@@ -28,7 +28,7 @@ function OfChat({ org, project, client }: NextProps) {
   const { t } = useTranslation()
   const { view } = useWorkflowView(client, org.orgId, project.id, !seesLess(project))
   if (!goesOn(view)) return null
-  return <GoOnWithPlan onStart={(from) => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })} />
+  return <GoOnWithPlan onStart={(from) => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), asks: view?.asks, from })} />
 }
 
 function OfRun({ org, project, client, runId }: NextProps & { runId: string }) {

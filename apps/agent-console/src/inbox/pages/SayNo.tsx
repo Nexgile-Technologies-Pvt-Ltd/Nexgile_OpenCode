@@ -75,7 +75,7 @@ export function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean;
       {fields.length > 0 && (
         <details>
           <summary className="min-h-8 cursor-pointer text-label pointer-coarse:min-h-11">{t('inbox.no.wanted')}</summary>
-          <p className="mb-2 text-label text-secondary">{t('inbox.no.wanted.more')}</p>
+          <p className="mb-2 text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.no.wanted.own' : 'inbox.no.wanted.more')}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {fields.map(([name]) => (
               <label key={name} className="min-w-0 text-label">

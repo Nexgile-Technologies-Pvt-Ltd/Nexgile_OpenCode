@@ -119,6 +119,15 @@ test('the ways to a place, a place that nothing uses, a package that is loaded: 
   expect(asked.length).toBe(6)
 })
 
+test('what the other searches find has nothing to reach: the graph is not asked for it (SCN-5)', async () => {
+  await take([{ ...at('src/search.ts'), kind: 'query_in_loop', area: 'speed' }])
+  await look()
+  expect(asked).toEqual([])
+  await take([at('src/route.ts')])
+  await look()
+  expect(asked.flatMap(({ request }) => request.starts)).toMatchObject([{ file: 'src/route.ts' }])
+})
+
 test('a workspace that sleeps, or has not read the code, is not asked and not woken', async () => {
   await db().unsafe(`delete from workspaces where org_id = '${s.f.org}'`)
   await running({ state: 'stopped' })

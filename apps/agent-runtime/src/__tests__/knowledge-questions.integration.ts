@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readPastFile } from '@nexgile/agent-spec/make-tests'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
+import { getRun } from '@nexgile/agent-runtime/store'
 import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -48,14 +49,14 @@ const reasonOf = ({ status, body: { error } }: Awaited<ReturnType<typeof call>>)
 
 let count = 0
 /** `texts`: by the names of the documents, each a text or one that only these roles may read. */
-async function newBase(texts: Record<string, string | { text: string; readers: string[] }> = {}): Promise<string> {
+async function newBase(texts: Record<string, string | { text: string; readers?: string[]; changedOn?: string }> = {}): Promise<string> {
   const id = `known-${++count}`
   await good(as('ada', 'POST', BASES, { id, title: 'Refund rules', owner: 'finance-head', editors: ['editors'], searchers: ['clerk'], agents: ['*'] }), 201)
   await change(id, texts)
   if (Object.keys(texts).length > 0) await ready(id)
   return id
 }
-async function change(id: string, texts: Record<string, string | { text: string; readers: string[] }>, remove: string[] = []): Promise<void> {
+async function change(id: string, texts: Record<string, string | { text: string; readers?: string[]; changedOn?: string }>, remove: string[] = []): Promise<void> {
   const put = Object.entries(texts).map(([name, given]) => ({ name, ...(typeof given === 'string' ? { text: given } : given) }))
   if (put.length + remove.length > 0) await good(as('olga', 'POST', `${BASES}/${id}/changes`, { put, remove }), 201)
 }
@@ -360,6 +361,29 @@ describe('with the switch on', () => {
     const event = (await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))).events.map((one: any) => one.event).find(({ type }: any) => type === 'action.done')
     const { name } = (await as('olga', 'GET', '/api/v1/me')).body
     expect(await good(as('olga', 'GET', `${AREA}/runs/${runId}/searches/${event.receipt}`))).toMatchObject({ question: `What is the refund for ${name}` })
+  })
+
+  test('a read that says itself how much the age counts is asked once more with the same weights, also in several as one (KNW-9)', async () => {
+    const [base, label] = [await newBase({}), `prices-${++count}`]
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { labels: [label] }))
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+    await change(base, { old: { text: 'The price of a lamp is 40 euros.', changedOn: ago(700) }, new: { text: 'What one lamp costs: a price of 45 euros.', changedOn: ago(3) } })
+    await ready(base)
+    const age = { counts: 'much', day: 'changed' } as const
+    for (const options of [{ base }, { group: { label } }] satisfies HandbookOptions[]) {
+      await activated({ ...options, age, by: 'words' })
+      const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/ask/runs`, { input: { number: `r-${++count}`, question: 'price of a lamp' } }), 201)
+      await until('the case is over', async () => isOver((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body))
+      const event = (await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))).events.map((one: any) => one.event).find(({ type }: any) => type === 'action.done')
+      const asked = await good(as('olga', 'GET', `${AREA}/runs/${runId}/searches/${event.receipt}`))
+      expect(asked).toMatchObject({ question: 'price of a lamp', age: { counts: 'much', halfAfterDays: null, neverBelow: null, day: 'changed', field: null } })
+      const { parts } = await good(as('olga', 'POST', 'base' in options ? `${BASES}/${base}/search` : `${AREA}/knowledge-groups/search`, { ...('base' in options ? {} : { in: { label } }), question: asked.question, by: asked.by, ageAsRead: asked.age }))
+      expect(parts.map(({ document, aged }: any) => [document.name, aged !== null])).toEqual([['new', true], ['old', true]])
+      // two that do not go together are refused, as in a package
+      expect((await as('olga', 'POST', `${BASES}/${base}/search`, { question: 'lamp', ageAsRead: { counts: 'much', halfAfterDays: 90 } })).status).toBe(400)
+      const { output } = (await program!.runtime.store.inArea('finance', (tx) => getRun(tx, runId)))! as any
+      expect(output.inline.found.map(({ text }: any) => text)).toEqual(parts.map(({ text }: any) => text))
+    }
   })
 
   test('a search in the documents of a package is no search in a base, and a condition of the case is named', async () => {

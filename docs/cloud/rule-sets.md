@@ -66,6 +66,8 @@ own that no command of an agent can reach.
   the runner knows count for everybody, the refusals say so, and the operator reads `runner_rules_refused` in the log.
 - When the platform is away the rules stay as they are. After 24 hours without an answer all sets that the runner knows count for everybody, because it cannot know who
   is in which group any more; the refusals say so.
+- When the disk of the workspace is full the new answer holds all the same. It cannot be kept then, so the file goes, and the runner writes it as soon as there is
+  room again: filling the disk is no way back to the rules of before.
 - When the runner starts and gets no answer, it takes the one of its file. With none at all it is as strict as it can be, until it gets one: no agent works.
 - When the switch is turned on for an organisation whose workspaces run, nothing is refused before the first answer is there, some seconds later. If none comes
   within a minute, or one that is not genuine, the runner is as strict as it can be.
@@ -79,7 +81,7 @@ own that no command of an agent can reach.
 | `GET /api/v1/orgs/:orgId/rule-sets` | all sets with their rules and places, and what the organisation itself says |
 | `POST /api/v1/orgs/:orgId/rule-sets` `{ name, description?, ready?, rules }` | makes one; 409 `name_taken`, 422 `limit_reached` at 200 sets |
 | `PATCH /api/v1/orgs/:orgId/rule-sets/:setId` `{ expectedVersion, name?, description?, rules? }` | changes it; 409 `version_conflict` when somebody else was first |
-| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
+| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it, and with it the [rules for messages](message-rules.md) that hold only with it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
 | `GET /api/v1/orgs/:orgId/rule-sets/:setId/places?q=&offset=` | where it holds, 50 on a page |
 | `POST /api/v1/orgs/:orgId/rule-sets/:setId/places` `{ to: [{ kind, id, workspaceId? }] }` | gives it to a `repository`, `group`, `directory` (a group of the company's directory), `workspace`, `task` (with its workspace), `automation` or `door`; up to 100 at once, all or none |
 | `DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId` | takes it away |

@@ -506,6 +506,11 @@ export const CODES = codes({
     says: 'A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer.',
     why: 'The case would never begin, and nobody would hear of them.',
   },
+  PUBLIC_TALK_NOT_SHOWN: {
+    group: 'chats', severity: 'warning',
+    says: 'A visitor who wants a person is told that what was said goes along, and the person who answers does not see it.',
+    why: 'They begin with a customer who has to tell everything once more.',
+  },
   PUBLIC_WORDS_MISSING: {
     group: 'chats', severity: 'warning',
     says: 'The window of an agent has some words in one language, and not in the other one.',
@@ -895,6 +900,11 @@ export const CODES = codes({
     group: 'always', severity: 'error',
     says: 'The texts that an agent always reads have more than 60,000 characters together.',
     why: 'Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.',
+  },
+  NO_TOOL_CALLS: {
+    group: 'rights', severity: 'warning',
+    says: 'An agent has tools or skills, and may call no tool.',
+    why: 'With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.',
   },
   ALWAYS_READ_LONG: {
     group: 'always', severity: 'warning',

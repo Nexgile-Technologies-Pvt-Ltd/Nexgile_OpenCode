@@ -346,7 +346,7 @@ async function looksInto({ run, work, signal }: Doing, id: string): Promise<void
   const { scope, start, services: { content, filesToSend } } = run
   if (!filesToSend) throw new StepProblem('files_not_here', NO_FILES)
   const file = (await filesToSend.of(scope, [id])).get(id)
-  if (!file) throw new StepProblem('file_not_there', 'The file is not one of this case, or nobody gets it because the look into it has refused it.')
+  if (!file) throw new StepProblem('file_not_there', (await filesToSend.elsewhere?.(scope, [id])) ?? 'The file is not one of this case, or nobody gets it because the look into it has refused it.')
   const { value, ...note } = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, { run: scope.runId, workflow: start.workflow }, signal)
   if (note.verdict !== 'ask') return void (await run.noted(work, 'to_system', value, note))
   await run.noted(work, 'to_system', value, note).catch((error: unknown) => {

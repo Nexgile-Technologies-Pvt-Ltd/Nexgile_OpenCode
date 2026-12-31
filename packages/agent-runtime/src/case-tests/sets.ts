@@ -10,19 +10,19 @@ import { STUDIO_LINK_LIMITS, type StudioLinkCaseSet } from '@nexgile/agent-spec/
 import { type JsonObject, NotNow } from '../contracts/index.ts'
 import { addAreaEvent, readCaseKey, type StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, addCaseSet, addNotices, agreeInSet, agreeToCaseSet, askForCaseSet, type CaseSetRow, type CaseSetRunRow, changeCaseSet, dropCaseSet, findForSet, type FoundCandidate, getCaseSet, getCaseTest, getRun, isAway, keepCaseSet,
+  type AreaTx, addCaseSet, addNotices, agreeInSet, agreeToCaseSet, askForCaseSet, asRuntime, type CaseSetRow, type CaseSetRunRow, changeCaseSet, dropCaseSet, findForSet, type FoundCandidate, getCaseSet, getCaseTest, getRun, isAway, keepCaseSet,
   leaveOutOfSet, type LeftOutOfSet, letCaseSetWait, listCaseSetRuns, listCaseSetsForStudio, listLooked, MOST_IN_SET, noteCaseSetLeaves, noteCaseSetSent, noteCaseSetWaits, noteLooked, notePartSent, putMadeCaseSet, putReplacedInSet, putSetBodies,
   renameCaseSet, returnCaseSet, type RunFinder, type SeenCaseTest, type SetRunSays, sha256, type TakenCaseSet, takeCaseSet,
 } from '../store/index.ts'
 import { type Body, openBody } from './body.ts'
 import { type CaseTestDesk, type CaseTestDeskOptions, type CaseTestDone, LONGEST_WHY_BACK, type OpenCaseTest } from './desk.ts'
 import { strictFinder } from './finder.ts'
-import { leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
+import { classedOf, leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
 import { type CaseData } from './build.ts'
 import { piecesIn, replacerOf, testFile } from './made-up-case.ts'
 import { PackageTexts } from './package-texts.ts'
 import { type Candidate, drawn, SET_PLANS, type SetPlan } from './plans.ts'
-import { AS_IT_CAME, closeOne, makeSet, nameOfTest, plainSaid, replacedInAll, type SetMakerOptions } from './set-maker.ts'
+import { AS_IT_CAME, closeOne, makeSet, nameOfTest, noteOf, plainSaid, replacedInAll, type SetMakerOptions } from './set-maker.ts'
 import { SharedValues } from './shared.ts'
 import { replacedIn, resultOfStep } from './shown.ts'
 
@@ -152,7 +152,9 @@ export class CaseSetDesk {
     const { store, releases } = this.options
     const found = await store.inArea(areaId, (tx) => findForSet(tx, asked), 'case_sets.find')
     const packages = new Map(await Promise.all([...new Set(found.candidates.map(({ releaseDigest }) => releaseDigest))].map(async (digest) => [digest, await releases.load(areaId, digest)] as const)))
-    const there = found.candidates.filter(({ releaseDigest }) => packages.get(releaseDigest))
+    const closed = await store.inArea(areaId, async (tx) => this.options.classes?.closedRuns(tx, found.candidates.map(({ id }) => id)), 'case_sets.classed')
+    const open = found.candidates.filter(({ id }) => !closed?.has(id))
+    const there = open.filter(({ releaseDigest }) => packages.get(releaseDigest))
     const candidates: Candidate[] = []
     for (let at = 0; at < there.length; at += MAY_READ_AT_ONCE) {
       signal.throwIfAborted()
@@ -160,9 +162,9 @@ export class CaseSetDesk {
       const readable = await mayRead(some.map(({ id }) => id))
       for (const one of some) if (readable.has(one.id)) candidates.push({ ...one, result: this.resultOf(one, packages) })
     }
-    const [noRelease, others] = [found.candidates.length - there.length, there.length - candidates.length]
-    const leftOut: LeftOutOfSet = { ...found.leftOut, ...(noRelease > 0 && { no_release: noRelease }), ...(others > 0 && { others_data: others }) }
-    return { found: found.found, able: (found.packages.find((one) => one.package === found.package)?.able ?? 0) - noRelease - others, leftOut, packages: found.packages, package: found.package, candidates, reasons }
+    const [classed, noRelease, others] = [found.candidates.length - open.length, open.length - there.length, there.length - candidates.length]
+    const leftOut: LeftOutOfSet = { ...found.leftOut, ...(classed > 0 && { classed }), ...(noRelease > 0 && { no_release: noRelease }), ...(others > 0 && { others_data: others }) }
+    return { found: found.found, able: (found.packages.find((one) => one.package === found.package)?.able ?? 0) - classed - noRelease - others, leftOut, packages: found.packages, package: found.package, candidates, reasons }
   }
   private resultOf({ releaseDigest, workflow, endStep, state }: FoundCandidate, packages: ReadonlyMap<string, Awaited<ReturnType<CaseSetDeskOptions['releases']['load']>>>): string {
     return resultOfStep(packages.get(releaseDigest)!, workflow, endStep) ?? state
@@ -499,22 +501,45 @@ export class CaseSetDesk {
   private async makeIt(areaId: string, { id, madeBy, tries }: TakenCaseSet, { again, onRead }: { again: <T>(work: () => Promise<T>) => Promise<T>; onRead(count: number): void }, signal: AbortSignal): Promise<void> {
     const { store, clock, program, onError, onMade } = this.options
     const began = performance.now()
-    const rows = await again(() => store.inArea(areaId, (tx) => listCaseSetRuns(tx, id), 'case_sets.runs'))
+    // `openOnly` hides the cases with a class. Here they count: each of them stands in the list with the reason why no test is made of it
+    const rows = await again(() => asRuntime(() => store.inArea(areaId, (tx) => listCaseSetRuns(tx, id), 'case_sets.runs')))
     const maker: SetMakerOptions = { ...this.options, onError: (error, at) => onError(error, { ...at, set: id }) }
     const made = await makeSet(maker, { areaId, runs: rows.map(({ run }) => run), isLastTry: tries >= LAST_TRY, onRead, again }, signal)
-    const isMine = await again(() => store.inArea(areaId, async (tx) => {
+    const isMine = await again(() => asRuntime(() => store.inArea(areaId, async (tx) => {
       const at = clock.now()
       if (!(await putMadeCaseSet(tx, id, made, { program, at, by: madeBy }))) return false
       await addNotices(tx, { about: 'case_set', id }, 'over', [madeBy], at)
       return true
-    }, 'case_sets.made'))
+    }, 'case_sets.made')))
     const count = (state: CaseSetRunRow['state']): number => made.runs.filter((one) => one.state === state).length
     if (isMine) onMade?.({ set: id, tests: count('made'), doubles: count('double'), cannot: count('cannot') + count('left_out'), ms: Math.round(performance.now() - began) }, areaId)
+  }
+
+  /**
+   * The case can have got a class since its test was made (GRD-3). Then the test leaves the set, and when two people had agreed to it, the record of its run says that it was kept back. What Studio
+   * has stays there.
+   */
+  private async leaveOutClassed(areaId: string, id: string): Promise<void> {
+    const { store, record } = this.options
+    const made = await asRuntime(() => store.inArea(areaId, (tx) => listCaseSetRuns(tx, id, { states: ['made'] }), 'case_sets.classed'))
+    const open = made.filter(({ testState }) => testState !== 'sent')
+    const closed = await classedOf(this.options, areaId, open.map(({ run }) => run))
+    const out = open.filter(({ run }) => closed.has(run))
+    if (out.length === 0) return
+    await asRuntime(() => store.inArea(areaId, async (tx) => {
+      const set = await getCaseSet(tx, id)
+      for (const { run, test, testState } of out) {
+        const scope = testState === 'agreed' ? await scopeOf(tx, run) : null
+        if (scope) await record.appendIn(tx, { scope, eventKey: `case.kept_back:${test}`, actor: { kind: 'system' }, event: { type: 'case.kept_back', v: 1, test: test!, mayHaveLeft: set?.triedAt != null } })
+      }
+      await leaveOutOfSet(tx, id, out.map(({ test }) => test!), 'classed')
+    }, 'case_sets.leave_out'))
   }
 
   /** Both people have agreed. The rules can have become stricter since the tests were made, so each is looked at once more; and nothing leaves that does not stand in the record of its run. */
   private async letGo(areaId: string, { id }: TakenCaseSet, again: <T>(work: () => Promise<T>) => Promise<T>, signal: AbortSignal): Promise<void> {
     const { store, clock, record, program } = this.options
+    await again(() => this.leaveOutClassed(areaId, id))
     const { set, rows } = await again(() => store.inArea(areaId, async (tx) => ({ set: await getCaseSet(tx, id), rows: await listCaseSetRuns(tx, id, { states: ['made'] }) }), 'case_sets.read'))
     if (!set?.agreedBy || !set.askedBy) return
     const [by, askedBy] = [set.agreedBy, set.askedBy]
@@ -526,9 +551,11 @@ export class CaseSetDesk {
       // its data was deleted a moment ago
       if (!body?.file) return
       const { file, made } = body
-      const checked: { asks: unknown } | Refused | { problem: 'gone' } = await again(() => lookedAtByRules(this.options, areaId, { runId: row.run, id: test }, { file }, signal))
+      const note = noteOf(made)
+      const checked: { asks: unknown } | Refused | { problem: 'classed' | 'gone' } = await again(() => lookedAtByRules(this.options, areaId, { runId: row.run, id: test }, { file, ...(made.data.said && { said: plainSaid(made) }) }, signal))
       if ('problem' in checked) {
-        if (checked.problem === 'refused') await again(() => store.inArea(areaId, (tx) => leaveOutOfSet(tx, id, [test], 'refused'), 'case_sets.refused'))
+        const why = checked.problem
+        if (why === 'refused' || why === 'classed') await again(() => store.inArea(areaId, (tx) => leaveOutOfSet(tx, id, [test], why), 'case_sets.refused'))
         return
       }
       await again(() => store.inArea(areaId, async (tx) => {
@@ -536,7 +563,7 @@ export class CaseSetDesk {
         if (!scope) return
         await record.appendIn(tx, {
           scope, eventKey: `case.given_out:${test}`, actor: { kind: 'person', id: by },
-          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file },
+          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file, ...(note !== null && { note }) },
         })
         if (!(await agreeInSet(tx, id, test, { program, by, at: clock.now() }))) throw meanwhile
       }, 'case_sets.give_out')).catch((error: unknown) => {
@@ -588,6 +615,7 @@ export class CaseSetDesk {
   /** Null: Studio has all of it. */
   private async send(areaId: string, id: string, post: (part: StudioLinkCaseSet) => Promise<string | null>): Promise<string | null> {
     const { store, clock } = this.options
+    await this.leaveOutClassed(areaId, id)
     const { set, rows } = await store.inArea(areaId, async (tx) => ({ set: await getCaseSet(tx, id), rows: await listCaseSetRuns(tx, id, { states: ['made'] }) }), 'case_sets.read')
     if (!set) return null
     // the data of all its cases is deleted
@@ -608,7 +636,7 @@ export class CaseSetDesk {
       if (!body?.file) continue
       const { data, state: { pieces } } = body.made
       const one: StudioLinkCaseSet['rows'][number] = {
-        id: rowIdOf(row.test!), version: row.version!, digest: body.digest, says: row.says ?? 'open', note: plainSaid(body.made).join('\n').slice(0, STUDIO_LINK_LIMITS.noteChars) || null,
+        id: rowIdOf(row.test!), version: row.version!, digest: body.digest, says: row.says ?? 'open', note: noteOf(body.made),
         made: [...new Set([...piecesIn(data).keys()].map((at) => pieces[at]!.made))].filter(({ length }) => length <= STUDIO_LINK_LIMITS.madeChars).slice(0, 2_000), test: body.file,
       }
       const size = Buffer.byteLength(JSON.stringify(one))

@@ -4,9 +4,11 @@
  */
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
-import { FileRow, type FileRules, limitsOf, useEnds, useFileDesk } from '../../files/FileField.tsx'
+import { FileRow, type FileRules, limitsOf, LINK, useEnds, useFileDesk, wantsLink } from '../../files/FileField.tsx'
 import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/sending.ts'
+import type { LinkedFile } from '../../files/LinkToFile.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -76,6 +78,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
   const desk = useFileDesk(area, rules)
   const [keys, setKeys] = useState<readonly string[]>([])
   const [note, setNote] = useState<string | null>(null)
+  const [isLinking, setLinking] = useState(false)
   /** Of the message as it stands there. Another text is another message. `behind`: the newest one before it. */
   const sent = useRef<{ text: string; files: string[]; key: string; behind: number } | null>(null)
   const isBusy = useRef(false)
@@ -110,6 +113,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     desk?.files.handOver()
     setKeys([])
     setNote(null)
+    setLinking(false)
     voice.say(t('chat.sent'))
     onTaken(what)
   }
@@ -199,6 +203,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
         </ul>
       )}
       <Said className="text-label break-words empty:hidden">{note}</Said>
+      {desk && rules && (isLinking || wantsLink(own, limits)) && <OpenPage page={LINK} area={area} links={rules.links} of={t('chat.files')} isOff={isSending || own.length >= MOST_FILES} isAsked={isLinking} classOf={desk.files.classOf} onTaken={(there: LinkedFile) => setKeys((before) => [...before, desk.files.addLinked(there, limits)])} />}
       <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
         <label htmlFor={id} className="sr-only">
           {t('chat.write', { agent })}
@@ -228,6 +233,11 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
               <Button title={t('chat.files.add')} aria-label={t('chat.files.add')} disabled={isSending} onClick={() => chooser.current?.click()} className="shrink-0 border-transparent bg-transparent px-2.5">
                 <Icon name="clip" />
               </Button>
+              {limits.mostOfLink !== undefined && (
+                <Button title={t('sending.byLink')} aria-label={t('sending.byLink')} aria-expanded={isLinking} disabled={isSending} onClick={() => setLinking(!isLinking)} className="shrink-0 border-transparent bg-transparent px-2.5">
+                  <Icon name="link" />
+                </Button>
+              )}
               <input
                 ref={chooser}
                 type="file"

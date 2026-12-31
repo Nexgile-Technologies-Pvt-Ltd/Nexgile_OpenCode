@@ -47,6 +47,7 @@ export async function project(key: string, orgId = A(), owner: Person = ctx.memb
 
 export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   organization: async () => ({ id: 'org', change: { name: 'Acme in code' } }),
+  language: async () => ({ id: 'org', change: { language: 'de' } }),
   'time-zone': async () => ({ id: 'org', change: { timeZone: 'Europe/Zurich' } }),
   messages: async () => ({ id: 'org', change: { shows: 'waits' } }),
   invitations: async () => ({ create: { email: uniqueEmail('invited'), role: 'viewer', sendEmail: false } }),
@@ -65,7 +66,10 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   secrets: async () => ({ create: { name: `NPM_TOKEN_${++made}`, kind: 'env', value: guardedValue() }, change: { value: guardedValue(), shareWithWorkspaces: true } }),
   network: async () => ({ id: 'org', change: { allowedHosts: ['packages.example.com', '*.example.org'].sort() } }),
   containers: async () => ({ id: 'org', change: (is) => ({ isOn: !is.isOn }) }),
+  'file-limit': async () => ({ id: 'org', change: { mb: 200 } }),
   previews: async () => ({ id: 'org', change: { owners: 'org', days: 3 } }),
+  'published-pages': async () => ({ id: 'org', change: { reach: 'people', days: 30 } }),
+  'shared-chats': async () => ({ id: 'org', change: { most: 'read' } }),
   'ai-connections': async () => ({
     create: { slug: `models-${++made}`, name: 'Our models', presetId: 'deepseek', providerType: 'pi', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: guardedValue(), workspaceScope: 'all' },
     change: { name: 'Our own models', apiKey: guardedValue() },
@@ -92,6 +96,10 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   }),
   'message-rules-for-all': async () => ({ id: 'org', change: { contact: 'the data protection officer', exceptions: ['acme.test', 'support@acme.test'] } }),
   'rule-sets': async () => ({ create: { name: `Careful ${++made}`, description: '', ready: null, rules: { mode: 'ask' } }, change: { rules: { mode: 'safe' } } }),
+  'cloud-sign-ins': async () => ({
+    create: { name: `our-amazon-${++made}`, settings: { cloud: 'aws', role: 'arn:aws:iam::111122223333:role/nexgile-readonly', region: 'eu-central-1' }, repositoryIds: [(await repository()).id] },
+    change: { minutes: 5, outside: true },
+  }),
   'personal-data': async () => ({ id: 'org', change: {} }),
   'secret-files': async () => ({ id: 'org', change: TURNED }),
   recordings: async () => ({ id: 'org', change: TURNED }),

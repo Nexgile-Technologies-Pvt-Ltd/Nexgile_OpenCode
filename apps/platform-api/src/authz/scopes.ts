@@ -76,6 +76,9 @@ export const SCOPES = {
   'machines:write': ['machine.read', 'machine.manage'],
   // WIS-3: the wikis of repositories; whoever may see a repository may read its wiki (wiki/access.ts)
   'wiki:read': ['repo.list'],
+  // WIS-1: the code index of the platform; whoever may see a repository may search its code (code-index/hosted/access.ts). Building and removing are for who connects repositories
+  'code_index:read': ['repo.list'],
+  'code_index:write': ['repo.list', 'git.installation.manage'],
   // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
   'data:read': ['data.ask'],
   // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)

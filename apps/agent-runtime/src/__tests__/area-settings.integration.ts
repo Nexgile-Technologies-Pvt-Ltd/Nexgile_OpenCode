@@ -361,6 +361,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   fileSizes: { value: { file: 100, start: 500 } },
   guards: { key: 'shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } } },
   improvesIn: { value: 'trials' },
+  linkPlaces: { key: 'plans', value: { title: 'Shop · Plans', connection: 'shop-north', below: 'plans' } },
   memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
   modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },

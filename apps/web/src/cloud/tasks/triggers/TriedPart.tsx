@@ -2,24 +2,26 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, X } from 'lucide-react'
-import type { TaskTriggerTried } from '@nexgile/platform-client'
+import type { TaskTriggerTried, TriggerSystem } from '@nexgile/platform-client'
 import { formatRelative } from '../../../format'
 import { StateChip } from '../parts'
 import { checkWords } from './trigger-words'
 
-export function Tried({ type, tried }: { type: string; tried: TaskTriggerTried }) {
+/** `system`: the host or the tool that it was asked of, whose words these are. */
+export function Tried({ type, tried, system = null }: { type: string; tried: TaskTriggerTried; system?: TriggerSystem | null }) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   // it stands below the fields, and the button that asked for it below the fold
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest' })
   }, [tried])
-  const line = (check: TaskTriggerTried['matched'][number], isMet: boolean) => (
-    <li key={`${isMet ? 'yes' : 'no'}-${check.filter}`} className="flex min-w-0 items-start gap-2 text-label" data-trigger-tried={isMet ? 'matched' : 'missed'}>
+  // two rows may ask for the same field
+  const line = (check: TaskTriggerTried['matched'][number], isMet: boolean, i: number) => (
+    <li key={`${isMet ? 'yes' : 'no'}-${i}`} className="flex min-w-0 items-start gap-2 text-label" data-trigger-tried={isMet ? 'matched' : 'missed'}>
       {isMet ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" /> : <X aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />}
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="sr-only">{t(isMet ? 'cloud.taskStarts.triggers.tried.matches' : 'cloud.taskStarts.triggers.tried.misses')} </span>
-        <bdi>{checkWords(type, check, isMet, t)}</bdi>
+        <bdi>{checkWords(type, check, isMet, t, system)}</bdi>
       </span>
     </li>
   )
@@ -31,9 +33,10 @@ export function Tried({ type, tried }: { type: string; tried: TaskTriggerTried }
       </div>
       <p className="text-label text-foreground [overflow-wrap:anywhere]"><bdi>{tried.title}</bdi></p>
       {tried.matched.length + tried.missed.length > 0 ? (
-        <ul className="flex min-w-0 flex-col gap-1">{[...tried.missed.map((check) => line(check, false)), ...tried.matched.map((check) => line(check, true))]}</ul>
+        <ul className="flex min-w-0 flex-col gap-1">{[...tried.missed.map((check, i) => line(check, false, i)), ...tried.matched.map((check, i) => line(check, true, i))]}</ul>
       ) : (
-        <p className="text-label-sm text-secondary">{t('cloud.taskStarts.triggers.tried.noFilter')}</p>
+        // one that is made up is made to fit, whatever the filters are
+        tried.from === 'event' && <p className="text-label-sm text-secondary">{t('cloud.taskStarts.triggers.tried.noFilter')}</p>
       )}
       <details className="min-w-0">
         <summary className="cursor-pointer text-label-sm text-accent">{t('cloud.taskStarts.triggers.tried.gets')}</summary>

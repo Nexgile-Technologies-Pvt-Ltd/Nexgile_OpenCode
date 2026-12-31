@@ -64,8 +64,15 @@ describe('who may do what', () => {
   test('what a role may do stands in the answer', async () => {
     const id = await s.begin()
     const viewer = (await s.call('GET', `/repositories/${s.repositoryId}`, undefined, P().viewer)).body
-    expect(viewer).toMatchObject({ mayStart: false, mayManage: false, notReady: null, searches: [{ search: 'weaknesses', lastAt: null, latest: { id, mayStop: false }, settings: { atNight: false, version: 0, limitUsd: 20 } }] })
-    expect((await s.call('GET', `/repositories/${s.repositoryId}`, undefined, P().editor)).body).toMatchObject({ mayStart: true, mayManage: false, searches: [{ latest: { mayStop: true } }] })
+    expect(viewer).toMatchObject({ mayStart: false, mayManage: false, notReady: null })
+    const [weaknesses, ...others] = viewer.searches
+    expect(weaknesses).toMatchObject({ search: 'weaknesses', lastAt: null, latest: { id, mayStop: false }, settings: { atNight: false, version: 0, limitUsd: 20 }, open: null, notReady: null })
+    // the others stand beside it, and nobody started or planned one of them
+    expect(others.map((one: { search: string }) => one.search)).toEqual(['slow_places', 'unused_code', 'missing_tests', 'barriers'])
+    for (const one of others) expect(one).toMatchObject({ latest: null, lastAt: null, open: null, settings: { atNight: false, eachMonth: false, beforeVersion: false, version: 0 } })
+    const editor = (await s.call('GET', `/repositories/${s.repositoryId}`, undefined, P().editor)).body
+    expect(editor).toMatchObject({ mayStart: true, mayManage: false })
+    expect(editor.searches[0]).toMatchObject({ latest: { mayStop: true } })
   })
 
   test('tokens: by their right; one without it is told its name; a service token searches for the organisation', async () => {

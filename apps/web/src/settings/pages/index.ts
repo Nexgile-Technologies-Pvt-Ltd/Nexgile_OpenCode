@@ -14,6 +14,8 @@ import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 // What is left to set up, in any order, and handing a step to a colleague (docs/cloud/setup.md)
 registerOrgSettingsPage({ id: 'setup', group: 'organisation', titleKey: 'web.setup.title', order: 5, action: 'org.update', load: () => import('./SetupPage') })
 registerOrgSettingsPage({ id: 'general', group: 'organisation', titleKey: 'web.settings.general.title', load: () => import('./GeneralPage') })
+// EVR-5: how far each language of the app is, and the one that people start with. Every member reads it; owners and admins change it
+registerOrgSettingsPage({ id: 'languages', group: 'organisation', titleKey: 'web.languages.page.title', order: 12, flag: 'cloud.languages', load: () => import('./LanguagesPage') })
 // OPS-07: Export data and the recent exports, owners and admins (`org.export`); a deleted organisation's address shows
 // the restore page instead (`OrgRoute`)
 registerOrgSettingsPage({ id: 'data', group: 'organisation', titleKey: 'web.privacy.org.title', order: 15, action: 'org.export', load: () => import('../../privacy/OrgDataPage') })
@@ -39,6 +41,8 @@ registerOrgSettingsPage({ id: 'automatic-review', group: 'agents', under: 'git',
 registerOrgSettingsPage({ id: 'rule-sets', group: 'security', titleKey: 'web.settings.ruleSets.title', order: 43, action: 'rules.manage', flag: 'cloud.rule_sets', load: () => import('../../rule-sets/RuleSetsPage') })
 // Whoever may see which secrets there are (`secret.org.read`: owners, admins, and the right of an own role), and change them with `secret.org.manage`; a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.read', load: () => import('./SecretsPage') })
+// MCH-13: commands of a workspace sign in to the organisation's own cloud account with a token that lasts minutes. Whoever may see which secrets there are
+registerOrgSettingsPage({ id: 'cloud-sign-in', group: 'security', titleKey: 'web.settings.cloudSignIn.title', order: 46, action: 'secret.org.read', flag: 'cloud.identity_tokens', load: () => import('./CloudSignInPage') })
 // WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and
 // admins change it (`secret.org.manage`, `org.update`).
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
@@ -50,6 +54,9 @@ registerOrgSettingsPage({ id: 'message-rules', group: 'security', titleKey: 'web
 registerOrgSettingsPage({ id: 'sign-in-data', group: 'security', titleKey: 'web.settings.signInData.title', order: 44, action: 'org.addresses.manage', flag: 'cloud.ip_list', load: () => import('./SignInDataPage') })
 // SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share
 registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
+registerOrgSettingsPage({ id: 'published-pages', group: 'security', titleKey: 'web.settings.publishedPages.title', order: 61, action: 'org.update', flag: 'cloud.published_creations', load: () => import('./PublishedPagesPage') })
+// SHW-4: how far people may share a single chat
+registerOrgSettingsPage({ id: 'shared-chats', group: 'security', titleKey: 'web.titles.sharedChats', order: 62, action: 'org.update', flag: 'cloud.shared_chats', teamOnly: true, load: () => import('./SharedChatsPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
@@ -60,18 +67,18 @@ registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.setting
 registerOrgSettingsPage({ id: 'sso', group: 'people', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', load: () => import('./SsoPage') })
 registerOrgSettingsPage({ id: 'activity', group: 'usage', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 // SAG-02: the organisation's own knowledge files; every member reads them, owners and admins change them
-registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, load: withSpecsStrings(i18n, () => import('../../specs/knowledge/OrgKnowledgePage')) })
+registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, english: true, load: withSpecsStrings(i18n, () => import('../../specs/knowledge/OrgKnowledgePage')) })
 // SRC-2: the document systems that knowledge is read through
-registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
+registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', english: true, load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
 // SRC-7: the copies that nobody can read, with the reason
-registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
+registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', english: true, load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
-registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
+registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, english: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
 // DOR-4: the chat programs from which people start threads, their channels, and whose account is whose. Owners and Admins change it
 registerOrgSettingsPage({ id: 'chat-programs', group: 'agents', titleKey: 'web.settings.chatPrograms.title', order: 215, aboutAgents: true, flag: 'cloud.chat_programs', load: withCoworkStrings(i18n, () => import('../../cloud/chat-programs/ChatProgramsPage')) })
 // RDY-1: what is new in Studio and opened for the organisation. Every member sees what is on; owners and admins turn it on and off
-registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
+registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, english: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
 // STP-3: how the emails look in which the organisation asks people. Every member sees the designs; owners and admins change them
-registerOrgSettingsPage({ id: 'mail-designs', group: 'agents', titleKey: 'web.settings.mailDesigns.title', order: 230, ofStudio: true, gap: 'flw', load: withStudioStrings(i18n, () => import('../../studio/mail-designs/DesignsPage')) })
+registerOrgSettingsPage({ id: 'mail-designs', group: 'agents', titleKey: 'web.settings.mailDesigns.title', order: 230, ofStudio: true, gap: 'flw', english: true, load: withStudioStrings(i18n, () => import('../../studio/mail-designs/DesignsPage')) })
 
 export { orgSettingsRegistry }

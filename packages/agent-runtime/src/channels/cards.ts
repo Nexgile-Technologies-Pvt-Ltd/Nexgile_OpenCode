@@ -185,7 +185,7 @@ export class Cards {
 
   private message(areaId: string, id: string, version: number, now: Extract<AskNow, { kind: 'open' }>, language: Language): Message {
     const buttons = now.answers.map(({ answer, label, isMain }) => ({ label, choice: this.buttonOf(areaId, { id, version, answer }), ...(isMain && { isMain }) }))
-    return { text: textOf(now.card), card: now.card, buttons: [...buttons, { label: say(language, 'open'), link: now.link }] }
+    return { text: textOf(now.card), card: now.card, buttons: [...buttons, { label: say(language, 'open'), link: now.link }], ...ofCase(now) }
   }
 
   private partsOf(areaId: string, { id }: Pick<CardRow, 'id'>, now: Extract<AskNow, { kind: 'open' }>): { about: string; all: string } {
@@ -239,4 +239,6 @@ const isEqual = (a: string, b: string): boolean => a.length === b.length && timi
 const textOf = ({ title, text, rows, notes }: AskCard): string => [title, ...(text === undefined ? [] : [text]), ...rows.map(({ name, value }) => `${name}: ${value}`), ...notes].map((line) => plain(line.replace(/\s+/g, ' '))).join('\n\n')
 
 const goneOf = ({ link }: Extract<AskNow, { kind: 'none' }>, language: Language): Message => (link === undefined ? { text: say(language, 'card_for_nobody') } : { text: say(language, 'card_in_console'), buttons: [{ label: say(language, 'open'), link }] })
-const overOf = ({ card, link }: Extract<AskNow, { kind: 'over' }>, language: Language): Message => ({ text: textOf(card), card, buttons: [{ label: say(language, 'open'), link }] })
+const overOf = ({ card, link, caseId }: Extract<AskNow, { kind: 'over' }>, language: Language): Message => ({ text: textOf(card), card, buttons: [{ label: say(language, 'open'), link }], ...ofCase({ caseId }) })
+/** A card stands in the chat with one person alone. */
+const ofCase = ({ caseId }: { caseId?: string | undefined }): Pick<Message, 'ofCase'> => (caseId === undefined ? {} : { ofCase: { id: caseId, toAll: false } })

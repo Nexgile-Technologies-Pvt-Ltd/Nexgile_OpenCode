@@ -1,9 +1,10 @@
 /** What a request to the settings API can go wrong with (CLI-10): two at once, twice, a wrong body, a right that was taken away, a switch that is off, against PostgreSQL. */
 import { describe, expect, test } from 'bun:test'
-import { SETTINGS_KIND_NAMES, type SettingsItem } from '@nexgile/platform-client'
+import { CODE_SEARCHES, SETTINGS_KIND_NAMES, type ManagedSetting, type SettingsItem } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
+import { repository } from './samples.ts'
 import { A, app, ask, change, create, ctx, events, every, everything, EVERYTHING, FLAG, member, openSettingsWorld, read, remove, token, tryChange, tryCreate, turn, w, type Token } from './settings-world.ts'
 
 openSettingsWorld()
@@ -75,6 +76,10 @@ describe('the tag of what was seen', () => {
       }
     }
     expect((await ask(who, 'GET', `/groups/${group.id}`)).headers.get('etag')).toBe(group.etag)
+    // nobody on the way keeps an answer
+    for (const [method, path, body] of [['GET', `/groups/${group.id}`], ['GET', '/groups'], ['GET', '/managed'], ['POST', '/check', { settings: [] }]] as [string, string, unknown?][]) {
+      expect([path, (await ask(who, method, path, body)).headers.get('cache-control')]).toEqual([path, 'no-store'])
+    }
     const weak = await tryChange(who, 'groups', group.id, { description: 'weak' }, `W/${group.etag}`)
     expect(weak.status).toBe(200)
     expect((await tryChange(who, 'groups', group.id, { description: 'several' }, `"another", ${weak.body.etag}`)).status).toBe(200)
@@ -124,6 +129,20 @@ describe('what is sent', () => {
     for (const query of ['limit=0', 'limit=101', 'limit=x', 'cursor=', 'cursor=garbage', 'colour=red']) expect([query, (await ask(who, 'GET', `/groups?${query}`)).status]).toEqual([query, 400])
   })
 
+  test('a list whose order says nothing is the same in every order, and a name is the same in small and large letters', async () => {
+    const who = await everything()
+    const people = [ctx.members.A.owner.userId, ctx.members.A.editor.userId, ctx.members.A.viewer.userId].sort()
+    const group = await create(who, 'groups', { name: 'In any order', description: '', people })
+    const rows = await events()
+    expect(await change(who, 'groups', group.id, { people: [...people].reverse().flatMap((id) => [id, id]) }, group.etag)).toEqual(group)
+    expect(await events()).toEqual(rows)
+    const label = await create(who, 'labels', { name: 'Straße 7', origin: 'own', rule: 'search_only' })
+    for (const [kind, id, value] of [['labels', label.id, { name: 'STRASSE 7', origin: 'own', rule: 'search_only' }], ['groups', group.id, { name: 'IN ANY ORDER', description: '' }]] as const) {
+      const answer = await tryCreate(who, kind, value)
+      expect([kind, kind === 'groups' ? told(answer) : null]).toEqual([kind, kind === 'groups' ? [409, 'conflict', { reason: 'exists', kind, id }] : null])
+    }
+  })
+
   test('a name with a slash, signs of every language and quotes is a name like every other', async () => {
     const who = await everything()
     for (const name of ['Platform / Europe', 'Ünïcode "quoted" \'n\' <b>', '開発チーム', 'a%2Fb?c=d&e']) {
@@ -155,6 +174,29 @@ test('five hundred variables are read page by page, each one once, also while on
   expect(pages).toBeGreaterThanOrEqual(5)
   expect(new Set(seen).size).toBe(seen.length)
   expect(seen.filter((name) => name.startsWith('PAGE_')).length).toBe(480)
+})
+
+test('the searches of a repository have settings of their own, and a small page begins in the middle of one', async () => {
+  const who = await everything()
+  for (const flag of ['cloud.findings', 'cloud.weakness_search'] as const) await turn(flag, true)
+  const { id } = await repository()
+  await repository()
+  const all = await every(who, 'security-searches')
+  expect(all.filter((s) => s.id.startsWith(id)).map((s) => s.id)).toEqual(CODE_SEARCHES.map((search) => `${id}-${search}`))
+  for (const limit of [1, 3, 5, 7, 100]) {
+    const seen: string[] = []
+    for (let cursor: string | null = '', pages = 0; cursor !== null && pages < 100; pages++) {
+      const { status, body }: { status: number; body: any } = await ask(who, 'GET', `/security-searches?limit=${limit}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`)
+      expect([limit, status, body.items.length <= limit]).toEqual([limit, 200, true])
+      seen.push(...body.items.map((s: SettingsItem) => s.id))
+      cursor = body.nextCursor
+    }
+    expect({ limit, seen }).toEqual({ limit, seen: all.map((s) => s.id) })
+  }
+  expect((await ask(who, 'GET', '/security-searches?cursor=garbage')).status).toBe(400)
+  await change(who, 'security-searches', `${id}-barriers`, { eachMonth: true })
+  expect((await every(who, 'security-searches')).filter((s) => s.value.eachMonth).map((s) => [s.id, s.about?.name])).toEqual([[`${id}-barriers`, expect.stringMatching(/\/repo barriers$/)]])
+  for (const other of [id, `${id}-colours`, `${'x'.repeat(36)}-barriers`, `${crypto.randomUUID()}-barriers`]) expect([other, (await ask(who, 'GET', `/security-searches/${other}`)).status]).toEqual([other, 404])
 })
 
 describe('a right that was taken away', () => {
@@ -263,6 +305,8 @@ describe('switches', () => {
     expect(kinds.filter((k: { isOn: boolean }) => !k.isOn).map((k: { kind: string }) => k.kind)).toEqual(['wiki', 'repository-wikis'])
     const checked = await ask(who, 'POST', '/check', { settings: [{ kind: 'wiki', value: { monthlyUsd: 5 } }, { kind: 'time-zone', value: {} }] })
     expect(checked.body.settings.map((s: { problem: { code: string } | null }) => s.problem?.code ?? null)).toEqual(['feature_disabled', null])
+    // the page of a repository's wiki opens a transaction of its own
+    expect(told(await ask(who, 'GET', '/repository-wikis')).slice(0, 2)).toEqual([403, 'feature_disabled'])
     await turn('cloud.repository_wiki', true)
     expect((await ask(who, 'GET', '/wiki/org')).status).toBe(200)
   })
@@ -270,7 +314,7 @@ describe('switches', () => {
 
 describe('kept in code', () => {
   const page = async (who = ctx.members.A.owner) => app.signIn(who.email)
-  const managed = async (query = '') => (await app.call(await page(), 'GET', `/api/v1/orgs/${A()}/config/managed${query}`)).body.items as { kind: string; id: string; name: string | null; mark: { token: { id: string; name: string }; at: string } }[]
+  const managed = async (query = '') => (await app.call(await page(), 'GET', `/api/v1/orgs/${A()}/config/managed${query}`)).body.items as ManagedSetting[]
   const marks = async () => (await events()).filter((e) => e.action === 'settings.marked').map((e) => [e.target_id, e.actor_type, e.details.managed_by_code])
 
   test('a token says so, the page hears which one and since when, and only a person or the token takes it back', async () => {
@@ -283,6 +327,8 @@ describe('kept in code', () => {
       ['groups', group.id, 'Kept in code', who.name],
     ])
     expect((await managed('?page=members')).map((m) => m.kind)).toEqual(['groups'])
+    expect((await managed('?kind=time-zone')).map(({ title, mayChange }) => ({ title, mayChange }))).toEqual([{ title: 'The time zone in which a day starts, also for budgets', mayChange: true }])
+    expect(await managed('?kind=time-zone&page=members')).toEqual([])
     expect(await marks()).toEqual([[`groups/${group.id}`, 'api_token', true], ['time-zone/org', 'api_token', true]])
 
     // the next run says it again: the time moves on, and no row is written for it
@@ -304,11 +350,19 @@ describe('kept in code', () => {
     expect(line(await app.call(person, 'PATCH', url, { value: {}, managedByCode: true }, { 'if-match': '*' }))).toEqual([400, 'validation_failed', 'body.managedByCode'])
     const viewer = await page(ctx.members.A.viewer)
     expect((await app.call(viewer, 'DELETE', `/api/v1/orgs/${A()}/config/managed/groups/${group.id}`)).status).toBe(403)
-    expect((await app.call(viewer, 'GET', `/api/v1/orgs/${A()}/config/managed`)).body.items.map((m: { kind: string }) => m.kind)).toEqual(['time-zone'])
+    expect((await app.call(viewer, 'GET', `/api/v1/orgs/${A()}/config/managed`)).body.items.map((m: ManagedSetting) => [m.kind, m.mayChange])).toEqual([['time-zone', false]])
     expect((await app.call(person, 'DELETE', `/api/v1/orgs/${A()}/config/managed/groups/${group.id}`)).status).toBe(204)
     expect((await app.call(person, 'DELETE', `/api/v1/orgs/${A()}/config/managed/groups/${group.id}`)).status).toBe(404)
     expect((await marks()).at(-1)).toEqual([`groups/${group.id}`, 'user', false])
     expect((await read(who, 'groups', group.id)).managedByCode).toBeNull()
+  })
+
+  test('what was deleted on its page is on no list of what is kept in code', async () => {
+    const who = await everything()
+    const [gone, stays] = [await create(who, 'groups', { name: 'Deleted on its page', description: '' }, { managedByCode: true }), await create(who, 'groups', { name: 'Still there', description: '' }, { managedByCode: true })]
+    expect((await app.call(await page(), 'DELETE', `/api/v1/orgs/${A()}/studio/groups/${gone.id}`, {})).status).toBeLessThan(300)
+    expect((await managed('?kind=groups')).map((m) => m.id)).toEqual([stays.id])
+    expect((await remove(who, 'groups', stays.id)).status).toBe(204)
   })
 
   test('another token takes it over; it goes with the setting, and with the token', async () => {
@@ -318,7 +372,7 @@ describe('kept in code', () => {
     expect((await change(one, 'groups', first.id, {}, '*', { managedByCode: false })).managedByCode).toBeNull()
     await change(two, 'groups', first.id, {}, '*', { managedByCode: true })
     expect((await remove(one, 'groups', first.id)).status).toBe(204)
-    const rows = async () => (await w.t.admin<{ item_id: string }[]>`select item_id from settings_marks where org_id = ${A()} and kind = 'groups'`).map((r) => r.item_id)
+    const rows = async () => (await w.t.admin<{ item_id: string }[]>`select item_id from settings_marks where org_id = ${A()} and kind = 'groups' and item_id in (${first.id}, ${second.id})`).map((r) => r.item_id)
     expect(await rows()).toEqual([second.id])
     expect((await app.call(await page(), 'DELETE', `/api/v1/orgs/${A()}/me/api-tokens/${two.id}`)).status).toBe(204)
     // a token that was revoked keeps nothing up to date any more
@@ -339,6 +393,24 @@ test('a person uses the same routes with their session, and signs in again for w
   w.clock.now += 3_600_000
   const later = await app.call(person, 'PATCH', `${base}/addresses/org`, { value: { ask: 'The network team' } }, { 'if-match': '*' })
   expect(told(later).slice(0, 2)).toEqual([401, 'reauth_required'])
+})
+
+test('the limit of a page counts for the page and for this together, and once for a change that needs many of its requests', async () => {
+  const who = await everything()
+  const budget = await create(who, 'budgets', { scope: 'organization', userId: null, work: 'review', period: 'week', amountUsd: 100, warnPercent: 80 })
+  w.clock.now += 60_000
+  // its page takes sixty changes a minute, the settings API twice as many
+  const statuses: number[] = []
+  for (let i = 0; i < 61; i++) statuses.push((await tryChange(who, 'budgets', budget.id, { amountUsd: 200 + i })).status)
+  expect([statuses.slice(0, 60).every((s) => s === 200), statuses.at(-1)]).toEqual([true, 429])
+  w.clock.now += 60_000
+  expect((await remove(who, 'budgets', budget.id)).status).toBe(204)
+  const people: string[] = []
+  for (let i = 0; i < 130; i++) people.push(crypto.randomUUID())
+  await w.t.admin`insert into users ${w.t.admin(people.map((id) => ({ id, primary_email: `${id}@many.test`, display_name: 'One of many' })), 'id', 'primary_email', 'display_name')}`
+  await w.t.admin`insert into memberships ${w.t.admin(people.map((id) => ({ org_id: A(), user_id: id, role: 'viewer' })), 'org_id', 'user_id', 'role')}`
+  const group = await create(who, 'groups', { name: 'Of many', description: '', people })
+  expect((group.value.people as string[]).length).toBe(130)
 })
 
 test('the limit of the page counts here too, and a refused change writes nothing', async () => {

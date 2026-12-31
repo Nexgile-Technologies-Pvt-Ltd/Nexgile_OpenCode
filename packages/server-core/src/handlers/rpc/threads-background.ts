@@ -28,6 +28,7 @@ import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
 import { onOwnMachine, projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
+import { prBaseBranch } from '@nexgile/shared/threads/pull-requests'
 import type { RunModels } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { WorkItemThreadAsk } from '@nexgile/shared/threads/work-items'
@@ -131,10 +132,17 @@ export async function rulesChanged(): Promise<void> {
   await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
 }
 
+/** AUT-7: goals that are a number were switched on or off here. */
+export function goalsSwitched(): void {
+  if (!threadsServiceStarted()) return
+  const { goals } = getThreadsService()
+  goals?.switched(threadsProjects())
+}
+
 /** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
 export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
 
-/** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money) and coordinator turns that run, in every project. */
+/** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money), and coordinator turns and rounds of goals that run, in every project. */
 export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
   let threadsWorking = 0
   for (const p of projects) {
@@ -146,7 +154,9 @@ export function threadsActivity(projects: BackgroundProject[] = threadsProjects(
       // A project whose threads cannot be read counts nothing
     }
   }
-  const coordinatorTurns = threadsServiceStarted() ? (getThreadsService().coordinatorIfStarted?.runningTurns() ?? 0) : 0
+  const service = threadsServiceStarted() ? getThreadsService() : null
+  // AUT-7: a round of a goal measures by itself, before it asks the coordinator
+  const coordinatorTurns = (service?.coordinatorIfStarted?.runningTurns() ?? 0) + (service?.goals?.underWay() ?? 0)
   return { threadsWorking, coordinatorTurns }
 }
 
@@ -171,7 +181,7 @@ export function githubRepoOfFolder(folder: string | undefined): string | undefin
 export interface ThreadsWatchSummary {
   pullRequests: Array<{ repo: string; number: number }>
   githubTriggers: Array<{ repo: string; event: string }>
-  /** The earliest time a thread waits to try again (epoch ms), or null. */
+  /** The earliest time a thread waits to try again, or the next round of a goal (epoch ms); or null. */
   nextRetryAt: number | null
 }
 
@@ -180,6 +190,7 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
   const pullRequests = new Map<string, { repo: string; number: number }>()
   const githubTriggers = new Map<string, { repo: string; event: string }>()
   let nextRetryAt: number | null = null
+  const goals = threadsServiceStarted() ? getThreadsService().goals : null
   for (const p of projects) {
     let index: ThreadsIndex | null = null
     try {
@@ -187,10 +198,11 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
     } catch {
       index = null
     }
-    const triesAt = (at: string | undefined) => {
-      const until = at ? Date.parse(at) : NaN
+    const wakesAt = (until: number) => {
       if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
     }
+    const triesAt = (at: string | undefined) => wakesAt(at ? Date.parse(at) : NaN)
+    wakesAt(goals?.wakesAt(p.workspaceRootPath, p.slug) ?? NaN)
     triesAt(index?.coordinatorWaitsUntil)
     for (const thread of index?.threads ?? []) {
       if (thread.resolvedAt) continue
@@ -244,6 +256,15 @@ export function threadAndChat(which: { sessionId: string } | { threadId: string 
   return undefined
 }
 
+/** MCH-13: the thread whose chat this is, and the branch from which it began, by its name at the remote. Undefined for any other chat. */
+export function beginningOfChat(sessionId: string): { threadId: string; branch?: string } | undefined {
+  for (const project of threadsProjects()) {
+    const thread = threadsIndexOf(project).threads.find(t => t.sessionId === sessionId && !t.movedToFolderAt)
+    if (thread) return { threadId: thread.id, ...(thread.base ? { branch: prBaseBranch(thread.base) } : {}) }
+  }
+  return undefined
+}
+
 /** CTL-12: which thread a chat is and in which project it works, by the ids that a report names; empty for a chat of its own. */
 export function placeOfChat(sessionId: string, projectId?: string): { threadId?: string; projectSlug?: string } {
   const projects = threadsProjects()
@@ -277,6 +298,7 @@ export function stopBackgroundWatchers(): void {
   service.prWatcher.stop()
   service.githubEvents.stop()
   service.issues.stop()
+  service.goals?.stop()
 }
 
 /** The parts of a scheduled task the runner reads (RUN-08's `nextWakeAt` and missed runs). */

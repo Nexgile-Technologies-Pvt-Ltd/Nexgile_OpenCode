@@ -11,6 +11,7 @@
  * - Stop for the area: nothing is done while it holds, and the look goes on afterwards.
  */
 import { createHash } from 'node:crypto'
+import { ALL_IS_OPEN, type OpenOnly } from '../classes/index.ts'
 import { AreaRounds } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
@@ -68,6 +69,8 @@ export interface MemoryHealthParts extends Pick<AgentMemoryOptions, 'store' | 'c
   /** The agents of every release that is in use. Null: one of them cannot be read now, and then nobody says that an agent is gone. */
   agentsOf(areaId: string): Promise<ReadonlyArray<{ package: string; agent: string }> | null>
   drafts: Pick<Drafts, 'ask'>
+  /** Hides what an agent has remembered of a case with a class that not everybody may see. Without it, no area has rules for classes. */
+  openOnly?: OpenOnly
   isStopped(areaId: string): Promise<boolean>
   log: { info(event: string, details: Record<string, string | number>): void; warn(event: string, details: Record<string, string | number>): void }
   /** Tests: other times. */
@@ -101,7 +104,7 @@ export class MemoryHealth {
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store, log } = this.parts
-    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => this.look(areaId, signal).then(() => {}, (err: unknown) => {
+    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.look(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_look_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go').catch(() => {})

@@ -10,6 +10,7 @@ import { RIGHT_IDS, RIGHTS, type CoworkRight, type RightId } from '@nexgile/plat
 import { setFlag } from './support/admin.ts'
 import { connectRepositories, setFindings } from './support/code-findings.ts'
 import { expect, test } from './support/fixtures.ts'
+import { madeUpIncidents } from './support/incidents.ts'
 import { localStack } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { giveRole, makeRole, rolesOn } from './support/roles.ts'
@@ -25,7 +26,7 @@ type Place = [path: string, there: string]
 const inStudio = (action: string): Place => ['studio', `[data-studio-right="${action}"][data-has="true"]`]
 
 const SWITCHES = [
-  'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets', 'cloud.rule_sets',
+  'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.incident_agent',
   'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections',
 ]
 
@@ -47,6 +48,9 @@ test('each right brings its button, and without it the button is not there', asy
   await client.call('specs.projects.create', { params, body: { name: 'Hidden', key: 'HID', visibility: 'private' } })
   const open = await client.call('specs.projects.create', { params, body: { name: 'Shop', key: 'SHOP', visibility: 'private' } })
   await client.call('specs.members.put', { params: { ...params, projectId: open.id, userId: victor }, body: { role: 'editor' } })
+
+  // an alarm that no agent looked into: everybody reads it, and somebody may have it looked into
+  const [incident] = await madeUpIncidents({ org, project: open, repositories: [{ id: shop! }] }, null, [{ title: 'Checkout answers 500', state: 'not_looked' }])
 
   const PLACES: Record<Outside, Place> = {
     'workspaces.create': ['home', '[data-home-start]'],
@@ -84,7 +88,7 @@ test('each right brings its button, and without it the button is not there', asy
     'audit.read': ['settings/audit', '[data-settings-nav="audit"]'],
     'findings.work': ['agents/security', '[data-take-in]'],
     'findings.manage': ['agents/security', '[data-finding-settings]'],
-    'incidents.work': ['agents/incidents', '[data-incidents]'],
+    'incidents.work': [`agents/incidents/${incident}`, '[data-look-now]'],
     'incidents.manage': ['agents/incidents', '[data-set-up-incidents]'],
     'usage.read': ['settings/usage', '[data-usage-daily-from]'],
     'budgets.manage': ['settings/usage', '[data-budget-add]'],

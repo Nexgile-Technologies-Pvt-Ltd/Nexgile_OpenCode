@@ -84,6 +84,36 @@ describe('a question', () => {
     expect(last(phone).answers).toBeUndefined()
   })
 
+  test('is in the language of the person, with what an answer says (EVR-5); in English while the switch is off', async () => {
+    const speaks = async (on: boolean) => {
+      await p.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.languages', ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+      await p.app.deps.flags.refresh()
+    }
+    await p.w.t.admin`update users set language = 'de' where id = ${anna.userId}`
+    const once = async () => {
+      const t = thread()
+      asks(t)
+      await p.threadSays(ws, 'thread.needs_you', t, 'Export')
+      await p.after(1500)
+      return last(phone)
+    }
+    try {
+      await speaks(true)
+      const german = await once()
+      await p.settings(anna, { shows: 'line' })
+      const asked = await once()
+      await speaks(false)
+      const english = await once()
+      expect(asked.title).toBe('Should old exports be made again?')
+      expect(asked.answers?.failed).not.toBe(english.answers!.failed)
+      expect(asked.answers?.texts).toEqual(english.answers!.texts)
+      await p.settings(anna, { shows: 'waits' })
+      expect(german.title).not.toBe((await once()).title)
+    } finally {
+      await speaks(false)
+    }
+  })
+
   test('says only that something waits where the organisation allows no more, whatever the person chose', async () => {
     await p.settings(anna, { shows: 'line' })
     const owner = await p.app.signIn(p.ctx.members.A.owner.email)

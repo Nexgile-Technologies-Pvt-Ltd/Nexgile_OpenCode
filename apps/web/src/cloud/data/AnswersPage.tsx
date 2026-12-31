@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import type { DataPageEntry } from '@nexgile/platform-client'
 import { memberAllows } from '@nexgile/platform-client'
+import { hintRoom } from '../../languages/hint-room'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -88,7 +89,7 @@ function AnswersList({ place: { client, orgId, slug }, isWrongAddress, onOff }: 
       {isWrongAddress && <Notice>{t('web.data.page.gone')}</Notice>}
       <section aria-label={t('web.titles.dataPages')} className={`${CARD} flex flex-col`}>
         {(items === null || items.length > 0 || asked !== '' || words !== '') && (
-          <search className="relative m-3 flex sm:m-4 sm:w-80">
+          <search className="relative m-3 flex sm:m-4 sm:w-80" style={hintRoom(t('web.data.pages.find'))}>
             <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
             <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.data.pages.find')} placeholder={t('web.data.pages.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 max-sm:h-11`} data-find-page="" />
           </search>

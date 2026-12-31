@@ -16,7 +16,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useListInPage } from '../../specs/components/long-list'
 import { SeverityMark, StateMark } from './parts'
 import { canRepair } from './RepairDialog'
-import { cweWords, foundByWords, placeWords } from './words'
+import { countedWords, cweWords, foundByWords, placeWords } from './words'
 
 const ROW_HEIGHT = 72
 /** The next page is asked for so many rows before the last one that is there. */
@@ -68,7 +68,7 @@ const Row = memo(function Row({ row, href, index, isOpen, isStop, isChosen, mayC
           <ShellLink href={href} dir="auto" tabIndex={isStop ? 0 : -1} aria-current={isOpen ? 'true' : undefined} className="line-clamp-3 text-label font-semibold outline-none wrap-anywhere after:absolute after:inset-0 focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset" data-row-stop="">
             {written(row.title)}
           </ShellLink>
-          <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{[written(row.repository.fullName), place, cweWords(row.cwe)].filter(Boolean).join(' · ')}</p>
+          <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{[written(row.repository.fullName), place, cweWords(row.cwe)].filter(Boolean).join(' · ')}{row.amount && <> · <span data-amount={row.amount.value}>{countedWords(t, row.amount)}</span></>}</p>
         </div>
         <p dir="auto" className="min-w-0 text-label-sm text-secondary wrap-anywhere md:text-label md:text-foreground"><span className="md:sr-only">{t('web.security.list.foundBy')}: </span>{foundByWords(t, row.foundBy)}</p>
         <p className="flex min-w-0 flex-wrap items-start gap-1.5"><SeverityMark severity={row.severity} /><StateMark finding={row} /></p>

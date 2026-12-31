@@ -8,6 +8,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { MessageFoundKind, MessageOutcome, MessagePlace } from '@nexgile/platform-client'
+import { byOrigin } from '@nexgile/shared/message-rules'
 import type { AskedRequest } from '../key-proxy/proxy.ts'
 import { type MessageRulesHere, NOT_KNOWN_YET } from '../rules/index.ts'
 import { unpacked } from '../spending/request.ts'
@@ -32,6 +33,8 @@ export interface HitHere {
   outcome: MessageOutcome
   place: MessagePlace
   excerpt?: string
+  /** Who wrote it, where the chat does not say that. */
+  person?: string
   /** This is what came of the find with that id. */
   of?: string
 }
@@ -39,6 +42,8 @@ export interface HitHere {
 export interface MessageGateOptions {
   /** The chat that an agent works for, or the one whose title it writes; null: nobody can say. */
   sessionOf: (agent: string) => string | null
+  /** Who types, where an agent asks for suggestions in the code editor and there is no chat. */
+  typistOf?: (agent: string) => string | null
   rulesOf: (sessionId: string | null) => MessageRulesHere | typeof NOT_KNOWN_YET | null
   checker: MessageChecker
   book: MessageBook
@@ -84,23 +89,26 @@ export class MessageGate {
     const read = bodyOf(body, encoding)
     if (!read) return isHeldBack ? refused(LEFT_OUT.notReadable) : null
 
-    const next = await this.clean(read.texts, sessionId, signal)
+    const next = await this.clean(read.texts, sessionId, signal, sessionId === null ? this.o.typistOf?.(agent) ?? undefined : undefined)
     if (!next) return refused(LEFT_OUT.namesAway)
     const made = read.with(next, isHeldBack ? LEFT_OUT.file : null)
     return made === read.body ? null : { state: 'other', body: new TextEncoder().encode(JSON.stringify(made)) }
   }
 
-  /** The texts of a chat as a model may read them. Null: nobody can say it now. */
-  async clean(texts: readonly BodyText[], sessionId: string | null, signal: AbortSignal): Promise<string[] | null> {
+  /** The texts of a chat as a model may read them; the lines that Nexgile itself wrote stay as they are. Null: nobody can say it now. `person`: whose they are, where there is no chat. */
+  async clean(texts: readonly BodyText[], sessionId: string | null, signal: AbortSignal, person?: string): Promise<string[] | null> {
     const rules = this.o.rulesOf(sessionId)
     if (rules === null) return texts.map(({ text }) => text)
     if (rules === NOT_KNOWN_YET) return null
     const stands = this.stands.get(sessionId ?? '')
     const given = stands ? texts.map((one) => ({ ...one, text: stands.get(digestOf(one.text)) ?? one.text })) : texts
-    const looked = await this.texts(given, rules, sessionId, signal)
+    const parts = given.map((one) => (one.origin === 'result' ? [{ ...one, isOurs: false }] : byOrigin(one.text).map((part) => ({ ...one, ...part }))))
+    const theirs = parts.flat().filter(({ isOurs }) => !isOurs)
+    const looked = await this.texts(theirs, rules, sessionId, signal)
     if (!looked) return null
-    this.writeDown(looked, given, rules, sessionId)
-    return given.map((one, i) => said(one, looked[i]!, rules))
+    this.writeDown(looked, theirs, rules, sessionId, person)
+    let at = 0
+    return parts.map((some) => some.map((part) => (part.isOurs ? part.text : said(part, looked[at++]!, rules))).join('\n'))
   }
 
   /** From now on `next` goes on in this chat wherever `text` stands. */
@@ -177,7 +185,7 @@ export class MessageGate {
   }
 
   /** Each thing once for a chat: the same words go to a model again with every request. */
-  private writeDown(looked: readonly CheckedHere[], texts: readonly BodyText[], rules: MessageRulesHere, sessionId: string | null): void {
+  private writeDown(looked: readonly CheckedHere[], texts: readonly BodyText[], rules: MessageRulesHere, sessionId: string | null, person: string | undefined): void {
     const hits: HitHere[] = []
     // a rule names only kinds that the record knows (`MESSAGE_FOUND_KINDS`), and nothing else is found
     for (const [i, { found }] of looked.entries()) {
@@ -186,7 +194,7 @@ export class MessageGate {
         if (count === 0) continue
         hits.push({
           id: hitId(sessionId ?? '', rule, kind, ...ids), sessionId, ruleId: rule, ruleName: name || (rules.rules.find(({ id }) => id === rule)?.name ?? ''), kind: kind as MessageFoundKind, count, outcome: OUTCOMES[did],
-          place: texts[i]!.origin === 'result' ? 'command' : 'other', ...(excerpt !== undefined && { excerpt }),
+          place: texts[i]!.origin === 'result' ? 'command' : 'other', ...(excerpt !== undefined && { excerpt }), ...(person !== undefined && { person }),
         })
       }
     }

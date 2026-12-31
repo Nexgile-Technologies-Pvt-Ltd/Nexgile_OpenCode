@@ -38,6 +38,18 @@ const NO_SOURCE_WORDS: ReadonlySet<string> = new Set(Object.values(NO_SOURCE_NAM
 /** Whether a reason is that of the platform and not one that an agent gave. */
 export const isNoSourceNamed = (reason: string | null | undefined): boolean => reason != null && NO_SOURCE_WORDS.has(reason);
 
+/** DPH-5: the reason beside a criterion that the check of depth wrote since it follows from other words of the page. In the language of the document. */
+const FOLLOWS: Readonly<Record<SpecLanguage, (words: string) => string>> = {
+  en: (words) => `It follows from “${words}” on this page.`,
+  de: (words) => `Es folgt aus „${words}“ auf dieser Seite.`,
+  fr: (words) => `Cela découle de « ${words} » sur cette page.`,
+};
+export function followsFromPage(words: string, language: SpecLanguage): string {
+  const line = Array.from(words.replace(/\s+/g, ' ').trim());
+  const room = RULE_REASON_MAX_CHARS - Array.from(FOLLOWS[language]('')).length;
+  return FOLLOWS[language](line.length > room ? `${line.slice(0, room - 1).join('')}…` : line.join(''));
+}
+
 export interface RuleCertaintyCounts {
   read: number;
   concluded: number;

@@ -90,6 +90,7 @@ export interface MemoryBenchOptions {
   /** Beside what the package names: what an action does in the system. */
   actions?: (system: SmallFinance, room: MemoryRoom) => ConstructorParameters<typeof MemoryGateway>[0]['actions']
   isForTests?: Bench['isForTests']
+  whyNoWay?: Bench['whyNoWay']
   /** All cases share this system. */
   shared?: SmallFinance
   change?: (room: MemoryRoom) => void
@@ -104,6 +105,7 @@ export class MemoryBench implements Bench {
     this.hasOwnSystems = () => options.shared === undefined
   }
   isForTests: Bench['isForTests'] = (connection, pkg) => (this.options.isForTests ?? (() => true))(connection, pkg)
+  whyNoWay: Bench['whyNoWay'] = (connection) => this.options.whyNoWay?.(connection) ?? null
   async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
     const room = new MemoryRoom(pkg, test, this.options, `test-${this.rooms.length + 1}`, () => this.openNow--)
     this.rooms.push(room)

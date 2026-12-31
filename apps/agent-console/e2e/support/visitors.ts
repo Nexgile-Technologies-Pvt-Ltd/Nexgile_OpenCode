@@ -84,6 +84,8 @@ export type Talk = Pick<Page, 'getByRole' | 'getByLabel' | 'getByText' | 'locato
 /** What the agent has said, in its last answer. */
 export const answer = (talk: Talk): Locator => talk.locator('.turns .answer').last()
 export async function write(talk: Talk, text: string): Promise<void> {
+  // the words of an answer can all be there a moment before it has ended, and until then Enter sends nothing
+  await expect(talk.locator('.write button[type=submit]')).toBeVisible()
   const field = talk.locator('.write textarea')
   await field.fill(text)
   await field.press('Enter')

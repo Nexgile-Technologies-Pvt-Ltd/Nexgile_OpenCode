@@ -154,8 +154,8 @@ actions:
     version: "1"
     title: { en: Read a file, de: Eine Datei lesen }
     about:
-      en: "It comes into the case. At most 50 MB. Box lets an account load a file only when it may also write."
-      de: "Sie kommt in den Fall. Höchstens 50 MB. Box lässt ein Konto eine Datei nur laden, wenn es auch schreiben darf."
+      en: "It comes into the case. At most 100 MB. Box lets an account load a file only when it may also write."
+      de: "Sie kommt in den Fall. Höchstens 100 MB. Box lässt ein Konto eine Datei nur laden, wenn es auch schreiben darf."
     words:
       en: [download a file, open a document, get a file from box, content of a file]
       de: [Datei herunterladen, Dokument öffnen, Datei aus Box holen, Inhalt einer Datei]
@@ -198,7 +198,7 @@ actions:
   put-file:
     version: "1"
     title: { en: Put a file into Box, de: Eine Datei in Box ablegen }
-    about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
+    about: { en: "At most 100 MB. The folder has to be there.", de: "Höchstens 100 MB. Den Ordner muss es schon geben." }
     words:
       en: [upload a file, save a file in box, store a document, file an invoice, put a contract into a folder]
       de: [Datei hochladen, Datei in Box speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
@@ -227,6 +227,7 @@ actions:
     docs: https://developer.box.com/reference/post-files-id-content
     changes: true
     undo: null
+    no_way_back: history
     repeat: key
     right: *write
     record: "file/{file}"
@@ -320,6 +321,7 @@ actions:
     docs: https://developer.box.com/reference/delete-collaborations-id
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *write
     input: { type: object, properties: { file: *number, kind: *kind, permission: { type: string, title: "Number of the right, as sharing it gave it", maxLength: 100 }, mail: { type: string, format: email, title: "In place of the number: the address of the person" } }, required: [file] }

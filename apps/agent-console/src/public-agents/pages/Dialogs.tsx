@@ -63,7 +63,8 @@ type Terms = ReturnType<typeof useTerms>
 
 const NUMBERS: ReadonlyArray<{ field: NumberField; isAmount?: true }> = [{ field: 'perVisitor' }, { field: 'perNetwork' }, { field: 'forAll' }, { field: 'dayUsd', isAmount: true }, { field: 'keepDays' }]
 
-function TermsFields({ area, address, form: { draft, problems, box, change } }: { area: string; address: string; form: Terms }) {
+function TermsFields({ area, known, form: { draft, problems, box, change } }: OfAgents & { form: Terms }) {
+  const { address, hasA2a } = known.data!
   const { t } = useTexts()
   const wrong = (field: TermField): ReactNode => (problems[field] ? t(problems[field].text, Object.fromEntries(Object.entries(problems[field].values ?? {}).map(([name, value]) => [name, typeof value === 'string' ? visible(value) : value]))) : null)
   return (
@@ -71,6 +72,7 @@ function TermsFields({ area, address, form: { draft, problems, box, change } }: 
       <Choices field="doors" label={t('public.where')} error={wrong('doors')}>
         <Check label={t('public.where.window')} isOn={draft.byWindow} set={(byWindow) => change('doors', { byWindow })} />
         <Check label={t('public.where.page')} isOn={draft.byLink} set={(byLink) => change('doors', { byLink })} />
+        {(hasA2a || draft.byA2a) && <Check label={t('public.where.a2a')} isOn={draft.byA2a} set={(byA2a) => change('doors', { byA2a })} />}
       </Choices>
       {draft.byWindow && (
         <Field field="sites" label={t('public.sites')} hint={t('public.sites.how')} error={wrong('sites')}>
@@ -94,7 +96,7 @@ function TermsFields({ area, address, form: { draft, problems, box, change } }: 
 export function OpenAgent({ area, known, onOpened }: OfAgents & { onOpened(id: string): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const { agents, choices, address, usual } = known.data!
+  const { agents, choices, usual } = known.data!
   const [chosen, setChosen] = useState(0)
   const taken = agents.map(({ name }) => name)
   const form = useTerms(() => newDraft(usual, choices[0], taken))
@@ -160,7 +162,7 @@ export function OpenAgent({ area, known, onOpened }: OfAgents & { onOpened(id: s
       ) : (
         <p className="text-label font-medium wrap-anywhere">{t('public.agent.of', { name: visible(choice.name), package: visible(choice.packageTitle) })}</p>
       )}
-      <TermsFields area={area} address={address} form={form} />
+      <TermsFields area={area} known={known} form={form} />
     </ReasonDialog>
   )
 }
@@ -199,7 +201,7 @@ export function ChangeAgent({ area, known, agent }: OfAgents & { agent: OpenedAg
       said={() => t(`public.${way}.done`, { name })}
       onDone={() => void known.refresh()}
     >
-      <TermsFields area={area} address={known.data!.address} form={form} />
+      <TermsFields area={area} known={known} form={form} />
     </ReasonDialog>
   )
 }

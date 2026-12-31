@@ -102,6 +102,7 @@ export function workPlace(work: Pick<WorkspaceWork, 'project' | 'person' | 'mine
 export function workspaceWords(workspace: Pick<BusyWorkspace, 'of' | 'state' | 'name' | 'project'>, t: Translate): string {
   if (workspace.of === 'person') return workspace.name ?? t('cloud.line.busy.somebodys')
   if (workspace.of === 'build') return t('cloud.line.busy.build')
+  if (workspace.of === 'code_index') return t('cloud.line.busy.codeIndex')
   if (workspace.of === 'thread') return workspace.name ? t('cloud.line.busy.threadIn', { name: apart(workspace.name) }) : t('cloud.line.busy.thread')
   if (workspace.state !== 'works') return t(workspace.of === 'studio' ? 'cloud.line.busy.studioAgent' : 'cloud.line.busy.agent')
   return t(workspace.of === 'studio' ? 'cloud.line.busy.studioWorks' : 'cloud.line.busy.agentWorks')

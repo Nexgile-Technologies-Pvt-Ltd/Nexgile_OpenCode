@@ -540,6 +540,8 @@ test('an answer without a card, one that failed and a used-up limit keep the wor
     // the server refuses the question itself, then does not answer at all
     for (const how of ['limit', 'gone'] as const) {
       await reloadShown(page, team, field(page))
+      // the chat of the address brings what was asked last: in the middle of a fill it would stand before the new words
+      await expect(field(page)).toHaveValue(IDEA)
       await page.route(/\/agent-chats\/[^/]+\/messages$/, (route) => (how === 'gone' ? route.abort() : route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many questions.' } }) })))
       if (how === 'gone') consoleGuard.allow(/ERR_FAILED/)
       await field(page).fill(`${IDEA} (${how})`)

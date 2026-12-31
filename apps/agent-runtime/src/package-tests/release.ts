@@ -24,7 +24,9 @@ export async function throwawayKey(): Promise<TestKey> {
  * that a step asks while it works stays, and what is left of the scripts is what a step or such a judge runs.
  */
 export function withoutStarts(pkg: AgentPackage): AgentPackage {
-  const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: [] }])
+  // the window of an agent for people without an account begins the case by hand when somebody wants a person. The package cannot be installed without this start
+  const handedOver = new Set(Object.values(pkg.agents).flatMap(({ chat }) => chat?.public?.hand_over?.workflow ?? []))
+  const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: handedOver.has(id) ? one.triggers.filter(({ kind }) => kind === 'manual') : [] }])
   const [asked, scripts] = [judgesOfWork(pkg), scriptsOfWork(pkg)]
   const only = <One>(all: Readonly<Record<string, One>>, isKept: (id: string) => boolean): Record<string, One> => Object.fromEntries(Object.entries(all).filter(([id]) => isKept(id)))
   const [python, javascript] = SCRIPT_LANGUAGES.map((language) => only<string>(pkg[language], (id) => scripts[language].includes(id)))

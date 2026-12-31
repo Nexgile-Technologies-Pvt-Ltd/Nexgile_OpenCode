@@ -1,3 +1,4 @@
+import type { InformationClass } from './classes.ts'
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
@@ -109,6 +110,9 @@ export type RunEvent =
   | ConversationHeard
   | CaseGivenOut
   | CaseKeptBack
+  | CaseClassed
+  | CaseClassAsked
+  | CaseClassDecided
   | RunStopped
   | RunContinued
   | RunFinished
@@ -154,7 +158,7 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
-interface FileGiven {
+interface FileGiven1 {
   type: 'file.given'
   v: 1
   file: string
@@ -169,6 +173,30 @@ interface FileGiven {
   /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
   lookedBy: string | null
 }
+
+/** Newer: also a file to which somebody has handed in a link (STP-7). */
+interface FileGiven2 extends Omit<FileGiven1, 'v' | 'digest'> {
+  v: 2
+  /** SHA-256 of the file. Null: it stays where it is, so nobody has read all of it. `link.version` is what tells it from every other version then. */
+  digest: string | null
+  /** Null: somebody has handed in the file itself. */
+  link: {
+    /** As the settings of the area name it, and as people called it then. */
+    place: string
+    title: string
+    connection: string
+    /** Below the place, as people read it there. */
+    path: string
+    /** What the system calls this version of the file. When it says something else, nothing more is read. */
+    version: string
+    /** Its bytes are not here: each reading asks the system for the part that it needs. */
+    stays: boolean
+    /** The system looks for viruses, as an administrator has said. */
+    looksItself: boolean
+  } | null
+}
+
+type FileGiven = FileGiven1 | FileGiven2
 
 /** A file that came with the answer of a system (OPN-3), such as an agent of another platform. It belongs to the run from then on. */
 interface FileCame {
@@ -802,7 +830,7 @@ interface MemoryUsed {
   /** Whose vectors were compared, or would have been. */
   model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | 'objected' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'classed' | 'changed' | 'objected' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject
@@ -970,6 +998,8 @@ interface ComputerOpenedNow {
   forms: string[]
   /** Until it was ready. */
   ms: number
+  /** The browser runs in this account of the customer (APP-4). Left out: in the own box. */
+  place?: string
 }
 
 /** What people see of the page. The bytes lie with the values of the run under this digest, encrypted with the key of the case. */
@@ -1749,6 +1779,8 @@ interface CaseGivenOut {
   digest: string
   /** All that goes there, word for word. */
   file: string
+  /** Beside the file: what people wrote about the run, and why judges gave it a low mark. Only a set of tests has it. */
+  note?: string
 }
 
 /** The actor took it back before Studio had said that it is there. */
@@ -1758,6 +1790,48 @@ interface CaseKeptBack {
   test: string
   /** It was on its way already, so it can be in Studio all the same. */
   mayHaveLeft: boolean
+}
+
+/** The case of the run has got a class of information such as PROTECTED (GRD-3), or a higher one: from here on only some models, systems and people get something of it. */
+interface CaseClassed {
+  type: 'case.classed'
+  v: 1
+  class: InformationClass
+  /** Null: it had none. */
+  before: InformationClass | null
+  /** What has said it. `not_read`: nobody could read the class of a file, so it counts as the highest one that a rule names. */
+  because: 'text' | 'file' | 'not_read' | 'document' | 'workflow' | 'person' | 'run' | 'kept'
+  /** The file, the document, the person, the kept value, or the case of the run that belongs to it. */
+  source: string | null
+}
+
+/** A person wants the class of the case, or of one of its files, to go down. Another person decides. */
+interface CaseClassAsked {
+  type: 'case.class_asked'
+  v: 1
+  change: string
+  /** Null: it is about the case itself. */
+  file: string | null
+  before: InformationClass
+  /** Null: none at all. */
+  class: InformationClass | null
+  person: string
+  reason: string
+}
+
+interface CaseClassDecided {
+  type: 'case.class_decided'
+  v: 1
+  change: string
+  file: string | null
+  before: InformationClass
+  class: InformationClass | null
+  /** `withdrawn`: whoever asked has taken it back. `outdated`: a higher class has come in the meantime, so nobody can agree any more. */
+  decision: 'approved' | 'rejected' | 'withdrawn' | 'outdated'
+  askedBy: string
+  /** Who has decided. Null: the Runtime, because it is outdated. */
+  person: string | null
+  note: string | null
 }
 
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
@@ -1801,7 +1875,7 @@ type RunFinished = RunFinished1 | RunFinished2
  */
 export const RUN_EVENTS = {
   'run.started': [1, 2],
-  'file.given': [1],
+  'file.given': [1, 2],
   'file.came': [1],
   'file.sent': [1],
   'file.fetched': [1],
@@ -1886,6 +1960,9 @@ export const RUN_EVENTS = {
   'conversation.heard': [1],
   'case.given_out': [1],
   'case.kept_back': [1],
+  'case.classed': [1],
+  'case.class_asked': [1],
+  'case.class_decided': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1, 2],

@@ -42,12 +42,12 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
     hosted.setTold hosted.tryTold hosted.askHelp hosted.endHelp
     hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`,
-  git: 'git.connect git.disconnect git.owners git.make git.decide promotions.bring promotions.renew promotions.withdraw promotions.merge promotions.undo',
+  git: 'git.connect git.disconnect git.owners git.make git.decide promotions.bring promotions.renew promotions.withdraw promotions.merge promotions.undo ways.choose ways.addValue ways.putValue ways.removeValue',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow
     toolTexts.estimate toolTexts.start toolTexts.work toolTexts.take toolTexts.leave`,
-  settings: 'registry.settings registry.makeField registry.changeField registry.deleteField builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
+  settings: 'ways.create ways.change ways.delete registry.settings registry.makeField registry.changeField registry.deleteField builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin rulePapers.setState rulePapers.addFile rulePapers.setPoints rulePapers.delete mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
@@ -120,7 +120,7 @@ test('the list: each route of Studio has one right or a reason, and what only pe
   expect(Object.keys(PEOPLE).sort()).toEqual([...STUDIO_PEOPLE_ONLY].sort())
   const named = Object.entries(PEOPLE).flatMap(([why, ids]) => ids.trim().split(/\s+/).map((id) => [`studio.${id}`, why]))
   expect(FOR_PEOPLE.map((id) => [id, routeOf(id).peopleOnly!]).sort()).toEqual(named.sort())
-  expect([...FOR_AUDIT].sort()).toEqual(['studio.contentRules.timeFile', 'studio.contentRules.timeReport', 'studio.findings.audit', 'studio.findings.auditFile'])
+  expect([...FOR_AUDIT].sort()).toEqual(['studio.contentRules.timeFile', 'studio.contentRules.timeReport', 'studio.findings.audit', 'studio.findings.auditFile', 'studio.rulePapers.archive', 'studio.rulePapers.file', 'studio.rulePapers.page'])
   expect(FOR_PROGRAMS.length + FOR_PEOPLE.length + FOR_AUDIT.length).toBe(STUDIO_ROUTE_IDS.length)
   expect(FOR_PROGRAMS.filter((id) => !(STUDIO_SCOPES as readonly string[]).includes(rightOf(id)) || routeOf(id).scopes!.length !== 1)).toEqual([])
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:release')).toEqual(RELEASE)

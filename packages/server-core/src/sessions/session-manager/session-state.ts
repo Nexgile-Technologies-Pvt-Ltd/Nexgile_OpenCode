@@ -46,6 +46,7 @@ import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 import { forgetTurnPersons } from './turn-persons'
 import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
+import { setSharedChatTurn } from '@nexgile/shared/agent/shared-chat-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -685,6 +686,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Clean up session-scoped tool callbacks to prevent memory accumulation
   unregisterSessionScopedToolCallbacks(sessionId)
   setTurnFromOwner(sessionId, undefined)
+  setSharedChatTurn(sessionId, undefined)
   clearActiveCheckpointTurn(sessionId)
 
   // Destroy browser instances bound to this session
@@ -718,6 +720,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.sessions.delete(sessionId)
   forgetTurnPersons(sessionId)
   this.personGitHost?.forget(sessionId)
+  this.cloudSignInHost?.forget(sessionId)
   this.ownSignInsHost?.stopWaiting(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)

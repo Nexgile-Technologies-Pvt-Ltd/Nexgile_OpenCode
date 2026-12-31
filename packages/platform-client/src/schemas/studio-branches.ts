@@ -108,6 +108,8 @@ export const StudioBranch = z.strictObject({
   /** Versions that the main one does not have, and versions of the main one that this one does not have. Both 0 for the main one. */
   ahead: Count,
   behind: Count,
+  /** Which step of the organisation's way it is (docs/agents/ways.md). `protects`, `releases`: that it is protected, or may be released, comes from there. Null: the project goes no way. */
+  step: z.strictObject({ id: Id, name: z.string(), protects: z.boolean(), releases: z.boolean() }).nullable(),
   /** Only who may release the project changes it. */
   protected: z.boolean(),
   /** A release for the real work can come from it. */
@@ -123,9 +125,10 @@ export type StudioBranch = z.infer<typeof StudioBranch>
 
 /**
  * Why a branch of the repository with the project's folder has not come in by itself. `same`: nobody changed the folder there; `left`: it was
- * deleted here; `name`: its name cannot be one here; `name_taken`: another one has the name, in other letters; `full`: the project has as many as it can.
+ * deleted here; `name`: its name cannot be one here; `name_taken`: another one has the name, in other letters; `full`: the project has as many as it can; `step`: by its
+ * name it is a later step of the organisation's way, and only somebody who may release the project takes it in.
  */
-export const STUDIO_BRANCH_OUTSIDE_WHY = ['same', 'left', 'name', 'name_taken', 'full'] as const
+export const STUDIO_BRANCH_OUTSIDE_WHY = ['same', 'left', 'name', 'name_taken', 'full', 'step'] as const
 export const StudioBranchOutside = z.strictObject({
   name: z.string(),
   commit: z.string(),
@@ -143,6 +146,8 @@ export const StudioBranches = z.strictObject({
   /** Whether the person who asks may make, rename and delete branches, and whether they may say which are protected and may be released. */
   may: z.strictObject({ change: z.boolean(), rule: z.boolean() }),
   limit: Count,
+  /** Into which branch the one of the address goes next, by the way of the organisation (docs/agents/ways.md). Null: it goes no way, is the last step, or the next one has no branch yet. */
+  next: Id.nullable(),
   /**
    * Branches that are in the repository alone, by their names. Null for a project that is not connected to one. `lookedAt`: null before the
    * first look; `more`: the repository has more branches than are looked through, or the look goes on.
@@ -181,6 +186,9 @@ export type StudioBranchConflict = z.infer<typeof StudioBranchConflict>
 /** `details` of 409 `conflict` when somebody without the right to release would change a protected branch. */
 export const StudioBranchProtected = z.strictObject({ reason: z.literal('protected'), branch: z.string() })
 export type StudioBranchProtected = z.infer<typeof StudioBranchProtected>
+/** `details` of 409 `conflict` about a step of the way (docs/agents/ways.md). `step_name`: only somebody who may release the project makes a branch with this name; `step`: the way says what these rules would take away. */
+export const StudioBranchOfStep = z.strictObject({ reason: z.enum(['step_name', 'step']), step: z.strictObject({ id: Id, name: z.string() }) })
+export type StudioBranchOfStep = z.infer<typeof StudioBranchOfStep>
 
 /** `name`: as it is in the repository. `as`: the name that it gets here, when it cannot have that one. */
 export const StudioBranchTakeIn = z.strictObject({ name: StudioGitBranch, as: StudioBranchName.optional() })

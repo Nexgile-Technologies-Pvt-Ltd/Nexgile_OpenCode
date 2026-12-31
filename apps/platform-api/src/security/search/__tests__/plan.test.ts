@@ -56,6 +56,15 @@ describe('what it costs', () => {
       const expected = costOfParts(price, parts.map(([bytes, places]) => ({ bytes, places })))
       expect(Math.abs(expected - usd) / usd).toBeLessThan(0.3)
     }
+    // every part has rules that no test asks for, and pages with something to miss: the second look costs more than for weaknesses
+    const quality: Array<[Array<[number, number]>, number]> = [
+      [[[5_450, 9], [680, 1]], 0.066], [[[4_990, 8], [1_030, 1]], 0.068], [[[7_600, 7], [590, 1]], 0.092], [[[4_660, 7], [750, 1]], 0.069],
+    ]
+    for (const [parts, usd] of quality) {
+      const [few, usual] = [undefined, 10].map((each) => costOfParts(price, parts.map(([bytes, places]) => ({ bytes, places })), undefined, each))
+      expect(few!).toBeLessThan(usd * 0.7)
+      expect(Math.abs(usual! - usd) / usd).toBeLessThan(0.3)
+    }
     // files of a larger program: one part costs half or twice as much as another of its size, and all of them together what was expected
     const usual = [[57_246, 0.094], [44_021, 0.078], [44_021, 0.125], [57_246, 0.135], [31_626, 0.054], [34_327, 0.081], [41_772, 0.096]] as const
     const [expected, cost] = [usual.reduce((sum, [bytes]) => sum + costOf.follow(price, { bytes }, 281_000), 0), usual.reduce((sum, [, usd]) => sum + usd, 0)]

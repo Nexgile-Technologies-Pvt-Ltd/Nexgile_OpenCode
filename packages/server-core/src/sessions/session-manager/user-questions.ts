@@ -82,8 +82,8 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
   })
 }
 
-/** Deliver the user's answer. False when no such question is waiting (answered, withdrawn). */
-export function respondToUserQuestion(this: SessionManager, sessionId: string, requestId: string, answer: WireAnswer): boolean {
+/** Deliver the user's answer. False when no such question is waiting (answered, withdrawn). `note`: what the agent reads after it. */
+export function respondToUserQuestion(this: SessionManager, sessionId: string, requestId: string, answer: WireAnswer, note?: string): boolean {
   const pending = this.pendingUserQuestions.get(requestId)
   if (!pending || pending.sessionId !== sessionId) return false
   const request = pending.request
@@ -98,12 +98,12 @@ export function respondToUserQuestion(this: SessionManager, sessionId: string, r
     if (!text?.trim()) return false
     // The mode comes from the suggestion picked, never from the answer alone
     const picked = request.suggestions.find(s => s.answer === text)
-    pending.resolve({ action: 'answer', text, ...(picked?.mode ? { mode: picked.mode } : {}) })
+    pending.resolve({ action: 'answer', text, ...(picked?.mode ? { mode: picked.mode } : {}), ...(note ? { note } : {}) })
   } else if (text?.trim()) {
-    pending.resolve({ action: 'answer', text })
+    pending.resolve({ action: 'answer', text, ...(note ? { note } : {}) })
   } else {
     const answers = Array.isArray(answer.answers) ? answer.answers.map(a => Array.isArray(a) ? a.filter((l): l is string => typeof l === 'string') : []) : []
-    pending.resolve({ action: 'answer', answers })
+    pending.resolve({ action: 'answer', answers, ...(note ? { note } : {}) })
   }
   sessionLog.info(`[questions] ${requestId} answered in session ${sessionId}`)
   return true

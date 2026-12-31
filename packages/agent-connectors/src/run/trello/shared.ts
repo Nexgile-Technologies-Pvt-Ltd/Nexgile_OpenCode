@@ -1,7 +1,7 @@
 /** What every function for Trello needs: how it is asked, where the connection may work, and the numbers behind the names that people write. */
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, filled, inAnswer, isText, NO_NUMBER } from '../common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import { withMentions } from '../mentions.ts'
 
@@ -16,13 +16,14 @@ export const PAGE = 1_000
 export const MOST_PAGES = 100
 /** "Up to 16384 chars" */
 export const MOST_OF_A_TEXT = 16_384
-export const MOST_BYTES = 50_000_000
 /** Own fields belong to a board. More boards than these are not asked, and the ones that somebody works on come first. */
 export const MOST_BOARDS = 100
 export const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 export const textsIn = (value: Json | undefined): string[] => list<string>(value).filter(isText).map((one) => one.trim())
 export const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
-export const idOf = (one: Json | undefined): string => String(partOf(one, 'id'))
+export const idOf = (one: Json | undefined): string => String(inAnswer(partOf(one, 'id'), 'the number of a record'))
+/** To compare it with the one that is meant. */
+export const itsNumber = (one: Json | undefined): Json | typeof NO_NUMBER => partOf(one, 'id') ?? NO_NUMBER
 /** What Trello always sends. An answer without it is no answer. */
 export function textAt(one: JsonObject, field: string): string {
   if (!isText(one[field])) throw new TypeError(`Trello gave no "${field}".`)
@@ -153,7 +154,7 @@ export async function boardIn(parts: Asks, value: Json | undefined, filter: 'ope
   if (known !== null) return within(parts, known)
   const all = await boardsOf(parts, 'name,shortLink', filter)
   const same = all.filter((each) => isLike(each.name, name))
-  if (same.length > 1) throw new BadInput(`There is more than one board "${name}". Give the address of its page: ${same.slice(0, 10).map((each) => `https://trello.com/b/${String(each.shortLink)}`).join(', ')}.`)
+  if (same.length > 1) throw new BadInput(`There is more than one board "${name}". Give the address of its page: ${same.slice(0, 10).map((each) => filled`https://trello.com/b/${each.shortLink}`).filter(isText).join(', ')}.`)
   const found = same[0] ?? all.find((each) => each.shortLink === name)
   if (!found) throw new BadInput(`The account of the connection has no ${filter === 'closed' ? 'closed ' : ''}board "${name}". There is ${named(all.map((each) => nameIn(each) ?? ''))}.`)
   return idOf(found)
@@ -169,13 +170,14 @@ export async function cardIn(parts: Asks, input: JsonObject): Promise<string> {
 /** What a board has: its lists as they stand there, its labels and its people. */
 export interface Board { id: string; name: string; lists: JsonObject[]; labels: JsonObject[]; members: JsonObject[] }
 export const BOARD = { lists: 'all', list_fields: 'name,closed,pos', labels: 'all', labels_limit: PAGE, members: 'all', member_fields: 'fullName,username' } as const
-export const boardFrom = (found: JsonObject): Board => ({ id: idOf(found), name: nameIn(found) ?? '', lists: listOf(found, 'lists'), labels: listOf(found, 'labels'), members: listOf(found, 'members') })
-export const boardAt = async (parts: Asks, id: string): Promise<Board> => boardFrom(one(await get(parts, '/boards/{board}', { board: id }, { fields: 'name', ...BOARD })))
+/** `asked`: by which number it was asked for. */
+export const boardFrom = (found: JsonObject, asked?: string): Board => ({ id: filled`${found.id}` ?? asked ?? idOf(found), name: nameIn(found) ?? '', lists: listOf(found, 'lists'), labels: listOf(found, 'labels'), members: listOf(found, 'members') })
+export const boardAt = async (parts: Asks, id: string): Promise<Board> => boardFrom(one(await get(parts, '/boards/{board}', { board: id }, { fields: 'name', ...BOARD })), id)
 
 export function listIn({ name: board, lists }: Board, value: Json | undefined, isArchived = false): { id: string; name: string } {
   const name = String(value).trim()
   const [open, kind] = [lists.filter((each) => (each.closed === true) === isArchived), isArchived ? 'archived ' : '']
-  const same = open.filter((each) => idOf(each) === name || isLike(each.name, name))
+  const same = open.filter((each) => itsNumber(each) === name || isLike(each.name, name))
   if (same.length > 1) throw new BadInput(`The board "${board}" has more than one ${kind}list "${name}". Give the number of one: ${same.slice(0, 10).map(idOf).join(', ')}.`)
   if (same.length === 0) throw new BadInput(`The board "${board}" has no ${kind}list "${name}". There is ${named(open.map((each) => nameIn(each) ?? ''))}.`)
   return { id: idOf(same[0]), name: nameIn(same[0]) ?? '' }
@@ -183,7 +185,7 @@ export function listIn({ name: board, lists }: Board, value: Json | undefined, i
 /** A label often has only a color. */
 export const labelName = (label: JsonObject): string => nameIn(label) ?? String(label.color ?? '')
 export function labelIn({ name: board, labels }: Board, name: string): string {
-  const same = labels.filter((each) => idOf(each) === name || isLike(labelName(each), name) || isLike(`${labelName(each)} (${String(each.color)})`, name))
+  const same = labels.filter((each) => itsNumber(each) === name || isLike(labelName(each), name) || isLike(`${labelName(each)} (${String(each.color)})`, name))
   if (same.length > 1) throw new BadInput(`The board "${board}" has more than one label "${name}". Give its color too: ${named(same.map((each) => `${labelName(each)} (${String(each.color)})`))}.`)
   if (same.length === 0) throw new BadInput(`The board "${board}" has no label "${name}". There is ${named(labels.map(labelName))}. The action that makes labels makes a new one.`)
   return idOf(same[0])
@@ -193,7 +195,7 @@ export const labelsIn = (board: Board, names: readonly string[]): string[] => [.
 export async function personIn(parts: Named, { name: board, members }: Board, value: string): Promise<JsonObject> {
   const name = value.trim().replace(/^@/, '')
   const me = name === 'me' ? await parts.me() : null
-  const same = members.filter((each) => (me === null ? idOf(each) === name || isLike(each.username, name) : idOf(each) === me))
+  const same = members.filter((each) => (me === null ? itsNumber(each) === name || isLike(each.username, name) : itsNumber(each) === me))
   const found = same.length > 0 ? same : members.filter((each) => isLike(each.fullName, name))
   if (found.length > 1) throw new BadInput(`The board "${board}" has more than one "${name}". Give the name of the account: ${named(found.map((each) => String(each.username)))}.`)
   if (found.length === 0) throw new BadInput(name.includes('@') ? `Trello shows no mail addresses. Give the name of an account: ${named(members.map((each) => String(each.username)))}.` : `Nobody "${name}" is on the board "${board}". There is ${named(members.map((each) => String(each.fullName)))}.`)

@@ -19,6 +19,9 @@ const WHY: Record<string, TextKey> = {
   [DISK_FULL]: 'shell.error.diskFull',
   [RUNTIME_FULL]: 'shell.error.runtimeFull',
   [ONLY_LOOK]: 'shell.error.onlyLook',
+  check_away: 'shell.error.checkAway',
+  names_not_possible: 'shell.error.notLookedAt',
+  not_looked_at: 'shell.error.notLookedAt',
 }
 
 type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null }

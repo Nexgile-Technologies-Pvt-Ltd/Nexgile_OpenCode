@@ -60,8 +60,8 @@ function emptyIndex(): ThreadsIndex {
   return { version: THREADS_STATE_VERSION, threads: [] }
 }
 
-/** A new id for a thread (`thr_…`) or a chat entry (`msg_…`). */
-export function newThreadsId(prefix: 'thr' | 'msg'): string {
+/** A new id for a thread (`thr_…`), a chat entry (`msg_…`), a goal (`goal_…`) or a value that was measured for it (`val_…`). */
+export function newThreadsId(prefix: 'thr' | 'msg' | 'goal' | 'val'): string {
   return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 12)}`
 }
 

@@ -37,6 +37,8 @@ import { NavigationProvider } from '@/contexts/NavigationContext'
 import { navigate, routes } from './lib/navigate'
 
 // The onboarding wizard is only needed before setup, so it loads on demand.
+/** The code that draws in 3D comes with the first model that is opened. */
+const ModelPreviewOverlay = lazyPart(() => import('@/components/files/model/ModelPreviewOverlay').then(m => ({ default: m.ModelPreviewOverlay })))
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { draftsOverReload } from './lib/drafts-over-reload'
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
@@ -875,7 +877,7 @@ export default function App() {
           description: t('toast.vcRedistNotFoundDesc'),
           duration: Infinity,
           action: {
-            label: 'Install',
+            label: t('appNotices.install'),
             onClick: () => window.electronAPI.openUrl(warnings.downloadUrl ?? 'https://aka.ms/vs/17/release/vc_redist.x64.exe'),
           },
         })
@@ -1755,7 +1757,7 @@ export default function App() {
           {
             id: generateMessageId(),
             role: 'error' as const,
-            content: `Failed to send message: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            content: t('appNotices.failedToSendMessage', { error: error instanceof Error ? error.message : 'Unknown error' }),
             timestamp: timestampAtEnd(s.messages)
           }
         ]
@@ -2049,7 +2051,7 @@ export default function App() {
       try {
         await window.electronAPI.openUrl(url)
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
+        const message = error instanceof Error ? error.message : t('common.unknownError')
         console.error('Failed to open URL:', error)
         // The blocked-URL classifier already explains WHY and (for file:)
         // points the user at preview blocks. Don't append the generic
@@ -2066,7 +2068,7 @@ export default function App() {
       try {
         await window.electronAPI.showInFolder(path)
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
+        const message = error instanceof Error ? error.message : t('common.unknownError')
         console.error('Failed to show in folder:', error)
         toast.error(t("toast.failedToReveal", { fileManager: getFileManagerName() }), {
           description: message,
@@ -2085,7 +2087,7 @@ export default function App() {
 
   const handleReconnectTransport = useCallback(() => {
     void window.electronAPI.reconnectTransport().catch((error) => {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.reconnectFailed'), { description: message })
     })
   }, [])
@@ -2097,7 +2099,7 @@ export default function App() {
       const result = await window.electronAPI.signInToCloudAccount()
       if (result.state === 'signed_in') await window.electronAPI.reconnectTransport()
     })().catch((error) => {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.reconnectFailed'), { description: message })
     })
   }, [t])
@@ -2426,7 +2428,7 @@ export default function App() {
         const name = image.name.split(/[\\/]/).pop() || 'image.png'
         const dataUrl = localPath ? await window.electronAPI.readFileDataUrl(localPath) : image.src
         const data = dataUrl?.match(/^data:(image\/[\w.+-]+);base64,([\s\S]+)$/)
-        if (!data || !dataUrl) throw new Error('The image could not be read. Open or attach it again.')
+        if (!data || !dataUrl) throw new Error(t('appNotices.theImageCouldNotBeRead'))
         const attachment: FileAttachment = {
           type: 'image', path: localPath || name, name, mimeType: data[1]!, base64: data[2]!, size: atob(data[2]!).length,
         }
@@ -2443,10 +2445,10 @@ export default function App() {
           canvas.width = bitmap.naturalWidth
           canvas.height = bitmap.naturalHeight
           const context = canvas.getContext('2d')
-          if (!context) throw new Error('The image could not be copied.')
+          if (!context) throw new Error(t('appNotices.theImageCouldNotBeCopied'))
           context.drawImage(bitmap, 0, 0)
           const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
-            blob => blob ? resolve(blob) : reject(new Error('The image could not be copied.')), 'image/png',
+            blob => blob ? resolve(blob) : reject(new Error(t('appNotices.theImageCouldNotBeCopied'))), 'image/png',
           ))
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
         } else if (action === 'download') {
@@ -2455,13 +2457,13 @@ export default function App() {
           link.download = name
           link.click()
         } else {
-          if (!localPath && !focusedSessionId) throw new Error('Open a chat before saving this pasted image.')
+          if (!localPath && !focusedSessionId) throw new Error(t('appNotices.openAChatBeforeSavingThis'))
           const path = localPath || (await window.electronAPI.storeAttachment(focusedSessionId!, attachment)).storedPath
-          if (!path) throw new Error('The image could not be saved.')
+          if (!path) throw new Error(t('appNotices.theImageCouldNotBeSaved'))
           if (action === 'reveal') {
             await window.electronAPI.showInFolder(path)
           } else {
-            if (!focusedSessionId) throw new Error('Open a chat before opening an image tab.')
+            if (!focusedSessionId) throw new Error(t('appNotices.openAChatBeforeOpeningAn'))
             // Use a file URL: the browser navigation service treats data URLs as search text.
             const normalized = path.replace(/\\/g, '/')
             const fileUrl = normalized.startsWith('//')
@@ -2490,7 +2492,7 @@ export default function App() {
         }
         return true
       } catch (error) {
-        toast.error('Image action failed', { description: error instanceof Error ? error.message : String(error) })
+        toast.error(t('appNotices.imageActionFailed'), { description: error instanceof Error ? error.message : String(error) })
         return false
       }
     },
@@ -2744,6 +2746,7 @@ function scrollToDocAnchor(anchor: string, attemptsLeft = 20): void {
  * Handles all preview types from the link interceptor:
  * - image → ImagePreviewOverlay (binary, loaded via data URL)
  * - pdf → PDFPreviewOverlay (binary, embedded via Chromium viewer)
+ * - model → ModelPreviewOverlay (binary, drawn by the graphics card)
  * - code/text → CodePreviewOverlay (syntax highlighted)
  * - markdown → DocumentFormattedMarkdownOverlay
  * - json → JSONPreviewOverlay
@@ -2831,6 +2834,19 @@ function FilePreviewRenderer({
           loadPdfData={loadPdfData}
           theme={theme}
         />
+      )
+
+    case 'model':
+      return (
+        <React.Suspense fallback={null}>
+          <ModelPreviewOverlay
+            filePath={state.filePath}
+            onClose={onClose}
+            readFile={loadPdfData}
+            hasChat={reviewSendTarget === 'current'}
+            theme={theme}
+          />
+        </React.Suspense>
       )
 
     case 'code':

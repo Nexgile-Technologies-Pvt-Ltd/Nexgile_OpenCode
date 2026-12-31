@@ -265,6 +265,8 @@ const EXPECTED_ADRS = [
   '0050-docker-in-a-workspace.md',
   '0051-vs-code-in-the-browser.md',
   '0052-towns-organisations-and-jobs-by-meaning.md',
+  '0053-the-subject-of-a-sign-in-to-a-cloud.md',
+  '0054-one-engine-per-computer.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -321,9 +323,11 @@ const UNBLOCKS: Record<string, string[]> = {
   D50: ['MCH-6'],
   D51: ['LST-6'],
   D52: ['END-3'],
+  D53: ['LST-6'],
+  D54: ['CLI-2', 'CLI-3', 'CLI-4'],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D52 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D54 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -377,6 +381,8 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D50: 'Nothing waits: the choice is made.',
   D51: 'Nothing waits: the choice is made.',
   D52: 'Nothing waits: the choice is made.',
+  D53: 'Nothing waits: the choice is made.',
+  D54: 'Nothing waits: the choice is made.',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {

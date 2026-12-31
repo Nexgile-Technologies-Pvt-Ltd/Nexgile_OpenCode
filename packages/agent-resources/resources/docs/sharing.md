@@ -23,6 +23,14 @@ Open the page and click **Export** in its header:
 
 The data in the export is the page's data at the moment you export it. Check it for anything private before you send the file.
 
+## Give a page an address (in the browser)
+
+Where the organisation's operator switched it on, **Export, Publish…** gives a page of a cloud workspace an address of its own. Others open it in the browser, also while the workspace sleeps. The person chooses who opens it (the people of the organisation, named people, or everybody with the link when an administrator allows that), whether visitors may write into the rows the page keeps, and for how many days. Text that looks like a key stops it; data about people is shown first. **Unpublish** ends it at once.
+
+Only the person publishes, in the app. You have no tool for it: say where the entry is, and never say that you published something.
+
+On a published page `window.nexgile.db` and `window.nexgile.downloads` work. Project files, live sources and saving itself answer `unavailable`, and a model answers only when an administrator allows it, so a page that is meant to be published must stay useful without them.
+
 ## Publishing to claude.ai
 
 With a Claude account connected, a page's **Publish as Claude artifact** button puts a view-only copy on claude.ai. This is separate from export and needs your Claude account.

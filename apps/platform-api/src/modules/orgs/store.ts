@@ -18,13 +18,14 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, standingOf, STUDIO_APPROVER_ACTIONS } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
+import { knownLanguage } from '../../languages/index.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
@@ -34,6 +35,7 @@ import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
+import { chosenFileLimit } from '../file-transfers/limit.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
@@ -137,6 +139,8 @@ export interface MembershipRow {
   auditor?: true
   /** The rights of the own roles that count for the person (CTL-3). */
   rights?: RightId[]
+  /** EVR-5: the language that it starts its people with. Only `meOrganisations` reads it. */
+  language?: AppLanguageCode | null
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -409,8 +413,8 @@ export class OrgStore {
       userId,
       async (tx) => {
         await acrossTheirOrganisations(tx, userId)
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean }>`
-          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean; language: string | null }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal, o.settings->>'language' as language
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -427,6 +431,7 @@ export class OrgStore {
           ...(r.studio_approver ? { studioApprover: true as const } : {}),
           ...(r.auditor ? { auditor: true as const } : {}),
           ...(r.who.rights ? { rights: r.who.rights.filter(isRight) } : {}),
+          language: knownLanguage(r.language),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -640,6 +645,38 @@ export class OrgStore {
       update organizations set settings = case when ${timeZone}::text is null then settings - 'timeZone' else jsonb_set(settings, '{timeZone}', to_jsonb(${timeZone}::text), true) end where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.time_zone_changed', { type: 'organization', id: tx.orgId }, { time_zone: timeZone })
     return timeZone
+  }
+
+  /** EVR-5: the language in which the app starts for whoever chose none (`settings.language`); null: that of their browser. */
+  async language(tx: OrgTx): Promise<AppLanguageCode | null> {
+    const [row] = await tx.named('orgs.language')<{ language: string | null }>`select settings->>'language' as language from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (!row) throw new ApiError('not_found')
+    return knownLanguage(row.language)
+  }
+
+  /** EVR-5: change it; `org.language_changed` when it changed. `was`: what they saw; somebody else was faster when it is another one now. */
+  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null, was?: AppLanguageCode | null): Promise<AppLanguageCode | null> {
+    await tx.named('orgs.language_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await this.language(tx)
+    if (now === language) return language
+    if (was !== undefined && was !== now) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict' } })
+    await tx.named('orgs.language_set')`
+      update organizations set settings = case when ${language}::text is null then settings - 'language' else jsonb_set(settings, '{language}', to_jsonb(${language}::text), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.language_changed', { type: 'organization', id: tx.orgId }, { language })
+    return language
+  }
+
+  /** SHW-8: change the largest file for a workspace, when it is still what the person saw; `org.file_limit_changed` when it changed. */
+  async setFileLimit(tx: OrgTx, actor: Actor, { mb, was }: SetOrgFileLimitBody, mostMb: number): Promise<OrgFileLimit> {
+    if (mb !== null && mb > mostMb) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.mb', message: `must be at most ${mostMb}, which this installation allows` }] })
+    await tx.named('orgs.file_limit_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await chosenFileLimit(tx)
+    if (now === mb) return { mb, mostMb }
+    if (now !== was) throw new ApiError('conflict', 'Somebody else changed the limit in the meantime.', { details: { reason: 'changed_elsewhere', mb: now } })
+    await tx.named('orgs.file_limit_set')`
+      update organizations set settings = case when ${mb}::int is null then settings - 'fileLimitMb' else jsonb_set(settings, '{fileLimitMb}', to_jsonb(${mb}::int), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.file_limit_changed', { type: 'organization', id: tx.orgId }, { mb, was_mb: now })
+    return { mb, mostMb }
   }
 
   /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */
@@ -1085,6 +1122,58 @@ export class OrgStore {
       update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null returning id`
     if (rows.length === 0) throw new ApiError('not_found')
     await this.record(tx, actor, 'invitation.revoked', { type: 'invitation', id: invitationId })
+  }
+
+  /**
+   * LST-5 (#2419): the org-scoped things a member created that outlive their membership, so an admin can withdraw them
+   * at removal time. Each is scoped to `userId`: task-start addresses they made, invitations they sent that are still
+   * open, and feedback-alarm addresses they made that still accept posts. Never a secret or token value.
+   */
+  async listMemberCreatedAccess(tx: OrgTx, userId: string): Promise<MemberCreatedAccess> {
+    const now = this.clock()
+    const iso = (d: Date) => d.toISOString()
+    const niso = (d: Date | null) => (d ? d.toISOString() : null)
+    const taskStarts = await tx.named('orgs.leftovers_task_starts')<{ workspaceId: string; taskId: string; ends: string; madeAt: Date; lastUsedAt: Date | null }>`
+      select workspace_id as "workspaceId", task_id as "taskId", ends, made_at as "madeAt", last_used_at as "lastUsedAt"
+      from cowork_task_starts where org_id = ${tx.orgId} and made_by = ${userId} and kind = 'address'
+      order by made_at desc limit 1000`
+    const invitations = await tx.named('orgs.leftovers_invitations')<{ id: string; email: string; role: InvitableRole; createdAt: Date; expiresAt: Date }>`
+      select id, email::text as email, role, created_at as "createdAt", expires_at as "expiresAt"
+      from invitations where org_id = ${tx.orgId} and invited_by = ${userId} and accepted_at is null and revoked_at is null and expires_at > ${now}
+      order by created_at desc limit 1000`
+    const alarms = await tx.named('orgs.leftovers_alarms')<{ projectId: string; projectName: string | null; ends: string; madeAt: Date; lastHeardAt: Date | null }>`
+      select a.project_id as "projectId",
+        (select p.name from spec_projects p where p.org_id = a.org_id and p.id = a.project_id) as "projectName",
+        a.ends, a.made_at as "madeAt", a.last_heard_at as "lastHeardAt"
+      from feedback_alarm_addresses a where a.org_id = ${tx.orgId} and a.made_by = ${userId} and a.enabled = true
+      order by a.made_at desc limit 1000`
+    return {
+      taskStarts: taskStarts.map((r) => ({ workspaceId: r.workspaceId, taskId: r.taskId, ends: r.ends, madeAt: iso(r.madeAt), lastUsedAt: niso(r.lastUsedAt) })),
+      invitations: invitations.map((r) => ({ id: r.id, email: r.email, role: r.role, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })),
+      alarms: alarms.map((r) => ({ projectId: r.projectId, projectName: r.projectName, ends: r.ends, madeAt: iso(r.madeAt), lastHeardAt: niso(r.lastHeardAt) })),
+    }
+  }
+
+  /**
+   * Withdraw one of those leftovers (LST-5 #2419), scoped to `userId` so an admin can only withdraw what that member
+   * made. 404 when there is nothing of that reference for that member. One audit row (`member.access.withdrawn`),
+   * never the address itself. No silent revocation: an admin does this on purpose.
+   */
+  async withdrawMemberCreatedAccess(tx: OrgTx, actor: Actor, userId: string, ref: WithdrawCreatedAccessBody): Promise<void> {
+    const now = this.clock()
+    let changed: { id: string }[]
+    if (ref.kind === 'task_start') {
+      changed = await tx.named('orgs.withdraw_task_start')<{ id: string }>`
+        delete from cowork_task_starts where org_id = ${tx.orgId} and workspace_id = ${ref.workspaceId} and task_id = ${ref.taskId} and kind = 'address' and made_by = ${userId} returning id`
+    } else if (ref.kind === 'invitation') {
+      changed = await tx.named('orgs.withdraw_invitation')<{ id: string }>`
+        update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${ref.invitationId} and invited_by = ${userId} and accepted_at is null and revoked_at is null returning id`
+    } else {
+      changed = await tx.named('orgs.withdraw_alarm')<{ id: string }>`
+        update feedback_alarm_addresses set enabled = false, updated_at = ${now} where org_id = ${tx.orgId} and project_id = ${ref.projectId} and made_by = ${userId} and enabled = true returning project_id::text as id`
+    }
+    if (changed.length === 0) throw new ApiError('not_found')
+    await this.record(tx, actor, 'member.access.withdrawn', { type: 'user', id: userId }, { kind: ref.kind })
   }
 
   /** The open invitations to these addresses, of somebody whom the company's directory switched off (`invitation.revoked`). */

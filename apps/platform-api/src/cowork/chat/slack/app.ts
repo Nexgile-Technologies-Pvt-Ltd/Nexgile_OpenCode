@@ -10,7 +10,7 @@ import type { ChatProgramRight } from '@nexgile/platform-client'
 /** `__tests__/slack-work.integration.ts` holds them against the calls that are made, and `slack-installs.integration.ts` against the events that are read. */
 export const SLACK_RIGHTS = [
   { name: 'app_mentions:read', why: 'Hears a message that names the bot.' },
-  { name: 'channels:history', why: 'Reads the messages above a task in the same thread of a public channel, and what is written below it. It keeps nothing of other threads.' },
+  { name: 'channels:history', why: 'Reads the messages above a task in the same thread of a public channel, and what is written below it. In a channel that a task listens to also new messages, for the words of that task. It keeps nothing of others.' },
   { name: 'groups:history', why: 'The same in private channels to which somebody invited the bot.' },
   { name: 'im:history', why: 'Hears what people write to the bot in its own chat with them.' },
   { name: 'channels:read', why: 'Knows the names of the public channels in which the bot is, for the settings, and whether another company reads them.' },
@@ -19,6 +19,7 @@ export const SLACK_RIGHTS = [
   { name: 'commands', why: 'The command /nexgile, and "Work on this" in the menu of a message.' },
   { name: 'files:read', why: 'Reads pictures and files that belong to a task.' },
   { name: 'im:write', why: 'Writes to somebody alone, such as the link with which they connect their account.' },
+  { name: 'reactions:read', why: 'Sees the emoji with which somebody marks a message, in a channel that a task listens to.' },
   { name: 'users:read', why: 'Knows the names of people, and who is a guest or belongs to another company.' },
 ] as const satisfies readonly ChatProgramRight[]
 
@@ -42,6 +43,7 @@ export const SLACK_EVENTS = {
   group_archive: 'groups:read',
   group_unarchive: 'groups:read',
   group_deleted: 'groups:read',
+  reaction_added: 'reactions:read',
   app_uninstalled: null,
   tokens_revoked: null,
 } as const satisfies Record<string, (typeof SLACK_RIGHTS)[number]['name'] | null>

@@ -4,8 +4,10 @@
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
 import type { TFunction } from 'i18next'
+import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
@@ -64,6 +66,8 @@ export const condition: Phrase = (value, say) => {
 }
 /** The last day on which something holds, or that there is none. */
 export const lastDay: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.noLastDay') : typeof value === 'string' ? dayWords(value) : raw(value))
+/** "PROTECTED", as it stands on the page of a document. */
+export const informationClass: Phrase = (value) => (isInformationClass(value) ? nameOfClass(value) : raw(value))
 export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(value) : raw(value))
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
@@ -356,6 +360,13 @@ export const where: Phrase = (value, say) => {
   const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
   return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
 }
+/** How much newer documents count more in a search (KNW-9): "much, by the day it was made", or "after 90 days half as much, never below 0.3". */
+export const searchAge: Phrase = (value, say) => {
+  const { counts, half_after_days: days, never_below: floor, day: which, field } = fieldsOf(value)
+  const how = typeof days === 'number' ? say.t('studio.changes.value.ageAfter', { count: days, number: numberWords(days), floor: raw(floor ?? USUAL_FLOOR) }) : word('ageCounts')(counts, say)
+  const by = has(field) ? say.t('studio.changes.value.ageField', { field: raw(field) }) : has(which) ? word('ageDay')(which, say) : ''
+  return by === '' ? how : `${how}, ${by}`
+}
 export const order: Phrase = (value, say) => {
   const columns = itemsOf(value)
   return columns.length === 0
@@ -402,7 +413,7 @@ export const ruleKind: Phrase = (value, say) => {
 
 /** A condition of a row: a value, one of several, a range, or an expression. */
 export const cell: Phrase = (value, say) => {
-  if (Array.isArray(value)) return say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
+  if (Array.isArray(value)) return value.length === 1 ? any(value[0]!, say) : say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
   if (typeof value !== 'object' || value === null) return any(value, say)
   if (typeof value.expr === 'string') return condition(value.expr, say)
   const ends = (['more', 'at_least', 'less', 'at_most'] as const).filter((end) => has(value[end])).map((end) => `${{ more: '>', at_least: '≥', less: '<', at_most: '≤' }[end]} ${bound(value[end], say)}`)

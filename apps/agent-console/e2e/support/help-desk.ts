@@ -145,6 +145,8 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     const answer = await answered(words.guide)
     await expect(answer).toContainText('within 15 minutes')
     await expect(answer).toContainText(words.orders)
+    // to its last word: until then the page follows the text down, and a button goes away below the finger
+    await expect(answer.getByRole('button', { name: /^(Copy this answer|Diese Antwort kopieren)$/ })).toBeVisible()
     await press(answer.getByRole('button', { name: /^(Source|Quelle) 1/ }).first())
     const source = page.getByRole(isPhone ? 'dialog' : 'complementary', { name: TITLE })
     await expect(source).toContainText('It locks the laptop within 15 minutes.')

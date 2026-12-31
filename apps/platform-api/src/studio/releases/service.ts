@@ -251,7 +251,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     before: await beforeJson(tx, projectId, editors.before),
     editors: editors.json,
     approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors, unit, (facts.severity?.lowered.length ?? 0) > 0),
-    places: await workPlacesOf(env, tx),
+    places: await workPlacesOf(env, tx, projectId),
     report: report?.shown ?? null,
     tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId), ...(noRoom > 0 && { noRoom }) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),

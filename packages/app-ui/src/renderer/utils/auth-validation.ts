@@ -4,6 +4,7 @@
  */
 
 import type { AuthRequestType, AuthStatus } from '@nexgile/core/types'
+import i18n from 'i18next'
 
 /**
  * Validate basic auth credentials based on whether password is required
@@ -61,7 +62,7 @@ export function getPasswordLabel(
  */
 export function getFieldPlaceholder(label: string): string {
   const shouted = label === label.toUpperCase() && !label.includes('-')
-  return `Enter ${shouted ? label.toLowerCase() : label.replace(/(?<![\w-])[A-Z][a-z]+(?![\w-])/g, word => word.toLowerCase())}`
+  return i18n.t('credentialRequest.enter2', { toLowerCase: shouted ? label.toLowerCase() : label.replace(/(?<![\w-])[A-Z][a-z]+(?![\w-])/g, word => word.toLowerCase()) })
 }
 
 /**
@@ -77,7 +78,7 @@ export function getPasswordPlaceholder(
 ): string {
   return passwordRequired
     ? getFieldPlaceholder(baseLabel)
-    : 'Optional - leave blank'
+    : i18n.t('credentialRequest.optionalLeaveBlank')
 }
 
 /**

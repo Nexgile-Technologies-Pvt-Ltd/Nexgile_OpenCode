@@ -1,0 +1,81 @@
+{
+  "stay": ["pull request", "branch", "commit", "workspace", "Cowork", "Specs", "Studio", "Nexgile"],
+  "languages": {
+    "de": {
+      "speaks": "Sprich die Person mit \"du\" an, klein geschrieben. Kurz und freundlich, ohne Ausrufezeichen. Schaltflächen im Infinitiv (\"Speichern\", \"Löschen\"). Anführungszeichen „…“.",
+      "terms": {
+        "agent": "Agent", "agents": "Agenten", "all work": "Alle Aufgaben", "allow": "erlauben", "approval": "Freigabe", "approve": "freigeben", "archive": "archivieren", "audit log": "Audit-Protokoll", "billing": "Abrechnung", "branch": "Branch (der)", "budget": "Budget",
+        "automation": "Automatisierung (die)", "automations": "Automatisierungen", "chat": "Chat", "checks": "Prüfungen", "commit": "Commit (der)", "connection": "Verbindung", "conversation": "Unterhaltung", "creation": "Werk (das)", "creations": "Werke", "coordinator": "Koordinator (der)", "credentials": "Zugangsdaten", "dismiss": "verwerfen", "draft": "Entwurf",
+        "environment": "Umgebung", "file": "Datei", "finding": "Fund", "folder": "Ordner", "guest": "Gast", "home": "Start", "incident": "Vorfall", "instructions": "Anweisungen", "issue": "Issue (das)", "label": "Label", "limit": "Grenze",
+        "machine": "Maschine", "member": "Mitglied", "memory (what the agent remembers)": "Gedächtnis", "memory (of a machine)": "Arbeitsspeicher", "merge": "zusammenführen, als Hauptwort \"Merge\"", "mode": "Modus", "model": "Modell", "note": "Notiz", "organisation": "Organisation", "Owner, Admin, Editor, Viewer (roles)": "bleiben englisch", "permission": "Berechtigung", "permission mode": "Berechtigungsmodus",
+        "personal space": "persönlicher Bereich", "plan": "Plan", "preview": "Vorschau", "project": "Projekt", "prompt": "Prompt (der)", "provider": "Anbieter", "pull request": "Pull Request (der)", "push": "pushen", "repository": "Repository (das)", "retry, try again": "erneut versuchen", "resolve (a thread, a comment)": "erledigen, erledigt", "resolve (conflicts)": "lösen", "review": "Review (das)", "role": "Rolle", "rule": "Regel",
+        "runner": "Runner", "run": "Lauf", "sandbox": "Sandbox", "schedule": "Zeitplan", "secret": "Secret (das)", "settings": "Einstellungen", "share": "teilen", "sign in": "anmelden", "sign out": "abmelden", "skill": "Skill (der)", "snippet": "Baustein", "source": "Quelle", "step": "Schritt",
+        "task": "Aufgabe", "team": "Team", "thread": "Thread (der)", "token (of a model)": "Token (das)", "token (API)": "Token (das)", "toolkit": "Werkzeuge", "tool": "Werkzeug", "trigger": "Auslöser", "turn": "Antwort", "usage": "Nutzung", "warehouse": "Datenspeicher", "webhook": "Webhook (der)",
+        "wiki": "Wiki (das)", "work item": "Arbeitselement (das)", "workspace": "Workspace (der)", "workstream": "Arbeitsstrang", "workstreams": "Arbeitsstränge"
+      }
+    },
+    "fr": {
+      "speaks": "Vouvoyez la personne. Phrases courtes et simples, sans point d’exclamation. Boutons à l’infinitif (« Enregistrer », « Supprimer »). Guillemets « … » avec espaces insécables.",
+      "terms": {
+        "agent": "agent", "approval": "approbation", "approve": "approuver", "audit log": "journal d’audit", "billing": "facturation", "branch": "branche", "chat": "chat", "commit": "commit", "connection": "connexion", "creations": "Créations", "environment": "environnement", "finding": "résultat", "guest": "invité", "home": "Accueil",
+        "incident": "incident", "issue": "ticket", "member": "membre", "merge": "fusionner, nom « fusion »", "organisation": "organisation", "Owner, Admin, Editor, Viewer (roles)": "restent en anglais", "permission": "autorisation", "personal space": "espace personnel", "prompt": "prompt", "provider": "fournisseur", "pull request": "pull request (la)", "push": "pousser", "repository": "dépôt",
+        "retry, try again": "réessayer", "review": "revue", "role": "rôle", "rule": "règle", "run": "exécution", "schedule": "planification", "secret": "secret", "settings": "paramètres", "sign in": "se connecter", "sign out": "se déconnecter", "skill": "skill", "source": "source", "task": "tâche", "thread": "fil", "token": "jeton",
+        "toolkit": "Outils", "tool": "outil", "usage": "utilisation", "webhook": "webhook", "wiki": "wiki", "workspace": "workspace (le)", "workstreams": "Chantiers", "workstream": "chantier"
+      }
+    },
+    "es": {
+      "speaks": "Tutea a la persona (tú). Frases cortas y sencillas, sin signos de exclamación. Botones en infinitivo («Guardar», «Eliminar»). Español neutro. Comillas «…».",
+      "terms": {
+        "agent": "agente", "approval": "aprobación", "approve": "aprobar", "audit log": "registro de auditoría", "billing": "facturación", "branch": "branch (la)", "chat": "chat", "commit": "commit", "connection": "conexión", "creations": "Creaciones", "environment": "entorno", "finding": "hallazgo", "guest": "invitado", "home": "Inicio",
+        "incident": "incidente", "issue": "incidencia", "member": "miembro", "merge": "fusionar, nombre «fusión»", "organisation": "organización", "Owner, Admin, Editor, Viewer (roles)": "se quedan en inglés", "permission": "permiso", "personal space": "espacio personal", "prompt": "prompt", "provider": "proveedor", "pull request": "pull request (la)", "push": "hacer push", "repository": "repositorio",
+        "retry, try again": "reintentar", "review": "revisión", "role": "rol", "rule": "regla", "run": "ejecución", "schedule": "programación", "secret": "secreto", "settings": "ajustes", "sign in": "iniciar sesión", "sign out": "cerrar sesión", "skill": "skill", "source": "fuente", "task": "tarea", "thread": "hilo", "token": "token",
+        "toolkit": "Herramientas", "tool": "herramienta", "usage": "uso", "webhook": "webhook", "wiki": "wiki", "workspace": "workspace (el)", "workstreams": "Líneas de trabajo", "workstream": "línea de trabajo"
+      }
+    },
+    "pt-BR": {
+      "speaks": "Trate a pessoa por \"você\". Português do Brasil, frases curtas e simples, sem ponto de exclamação. Botões no infinitivo (\"Salvar\", \"Excluir\"). Aspas “…”.",
+      "terms": {
+        "agent": "agente", "approval": "aprovação", "approve": "aprovar", "audit log": "log de auditoria", "billing": "cobrança", "branch": "branch (a)", "chat": "chat", "commit": "commit", "connection": "conexão", "creations": "Criações", "environment": "ambiente", "finding": "achado", "guest": "convidado", "home": "Início",
+        "incident": "incidente", "issue": "issue", "member": "membro", "merge": "fazer merge, substantivo \"merge\"", "organisation": "organização", "Owner, Admin, Editor, Viewer (roles)": "ficam em inglês", "permission": "permissão", "personal space": "espaço pessoal", "prompt": "prompt", "provider": "provedor", "pull request": "pull request (o)", "push": "fazer push", "repository": "repositório",
+        "retry, try again": "tentar novamente", "review": "revisão", "role": "função", "rule": "regra", "run": "execução", "schedule": "agendamento", "secret": "segredo", "settings": "configurações", "sign in": "entrar", "sign out": "sair", "skill": "skill", "source": "fonte", "task": "tarefa", "thread": "thread", "token": "token",
+        "toolkit": "Ferramentas", "tool": "ferramenta", "usage": "uso", "webhook": "webhook", "wiki": "wiki", "workspace": "workspace (o)", "workstreams": "Frentes de trabalho", "workstream": "frente de trabalho"
+      }
+    },
+    "it": {
+      "speaks": "Dai del \"tu\" alla persona. Frasi brevi e semplici, senza punto esclamativo. Pulsanti all’infinito o all’imperativo breve («Salva», «Elimina»). Virgolette «…».",
+      "terms": {
+        "agent": "agente", "approval": "approvazione", "approve": "approvare", "audit log": "registro di audit", "billing": "fatturazione", "branch": "branch (il)", "chat": "chat", "commit": "commit", "connection": "connessione", "creations": "Creazioni", "environment": "ambiente", "finding": "risultato", "guest": "ospite", "home": "Home",
+        "incident": "incidente", "issue": "issue", "member": "membro", "merge": "unire, nome «merge»", "organisation": "organizzazione", "Owner, Admin, Editor, Viewer (roles)": "restano in inglese", "permission": "autorizzazione", "personal space": "spazio personale", "prompt": "prompt", "provider": "fornitore", "pull request": "pull request (la)", "push": "fare push", "repository": "repository (il)",
+        "retry, try again": "riprova", "review": "revisione", "role": "ruolo", "rule": "regola", "run": "esecuzione", "schedule": "pianificazione", "secret": "segreto", "settings": "impostazioni", "sign in": "accedere", "sign out": "uscire", "skill": "skill", "source": "fonte", "task": "attività", "thread": "thread", "token": "token",
+        "toolkit": "Strumenti", "tool": "strumento", "usage": "utilizzo", "webhook": "webhook", "wiki": "wiki", "workspace": "workspace (il)", "workstreams": "Filoni di lavoro", "workstream": "filone di lavoro"
+      }
+    },
+    "ja": {
+      "speaks": "文は「です・ます」調、短く簡潔に。ボタンや見出しは体言止めか「〜する」「〜します」を避けた短い形（「保存」「削除」）。感嘆符は使わない。かぎ括弧「…」。英単語と日本語の間に半角スペースを入れる。",
+      "terms": {
+        "agent": "エージェント", "approval": "承認", "approve": "承認する", "audit log": "監査ログ", "billing": "請求", "branch": "branch", "chat": "チャット", "commit": "commit", "connection": "接続", "creations": "作成物", "environment": "環境", "finding": "検出結果", "guest": "ゲスト", "home": "ホーム",
+        "incident": "インシデント", "issue": "issue", "member": "メンバー", "merge": "マージ", "organisation": "組織", "Owner, Admin, Editor, Viewer (roles)": "英語のまま", "permission": "権限", "personal space": "個人スペース", "prompt": "プロンプト", "provider": "プロバイダー", "pull request": "pull request", "push": "プッシュ", "repository": "リポジトリ",
+        "retry, try again": "再試行", "review": "レビュー", "role": "ロール", "rule": "ルール", "run": "実行", "schedule": "スケジュール", "secret": "シークレット", "settings": "設定", "sign in": "サインイン", "sign out": "サインアウト", "skill": "スキル", "source": "ソース", "task": "タスク", "thread": "スレッド", "token": "トークン",
+        "toolkit": "ツール", "tool": "ツール", "usage": "使用量", "webhook": "Webhook", "wiki": "Wiki", "workspace": "workspace", "workstreams": "ワークストリーム", "workstream": "ワークストリーム"
+      }
+    },
+    "ko": {
+      "speaks": "문장은 \"-습니다/-하세요\"체로 짧고 간단하게. 버튼과 제목은 명사형(\"저장\", \"삭제\"). 느낌표는 쓰지 않는다. 따옴표 “…”.",
+      "terms": {
+        "agent": "에이전트", "approval": "승인", "approve": "승인", "audit log": "감사 로그", "billing": "결제", "branch": "branch", "chat": "채팅", "commit": "commit", "connection": "연결", "creations": "만든 항목", "environment": "환경", "finding": "발견 항목", "guest": "게스트", "home": "홈",
+        "incident": "인시던트", "issue": "이슈", "member": "멤버", "merge": "병합", "organisation": "조직", "Owner, Admin, Editor, Viewer (roles)": "영어 그대로", "permission": "권한", "personal space": "개인 공간", "prompt": "프롬프트", "provider": "제공업체", "pull request": "pull request", "push": "푸시", "repository": "저장소",
+        "retry, try again": "다시 시도", "review": "검토", "role": "역할", "rule": "규칙", "run": "실행", "schedule": "예약", "secret": "비밀 값", "settings": "설정", "sign in": "로그인", "sign out": "로그아웃", "skill": "스킬", "source": "소스", "task": "작업", "thread": "스레드", "token": "토큰",
+        "toolkit": "도구", "tool": "도구", "usage": "사용량", "webhook": "웹훅", "wiki": "위키", "workspace": "workspace", "workstreams": "작업 흐름", "workstream": "작업 흐름"
+      }
+    },
+    "zh-Hans": {
+      "speaks": "用“你”称呼用户。句子简短明了，不用感叹号。按钮用动词短语（“保存”“删除”）。引号用“…”。中文与英文单词之间加一个半角空格。",
+      "terms": {
+        "agent": "智能体", "approval": "批准", "approve": "批准", "audit log": "审计日志", "billing": "账单", "branch": "branch", "chat": "对话", "commit": "commit", "connection": "连接", "creations": "作品", "environment": "环境", "finding": "发现", "guest": "访客", "home": "首页",
+        "incident": "事件", "issue": "issue", "member": "成员", "merge": "合并", "organisation": "组织", "Owner, Admin, Editor, Viewer (roles)": "保留英文", "permission": "权限", "personal space": "个人空间", "prompt": "提示词", "provider": "提供商", "pull request": "pull request", "push": "推送", "repository": "代码仓库",
+        "retry, try again": "重试", "review": "审查", "role": "角色", "rule": "规则", "run": "运行", "schedule": "计划", "secret": "密钥", "settings": "设置", "sign in": "登录", "sign out": "退出登录", "skill": "技能", "source": "来源", "task": "任务", "thread": "线程", "token (of a model)": "token", "token (API)": "令牌",
+        "toolkit": "工具", "tool": "工具", "usage": "用量", "webhook": "Webhook", "wiki": "Wiki", "workspace": "workspace", "workstreams": "工作流", "workstream": "工作流"
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@
  * month, for an auditor. The page shows the same as the files: first what did not hold and what nobody has proven. Only Owners, Admins and auditors open it.
  */
 import { useCallback, useId, useState, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import { isLawSetId, LAW_SET_IDS } from '@nexgile/agent-spec/content-rules'
@@ -236,6 +237,13 @@ function OneSet({ set, from }: { set: StudioPeriodSet; from: string }) {
 /** Areas and days that a row names before somebody asks for more. */
 const AREAS_SHOWN = 3, DAYS_SHOWN = 5
 
+/** What an exception of a kind is stands beside their number: "0 exceptions" says nothing to whoever reads it beside a rule that did not hold. */
+function proofLine(t: TFunction, kind: string, what: string, count: number, exceptions: number | null): string {
+  if (count === 0 && !exceptions) return t('studio.contentRules.sets.period.proofNone', { what })
+  if (exceptions === null) return t('studio.contentRules.sets.period.proofLine', { what, number: formatNumber(count) })
+  return t('studio.contentRules.sets.period.proofWith', { what, number: formatNumber(count), which: t(`studio.contentRules.sets.exceptionOf.${kind}`), exceptions: formatNumber(exceptions) })
+}
+
 function RuleRow({ rule }: { rule: StudioPeriodRule }) {
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
@@ -256,7 +264,7 @@ function RuleRow({ rule }: { rule: StudioPeriodRule }) {
         {why !== null && question === null && <span dir="auto" className="block">{why}</span>}
         {proof.map(({ kind, title: what, count, exceptions }) => (
           <span key={kind} className="block" data-time-proof={kind}>
-            {exceptions === null ? t('studio.contentRules.sets.time.proofLine', { what, number: formatNumber(count) }) : t('studio.contentRules.sets.time.proofWith', { what, number: formatNumber(count), exceptions: t('studio.contentRules.sets.period.exceptions', { count: exceptions, number: formatNumber(exceptions) }) })}
+            {proofLine(t, kind, what, count, exceptions)}
           </span>
         ))}
         {shown.length > 0 && (

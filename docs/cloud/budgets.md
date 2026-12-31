@@ -160,6 +160,8 @@ it from a purse, passes the request on, measures the answer as it comes, and giv
   nothing or the one on the runner itself takes over; a dictation is never lost. **Web searches of a provider** are
   counted with the request they belong to. Requests whose answers come later (batches of a provider) are refused while money
   is counted, because nobody could stop them.
+- **Suggestions while typing** ([code-completion.md](code-completion.md)) count for the person who types. At their end the suggestions stop, and the line
+  above the code says so.
 - **Prices** are the ones above: the catalogue's, or what was entered at the connection. The use of a subscription counts
   at the prices of the list, because nobody else says what it is worth.
 
@@ -206,8 +208,8 @@ opens the chat. The same numbers come from the API with the person's own token (
 - **Names of chats and threads** come with the end of a turn from their workspace, which takes secrets out of them
   (`spend_places`). Only the person reads them: a name stays when the workspace is deleted, so that a line does not lose its
   meaning, and goes with the person's account, or after 400 days.
-- **What has no chat of its own** is one line for each kind of work: quick chats without a workspace, dictation, the agents of
-  Specs and Studio, scans.
+- **What has no chat of its own** is one line for each kind of work: quick chats without a workspace, dictation, suggestions
+  while typing, the agents of Specs and Studio, scans.
 - **Whoever sees the use of the organisation** reads one sum for each person and month ("What each person used this month"),
   and never the names of their chats or how long they worked. There is no route that answers this about somebody else, and a
   token of the organisation, which belongs to nobody, is refused (403 `person_needed`). An organisation that

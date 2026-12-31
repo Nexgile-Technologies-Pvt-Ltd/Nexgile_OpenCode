@@ -9,7 +9,7 @@ import { CSV_BEGIN, csvFile, csvLines, type CsvSeparator } from '@nexgile/shared
 import { type Zippable, zip } from 'fflate'
 import type { Translate } from '../../specs/doc-files/words.ts'
 import type { AreaOfPeriod, Period } from './period.ts'
-import { changeOf, evidenceOf, factOf, lawsOf, valueWords, whyInPeriod, wordsWith } from './period-json.ts'
+import { changeOf, evidenceOf, factOf, lawsOf, proofLine, valueWords, whyInPeriod, wordsWith } from './period-json.ts'
 import type { ProofDayRow } from './sets-store.ts'
 
 const SETS = 'studio.contentRules.sets'
@@ -23,7 +23,7 @@ export function rulesCsv(period: Period, t: Translate, separator?: CsvSeparator)
   const rows = period.sets.flatMap(({ id, inUse, rules }) => rules.flatMap((one) => {
     const { rule, verdict, areas } = one
     const [wanted, answer, fact] = [wantedOf(rule, inUse.answers), inUse.answers?.[rule.id], factOf(rule)]
-    const proofWords = (sums: typeof one.proof) => sums.map(({ kind, count, exceptions }) => `${w(`proof.${kind}`)}: ${count}${hasExceptions(kind) ? ` (${t(`${SETS}.period.exceptions`, { count: exceptions ?? 0, number: exceptions ?? 0 })})` : ''}`).join('; ')
+    const proofWords = (sums: typeof one.proof) => sums.map(({ kind, count, exceptions }) => proofLine(t, kind, count, exceptions)).join('; ')
     const before = [w(`of.${id}.title`), rule.id, rule.place, t(wordsOfRule(id, rule, 'title')), w(`period.verdict.${verdict}`), whyInPeriod(t, one, byKey), wanted && wordsWith(t, wordsOfBound(wanted.fact, wanted.bound))]
     const said = answer ? [w(`says.${answer.says}`), period.nameOf(answer.by), answer.on ?? answer.at, answer.words] : [null, null, null, null]
     if (rule.held.by === 'person' || rule.held.by === 'groups' || areas.length === 0) return [[...before, null, null, null, null, null, null, null, null, proofWords(one.proof), ...said, null]]

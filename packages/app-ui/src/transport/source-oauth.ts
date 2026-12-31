@@ -192,3 +192,111 @@ export function createPastedCodeInbox() {
     },
   }
 }
+
+/** Where a provider sends the browser back to, on the person's own computer. */
+export interface RedirectListener {
+  url: string
+  promise: Promise<OAuthRedirectQuery>
+  close(): void
+}
+
+export interface LocalSignInPorts {
+  invoke(channel: string, ...args: unknown[]): Promise<unknown>
+  /** Opens a page in the person's browser */
+  openPage(url: string): Promise<void>
+  createCallbackServer(): Promise<RedirectListener>
+}
+
+/** The sign-in to a source from a program on the person's computer: the desktop app and the program for the terminal. */
+export function createLocalSourceSignIn({ invoke, openPage, createCallbackServer }: LocalSignInPorts) {
+  const pastedCodes = createPastedCodeInbox()
+  async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promise<SourceOAuthResult> {
+    let callbackServer: RedirectListener | null = null
+    let pasted: ReturnType<typeof pastedCodes.wait> | null = null
+    let flowId: string | undefined
+    let state: string | undefined
+
+    try {
+      // 1. Start local callback server to receive OAuth redirect
+      callbackServer = await createCallbackServer()
+      const callbackUrl = `${callbackServer.url}/callback`
+
+      // 2. Ask server to prepare the flow (PKCE, auth URL, store in flow store), or join the live one
+      const startResult = await invoke('oauth:start', {
+        sourceSlug: args.sourceSlug,
+        callbackUrl,
+        sessionId: args.sessionId,
+        authRequestId: args.authRequestId,
+        joinLive: true,
+        restart: args.restart,
+      }) as OAuthStartResult
+      const timeoutMs = startResult.expiresInMs ?? DEFAULT_OAUTH_FLOW_TTL_MS
+      if (startResult.joined) {
+        callbackServer.close()
+        callbackServer = null
+        if (signal.aborted) return SIGN_IN_RESTARTED
+        return await waitForJoinedOAuthFlow(invoke, startResult.flowId, { timeoutMs, signal })
+      }
+      flowId = startResult.flowId
+      state = startResult.state
+      // Restarted: end this flow (a no-op if the restart already replaced it) so nothing waits on
+      // a flow whose callback server is gone
+      const abandon = () => {
+        invoke('oauth:cancel', { flowId, state, error: SIGN_IN_RESTARTED.error }).catch(() => {})
+        return SIGN_IN_RESTARTED
+      }
+      if (signal.aborted) return abandon()
+
+      // 3. Open browser for user consent (local — must open on the user's machine, not remote server)
+      pasted = pastedCodes.wait(args.sourceSlug)
+      await openPage(startResult.authUrl)
+
+      // 4. Wait for OAuth provider to redirect to our callback server (or for its code to be
+      //    pasted), but not past the flow's lifetime (the server forgets it then) or a restart
+      const callback = await raceDeadline(Promise.race([callbackServer.promise, pasted.promise]), timeoutMs, signal)
+      if (!callback) {
+        if (signal.aborted) return abandon()
+        await invoke('oauth:cancel', { flowId, state, error: SIGN_IN_TIMED_OUT.error })
+        return SIGN_IN_TIMED_OUT
+      }
+
+      // 5. Check for errors from the provider (the reason reaches clients that joined the flow)
+      if (callback.query.error) {
+        const error = callback.query.error_description || callback.query.error
+        await invoke('oauth:cancel', { flowId, state, error })
+        return { success: false, error }
+      }
+
+      const code = callback.query.code
+      if (!code) {
+        const error = 'No authorization code received'
+        await invoke('oauth:cancel', { flowId, state, error })
+        return { success: false, error }
+      }
+      // A pasted redirect address from another sign-in
+      if (callback.query.state && callback.query.state !== state) {
+        const error = 'This code is from a different sign-in. Start the sign-in again.'
+        await invoke('oauth:cancel', { flowId, state, error })
+        return { success: false, error }
+      }
+
+      // 6. Send code to server for token exchange + credential storage
+      const result = await invoke('oauth:complete', { flowId, code, state }) as SourceOAuthResult
+      return { success: result.success, error: result.error, email: result.email }
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'OAuth flow failed'
+      // Clean up server-side flow on error
+      if (flowId && state) {
+        invoke('oauth:cancel', { flowId, state, error }).catch(() => {})
+      }
+      return { success: false, error }
+    } finally {
+      callbackServer?.close()
+      pasted?.cancel()
+    }
+  }
+  return {
+    performOAuth: createSignInRunner(runSourceOAuth),
+    submitOAuthCode: async (args: { sourceSlug: string; code: string }): Promise<boolean> => pastedCodes.submit(args.sourceSlug, args.code),
+  }
+}

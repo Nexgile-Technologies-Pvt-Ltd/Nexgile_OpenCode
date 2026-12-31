@@ -57,8 +57,9 @@ it is in a test. It finds at most 5,000 and lists 200 at a time. A name that sev
 to choose one. No source is in an answer, and the files that are hidden from the agent are left out here too: nothing is
 followed through them.
 
-In the cloud platform-api asks the runner of the project's agent (`codeGraph:uses`), so the machine must run: a question
-never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute. In the web app
+In the cloud platform-api answers from its own copy of the graph where it has one
+([code-index-on-the-platform.md](code-index-on-the-platform.md)), and otherwise asks the runner of the project's agent (`codeGraph:uses`), so the machine
+must run: a question never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute. In the web app
 that is the project's **Uses in the code** page, a link to it on the Design page, and **Uses of** a routine beside a rule's lines
 of code and on a component's page ([code-uses.md](../specs/code-uses.md)). All of it is hidden while `cloud.code_graph` is off.
 

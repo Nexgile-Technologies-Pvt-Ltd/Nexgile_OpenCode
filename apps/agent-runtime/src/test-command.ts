@@ -22,7 +22,9 @@ import { rolesAtWork, START_RULES, type TestReportFile } from '@nexgile/agent-sp
 import { z } from 'zod'
 import { jsonLog } from './log.ts'
 import type { Output } from './main.ts'
-import { assertNoStoredKeys, readModelsForTests, withModels } from './models-for-tests.ts'
+import { type AreaForTests, readAreaForTests, withAreaNow } from './area-for-tests.ts'
+import { type Lent, lentBy } from './connections-for-tests.ts'
+import { assertNoStoredKeys } from './models-for-tests.ts'
 import type { Environment } from './models-part.ts'
 import { areaIn, ProgramBench } from './package-tests/bench.ts'
 import { type BesideWork, besideWork } from './package-tests/beside-work.ts'
@@ -44,12 +46,12 @@ Or, beside a Runtime with real work: its --settings, and --area <id>, one for te
   --before <archive>   The version that is active now, which runs the same tests
   --locked <file>      More cases, as a JSON list. The report names each by a number alone
   --area <id>          The business systems for tests and the models of this area. It ends when its standard input does
-  --models-on-input    With --area: the models of the area and their keys are the first line of the standard input`
+  --pages-on-input    With --area: what administrators have saved for it on pages is the first line of the standard input, with the keys`
 
 const text = { type: 'string' } as const
 const OPTIONS = {
   package: text, settings: text, area: text, before: text, locked: text, by: text, against: text, runs: text, 'at-once': text, minutes: text,
-  only: { type: 'string', multiple: true }, with: { type: 'string', multiple: true }, release: { type: 'boolean' }, 'first-models': { type: 'boolean' }, judged: { type: 'boolean' }, 'models-on-input': { type: 'boolean' },
+  only: { type: 'string', multiple: true }, with: { type: 'string', multiple: true }, release: { type: 'boolean' }, 'first-models': { type: 'boolean' }, judged: { type: 'boolean' }, 'pages-on-input': { type: 'boolean' },
 } as const
 /** How the folder of a run with `--area` begins, among the temporary ones. */
 export const TESTS_FOLDER = 'nexgile-tests-'
@@ -71,7 +73,7 @@ export interface TestCommand {
   /** Beside a Runtime with real work, whose settings these are: an area of it for tests. */
   area?: string
   /** The Runtime that starts the tests says which models the area has now: some are not in its settings file. */
-  modelsOnInput?: boolean
+  pagesOnInput?: boolean
   /** `by`: who let them run, for the report. `locked`: a file with cases that are not in the package. `firstModels`: nothing runs once more with another model or with one agent alone. */
   release: { before: string | null; locked: string | null; by: string; firstModels?: true; /** What judges could look at is told too. */ judged?: true } | null
 }
@@ -101,18 +103,18 @@ export function readTestCommand(args: string[]): TestCommand | null {
   } catch {
     return null
   }
-  const { package: archive, settings, area, only, with: others, release = false, before, locked, by, against, runs, 'at-once': atOnce, minutes, 'first-models': firstModels, judged, 'models-on-input': modelsOnInput } = values
+  const { package: archive, settings, area, only, with: others, release = false, before, locked, by, against, runs, 'at-once': atOnce, minutes, 'first-models': firstModels, judged, 'pages-on-input': pagesOnInput } = values
   if (!archive || Object.values(values).includes('') || only?.includes('') || others?.includes('')) return null
   if (release ? only !== undefined || against !== undefined : before !== undefined || locked !== undefined || by !== undefined || firstModels || judged) return null
   if (against !== undefined && against !== 'one-agent') return null
-  if (modelsOnInput && area === undefined) return null
+  if (pagesOnInput && area === undefined) return null
   const numbers = [[runs, MOST_RUNS], [atOnce, MOST_AT_ONCE], [minutes, MOST_MINUTES]] as const
   if (numbers.some(([given, most]) => given !== undefined && (!/^[1-9]\d{0,4}$/.test(given) || Number(given) > most))) return null
   return {
     package: archive,
     ...(settings !== undefined && { settings }),
     ...(area !== undefined && { area }),
-    ...(modelsOnInput && { modelsOnInput }),
+    ...(pagesOnInput && { pagesOnInput }),
     ...(only && { only }),
     ...(others && { with: others }),
     ...(runs !== undefined && { runs: Number(runs) }),
@@ -177,19 +179,20 @@ export function settingsForTests(settings: Settings, pkg: AgentPackage): { first
 }
 
 /** The answer is the exit code: 0 when every test passed, or with `--release` when the report allows one. */
-/** `models`: the line of the standard input, with `--models-on-input`. */
-export async function testCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, models: Promise<string> | null = null): Promise<number> {
-  return await inTestArea(command.area, settings, output, models, (own, beside) => runCommand(command, own, output, env, signal, beside))
+/** `now`: the line of the standard input, with `--pages-on-input`. */
+export async function testCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, now: Promise<string> | null = null): Promise<number> {
+  return await inTestArea(command.area, settings, output, now, (own, beside) => runCommand(command, own, output, env, signal, beside))
 }
 
-/** Beside a Runtime with real work: who says why nothing ran, and the keys of its models. */
+/** Beside a Runtime with real work: who says why nothing ran, the keys of its models, and what it lends of its connections. */
 export interface BesideRuntime {
   refuse?(problem: string): number
   modelKeys?: GivenModelKeys
+  lent?: Lent
 }
 
 /** `work` gets the settings of the file, or with an area those of tests in it, with a new database that goes with them. */
-export async function inTestArea(area: string | undefined, settings: Settings, output: Output, models: Promise<string> | null, work: (settings: Settings, beside: BesideRuntime) => Promise<number>): Promise<number> {
+export async function inTestArea(area: string | undefined, settings: Settings, output: Output, now: Promise<string> | null, work: (settings: Settings, beside: BesideRuntime) => Promise<number>): Promise<number> {
   if (area === undefined) return await work(settings, {})
   const refuse = (problem: string): number => {
     output.err(problem)
@@ -199,9 +202,9 @@ export async function inTestArea(area: string | undefined, settings: Settings, o
   const folder = await mkdtemp(join(tmpdir(), TESTS_FOLDER))
   let beside: BesideWork | null = null
   try {
-    const sent = models && readModelsForTests(await models)
-    beside = await besideWork(sent ? withModels(settings, area, sent) : settings, area, folder)
-    return await work(beside.settings, { refuse, ...(sent && { modelKeys: sentModelKeys(sent.keys, sent.named) }) })
+    const sent: AreaForTests | null = now && readAreaForTests(await now)
+    beside = await besideWork(sent ? withAreaNow(settings, area, sent) : settings, area, folder)
+    return await work(beside.settings, { refuse, ...(sent && { modelKeys: sentModelKeys(sent.models.keys, sent.models.named), lent: lentBy(sent.connections) }) })
   } catch (error) {
     // what the area lacks for tests. The rest of the settings was read before
     if (error instanceof NoTestsHere || error instanceof SettingsError) return refuse(error.message)
@@ -212,7 +215,7 @@ export async function inTestArea(area: string | undefined, settings: Settings, o
   }
 }
 
-async function runCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys }: BesideRuntime = {}): Promise<number> {
+async function runCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys, lent }: BesideRuntime = {}): Promise<number> {
   const { only, runs, atOnce, longestMs, againstOneAgent, release } = command
   const log = jsonLog((line) => output.err(line.trimEnd()))
   // first of all: settings that are not for this alone are refused
@@ -263,7 +266,7 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
   }
   const workers = TestWorkers.open({ settings, log, signal })
   if (workers) say({ workers: { address: workers.address } })
-  const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers, others: given, ...(modelKeys && { modelKeys }) })
+  const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers, others: given, ...(modelKeys && { modelKeys }), ...(lent && { lent }) })
   const { first, others, withLevels } = release?.firstModels ? { ...settingsForTests(settings, pkg), others: [], withLevels: [] } : settingsForTests(settings, pkg)
   const bench = benchWith(first)
   const benches = [bench]

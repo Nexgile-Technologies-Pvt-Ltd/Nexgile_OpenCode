@@ -1,6 +1,7 @@
 /** Settings: Git and Automatic review. */
 import { WIKI_DEFAULTS, type RouteResponse, type Routes } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
+import { lockGitSettings } from '../../git/git-settings.ts'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
 import { sameText } from '../value.ts'
 import { afterMade, needed, refused, said } from './shared.ts'
@@ -22,7 +23,8 @@ const installation = (i: Installation): Found<SettingsValue<'git-connections'>> 
     credentialExpiresAt: i.connection?.tokenExpiresAt ?? null,
     createdAt: i.createdAt,
   },
-  stamp: i.connection?.validatedAt ?? null,
+  // not the day of the last validation: that is every day another one, without anybody's change
+  stamp: i.connection?.rotatedAt ?? null,
 })
 
 type SignIn = RouteResponse<Routes['git.signIns.list']>['servers'][number]
@@ -192,6 +194,6 @@ export const git = [
     write: 'specs.repositoryTemplates.rule',
     get: async (c) => ({ value: { nameRule: (await c.call('specs.repositoryTemplates.list')).nameRule } }),
     set: (c, value) => c.call('specs.repositoryTemplates.rule', { body: value }),
-    lock: (tx) => tx.named('settings_api.lock_git_settings')`select 1 from org_git_settings where org_id = ${tx.orgId} for no key update`,
+    lock: lockGitSettings,
   }),
 ]

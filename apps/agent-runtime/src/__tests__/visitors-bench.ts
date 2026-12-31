@@ -15,7 +15,7 @@ import type { Heard, Says } from './helpdesk.ts'
 import { createInstallation } from './test-program.ts'
 import { lampFiles, LampWorld, lampsIn, openLamps, TERMS } from './visitors-world.ts'
 
-const world = new LampWorld()
+const world = new LampWorld(['a2a'])
 const port = await freePort()
 const address = `http://127.0.0.1:${port}/agents`
 

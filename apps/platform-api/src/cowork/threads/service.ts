@@ -196,6 +196,8 @@ export interface StartThreadInput {
   startedIn?: string
   /** AUT-6: it begins because of an alarm, and gets no more than this. */
   alarmRules?: AlarmRules
+  /** SCN-5: its repair is proved by numbers: it gets the tool `measure`, and the thread holds what was counted. */
+  tellsMeasured?: boolean
 }
 
 export interface StartedThread {
@@ -562,7 +564,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
           fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, workspaceChoice: chosen.choice, permissionMode,
           // one that only reads changes nothing that a pull request could hold
           openPullRequest: permissionMode === 'safe' ? false : (input.openPullRequest ?? true),
-          baseBranch, ontoBase, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, waitsFor,
+          baseBranch, ontoBase, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, measured: input.tellsMeasured ? [] : null, waitsFor,
         },
         at,
       )

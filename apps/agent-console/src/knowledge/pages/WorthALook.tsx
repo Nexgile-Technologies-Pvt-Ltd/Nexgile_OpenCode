@@ -21,7 +21,7 @@ const STATES = { waits: '', gone: 'gone', refused: 'refused' } as const
 
 const countOf = (looks: Looks, subject: Subject): number => (subject === 'pairs' ? looks.pairs : subject === 'single' ? looks.single.length : looks[subject].count)
 
-export function WorthALook({ onDecided, children, ...of }: OfWhole & { onDecided(): void; children: ReactNode }) {
+export function WorthALook({ decided, onDecided, children, ...of }: OfWhole & { /** As the picture gets it. */ decided: number; onDecided(): void; children: ReactNode }) {
   const { area, base, view, go } = of
   const { t, language } = useTexts()
   const id = useId()
@@ -29,7 +29,7 @@ export function WorthALook({ onDecided, children, ...of }: OfWhole & { onDecided
   const { data, refresh } = known
   const [open, setOpen] = useState<Subject | null>(null)
   // what is repaired on this page, or in another window, leaves the list
-  useEffect(() => void (open !== null && refresh()), [open])
+  useEffect(() => void ((open !== null || decided > 0) && refresh()), [open, decided])
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
   const show = (thing: string): void => go({ view: 'whole', thing })
   return (

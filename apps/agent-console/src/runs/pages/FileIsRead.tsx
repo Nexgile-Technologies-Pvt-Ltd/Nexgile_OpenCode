@@ -11,7 +11,9 @@ export function FileIsRead({ name, pages: { read, of }, then }: { /** Null: whoe
         <span className="min-w-0 font-medium break-words">{title}</span>
         <span className="text-secondary">{new Intl.NumberFormat(language, { style: 'percent' }).format(read / of)}</span>
       </p>
-      <progress aria-label={title} aria-valuetext={far} value={read} max={of} className="block h-2 w-full accent-(--color-accent)" />
+      <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={of} aria-valuenow={read} aria-valuetext={far} className="h-1.5 overflow-hidden rounded-full bg-fill-selected">
+        <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${(100 * read) / of}%` }} />
+      </div>
       <p>
         {far} <span className="text-secondary">{t(then === 'run' ? 'runs.reads.waits' : 'runs.reads.answer')}</span>
       </p>

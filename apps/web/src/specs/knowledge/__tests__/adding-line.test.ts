@@ -1,7 +1,7 @@
 /** EAS-4: the line of files that are being added, against a server in memory that breaks where the test says so. */
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_FILES_AT_ONCE } from '@nexgile/platform-client'
-import { SignedPutError } from '../../../host/files/large-files'
+import { SignedPutError } from '../../../host/files/signed-request'
 import { AddLine, sentPercent, type AddEntry, type AddOptions } from '../adding/line'
 import { countsOf } from '../adding/entry-words'
 import { AddingServer, knowledgeFile, large, many, offline, ORG, pick, PROJECT, refusal, until } from './fixtures/adding-server'

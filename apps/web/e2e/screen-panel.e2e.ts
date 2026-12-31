@@ -311,6 +311,8 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
           }
         }
         await allow.click()
+        // The next question can stand in the same place at once: it is read before anything is pressed again
+        await expect(page.locator('[data-tutorial="permission-banner"]').filter({ hasText: said, visible: true })).toHaveCount(0)
       }
       expect(steps.length).toBeGreaterThanOrEqual(count)
     }).toPass({ timeout: 180_000, intervals: [300] })

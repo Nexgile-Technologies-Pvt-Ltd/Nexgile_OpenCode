@@ -13,7 +13,7 @@ describe('the parts that are kept of a project', () => {
     outlines.add('feature', 'a2', text(3))
     outlines.remember('shop', new Map([['a', 'feature:a2'], ['b', 'feature:b1']]))
     expect(outlines.get('feature', 'a1')).toBeUndefined()
-    expect(outlines.known('shop').sort()).toEqual(['a2', 'b1'])
+    expect([outlines.get('feature', 'a2'), outlines.get('feature', 'b1')].map((parts) => parts !== undefined)).toEqual([true, true])
   })
 
   it('stay for a document that this reader does not see, and for one of another project', () => {
@@ -25,6 +25,6 @@ describe('the parts that are kept of a project', () => {
     outlines.remember('garden', new Map([['c', 'feature:c1']]))
     expect(outlines.get('feature', 'a1')).toBeDefined()
     expect(outlines.get('feature', 'b1')).toBeDefined()
-    expect(outlines.known('garden')).toEqual([])
+    expect([outlines.knows('garden'), outlines.knows('field')]).toEqual([true, false])
   })
 })

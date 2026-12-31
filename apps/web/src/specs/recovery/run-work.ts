@@ -29,7 +29,7 @@ export interface RunWorkView {
   pages: RecoveryWorkPages | null
   /** When it was last heard of (the clock of this computer), once it is not any more. */
   goneSince: number | null
-  /** The first look failed for a reason that another look does not change. */
+  /** What the last look found in place of an answer: the first one, or one that `goneSince` counts from. */
   error: unknown
 }
 
@@ -90,7 +90,7 @@ export class RunWorkStore {
     } catch (error) {
       this.fails += 1
       if (this.view.work === null) this.set({ error })
-      else if (this.fails >= FAILS_BEFORE_SAID && this.view.goneSince === null) this.set({ goneSince: this.heard ?? this.now() })
+      else if (this.fails >= FAILS_BEFORE_SAID) this.set({ goneSince: this.view.goneSince ?? this.heard ?? this.now(), error })
     }
   }
 }
@@ -117,8 +117,10 @@ export const DOING_KEYS: Readonly<Record<RecoveryDoing, { plain: string; named: 
   check: { plain: 'specs.recovery.work.doing.check', named: 'specs.recovery.work.doing.check' },
   other: { plain: 'specs.recovery.work.doing.other', named: 'specs.recovery.work.doing.other' },
 }
+/** Of a product without code no helper reads or looks into any: a command that it ran there is work like another (WLK-1). */
+const NEW_DOING_KEYS: Partial<Record<RecoveryDoing, string>> = { check: 'specs.recovery.work.new.doing.check', look: DOING_KEYS.other.plain, code: DOING_KEYS.other.plain, history: DOING_KEYS.other.plain }
 export const doingWords = ({ what, name }: Pick<NonNullable<RecoveryHelper['doing']>, 'what' | 'name'>, isNew = false): { key: string; name: string | null } =>
-  isNew && what === 'check' ? { key: 'specs.recovery.work.new.doing.check', name: null } : name === null || DOING_KEYS[what].named === DOING_KEYS[what].plain ? { key: DOING_KEYS[what].plain, name: null } : { key: DOING_KEYS[what].named, name }
+  isNew && NEW_DOING_KEYS[what] ? { key: NEW_DOING_KEYS[what], name: null } : name === null || DOING_KEYS[what].named === DOING_KEYS[what].plain ? { key: DOING_KEYS[what].plain, name: null } : { key: DOING_KEYS[what].named, name }
 
 /** The name of a card without a family of its own. */
 export const HELPER_KEYS: Readonly<Record<RecoveryHelper['kind'], string>> = {

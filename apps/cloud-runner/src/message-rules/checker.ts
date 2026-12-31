@@ -3,7 +3,7 @@
  * lives as long as the workspace has some: the signs that it gave stand for their values only as long as it does.
  */
 import type { ServiceAnswer } from '@nexgile/agent-runtime/content-checks/messages'
-import type { Answer, Ask, Call, CheckedHere, FileRule, RulesList, TextsToCheck } from './protocol.ts'
+import type { Answer, Ask, AskedFrom, Call, CheckedHere, FileRule, RulesList, TextsToCheck } from './protocol.ts'
 
 /** Nobody could look at a text, so it goes nowhere. */
 export class CheckFailed extends Error {
@@ -12,16 +12,22 @@ export class CheckFailed extends Error {
   }
 }
 
+/** Whoever is asked where no program can say (`asks.ts`). `list`: the key of the rules, which is another one after each change of them. */
+export interface AsksOthers {
+  /** Which of these rules a text is about, as a model of the organisation says; null: there is none, or it did not answer. */
+  subjects(rules: readonly string[], text: string, of: { list: string; from: AskedFrom | undefined }, signal: AbortSignal): Promise<readonly string[] | null>
+  /** A service of the organisation, through the platform. */
+  service(rule: string, text: string, of: { list: string; from: AskedFrom | undefined }, signal: AbortSignal): Promise<ServiceAnswer>
+}
+
 export interface CheckerOptions {
   /** With what the digests of values are made: the same one after a restart. */
   secret: string
-  /** Asks a model of the organisation about a subject; null: there is none, or it did not answer. */
-  askSubjects?: (instructions: string, text: string, signal: AbortSignal) => Promise<string | null>
-  /** Asks a service of the organisation, through the platform. */
-  askService?: (ruleId: string, text: string, signal: AbortSignal) => Promise<ServiceAnswer>
+  asks?: AsksOthers
   log?: (fields: Record<string, unknown>, level: 'warn' | 'error') => void
-  /** How long one check may take, with whatever it asks. */
+  /** How long the thread may work without a sign of life, and how long somebody who is asked may take. */
   mostMs?: number
+  mostAskedMs?: number
   /** Between two tries while the names in a text cannot be looked for, and for how long it is tried. */
   againMs?: number
   patienceMs?: number
@@ -31,9 +37,13 @@ interface Waiting {
   resolve(value: unknown): void
   reject(error: Error): void
   stop: AbortController
+  of: { list: string; from: AskedFrom | undefined }
+  /** It waits for somebody who was asked, or for the thread again. */
+  waits(isAsking: boolean): void
 }
 
 const MOST_MS = 180_000
+const MOST_ASKED_MS = 150_000
 const hidesNames = ({ rules }: RulesList): boolean => rules.some(({ what, then }) => what.kind === 'personal' && then !== 'note' && what.kinds.some((kind) => kind === 'name' || kind === 'address' || kind === 'user_name'))
 
 export class MessageChecker {
@@ -47,7 +57,7 @@ export class MessageChecker {
   /** What each text becomes, in their order. Throws `CheckFailed`, and what `signal` was aborted with. */
   check(rules: RulesList, what: TextsToCheck, signal?: AbortSignal): Promise<CheckedHere[]> {
     this.knows(rules)
-    return this.ask<CheckedHere[]>((id) => ({ id, do: 'check', rules: rules.key, what }), signal)
+    return this.ask<CheckedHere[]>((id) => ({ id, do: 'check', rules: rules.key, what }), signal, { list: rules.key, from: what.from })
   }
 
   /** The same, tried for a while where a rule hides names and they cannot be looked for now (too little memory). Null: still not. */
@@ -127,23 +137,28 @@ export class MessageChecker {
     thread?.terminate()
   }
 
-  private async ask<T>(what: (id: number) => Ask, signal?: AbortSignal): Promise<T> {
+  private async ask<T>(what: (id: number) => Ask, signal?: AbortSignal, of: Waiting['of'] = { list: '', from: undefined }): Promise<T> {
     signal?.throwIfAborted()
     const thread = this.start()
     const id = ++this.lastId
     const stop = new AbortController()
     let late: ReturnType<typeof setTimeout> | undefined
+    // a thread that hangs looks at nothing any more; one that waits for somebody does not hang
+    const waits = (isAsking: boolean): void => {
+      clearTimeout(late)
+      if (isAsking) return
+      late = setTimeout(() => this.end('too_long'), this.o.mostMs ?? MOST_MS)
+      late.unref()
+    }
     const aborted = () => {
       thread.postMessage({ do: 'stop', id } satisfies Ask)
       this.waiting.get(id)?.reject(signal!.reason instanceof Error ? signal!.reason : new DOMException('aborted', 'AbortError'))
     }
     try {
       return (await new Promise<unknown>((resolve, reject) => {
-        this.waiting.set(id, { resolve, reject, stop })
+        this.waiting.set(id, { resolve, reject, stop, of, waits })
         signal?.addEventListener('abort', aborted, { once: true })
-        // a thread that hangs looks at nothing any more
-        late = setTimeout(() => this.end('too_long'), this.o.mostMs ?? MOST_MS)
-        late.unref()
+        waits(false)
         thread.postMessage(what(id))
       })) as T
     } finally {
@@ -157,7 +172,11 @@ export class MessageChecker {
   private take(thread: Worker, answer: Answer): void {
     if ('call' in answer) {
       const of = this.waiting.get(answer.of)
-      void this.answers(answer.asks, of?.stop.signal ?? AbortSignal.abort()).then((value) => thread.postMessage({ do: 'said', call: answer.call, value } satisfies Ask))
+      of?.waits(true)
+      void this.answers(answer.asks, of).then((value) => {
+        if (this.waiting.get(answer.of) === of) of?.waits(false)
+        thread.postMessage({ do: 'said', call: answer.call, value } satisfies Ask)
+      })
       return
     }
     const one = this.waiting.get(answer.id)
@@ -169,9 +188,13 @@ export class MessageChecker {
     }
   }
 
-  private async answers(asks: Call, signal: AbortSignal): Promise<unknown> {
-    if (asks.kind === 'subjects') return this.o.askSubjects?.(asks.instructions, asks.text, signal).catch(() => null) ?? null
-    const away = { said: 'away', problem: 'nobody could be asked' } satisfies ServiceAnswer
-    return this.o.askService?.(asks.rule.id, asks.text, signal).catch(() => away) ?? away
+  /** Never rejects: nobody who could be asked, or no answer, is an answer too. */
+  private async answers(asks: Call, waiting: Waiting | undefined): Promise<unknown> {
+    const away = asks.kind === 'subjects' ? null : ({ said: 'away', problem: 'nobody could be asked' } satisfies ServiceAnswer)
+    if (!this.o.asks || !waiting || waiting.stop.signal.aborted) return away
+    const signal = AbortSignal.any([waiting.stop.signal, AbortSignal.timeout(this.o.mostAskedMs ?? MOST_ASKED_MS)])
+    const over = new Promise<null>((resolve) => { signal.addEventListener('abort', () => resolve(null), { once: true }) })
+    const asked = asks.kind === 'subjects' ? this.o.asks.subjects(asks.rules, asks.text, waiting.of, signal) : this.o.asks.service(asks.rule, asks.text, waiting.of, signal)
+    return (await Promise.race([asked.catch(() => null), over])) ?? away
   }
 }

@@ -13,9 +13,10 @@
  *   (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/, read 2026-12-31). A log that is kept for long is at
  *   another address, which gets no token.
  */
+import { bitbucketStatusAt, bitbucketStepAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { bitbucketBuildsOf, bitbucketCloudMergeChecksOf } from '@nexgile/shared/threads/host-checks'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
-import { bitbucketFailedCasesOf, bitbucketPipelinesOf, bitbucketReasonOf, bitbucketStepsOf } from '@nexgile/shared/threads/host-jobs'
+import { bitbucketFailedCasesOf, bitbucketPipelinesOf, bitbucketReasonOf, bitbucketStepsOf, type BitbucketPipeline } from '@nexgile/shared/threads/host-jobs'
 import { cutText, type HostAnswer, type HostMethod, type HostTextReader } from '../host-rest.ts'
 import {
   BITBUCKET_DESCRIPTION_CUT, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_MERGE_READS, BITBUCKET_TITLE_MAX, BitbucketApiError, obj, text, valuesOf,
@@ -93,6 +94,10 @@ export class BitbucketCloudClient implements BitbucketClient {
     return bitbucketBuildsOf(a.json)
   }
 
+  async statusAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt> {
+    return bitbucketStatusAt((await this.request('commit_statuses', r, 'GET', `/commit/${enc(sha)}/statuses?pagelen=100`)).json, name)
+  }
+
   async mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null> {
     try {
       return bitbucketCloudMergeChecksOf((await this.request('pr_checks', r, 'GET', `/pullrequests/${numberOf(number)}/mergeability/checks`, undefined, 'checks')).json)
@@ -165,13 +170,15 @@ export class BitbucketCloudClient implements BitbucketClient {
     }
   }
 
+  /** The steps of the newest pipelines of a commit, the newest pipeline first. */
+  private async stepsAt(r: BitbucketRepoRef, sha: string): Promise<Array<{ of: BitbucketPipeline; json: unknown }>> {
+    const a = await this.request('pipelines', r, 'GET', `/pipelines?target.commit.hash=${enc(sha)}&sort=-created_on&pagelen=50`)
+    return Promise.all(bitbucketPipelinesOf(a.json).slice(0, PIPELINES_READ).map(async of => ({ of, json: (await this.request('pipeline_steps', r, 'GET', `/pipelines/${enc(of.uuid)}/steps?pagelen=100`)).json })))
+  }
+
   readonly pipelines = {
-    jobs: async (r: BitbucketRepoRef, sha: string): Promise<HostJob[]> => {
-      const a = await this.request('pipelines', r, 'GET', `/pipelines?target.commit.hash=${enc(sha)}&sort=-created_on&pagelen=50`)
-      const newest = bitbucketPipelinesOf(a.json).slice(0, PIPELINES_READ)
-      const steps = await Promise.all(newest.map(async p => bitbucketStepsOf((await this.request('pipeline_steps', r, 'GET', `/pipelines/${enc(p.uuid)}/steps?pagelen=100`)).json, p, `https://bitbucket.org/${r.fullName}/pipelines/results/${p.number}`)))
-      return steps.flat()
-    },
+    jobs: async (r: BitbucketRepoRef, sha: string): Promise<HostJob[]> => (await this.stepsAt(r, sha)).flatMap(({ of, json }) => bitbucketStepsOf(json, of, `https://bitbucket.org/${r.fullName}/pipelines/results/${of.number}`)),
+    stepAt: async (r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt> => (await this.stepsAt(r, sha)).map(({ json }) => bitbucketStepAt(json, name)).find(step => step.state !== 'none') ?? { state: 'none' },
     log: <T extends HostTextReader>(r: BitbucketRepoRef, job: HostJob, open: () => T) => this.api.stream('job_log', r, `${this.at(r)}${stepAt(job)}/log`, open),
     failedTests: async (r: BitbucketRepoRef, job: HostJob): Promise<FailedTest[]> => {
       let cases: ReturnType<typeof bitbucketFailedCasesOf>

@@ -156,7 +156,7 @@ export interface ApprovalRequest {
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */
   ownAllowed?: string | null
-  /** Who said no to an earlier request and wanted exactly this one instead. They never approve it: it is their own request now. */
+  /** Who said no to an earlier request and wanted this one instead. They never approve it: it is their own request now. The inbox finds them itself, so this is only for whom it cannot know. */
   wantedBy?: string[]
   /** As in the request of the action (`ActionRequest`). Not there: 0. */
   retries?: number

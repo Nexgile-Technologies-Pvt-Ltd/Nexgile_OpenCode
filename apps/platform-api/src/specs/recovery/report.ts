@@ -23,17 +23,22 @@ import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
-import { unlookedOfRun } from '../depth/check-left.ts'
+import { flaggedByChecks, unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
+import { writtenPages } from './branch-pages.ts'
+import { familyName } from './branches.ts'
+import { keptFeatures } from './cut.ts'
 import { ordersFor, type OrdersReader } from './orders.ts'
+import { UNCHANGED } from './pages-before.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
 import { standing, stateOf, together } from './report-same.ts'
 import { whatModelsDid } from './run-models.ts'
+import { namedBefore } from './source-store.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readAreas, readRepositories, readRun, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures, readBeside, readFeatures } from './tree-store.ts'
@@ -101,7 +106,7 @@ function askedOf({ asked, point }: RunLine, row: ReportLineRow | undefined): Rep
   return point.ownerId !== point.createdBy ? { id: point.ownerId, at: new Date(point.updatedAt) } : null
 }
 
-/** Two runs copy the same words of a document, one a little more of them than the other. */
+/** Two runs copy the same words of a document, one a little more of them than the other; `namedBefore` finds those of the runs before the last one. */
 const wordsOf = (text: string) => ` ${text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 function sameBefore(line: RunLine, before: readonly RunLine[]): RunLine | undefined {
   const exact = before.find((b) => b.same === line.same)
@@ -135,17 +140,21 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
     const before = beforeId ? await readRun(tx, beforeId, { projectId: run.projectId }) : null
     return { pages: await pagesOfReport(tx, run), areas: await readAreas(tx, run.id), rows: await readReportLines(tx, run.projectId), before, pagesBefore: before ? await pagesOfReport(tx, before) : [] }
   })
-  const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, { areas, only })
-  const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only })).lines : []
+  const { lines: found, closed, raisedEarlier } = await linesOfRun(tx, run, userId, pages, { areas, only })
+  // what this run raised on the pages of that one was not known to it
+  const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only, without: raisedEarlier })).lines : []
+  const paper = before ? await whole(() => namedBefore(tx, run, found.flatMap((l) => (l.id.startsWith('promise:') ? [l.id.slice('promise:'.length)] : [])))) : new Map<string, string[]>()
   const all = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
-    return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
+    const names = paper.get(line.id.slice('promise:'.length)) ?? []
+    const known = names.flatMap((same) => rows.get(same) ?? [])
+    return { line, last, isNew: before !== null && !last && names.length === 0, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) ?? known.find((r) => r.choice !== null) ?? known[0] }
   })
   // the open point that another line became is that line: a page that was taken over with a decision rests on it, and nobody has to say it again
   const became = new Set(all.flatMap(({ line, row }) => (row?.pointId && row.pointId !== line.point?.id ? [row.pointId] : [])))
   const seen = all.filter(({ line }) => !(line.id.startsWith('point:') && line.point && became.has(line.point.id)))
   const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
-  const each = seen.map(({ line, last, row }) => {
+  const each = seen.map(({ line, last, isNew, row }) => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }
     const guess = guessedWeight(toWeigh(line))
     const decided = decisionOf(run, own, row, last)
@@ -155,7 +164,7 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
       weight: { score: row?.score ?? guess.score, costs: row?.weighedBy ? row.costs : guess.costs, reason: row?.reason ?? null },
       decided,
       asked: decided ? null : askedOf(own, row),
-      isNew: before !== null && !last,
+      isNew,
     }
   })
   const at = (l: ReportLine) => (l.decided ? (l.decided.at ?? '') : '')
@@ -242,12 +251,28 @@ async function earlyOf(tx: OrgTx, run: RunRow, row: RunReportRow | null, areas: 
 
 const names = (all: readonly string[]) => all.slice(0, L.named)
 
+/**
+ * What parts are called that did not get through. A family of features that has pages already is called by those that have none: when the code of one
+ * feature goes while the run writes, nobody should read that the others are missing (WLK).
+ */
+async function namesOfLeft(tx: OrgTx, run: RunRow, parts: readonly AreaRow[]): Promise<string[]> {
+  const ids = parts.flatMap((a) => (a.branch && a.branch.features.length > 1 ? a.branch.features : []))
+  if (ids.length === 0) return parts.map((a) => a.name)
+  const written = new Set((await writtenPages(tx, run.id, { features: ids })).flatMap((p) => (p.kind === 'feature' ? [p.featureId] : [])))
+  const byId = new Map(keptFeatures(await readFeatures(tx, run.id)).map((f) => [f.id, f]))
+  return parts.map((a) => {
+    const own = (a.branch?.features ?? []).flatMap((id) => byId.get(id) ?? [])
+    const left = own.filter((f) => f.documentId === null && !written.has(f.id))
+    return left.length > 0 && left.length < own.length ? familyName(left) : a.name
+  })
+}
+
 async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages }: Pick<ReportLines, 'areas' | 'pages'>): Promise<RecoveryReport['missing']> {
   const out: RecoveryReport['missing'] = []
   const add = (what: RecoveryReportMissing, all: readonly string[], count = all.length) => count > 0 && out.push({ what, count, names: names(all) })
-  const inState = (...states: AreaRow['state'][]) => areas.filter((a) => states.includes(a.state)).map((a) => a.name)
-  add('areas_waiting', inState('waiting', 'running'))
-  add('areas_failed', inState('failed'))
+  const inState = (...states: AreaRow['state'][]) => namesOfLeft(tx, run, areas.filter((a) => states.includes(a.state)))
+  add('areas_waiting', await inState('waiting', 'running'))
+  add('areas_failed', await inState('failed'))
   add('repositories', (await readRepositories(tx, run.id)).filter((r) => r.error !== null || r.truncated).map((r) => r.fullName))
   if (run.withSources) {
     const { files } = await sourcesOfRun(tx, run, userId)
@@ -257,6 +282,7 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   add('rules', [], rules ? rules.open + rules.skipped : 0)
   add('cases', await unlookedOfRun(tx, run.id))
+  add('flags', await flaggedByChecks(tx, run.projectId, run.id))
   add('sections', pages.filter((p) => p.counts.unwritten > 0).map((p) => p.title))
   return out
 }
@@ -279,7 +305,7 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: !isWrittenAlready(f) ? 'person' : f.reason === null ? 'known' : 'covered', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree
-  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })
+  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push(a.lastError === UNCHANGED ? { why: 'covered', text: a.name, files: 0, names: [a.name] } : { why: 'person', text: a.reason, files: a.files, names: [a.name] })
   return out.slice(0, 100)
 }
 

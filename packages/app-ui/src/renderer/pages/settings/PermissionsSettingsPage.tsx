@@ -42,6 +42,7 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { AgentIgnoreSettings } from './AgentIgnoreSettings'
 import { WorkspacePermissionSettings } from './WorkspacePermissionSettings'
 import { useHostCapabilities, useRulesOfHost } from '@/host'
+import i18n from 'i18next'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -110,7 +111,7 @@ function buildDefaultPermissionsData(config: PermissionsConfigFile | null): Perm
   // Write paths
   config.allowedWritePaths?.forEach((item) => {
     const { pattern, comment } = extractPatternInfo(item)
-    rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
+    rows.push({ access: 'allowed', type: 'tool', pattern: i18n.t('settings.permissions.rule.writeTo', { pattern }), comment })
   })
 
   return rows
@@ -155,7 +156,7 @@ function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabel
     const pattern = typeof item === 'string' ? item : item.pattern
     const comment = typeof item === 'string' ? fallbackLabels.writePath : (item.comment || fallbackLabels.writePath)
     // Show as a special "tool" type since it's about Write/Edit operations
-    rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
+    rows.push({ access: 'allowed', type: 'tool', pattern: i18n.t('settings.permissions.rule.writeTo', { pattern }), comment })
   })
 
   // Permission rules (issue #13) have their own section with Remove buttons: SavedPermissionRules

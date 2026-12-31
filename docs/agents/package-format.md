@@ -659,6 +659,7 @@ decides_about:
 | `case` | yes | fields | One piece of business work. The same case is not started twice. |
 | `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together. |
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
+| `case.class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` or text | The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
 | `kept` |  | by name: fields | What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began. |
@@ -986,6 +987,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `results.<name>.columns.<name>.column` |  | text | Its letter, where a heading is missing or is there twice. |
 | `results.<name>.columns.<name>.type` |  | `text`, `whole`, `decimal`, `date`, `time`, `boolean` | What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean. |
 | `results.<name>.columns.<name>.optional` |  | `true` | True: a cell may be empty. The field is left out then. |
+| `results.<name>.where` |  | by name: text | Only the rows in which each of these fields has this value, or one of this list: { part: "pick(${steps.order.output.lines}, \"part\")" }. The others are passed over while the file is read, so it can be much longer than the list that comes out. |
 
 **`kind: script`**
 
@@ -2039,6 +2041,12 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].case` |  | text | A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched. |
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
+| `age` |  | fields | Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it. |
+| `age.counts` |  | `not_at_all`, `a_little`, `much` | "a_little": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. "much": after two years a document counts half as much, but never less than 0.3. "not_at_all": also when the settings of the knowledge base say something else. |
+| `age.half_after_days` |  | whole number | In place of "counts": after so many days, a document counts half as much. |
+| `age.never_below` |  | number | Only beside "half_after_days": however old a document is, it counts at least so much. 0.3 when nothing is written. |
+| `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
+| `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 | `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
 | `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
@@ -2514,6 +2522,7 @@ id: closing-orders
 title: Closing orders
 source: closing-orders.pdf
 date: 2026-11-02
+class: official
 ---
 
 # Closing orders
@@ -2537,6 +2546,7 @@ Mia ordered number 7. Tom paid for it.
 | `title` | yes | text | What an answer names as its source. |
 | `source` |  | text | Where it comes from: the name of the file, or an address. |
 | `date` |  | day | From which day the text is. An agent hears it with each part. |
+| `class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` | The class of its information, such as "protected". The rules of the organisation for this class hold for the document and for every case that uses it. A marking in its text counts too: the higher one holds. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`). |
 | `body` | yes | text | The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place. |
 
@@ -2806,6 +2816,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `made_at` |  | moment | When it was made first, for a read whose "age" goes by that day. |
 | `base` |  | text | For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label. |
 | `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |

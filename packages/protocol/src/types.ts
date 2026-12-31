@@ -119,6 +119,10 @@ export type ErrorCode =
   | 'TRUST_OUTSIDE_LINKS'
   /** Somebody else changed the limits of a task since the caller read them (AUT-5). */
   | 'TASK_LIMITS_CHANGED'
+  /** A rule of the organisation does not let these words go to a model, or nobody could look at them (CTL-13): the message says which one and whom to ask. */
+  | 'MESSAGE_RULES'
+  /** Such a rule asks first; `data.rules` names them, one to a line. The same call with `AboutRules` and `data.of` in it is the answer. */
+  | 'MESSAGE_RULE_ASKS'
   /** The cloud gateway's message rate was exceeded; `data.retryAfterSeconds` says when to reconnect (PLT-08, close 4105). */
   | 'RATE_LIMITED'
   /** A feature flag or kill switch is off for this workspace's organisation (OPS-16); `data.flag` names it. */
@@ -149,12 +153,20 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'TRUST_STALE_HEAD',
   'TRUST_OUTSIDE_LINKS',
   'TASK_LIMITS_CHANGED',
+  'MESSAGE_RULES',
+  'MESSAGE_RULE_ASKS',
   'RATE_LIMITED',
   'FEATURE_DISABLED',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {
   return typeof value === 'string' && KNOWN_ERROR_CODES.has(value)
+}
+
+/** What a person answers to `MESSAGE_RULE_ASKS` (CTL-13): the words go on as they are, or with signs in the place of what the rules hide. */
+export interface AboutRules {
+  of: string
+  goesOn: boolean
 }
 
 /**

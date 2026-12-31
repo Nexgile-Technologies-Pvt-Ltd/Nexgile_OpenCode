@@ -12,7 +12,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
-import type { CloudAccountSignInResult, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -36,9 +36,17 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
   RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
+  RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 ] as const
+
+/** As people call their system: the page on which they allow a program names it. */
+const SYSTEMS: Record<string, string> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }
+
+/** How long `cloudAccount:waitForCode` waits: shorter than a request of a client may take. */
+const CODE_ANSWER_MS = 15_000
 
 /** Called when a workspace signed in to the cloud (the work items outbox sends what waits). */
 const signedInListeners = new Set<(workspaceId: string) => void>()
@@ -82,6 +90,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   let allWork: AllWork | null = null
   const account = nexgileCloudAccount({
     log,
+    userAgent: `nexgile/${deps.platform.appVersion} (${SYSTEMS[process.platform] ?? process.platform})`,
     // Signing the computer out signs every workspace's source of that address out with it
     onSignOut: async address => { await service?.signOutWorkspacesOf(address) },
     onChanged: () => {
@@ -182,6 +191,12 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
   server.handle(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES, async (): Promise<CloudWorkspaceList> => service.listWorkspaces())
 
   server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN, async (): Promise<CloudAccountSignInResult> => service.signInAccount())
+
+  // CLI-1: the same account, for a computer without a browser. The answer to the second one waits, so that nobody has to ask again and again
+  server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE, async (_ctx, address?: unknown): Promise<CloudCodeSignIn> =>
+    service.signInWithCode(address === undefined || address === null ? undefined : addressOf(address)))
+
+  server.handle(RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE, async (): Promise<CloudCodeSignIn> => service.codeSignIn(CODE_ANSWER_MS))
 
   server.handle(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE, async (_ctx, choice: unknown): Promise<Workspace> =>
     service.addCloudWorkspace(cloudWorkspaceChoiceOf(choice)))

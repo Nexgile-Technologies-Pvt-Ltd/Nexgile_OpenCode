@@ -3,24 +3,30 @@
  * The rules are the schema's (`TaskTrigger`), which the platform asks again; the form only says beside the right field what is missing.
  */
 import {
-  ALARM_TOOLS, AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, AUTOMATION_PHASES, AUTOMATION_WORK_ITEM_STATUSES, TASK_TRIGGER_LIMITS, TaskTrigger, TRIGGER_CATALOGUE, WORK_ITEM_TYPES, type TaskTriggerChoiceOf, type TaskTriggerType,
+  ALARM_TOOLS, AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, AUTOMATION_PHASES, AUTOMATION_WORK_ITEM_STATUSES, FIELDS_OF_EVENT, isRepositoryEventType, opsOf, partsOf, REPOSITORY_EVENT_TYPES,
+  REPOSITORY_FILTERS_MAX, TASK_TRIGGER_LIMITS, TaskTrigger, TRIGGER_CATALOGUE, valuesOf, WORK_ITEM_TYPES,
+  type RepositoryEventField, type RepositoryEventType, type RepositoryFilter, type RepositoryFilterOp, type TaskTriggerChoiceOf, type TaskTriggerType, type TriggerSystem,
 } from '@nexgile/platform-client'
 import { invalidPaths } from '../../../shell/errors'
 import { DOCUMENT_KIND_KEYS, SYSTEM_NAMES } from '../../../shell/trigger-names'
 import { ITEM_TYPE_KEYS, STATUS_KEYS } from '../../../specs/items/model'
 
-export type PlaceName = 'projectId' | 'repositoryId' | 'trackerId'
+export type PlaceName = 'projectId' | 'repositoryId' | 'trackerId' | 'roomId'
 
 interface About {
   name: string
   label: string
   hint?: string
 }
-/** Where it listens: one project, repository or tracker of those that the person may open. */
+/** Where it listens: one project, repository, tracker or channel of those that the person may open. */
 export interface PlaceField extends About {
   kind: 'place'
   name: PlaceName
   of: TaskTriggerChoiceOf
+  /** What to do when there is none yet. */
+  none?: string
+  /** AUT-3: the host is chosen first, and only its repositories are offered. */
+  hasHosts?: true
 }
 /** One of what the chosen place has, or all of them (`any`). */
 export interface OneField extends About {
@@ -55,19 +61,44 @@ export interface MinutesField extends About {
 export interface ReleasesField extends About {
   kind: 'releases'
 }
-export type Field = PlaceField | OneField | WordsField | SetField | FlagField | MinutesField | ReleasesField
+/** AUT-3: rows of a field, a comparison and a value. */
+export interface RulesField extends About {
+  kind: 'rules'
+}
+/** AUT-3: only by people who may write to the repository. It is on until somebody switches it off. */
+export interface WritersField extends About {
+  kind: 'writers'
+}
+export type Field = PlaceField | OneField | WordsField | SetField | FlagField | MinutesField | ReleasesField | RulesField | WritersField
 
 const project: PlaceField = { kind: 'place', name: 'projectId', of: 'projects', label: 'cloud.taskStarts.triggers.field.project' }
 const tracker: PlaceField = { kind: 'place', name: 'trackerId', of: 'trackers', label: 'cloud.taskStarts.triggers.field.tracker', hint: 'cloud.taskStarts.triggers.field.trackerHint' }
+const room: PlaceField = { kind: 'place', name: 'roomId', of: 'chat_rooms', label: 'cloud.taskStarts.triggers.field.room', hint: 'cloud.taskStarts.triggers.field.roomHint', none: 'cloud.taskStarts.triggers.noChannel' }
 const words: WordsField = { kind: 'words', name: 'words', label: 'cloud.taskStarts.triggers.field.words', hint: 'cloud.taskStarts.triggers.field.wordsHint' }
 const types: WordsField = { kind: 'words', name: 'types', of: 'ticket_types', in: 'trackerId', label: 'cloud.taskStarts.triggers.field.types', hint: 'cloud.taskStarts.triggers.field.typesHint' }
 const kinds: SetField = { kind: 'set', name: 'kinds', label: 'cloud.taskStarts.triggers.field.kinds', hint: 'cloud.taskStarts.triggers.field.kindsHint', options: AUTOMATION_DOCUMENT_KINDS.map((value) => ({ value, key: DOCUMENT_KIND_KEYS[value] })) }
 const phases: SetField = { kind: 'set', name: 'phases', label: 'cloud.taskStarts.triggers.field.phases', hint: 'cloud.taskStarts.triggers.field.phasesHint', options: AUTOMATION_PHASES.map((value) => ({ value, key: DOCUMENT_KIND_KEYS[value] })) }
 const statuses = AUTOMATION_WORK_ITEM_STATUSES.map((value) => ({ value, key: STATUS_KEYS[value] }))
 const spec: OneField = { kind: 'one', name: 'specId', of: 'specs', in: 'projectId', label: 'cloud.taskStarts.triggers.field.spec', any: 'cloud.taskStarts.triggers.field.specAny' }
+const ofRepository: readonly Field[] = [
+  { kind: 'place', name: 'repositoryId', of: 'repositories', label: 'cloud.taskStarts.triggers.field.repository', none: 'cloud.taskStarts.triggers.noRepository', hasHosts: true },
+  { kind: 'rules', name: 'filters', label: 'cloud.taskStarts.triggers.field.rules' },
+  { kind: 'writers', name: 'requireWriteAccess', label: 'cloud.taskStarts.triggers.field.writers' },
+]
 
 /** The fields of each kind, in the order in which they are asked. A test holds them against the catalogue's `filters`. */
 export const FORMS: Readonly<Record<TaskTriggerType, readonly Field[]>> = {
+  chat_message: [
+    room,
+    { ...words, label: 'cloud.taskStarts.triggers.field.messageWords', hint: 'cloud.taskStarts.triggers.field.messageWordsHint', isNeeded: true },
+    { kind: 'flag', name: 'programs', label: 'cloud.taskStarts.triggers.field.programs', hint: 'cloud.taskStarts.triggers.field.programsHint' },
+    { kind: 'flag', name: 'replies', label: 'cloud.taskStarts.triggers.field.replies' },
+  ],
+  chat_marked: [
+    { ...room, of: 'chat_rooms_marks' },
+    { kind: 'words', name: 'marks', label: 'cloud.taskStarts.triggers.field.marks', hint: 'cloud.taskStarts.triggers.field.marksHint', isNeeded: true, placeholder: ':bug:' },
+    { ...words, hint: 'cloud.taskStarts.triggers.field.markedWordsHint' },
+  ],
   alarm: [
     { ...project, of: 'alarms', label: 'cloud.taskStarts.triggers.field.alarmProject', hint: 'cloud.taskStarts.triggers.field.alarmProjectHint' },
     { kind: 'set', name: 'tools', label: 'cloud.taskStarts.triggers.field.tools', hint: 'cloud.taskStarts.triggers.field.toolsHint', options: ALARM_TOOLS.map((value) => (value === 'own' ? { value, key: 'cloud.taskStarts.triggers.ownTool' } : { value, text: SYSTEM_NAMES[value] })) },
@@ -118,6 +149,46 @@ export const FORMS: Readonly<Record<TaskTriggerType, readonly Field[]>> = {
   phase_approved: [project, phases],
   phase_reopened: [project, phases],
   release_frozen: [project],
+  ...(Object.fromEntries(REPOSITORY_EVENT_TYPES.map((type) => [type, ofRepository])) as Record<RepositoryEventType, readonly Field[]>),
+}
+
+/** The rows that a new form begins with: what is asked for most. Without a value a row narrows nothing. */
+const FIRST_RULES: Readonly<Record<RepositoryEventType, readonly RepositoryFilter[]>> = {
+  pr_opened: [{ field: 'base', op: 'equals', value: '' }],
+  pr_updated: [{ field: 'base', op: 'equals', value: '' }],
+  pr_merged: [{ field: 'base', op: 'equals', value: '' }],
+  pr_draft: [{ field: 'base', op: 'equals', value: '' }],
+  review_given: [{ field: 'result', op: 'one_of', value: '' }],
+  comment_written: [{ field: 'text', op: 'contains', value: '' }],
+  ci_finished: [{ field: 'result', op: 'one_of', value: 'failed' }, { field: 'branch', op: 'equals', value: '' }],
+  release_published: [{ field: 'tag', op: 'starts_with', value: '' }],
+  deployment_finished: [{ field: 'environment', op: 'equals', value: '' }, { field: 'result', op: 'one_of', value: '' }],
+  issue_opened: [{ field: 'labels', op: 'one_of', value: '' }],
+  issue_labeled: [{ field: 'labels', op: 'one_of', value: '' }],
+}
+export const rulesOf = (draft: Draft): readonly RepositoryFilter[] => (draft.values.filters as readonly RepositoryFilter[] | undefined) ?? []
+const isFilled = (rule: RepositoryFilter): boolean => rule.value.trim() !== ''
+/** How a field is compared at first: text by a part of it, a name as a whole. */
+const firstOp = (type: RepositoryEventType, field: RepositoryEventField): RepositoryFilterOp => (valuesOf(type, field) || field === 'labels' ? 'one_of' : field === 'title' || field === 'text' ? 'contains' : 'equals')
+
+/** One more row, about something that no other row asks for where there is such a field. */
+export function withRule(draft: Draft): Draft {
+  if (!isRepositoryEventType(draft.type) || rulesOf(draft).length >= REPOSITORY_FILTERS_MAX) return draft
+  const fields = FIELDS_OF_EVENT[draft.type]
+  const field = fields.find((one) => !rulesOf(draft).some((rule) => rule.field === one)) ?? fields[0]!
+  return withValue(draft, 'filters', [...rulesOf(draft), { field, op: firstOp(draft.type, field), value: '' }])
+}
+/** A row with another field takes a comparison that the field has; a value of the few that a field can have is none of another one. */
+export function changedRule(type: RepositoryEventType, rule: RepositoryFilter, to: Partial<RepositoryFilter>): RepositoryFilter {
+  const next = { ...rule, ...to }
+  if (next.field === rule.field) return next
+  const isFew = valuesOf(type, next.field) !== null || valuesOf(type, rule.field) !== null
+  return { field: next.field, op: opsOf(type, next.field).includes(next.op) && !isFew ? next.op : firstOp(type, next.field), value: isFew ? '' : next.value }
+}
+/** The values of a list, in the order in which the page shows them, whatever was ticked first. */
+export function withOne(rule: RepositoryFilter, all: readonly string[], one: string, isTicked: boolean): RepositoryFilter {
+  const ticked = new Set(partsOf(rule.value).map((part) => part.toLowerCase()))
+  return { ...rule, value: all.filter((value) => (value === one ? isTicked : ticked.has(value))).join(',') }
 }
 
 export interface Releases {
@@ -130,10 +201,13 @@ export interface Draft {
   values: Readonly<Record<string, unknown>>
   /** What stands in a field of words and is none of them yet, by the field's name. */
   typed?: Readonly<Record<string, string>>
+  /** AUT-3: the host of which the repositories are offered. It is no part of the trigger: the repository says it. */
+  system?: TriggerSystem
 }
 
 /** The standards of the schema, such as the quiet minutes, stand in a new form already. */
 export function newDraft(type: TaskTriggerType): Draft {
+  if (isRepositoryEventType(type)) return { type, values: { filters: FIRST_RULES[type], requireWriteAccess: true } }
   return { type, values: FORMS[type].some((field) => field.kind === 'minutes') ? { quietMinutes: String(AUTOMATION_LIMITS.defaultQuietMinutes) } : {} }
 }
 
@@ -147,6 +221,11 @@ export function withValue(draft: Draft, name: string, value: unknown): Draft {
   const values: Record<string, unknown> = { ...draft.values, [name]: value }
   if (draft.values[name] !== value) for (const field of FORMS[draft.type]) if ('in' in field && field.in === name && field.kind === 'one') delete values[field.name]
   return { ...draft, values }
+}
+
+/** Another host has other repositories. */
+export function withSystem(draft: Draft, system: TriggerSystem): Draft {
+  return draft.system === system ? draft : { ...draft, system, values: { ...draft.values, repositoryId: undefined } }
 }
 
 /** The words with some more: each once, whatever its capital letters, and no more than a filter holds. */
@@ -198,6 +277,12 @@ function cleaned(draft: Draft): Record<string, unknown> {
       case 'flag':
         if (value === true) whole[field.name] = true
         break
+      case 'rules':
+        whole[field.name] = rulesOf(draft).filter(isFilled)
+        break
+      case 'writers':
+        whole[field.name] = value !== false
+        break
       case 'minutes':
         // what is no number stays what it is, so that it is told beside the field
         whole[field.name] = /^\s*\d{1,9}\s*$/.test(String(value ?? '')) ? Number(value) : String(value ?? '')
@@ -216,11 +301,21 @@ function cleaned(draft: Draft): Record<string, unknown> {
 
 const problemOf = (field: Field | undefined, isEmpty: boolean): string => {
   if (!field) return 'cloud.taskStarts.triggers.fieldProblem.other'
+  if (field.name === 'roomId') return 'cloud.taskStarts.triggers.fieldProblem.room'
   if (field.kind === 'place') return field.name === 'repositoryId' ? 'cloud.taskStarts.triggers.fieldProblem.repository' : field.name === 'trackerId' ? 'cloud.taskStarts.triggers.fieldProblem.tracker' : 'cloud.taskStarts.triggers.fieldProblem.project'
   if (field.kind === 'minutes') return 'cloud.taskStarts.triggers.fieldProblem.minutes'
   if (isEmpty) return field.kind === 'set' ? 'cloud.taskStarts.triggers.fieldProblem.oneOf' : 'cloud.taskStarts.triggers.fieldProblem.word'
+  if (field.name === 'marks') return 'cloud.taskStarts.triggers.fieldProblem.marks'
   return field.name === 'branches' || field.kind === 'releases' ? 'cloud.taskStarts.triggers.fieldProblem.branch' : 'cloud.taskStarts.triggers.fieldProblem.words'
 }
+
+/** The name of a row among the problems: `filters.2`. Rows without a value are no part of the trigger, so its numbers are not those of the page. */
+export const ruleName = (row: number): string => `filters.${row}`
+function rowOf(draft: Draft, number: unknown): number {
+  const filled = rulesOf(draft).flatMap((rule, row) => (isFilled(rule) ? [row] : []))
+  return filled[Number(number)] ?? 0
+}
+const ruleProblem = (draft: Draft, row: number): string => (rulesOf(draft)[row]?.op === 'pattern' ? 'cloud.taskStarts.triggers.fieldProblem.pattern' : 'cloud.taskStarts.triggers.fieldProblem.rule')
 
 /** The trigger, or what is missing or cannot be used, by the name of its field. */
 export function triggerOf(draft: Draft): { trigger: TaskTrigger; problems: null } | { trigger: null; problems: Readonly<Record<string, string>> } {
@@ -231,6 +326,11 @@ export function triggerOf(draft: Draft): { trigger: TaskTrigger; problems: null 
   const problems: Record<string, string> = {}
   for (const issue of parsed.error.issues) {
     const name = String(issue.path[0] ?? '')
+    if (name === 'filters') {
+      const row = rowOf(draft, issue.path[1])
+      problems[ruleName(row)] ??= ruleProblem(draft, row)
+      continue
+    }
     problems[name] ??= problemOf(fields.find((field) => field.name === name), whole[name] === undefined)
   }
   return { trigger: null, problems }
@@ -238,9 +338,16 @@ export function triggerOf(draft: Draft): { trigger: TaskTrigger; problems: null 
 
 /** What the platform said about a field when it refused: the place is gone, or closed for this person. */
 export function refusedFields(error: unknown, draft: Draft): Readonly<Record<string, string>> | null {
-  const names = invalidPaths(error).flatMap((path) => /(?:^|\.)trigger\.(\w+)/.exec(path)?.[1] ?? [])
-  if (names.length === 0) return null
-  return Object.fromEntries(names.map((name) => {
+  const named = invalidPaths(error).flatMap((path) => {
+    const [, name, number] = /(?:^|\.)trigger\.(\w+)(?:\.(\d+))?/.exec(path) ?? []
+    return name ? [{ name, number }] : []
+  })
+  if (named.length === 0) return null
+  return Object.fromEntries(named.map(({ name, number }) => {
+    if (name === 'filters') {
+      const row = rowOf(draft, number)
+      return [ruleName(row), ruleProblem(draft, row)]
+    }
     const field = fieldsOf(draft).find((one) => one.name === name)
     return [name, field?.kind === 'place' || field?.kind === 'one' ? 'cloud.taskStarts.triggers.fieldProblem.notOpen' : problemOf(field, false)]
   }))

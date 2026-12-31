@@ -7,12 +7,14 @@
  * read a message twice: that is better than never. While the database is away, the program that has sent a message knows its number, and keeps it until it is back.
  */
 import { ChannelProblem, type Channel, GIVE_UP_MS, type Message, NEVER, problemOf, sendOnce, waitAfter, wordOf } from '../chat/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { openSecret, SecretUnreadable } from '../secrets/index.ts'
 import { addTrouble, type AreaTx, delayChannelMessage, endChannelMessage, getChannelPerson, getPersonInArea, isAway, noteChannelState, takeChannelMessage, type ChannelMessageRow, type Store } from '../store/index.ts'
 import { hasRole } from './links.ts'
+import { say } from './words.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -26,6 +28,8 @@ export type FileOf = (areaId: string, personId: string, ref: string) => Promise<
 
 export interface OutboxDeps {
   store: Store
+  /** What may leave the Runtime for a chat program, by the class of its case. Left out: nothing has a class here. */
+  classes?: Pick<ClassDesk, 'mayStandIn'>
   clock: Clock
   keys: RuntimeKeys
   log: { warn(event: string, details: Record<string, string | number | null>): void }
@@ -51,7 +55,12 @@ export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelO
     return true
   }
   try {
-    const message = JSON.parse(openSecret(keys, ['channel_message', areaId, row.id], row.sealed)) as Message
+    const written = JSON.parse(openSecret(keys, ['channel_message', areaId, row.id], row.sealed)) as Message
+    const message = await asItMayGo(deps, areaId, row, written)
+    if (message === null) {
+      await end({ result: 'class' })
+      return true
+    }
     const outsideId = await sendOnce(channel, row, message, async (ref) => {
       const found = personId === null ? null : await fileOf(areaId, personId, ref)
       if (!found) throw new ChannelProblem('refused', 'file_is_gone')
@@ -69,6 +78,20 @@ export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelO
     await failed(deps, areaId, row, channel.title, error)
   }
   return true
+}
+
+/** The class of a case can have gone up since the message was written. Then it only says where to read it. Null: a file, of which nothing is said. */
+async function asItMayGo({ store, classes }: OutboxDeps, areaId: string, { kind, channelPersonId }: ChannelMessageRow, message: Message): Promise<Message | null> {
+  const { ofCase, ...rest } = message
+  if (ofCase === undefined || !classes) return rest
+  const { may, language } = await store.inArea(areaId, async (tx) => {
+    const reader = channelPersonId === null ? null : await getChannelPerson(tx, channelPersonId)
+    const roles = reader?.personId ? ((await getPersonInArea(tx, reader.personId))?.roles ?? []) : []
+    return { may: await classes.mayStandIn(tx, ofCase.id, kind, ofCase.toAll ? null : roles), language: reader?.language ?? 'en' }
+  }, 'channels.class')
+  if (may) return rest
+  const links = message.buttons?.filter((button) => 'link' in button) ?? []
+  return message.file ? null : { text: say(language, 'only_in_console'), ...(links.length > 0 && { buttons: links }), ...(message.isOnlyThere && { isOnlyThere: true }) }
 }
 
 /** Does it again and again while the database is away. Nobody else can take the message in that time, and nobody else knows its number. */

@@ -95,6 +95,9 @@ describe('the words', () => {
     expect(words({ ...elsewhere, count: 9, others: 2 })).toEqual({ title: '9 places still say what was changed here', text: 'REQ-PRL-002 says “21 days” now. Not so yet: REQ-PRL-011, the design “Premium reminders”, and REQ-LET-001. The same is so for 2 more changes.' })
     expect(words({ ...ALERTS.source_changed, count: 4 }).title).toBe('4 sources of this page have changed')
     expect(words({ ...ALERTS.design_behind, source: { documentId: ID(2), kind: 'bugfix', versionId: null } }).text).toContain('The bug description was changed')
+    const ofFeature = { ...ALERTS.design_behind, source: { documentId: ID(2), kind: 'feature' as const, name: 'saved-basket', versionId: ID(3) } }
+    expect(PageAlert.safeParse(ofFeature).success).toBe(true)
+    expect(words(ofFeature, 'system_design').text).toBe('The requirements were changed on Dec 20, 2026, after the design was written.')
     const finished = { ...ALERTS.design_behind, because: 'finished_specs' as const, source: null, spec: { title: 'Gift cards', slug: 'gift-cards' } }
     expect(words(finished, 'system_design').text).toBe('It is older than the finished spec “Gift cards”.')
     expect(words({ ...finished, count: 3 }, 'system_design').text).toBe('It is older than the finished spec “Gift cards” and 2 more.')

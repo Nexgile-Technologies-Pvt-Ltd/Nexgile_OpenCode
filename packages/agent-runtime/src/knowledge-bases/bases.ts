@@ -20,6 +20,7 @@ import {
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
+import { fieldWithoutDays, saidOfDays } from './days.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
 import { type Asker, type BaseRights, isFromThere, mayMake, mayRead, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
@@ -93,6 +94,10 @@ export interface GivenDocument {
   address?: string | null
   /** When it was changed where it comes from. */
   changedOn?: Date
+  /** When it was made there. Left out: what its file says of itself, else as it is now. */
+  madeOn?: Date
+  /** When the file was last changed on the computer that it comes from. It counts only when neither `changedOn` nor the file itself says when the document was changed. */
+  fileChangedOn?: Date
   /** `all`: whoever may search in the base. Left out: as they are now. */
   readers?: readonly string[] | 'all'
   /** What stands in it, in Markdown. */
@@ -189,12 +194,15 @@ export class KnowledgeBases {
     return rows.filter(({ id }) => !this.indexOf(areaId, id)?.index)
   }
 
-  async get(areaId: string, asker: Asker, id: string): Promise<BaseView> {
+  /** `withoutDays`: the field by whose day the documents should count, when none of them has one in the newest version. For whoever changes the base. */
+  async get(areaId: string, asker: Asker, id: string): Promise<BaseView & { withoutDays: string | null }> {
     const users = await this.parts.usersOf(areaId)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
       const rows = await listBases(tx, [id])
-      return viewOf(await this.asSeen(tx, rows[0]!, may, asker), may, users, await listWorse(tx, [id]), await slowBases(tx, this.inDatabase(areaId, rows)), await countReadBefore(tx, may.change ? rows : []), this.indexOf(areaId, id))
+      const newest = may.change ? await getVersion(tx, id, rows[0]!.latest) : null
+      const view = viewOf(await this.asSeen(tx, rows[0]!, may, asker), may, users, await listWorse(tx, [id]), await slowBases(tx, this.inDatabase(areaId, rows)), await countReadBefore(tx, may.change ? rows : []), this.indexOf(areaId, id))
+      return { ...view, withoutDays: newest && (await fieldWithoutDays(tx, rows[0]!, newest)) }
     }, 'bases.get')
   }
 
@@ -311,19 +319,19 @@ export class KnowledgeBases {
         if (owned) throw new BaseRefused('from_source', `A source of this knowledge base brings the document "${owned[0]}", and would write over your text. Change it where it comes from, or take it out here first.`)
         const last = await lastOf(tx, base, comes.map(({ key }) => key))
         const known = new Set<string>()
-        const items = comes.map(({ key, text, title, changedOn, readers = null, file: given, address, fields }): NewItem => {
+        const items = comes.map(({ key, text, title, changedOn, madeOn, fileChangedOn, readers = null, file: given, address, fields }): NewItem => {
           const before = last.get(key)
           const said = { address: address === undefined ? (before?.address ?? null) : address, fields: fields ?? before?.fields ?? {} }
           if (given === null) {
             // the same text once more, about which something else is known now
             if (!before?.file) throw new BaseRefused('bad_file', before ? `The file of the document "${key}" is not here any more. Send it once more.` : `There is no document "${key}" in this knowledge base yet, so say what stands in it: send a text or a file.`)
             known.add(before.file)
-            return { what: 'put', name: key, title: title ?? before.title, changedOn: changedOn ?? before.changedOn, source: before.source, about: before.about, kept: before.kept, readers, file: before.file, ...said }
+            return { what: 'put', name: key, title: title ?? before.title, changedOn: changedOn ?? before.changedOn, madeOn: madeOn ?? before.madeOn, fileChangedOn: before.fileChangedOn, source: before.source, about: before.about, kept: before.kept, readers, file: before.file, ...said }
           }
           // a file says itself what it is called, once it is read
           const called = title ?? (text === undefined ? null : splitHead(new TextEncoder().encode(text)).title ?? before?.title ?? key)
           // the next run of the same package still replaces what a person has put right
-          return { what: 'put', name: key, title: called, changedOn: changedOn ?? null, source: null, kept: before?.kept ? { package: before.kept.package } : null, readers, file: given, ...said }
+          return { what: 'put', name: key, title: called, changedOn: changedOn ?? null, madeOn: madeOn ?? null, fileChangedOn: fileChangedOn ?? null, source: null, kept: before?.kept ? { package: before.kept.package } : null, readers, file: given, ...said }
         })
         const number = await addChange(tx, base.id, madeByOf(asker), [...items, ...remove.map((name): NewItem => ({ what: 'remove', name }))], clock.now(), known)
         if (number === null) throw new BaseRefused('bad_file', 'One of these files belongs to something else by now, or its time is over. Send it again.')
@@ -741,7 +749,7 @@ export class KnowledgeBases {
         await letAnswer(tx, id, next.number, at, holds ? { by: asker.id, at, note: null, until: version.approvedUntil! } : null)
       }
       await tellBaseOwners(tx, at)
-      await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(madeByOf(asker)), details: { ...ofVersion(base, next), change: null, answers } })
+      await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(madeByOf(asker)), details: { ...ofVersion(base, next), ...(await saidOfDays(tx, base, next)), change: null, answers } })
       return this.versionNow(tx, base, asker, next.number)
     }, 'bases.back')
     this.parts.ring()

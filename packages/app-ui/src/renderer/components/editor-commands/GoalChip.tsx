@@ -5,6 +5,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useSetAtom } from 'jotai'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -59,7 +60,7 @@ export function goalFigures(goal: SessionGoalReport, t: TFunction): string {
   return [
     isLiveGoal(goal) ? t('editorCommands.goal.runningFor', { elapsed }) : t('editorCommands.goal.took', { elapsed }),
     t('editorCommands.goal.turnsChecked', { count: goal.evaluations ?? 0 }),
-    ...(goal.tokensSpent !== undefined ? [t('editorCommands.goal.tokensSpent', { tokens: goal.tokensSpent.toLocaleString() })] : []),
+    ...(goal.tokensSpent !== undefined ? [t('editorCommands.goal.tokensSpent', { tokens: goal.tokensSpent.toLocaleString(shownLocale()) })] : []),
   ].join(' · ')
 }
 

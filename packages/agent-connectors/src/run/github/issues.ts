@@ -2,10 +2,10 @@ import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import { type ChoicesOf, eachOnce, MOST_CHOICES, withinOne } from '../choices.ts'
-import { attemptAt, CLOCKS_MS, isSameText, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import { type FieldType, type RecordField, seenFields, writtenFields } from '../fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
-import { type Asks, commentFrom, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, madeSince, MOST_PAGES, named, nameOf, nodesIn, noteLast, numberIn, ownLogin, PAGE, pagesOf, personFor, refIn, type Repo, REPO_PATH, repoIn, repoOf, since, textOf, textsIn, titleOf, wordOf } from './common.ts'
+import { type Asks, commentFrom, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, madeSince, MOST_PAGES, named, nameOf, namesIn, nodesIn, noteLast, numberIn, ownLogin, PAGE, pagesOf, personFor, refIn, type Repo, REPO_PATH, repoIn, repoOf, since, textOf, textsIn, titleOf, wordOf } from './common.ts'
 import { mergeLabelIn, noMergeLabels, noOrders } from './guard.ts'
 import { inPlaceOf, ownServer, part } from './server.ts'
 
@@ -135,7 +135,7 @@ interface There {
   /** Null: the account is a program, and GitHub does not say it. */
   role: string | null
   labels: string[]
-  milestones: Array<{ number: number; title: string }>
+  milestones: Array<{ number: Json; title: string }>
   kinds: string[]
   statuses: string[]
   fields: RecordField[]
@@ -151,11 +151,11 @@ const FIELDS_THERE = `query ($owner: String!, $name: String!) { repository(owner
 const FIELD_TYPES: Readonly<Record<string, FieldType>> = { IssueFieldText: 'text', IssueFieldNumber: 'decimal', IssueFieldDate: 'date', IssueFieldSingleSelect: 'choice', IssueFieldMultiSelect: 'choices' }
 function fieldFrom(one: JsonObject): RecordField[] {
   const type = FIELD_TYPES[String(one.__typename)]
-  if (!type) return []
-  const id = String(one.fullDatabaseId)
+  const id = textOrNull(one.fullDatabaseId)
+  if (!type || id === null) return []
   return [{
-    name: `field_${id}`, key: id, title: String(one.name), type, ...(isText(one.description) && { about: one.description }),
-    ...(one.options !== undefined && { choices: list<JsonObject>(one.options).map(({ name }) => ({ value: String(name), title: String(name) })) }),
+    name: `field_${id}`, key: id, title: isText(one.name) ? one.name : `field_${id}`, type, ...(isText(one.description) && { about: one.description }),
+    ...(one.options !== undefined && { choices: namesIn(list<JsonObject>(one.options)).map((name) => ({ value: name, title: name })) }),
   }]
 }
 
@@ -165,16 +165,16 @@ async function thereIn(parts: Asks, repo: Repo): Promise<There> {
   const labels: string[] = []
   for (let after: Json = null; ; ) {
     const one = (await graph(parts, THERE, { ...repo, after })).repository as JsonObject
-    labels.push(...nodesIn(one.labels).map(({ name }) => String(name)))
+    labels.push(...namesIn(nodesIn(one.labels)))
     const { hasNextPage, endCursor } = (one.labels as JsonObject | null)?.pageInfo as { hasNextPage: boolean; endCursor: string } ?? { hasNextPage: false }
     if (hasNextPage && endCursor !== after) {
       after = endCursor
       continue
     }
     return {
-      repo: String(one.nameWithOwner), about: isText(one.description) ? one.description : null, branch: wordOf(one.defaultBranchRef), isPrivate: one.isPrivate === true, hasIssues: one.hasIssuesEnabled === true,
-      role: isText(one.viewerPermission) ? one.viewerPermission : null, labels, milestones: nodesIn(one.milestones).map(({ number, title }) => ({ number: Number(number), title: String(title) })),
-      kinds: nodesIn(one.issueTypes).filter(({ isEnabled }) => isEnabled !== false).map(({ name }) => String(name)), statuses: nodesIn(one.planningStatuses).map(({ name }) => String(name)), fields: fieldsIn(one),
+      repo: isText(one.nameWithOwner) ? one.nameWithOwner : nameOf(repo), about: isText(one.description) ? one.description : null, branch: wordOf(one.defaultBranchRef), isPrivate: one.isPrivate === true, hasIssues: one.hasIssuesEnabled === true,
+      role: isText(one.viewerPermission) ? one.viewerPermission : null, labels, milestones: nodesIn(one.milestones).flatMap(({ number, title }) => (isText(title) ? [{ number: number ?? null, title }] : [])),
+      kinds: namesIn(nodesIn(one.issueTypes).filter(({ isEnabled }) => isEnabled !== false)), statuses: namesIn(nodesIn(one.planningStatuses)), fields: fieldsIn(one),
     }
   }
 }
@@ -235,7 +235,7 @@ export const FIELDS: FieldReader = {
 /** What a repository has for its issues. The repository itself comes first: each has other labels. */
 const inRepo = (names: (there: There) => readonly string[]): ChoicesOf[string] => async (parts) => eachOnce(names(await thereIn(parts, repoOf(withinOne(parts, 'repo')))).map((name) => ({ name })))
 export const CHOICES: ChoicesOf = {
-  repo: async ({ ask }) => (await reposOf({ ask }, MOST_CHOICES, ({ archived }) => archived !== true)).map((one) => ({ value: String(one.full_name), title: String(one.full_name), ...(isText(one.description) && { about: one.description }) })),
+  repo: async ({ ask }) => (await reposOf({ ask }, MOST_CHOICES, ({ archived }) => archived !== true)).flatMap((one) => (isText(one.full_name) ? [{ value: one.full_name, title: one.full_name, ...(isText(one.description) && { about: one.description }) }] : [])),
   kind: inRepo(({ kinds }) => kinds),
   status: inRepo(({ statuses }) => statuses),
   label: inRepo(({ labels }) => labels),
@@ -286,7 +286,7 @@ export async function setBy(parts: Asks, input: JsonObject, repo: Repo, before: 
   }
   if (input.milestone !== undefined) {
     const title = isText(input.milestone) ? chosen(input.milestone, there.milestones.map((one) => one.title), 'milestone', there.repo) : null
-    body.milestone = title === null ? null : there.milestones.find((one) => one.title === title)!.number
+    body.milestone = title === null ? null : inAnswer(there.milestones.find((one) => one.title === title)!.number, `the number of the milestone "${title}"`)
   }
   if (input.kind !== undefined) body.type = isText(input.kind) ? chosen(input.kind, there.kinds, 'kind', there.repo) : null
   if (isText(input.status)) body.status = chosen(input.status, there.statuses, 'status', there.repo)
@@ -366,10 +366,10 @@ const changeIssue: AppFunction = async ({ input, run, ask, note, fields }) => {
   const { body: set, gone } = await setBy({ ask }, input, repo, before)
   const body = { ...plainChange(input, before), ...set }
   if (Object.keys(body).length > 0) {
-    const { value } = await ask({ method: 'PATCH', path: ISSUE_PATH, body: '${input.body}' }, { ...repo, issue: before.number!, body })
+    const { value } = await ask({ method: 'PATCH', path: ISSUE_PATH, body: '${input.body}' }, { ...repo, issue: inAnswer(before.number, 'the number of the issue'), body })
     tellLeftOut(note, set, value as JsonObject)
   }
-  for (const id of gone) await ask({ method: 'DELETE', path: `${ISSUE_PATH}/issue-field-values/{id}` }, { ...repo, issue: before.number!, id }, { takes: [404] })
+  for (const id of gone) await ask({ method: 'DELETE', path: `${ISSUE_PATH}/issue-field-values/{id}` }, { ...repo, issue: inAnswer(before.number, 'the number of the issue'), id }, { takes: [404] })
   return {}
 }
 const changedIssue: AppFunction = async ({ input, ask, fields }) => {
@@ -443,13 +443,13 @@ const writeComment: AppFunction = async ({ input, ask, writeDown }) => {
   const [repo, issue, text] = [repoOf(input.repo), numberIn(input, 'issue'), noOrders(textOf(input.text))]
   await noteLast({ ask, writeDown }, `${REPO_PATH}/issues/comments`, repo, 'id')
   const { value } = await ask({ method: 'POST', path: `${ISSUE_PATH}/comments`, body: { body: '${input.text}' } }, { ...repo, issue, text })
-  return { repo: nameOf(repo), comment: String((value as JsonObject).id), link: (value as JsonObject).html_url! }
+  return { repo: nameOf(repo), comment: textOrNull((value as JsonObject).id), link: (value as JsonObject).html_url! }
 }
 const commented: AppFunction = async ({ input, run, ask, known }) => {
   const from = Date.parse(attemptAt(run)) - CLOCKS_MS
   const [repo, me] = [repoOf(input.repo), await ownLogin({ ask })]
   const all = await pagesOf((page) => ask({ method: 'GET', path: `${ISSUE_PATH}/comments`, query: { since: new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z'), per_page: PAGE, page } }, { ...repo, issue: numberIn(input, 'issue') }), { most: 100 * PAGE })
-  return { found: all.filter(isAfter({ known, run }, 'id')).filter((one) => isSamePerson(loginOf(one.user), me) && isSameText('text', textOf(String(input.text)), one.body)).map((one) => ({ repo: nameOf(repo), comment: String(one.id), link: one.html_url! })) }
+  return { found: all.filter(isAfter({ known, run }, 'id')).filter((one) => isSamePerson(loginOf(one.user), me) && isSameText('text', textOf(String(input.text)), one.body)).map((one) => ({ repo: nameOf(repo), comment: textOrNull(one.id), link: one.html_url! })) }
 }
 const deleteComment: AppFunction = async ({ input, ask }) => {
   await ask({ method: 'DELETE', path: `${REPO_PATH}/issues/comments/{comment}` }, { ...repoOf(input.repo), comment: commentOf(input) })

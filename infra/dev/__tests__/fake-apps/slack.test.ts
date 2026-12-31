@@ -384,6 +384,53 @@ describe('files', () => {
   })
 })
 
+describe('emoji and other programs', () => {
+  it('an emoji of a person is told to an app that asked for it, and stands on the message until it is taken back', async () => {
+    const { ts } = (await say({ channel: 'finance', text: 'The total is wrong', mention: false })) as { ts: string }
+    app.seen.length = 0
+    // the app has not asked for the event
+    expect(await apps.do('slack', 'react', { person: 'mia', channel: 'finance', ts, reaction: ':bug:' })).toMatchObject({ sent: false })
+    await apps.do('slack', 'app', { events: ['reaction_added'], scopes: ['reactions:read', 'channels:history', 'groups:history'] })
+    expect(await apps.do('slack', 'react', { person: 'adam', channel: 'finance', ts, reaction: 'bug' })).toMatchObject({ sent: true })
+    const id = channel('finance').id
+    expect(events()[0].event).toMatchObject({ type: 'reaction_added', user: user('adam'), reaction: 'bug', item_user: user('mia'), item: { type: 'message', channel: id, ts } })
+    const shown = async () => (await get('conversations.replies', { channel: id, ts })).body.messages[0].reactions
+    expect(await shown()).toEqual([{ name: 'bug', users: [user('mia'), user('adam')], count: 2 }])
+    await expect(apps.do('slack', 'react', { person: 'adam', channel: 'finance', ts, reaction: 'bug' })).rejects.toThrow('has already reacted so')
+    for (const person of ['mia', 'adam']) await apps.do('slack', 'react', { person, channel: 'finance', ts, reaction: 'bug', remove: true })
+    expect(await shown()).toBeUndefined()
+    await expect(apps.do('slack', 'react', { person: 'mia', channel: 'finance', ts: '1.0', reaction: 'bug' })).rejects.toThrow('there is no message')
+  })
+  it('of many people some are named, and all are counted', async () => {
+    const { ts } = (await say({ channel: 'finance', text: 'Who comes?', mention: false })) as { ts: string }
+    for (let i = 0; i < 52; i++) {
+      await apps.do('slack', 'person', { key: `many${i}`, name: `Many ${i}` })
+      await apps.do('slack', 'join', { person: `many${i}`, channel: 'finance' })
+      await apps.do('slack', 'react', { person: `many${i}`, channel: 'finance', ts, reaction: 'wave' })
+    }
+    const [wave] = (await get('conversations.replies', { channel: channel('finance').id, ts })).body.messages[0].reactions
+    expect([wave.users.length, wave.count]).toEqual([50, 52])
+  })
+  it('another program writes, as a bot with a name of its own', async () => {
+    const attachments = [{ title: 'TypeError', text: 'x is undefined' }]
+    app.seen.length = 0
+    expect(await apps.do('slack', 'program', { name: 'Shop errors', channel: 'finance', attachments })).toMatchObject({ sent: true })
+    const said = events()[0].event
+    expect(said).toMatchObject({ type: 'message', subtype: 'bot_message', username: 'Shop errors', text: '', attachments })
+    expect(said.bot_id).toMatch(/^B/)
+    expect(said.user).toBeUndefined()
+    expect((await get('conversations.history', { channel: channel('finance').id })).body.messages[0]).toMatchObject({ subtype: 'bot_message', username: 'Shop errors', attachments })
+  })
+  it('whoever leaves a channel is no member of it, and its channels are only those in which they are', async () => {
+    const names = async () => (await get('users.conversations', { user: user('mia'), types: 'public_channel,private_channel' })).body.channels.map((one: { name: string }) => one.name)
+    expect(await names()).toContain('finance')
+    await apps.do('slack', 'join', { person: 'mia', channel: 'finance', leave: true })
+    expect(await names()).not.toContain('finance')
+    await apps.do('slack', 'join', { person: 'mia', channel: 'finance' })
+    expect(await names()).toContain('finance')
+  })
+})
+
 describe('buttons, commands and the Home tab', () => {
   const blocks = [{ type: 'section', text: { type: 'mrkdwn', text: 'Refund 120 EUR?' } }, { type: 'actions', elements: [{ type: 'button', action_id: 'yes', style: 'primary', text: { type: 'plain_text', text: 'Yes' }, value: 'case-1' }] }]
   const payload = () => JSON.parse(new URLSearchParams(app.seen.at(-1)!.text).get('payload')!)

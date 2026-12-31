@@ -12,11 +12,12 @@ import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { setHostClock } from '@nexgile/ui/host-clock'
+import { isInEnglish } from './languages/AppLanguage'
+import { startLanguage } from './languages/app-language'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
-import LanguageDetector from 'i18next-browser-languagedetector'
 import { appStringsOptions } from './app-strings'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { formatNumber } from './format'
@@ -26,6 +27,8 @@ import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './brow
 import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
+import { matchShellRoute } from './shell/router'
+import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
 import { startSpecsCode } from './shell/routes'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
@@ -47,7 +50,8 @@ import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
 // Before any rendering, as the desktop entry does. The build loads the shared app's strings later (app-strings.ts)
-const i18n = setupI18n([LanguageDetector, initReactI18next], appStringsOptions(() => i18n, message => webLogger.error(message)))
+// EVR-5: it starts in English, and `languages/` changes it for whoever reads another language
+const i18n = setupI18n([initReactI18next], appStringsOptions(() => i18n, message => webLogger.error(message)))
 // WEB-12: `<html lang>` follows the app's language from here on
 installHtmlLang(i18n)
 // WEB-12: right after i18n, so the unsupported page has its words
@@ -109,8 +113,12 @@ if (!showsUnsupportedPage(missing, continuedAnyway())) startSpecsCode(window.loc
 else webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))
 
-ReactDOM.createRoot(root).render(
+const show = () => ReactDOM.createRoot(root).render(
   <BrowserSupportGate missing={missing} onContinue={continueAnyway}>
     <ShellApp />
   </BrowserSupportGate>,
 )
+const first = matchShellRoute(window.location.pathname)
+const words = startLanguage(isInEnglish(first, SHELL_ROUTES.find(({ name }) => name === first.name)?.area))
+if (words) void words.finally(show)
+else show()

@@ -110,6 +110,28 @@ test('three cells of a budget are changed, stand there with before and now, and 
   await looksRight(page)
 })
 
+test('rows that were added go out again with one press, and a second press takes nothing else', async ({ page, context, bench }) => {
+  test.setTimeout(120_000)
+  const LIST = 'Payments 2027.xlsx'
+  await open(page, bench, context, 'add-rows')
+  await expect(main(page).getByRole('region', { name: 'Add rows to a table in Excel', exact: true })).toContainText('“Take added rows out of a table again” takes it back.')
+  // the form begins with the row of the example. A second one gets a cell of its own
+  await form(page).getByRole('button', { name: 'Add one to “Rows”' }).click()
+  const second = form(page).getByRole('group', { name: 'Rows 2', exact: true })
+  if ((await second.getByLabel(/^Column/).count()) === 0) await second.getByRole('button', { name: 'Add one to “Cells”' }).click()
+  const added = await press(page, { Workbook: LIST, Column: ['Invoice', 'Amount', 'Paid on', 'Invoice'], 'Text \\(': ['4711', '', '', '4712'] })
+  await expect(added).toHaveAttribute('data-state', 'done')
+  await added.getByRole('link', { name: 'Take added rows out of a table again' }).click()
+  await expect(form(page).getByLabel(/^Workbook/)).toHaveValue(LIST)
+  const away = await press(page, {})
+  await expect(away).toHaveAttribute('data-state', 'done')
+  await looksRight(page)
+  // they are gone by now, so there is nothing to take out a second time
+  const late = await press(page, {})
+  await expect(late).toHaveAttribute('data-state', 'failed')
+  await expect(late).toContainText('or has taken them out: rows 3, 4. So all of them stay.')
+})
+
 test('a sheet for the next month is made, sorted, drawn, shared and deleted again, and before it goes a person sees what is on it', async ({ page, context, bench }) => {
   test.setTimeout(120_000)
   await open(page, bench, context, 'read-cells')

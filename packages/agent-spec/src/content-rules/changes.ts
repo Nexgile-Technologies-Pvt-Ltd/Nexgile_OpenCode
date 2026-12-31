@@ -1,4 +1,5 @@
 /** What is different between two versions of an organisation's rules, line by line, for whoever has to approve one. */
+import { INFORMATION_CLASSES } from '../classes/index.ts'
 import { onlyTopicsOf, senseRuleOf, type WrittenOnlyTopics } from './fit.ts'
 import { judgedRulesOf, QUESTION_SETS, USUAL_JUDGED_PLACES } from './judged/format.ts'
 import type { OrganizationRules } from './rules.ts'
@@ -7,12 +8,12 @@ import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, KINDS_FOR_PEOPLE, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'clouds', 'cloud_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'class_unmarked', 'class_connection', 'class_label', 'class_system', 'class_nowhere', 'class_role', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'clouds', 'cloud_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
   part: RulesPart
-  /** The kind of data, the mark, the subject, or the name that somebody gave a rule, a topic, a server or a model. Of a ready set: its id, and with an answer or a question the rule behind it, `gdpr/special`. Of a severity: its word. */
+  /** The kind of data, the mark, the subject, or the name that somebody gave a rule, a topic, a server or a model. Of a ready set: its id, and with an answer or a question the rule behind it, `gdpr/special`. Of a severity: its word. Of a class: its id, with the connection, label, system or role behind it, `protected/own-au`. */
   what?: string
   place?: ContentPlace
   level?: HarmLevel
@@ -86,6 +87,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   changesOfFit(a, b, line, changes)
   changesOfSeverity(a.severity, b.severity, line)
   changesOfJudged(a.judged, b.judged, line, changes)
+  changesOfClasses(a.classes, b.classes, line)
 
   const ids = [...new Set([...Object.keys(before.checks ?? {}), ...Object.keys(after.checks ?? {})])]
   for (const what of ids) {
@@ -129,6 +131,22 @@ function changesOfSeverity(before: Content['severity'], after: Content['severity
   for (const what of SEVERITIES) line({ part: 'severity_then', what }, before?.then?.[what], after?.then?.[what])
   line({ part: 'severity_asks' }, before?.asks, after?.asks)
   for (const what of new Set([...Object.keys(before?.of ?? {}), ...Object.keys(after?.of ?? {})] as Array<keyof NonNullable<NonNullable<Content['severity']>['of']>>)) line({ part: 'severity_of', what }, before?.of?.[what], after?.of?.[what])
+}
+/** Which models read a class such as PROTECTED, where it goes, and who sees it (GRD-3). */
+function changesOfClasses(before: Content['classes'], after: Content['classes'], line: Line): void {
+  line({ part: 'class_unmarked' }, before?.unmarked, after?.unmarked)
+  for (const from of INFORMATION_CLASSES) {
+    const [was, is] = [before, after].map((rules) => rules?.rules.find((rule) => rule.from === from))
+    const names = (part: RulesPart, old: readonly string[] = [], now: readonly string[] = []): void => {
+      for (const what of new Set([...old, ...now])) line({ part, what: `${from}/${what}` }, old.includes(what) ? 'yes' : null, now.includes(what) ? 'yes' : null)
+    }
+    names('class_connection', was?.models?.connections, is?.models?.connections)
+    names('class_label', was?.models?.labels, is?.models?.labels)
+    // an empty list is a word of its own: it goes to no system
+    line({ part: 'class_nowhere', what: from }, was?.systems?.length === 0 ? 'yes' : null, is?.systems?.length === 0 ? 'yes' : null)
+    names('class_system', was?.systems, is?.systems)
+    names('class_role', was?.roles, is?.roles)
+  }
 }
 /** What a model judges (GRD-4). */
 function changesOfJudged(before: Content['judged'], after: Content['judged'], line: Line, changes: RulesChange[]): void {

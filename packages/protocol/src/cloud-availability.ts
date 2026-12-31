@@ -230,9 +230,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:storeAttachment': { host: 'runner', status: 'available', minRole: 'editor', rights: [['cowork.threads.start', 'cowork.files.change']], kind: 'invoke', note: 'Stores an attachment in the session\'s folder.' },
   'file:generateThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Draws a thumbnail of bytes the tab sends.' },
   'file:officePreview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
-  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', rights: [['cowork.files.change', 'cowork.threads.start']], kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer).' },
-  'file:importTransfer': { host: 'runner', status: 'available', minRole: 'editor', rights: [['cowork.threads.start', 'cowork.files.change']], kind: 'invoke', note: 'A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting.' },
+  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', rights: [['cowork.files.change', 'cowork.threads.start']], kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/, or to a folder of the workspace that the person chose (SHW-8), and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer).' },
+  'file:importTransfer': { host: 'runner', status: 'available', minRole: 'editor', rights: [['cowork.threads.start', 'cowork.files.change']], kind: 'invoke', note: 'A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<transfer id>/ or, without overwriting, to a folder of the workspace that the person chose (SHW-8), checks its SHA-256 and claims the transfer (WEB-14). Asked again, it answers the same. Two transfers at a time, eight waiting.' },
   'file:exportTransfer': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace\'s folders (runner override).' },
+  'file:transferRoom': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'How much the workspace\'s disk still takes, and the largest file, which the page says before it sends one (SHW-8).' },
   'file:grantHtmlPreviewFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'A folder grant for the desktop\'s own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09).' },
 
   // fs (2): Folder search and listing, confined like file:*.
@@ -394,6 +395,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'settings:setSubagentModel': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'settings:getHookModel': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'settings:setHookModel': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace.' },
+  'settings:getCodeCompletion': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Suggestions while somebody types (`cloud.code_completion`): the settings, the model that is asked and what the caller used today.' },
+  'settings:setCodeCompletion': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace (`cloud.code_completion`).' },
   'settings:getIntentDetection': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'settings:setIntentDetection': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'settings:getDelegationAutoApprovals': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -769,13 +772,19 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'tools:setComputerUseSettings': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member: what agents may use without asking on the workspace\'s screen.' },
   'tools:getComputerUseStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has a screen that agents can use, and why not.' },
 
-  // memory (6): Project memory.
+  // memory (12): Project memory, and the look through its notes.
   'memory:getOverview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'memory:setSettings': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'The memory mode applies to every member\'s sessions.' },
   'memory:deleteEntry': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: SAME },
   'memory:getProject': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'memory:updateEntry': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: SAME },
   'memory:clearProject': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: SAME },
+  'memory:getTidy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Behind `cloud.memory_tidy`; the desktop app has it without a switch.' },
+  'memory:lookTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above. It may ask the small model, for the person who looks.' },
+  'memory:answerTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above: joins, deletes or corrects notes, or keeps them as they are.' },
+  'memory:undoTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above.' },
+  'memory:setTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above: the weekly look, the model, and lines of an index that lead to nothing.' },
+  'memory:tidyChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // caching (4): Prompt caching and the 1M context window.
   'caching:getExtendedPromptCache': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A setting for every member.' },
@@ -827,11 +836,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'chatContext:checkFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'chatContext:names': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
-  // codebaseIndex (4): The hosted code index of each connected repository (SAG-07) and who calls an API in its files (IMP-4), for platform-api only.
+  // codebaseIndex (6): The hosted code index of each connected repository (SAG-07), who calls an API in its files (IMP-4), and the index as a file that platform-api keeps (WIS-1), for platform-api only.
   'codebaseIndex:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: each connected repository\'s code index (state, files, commit), from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:refresh': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: moves a repository\'s code index to a pushed commit of its default branch, or rebuilds it, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: searches a repository\'s code index for agent jobs, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:apiCalls': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-4: who calls the routes of an API in a repository\'s files, as names, files and lines, from platform-api\'s code-index service (runner only).' },
+  'codebaseIndex:pack': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'WIS-1: makes a repository\'s code index, or its code graph, into one file for platform-api\'s code-index service, and says how far that is (runner only).' },
+  'codebaseIndex:packRead': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'WIS-1: a piece of that file, for platform-api\'s code-index service (runner only).' },
 
   // codeGraph (6): What uses a piece of code or data (DBR-4), what a change reaches (IMP-1), tables that look like settings (DBR-2), where feature flags are read (DBR-5), code that is probably never used (DBR-8) and the batch jobs with their files (DBR-6), for platform-api only.
   'codeGraph:uses': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-4: what uses a table, a routine or a program, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
@@ -883,6 +894,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'webEditor:state': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api\'s web-editor service (runner token).' },
   'webEditor:close': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: ends the editor of one person, from platform-api\'s web-editor service (runner token).' },
 
+  // sharedChats (4): one chat shared alone (SHW-4), for platform-api only. With `say` and `answer` the token names the one chat (one-chat.ts).
+  'sharedChats:follow': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: what is shared of this workspace has changed, from platform-api\'s shared-chats service; the runner asks for the list then.' },
+  'sharedChats:look': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: what would leave the workspace if a chat were shared, for the person who is about to share it, from platform-api\'s shared-chats service, which checked their rights.' },
+  'sharedChats:say': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: a message of somebody with whom one chat was shared for writing, in their name, from platform-api\'s shared-chats service. The agent then works with the rights of that person for this one chat.' },
+  'sharedChats:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: the answer of such a person to a question of the agent, from platform-api\'s shared-chats service. Commands, plans and everything else that asks for an approval are decided in the workspace only.' },
+
   // allWork (6): the list of all work (CLI-8). A person's answer reaches the runner for platform-api only; the others are the desktop app's own.
   'allWork:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api\'s all-work service, which checked their rights. What is asked each time is answered in the chat only.' },
   'allWork:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
@@ -890,6 +907,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'allWork:reply': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:again': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
+  // terminalProgram (2): the program for the terminal (CLI-1), which works with the engine of its own computer.
+  'terminalProgram:shell': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace.' },
+  'terminalProgram:handOver': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1).' },
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:take': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api\'s chat-moves service (runner only).' },
@@ -897,6 +917,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'chatMoves:look': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: what a chat of the workspace holds and which commits it builds on, for a computer that wants it, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:give': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: makes the file with which a chat goes to a person\'s computer and stores it, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:gone': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: writes into the chat that it is on a person\'s computer now, from platform-api\'s chat-moves service (runner only).' },
+
+  // publications (2): The page of a creation that a person publishes (SHW-3), for platform-api only.
+  'publications:make': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-3: draws the page of a creation that a person wants to publish and looks for keys and personal data in it, for platform-api\'s publications service (runner only).' },
+  'publications:piece': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-3: a piece of a page that was drawn, which the platform then keeps, for platform-api\'s publications service (runner only).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -910,6 +934,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'workbench:listFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:searchText': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:replaceText': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.files.change'], kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
+  'workbench:completeCode': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.files.change', 'cowork.threads.start'], kind: 'invoke', note: 'Asks a small model of the workspace\'s AI connection what could come next at the cursor (`cloud.code_completion`); it writes nothing. A hidden file is never sent, and the use counts for the caller. Only paths inside the workspace\'s folders (runner override).' },
 
   // sourceControl (15): Source control in the workspace's checkouts (credentials from RUN-03).
   'sourceControl:status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1203,6 +1228,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:setThreadProfile': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:setThreadMachine': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here: the desktop app has no machines for threads.' },
   'threads:answerMemoryNote': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Only here: the desktop app has no machines for threads.' },
+  'threads:getGoal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only here: the desktop app has no goals that are a number (`cloud.workstream_goal`).' },
+  'threads:setGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above. A command that measures also needs the terminal right, a source the right to use sources.' },
+  'threads:actOnGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: Pause, Resume, End, Measure now and Count from now.' },
+  'threads:tryGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: measures once and keeps nothing. Needs what setting it needs.' },
   'threads:runInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:useInsightsChange': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:rememberInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
@@ -1363,9 +1392,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudSpecs:setAddress': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
   'cloudSpecs:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
 
-  // cloudAccount (4): the cloud workspaces the desktop may open (HND-05).
+  // cloudAccount (6): the cloud workspaces the desktop may open (HND-05).
   'cloudAccount:listWorkspaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself.' },
   'cloudAccount:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in.' },
+  'cloudAccount:signInWithCode': { host: 'none', status: 'available', kind: 'invoke', note: 'The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in.' },
+  'cloudAccount:waitForCode': { host: 'none', status: 'available', kind: 'invoke', note: 'How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in.' },
   'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
   'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
 

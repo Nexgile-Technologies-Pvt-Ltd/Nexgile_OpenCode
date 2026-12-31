@@ -75,7 +75,7 @@ const touched = () => new Map([[git, new Map(paths.map((path) => [path, []]))]])
 /** Each read, how many it finds, and in how many ms. The slowest takes 3 s on a busy machine. */
 const READS: Record<string, [(tx: OrgTx) => Promise<number>, number, number?]> = {
   'the rules of a feature': [async (tx) => (await rulesOfFeature(tx, documents[0]!)).length, 100],
-  'the rules of a project that can be checked': [async (tx) => (await checkableRules(tx, project)).length, 2000],
+  'the rules of a project that can be checked': [async (tx) => (await checkableRules(tx, project)).length, 2000, 3_000],
   'the words of 200 rules that a table names': [async (tx) => (await ruleTextsNow(tx, project, ruleIds)).length, 200, 1_000],
   'how sure the rules of a project are': [async (tx) => (await projectRuleCounts(tx, project)).counts.read, 2000],
   'the code of two features that are compared': [async (tx) => (await comparedEvidence(tx, documents.slice(0, 2))).size, 200],
@@ -88,16 +88,30 @@ const READS: Record<string, [(tx: OrgTx) => Promise<number>, number, number?]> =
   'what a feature is connected with': [async (tx) => (await walkConnections(tx, reader, project, { kind: 'document', id: documents[0]! }, { depth: 2 })).rows.length, 100],
 }
 
-for (const known of LATE_STATISTICS) {
-  test(`PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}: each read is through in time`, async () => {
-    await lateStatistics(admin, known, ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'rule_sample_rules'])
-    for (const [name, [read, found, within = 10_000]] of Object.entries(READS)) {
-      const start = performance.now()
-      const rows = await t.db.withOrg(org, read, { userId: user })
-      expect([name, rows, performance.now() - start < within]).toEqual([name, found, true])
-    }
-  })
+const TABLES = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'rule_sample_rules'] as const
+const inTime = async (name: string) => {
+  for (const [what, [read, found, within = 10_000]] of Object.entries(READS)) {
+    const start = performance.now()
+    const rows = await t.db.withOrg(org, read, { userId: user, name })
+    expect([what, rows, performance.now() - start < within]).toEqual([what, found, true])
+  }
 }
+
+for (const known of LATE_STATISTICS) {
+  // WLK-4: a transaction of Specs keeps the plan that was made then, any other makes one for its values
+  for (const name of ['org', 'specs.just_written']) {
+    test(`PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}: each read of ${name} is through in time`, async () => {
+      await lateStatistics(admin, known, TABLES)
+      await inTime(name)
+    })
+  }
+}
+
+test.each([...TABLES])('WLK-4: autovacuum has counted all tables but %s: each read is through in time', async (table) => {
+  await admin`analyze`
+  await lateStatistics(admin, 'of an empty table', [table])
+  await inTime('specs.just_written')
+})
 
 test('WLK-4: the counts of a project say of each rule what the page of its feature says, whatever its sources are', async () => {
   const id = documents[0]!

@@ -15,6 +15,7 @@
  * - Each try is one `bitbucket.request` line, counted in `runner_bitbucket_requests_total{op,result}`.
  */
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { BitbucketBuild, BitbucketMergeChecks } from '@nexgile/shared/threads/host-checks'
 import { HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules, type HostStreamed, type HostTextReader } from '../host-rest.ts'
 
@@ -98,6 +99,8 @@ export interface BitbucketClient {
   pullRequest(r: BitbucketRepoRef, number: number): Promise<BitbucketPr>
   updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void>
   builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]>
+  /** AUT-7: the build status of this name or key at a commit. */
+  statusAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt>
   /** Null when Bitbucket does not tell. */
   mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null>
   /** The oldest first; not those that are deleted or still being written. */
@@ -111,6 +114,8 @@ export interface BitbucketClient {
   pipelines?: {
     /** The steps of the newest pipelines of a commit. */
     jobs(r: BitbucketRepoRef, sha: string): Promise<HostJob[]>
+    /** AUT-7: the step of this name in the newest pipeline that has it. */
+    stepAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt>
     log<T extends HostTextReader>(r: BitbucketRepoRef, job: HostJob, open: () => T): Promise<HostStreamed<T>>
     failedTests(r: BitbucketRepoRef, job: HostJob): Promise<FailedTest[]>
   }

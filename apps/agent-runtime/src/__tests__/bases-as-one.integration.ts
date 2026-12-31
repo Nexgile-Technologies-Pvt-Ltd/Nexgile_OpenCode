@@ -92,6 +92,26 @@ describe('a package that names a label', () => {
     // the empty one is no reason to find nothing
     expect((await ask('How much is the refund?', 'ask-several')).found).toEqual([[`The ${there}`, 'The refund is 10 euros.']])
   })
+
+  test('and who finds nothing in one of them, though they find something in the others (#2211)', async () => {
+    const open = await newBase({ a: 'The refund is 10 euros.' })
+    const [shut, name] = [`shut-${count}`, `partly-${count}`]
+    const { release, missingBases } = await install({ group: { bases: [open, shut] }, access: 'person', openTo: ['clerk', 'visitor'], name })
+    const lacks = (base: string, why: string, ...roles: string[]) => ({ base, connections: ['papers'], why, roles })
+    // whoever makes the missing one hears who will need the right
+    expect(missingBases).toEqual(expect.arrayContaining([lacks(shut, 'not_there', 'clerk', 'visitor')]))
+    await good(as('ada', 'POST', BASES, { id: shut, title: 'What we give away', owner: 'finance-head', agents: ['*'] }), 201)
+    // a visitor searches in none of them, and a clerk in one of the two. Neither stops an activation: here only the model does
+    expect((await activate(release.id)).body.error.reason).toBe('missing_models')
+    const said = (await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).missingBases
+    expect(said).toHaveLength(3)
+    expect(said).toEqual(expect.arrayContaining([lacks(open, 'not_for_them', 'visitor'), lacks(shut, 'not_for_them', 'visitor'), lacks(shut, 'not_in_all', 'clerk')]))
+    await good(as('ada', 'PATCH', `${BASES}/${shut}`, { searchers: ['clerk'] }))
+    await good(as('ada', 'PATCH', `${BASES}/${open}`, { searchers: ['clerk', 'visitor'] }))
+    expect((await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).missingBases).toEqual([lacks(shut, 'not_in_all', 'visitor')])
+    await good(as('ada', 'PATCH', `${BASES}/${shut}`, { searchers: ['clerk', 'visitor'] }))
+    expect(await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).not.toHaveProperty('missingBases')
+  })
 })
 
 describe('labels and examples of questions', () => {

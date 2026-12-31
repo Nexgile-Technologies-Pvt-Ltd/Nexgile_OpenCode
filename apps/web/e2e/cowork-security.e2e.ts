@@ -189,7 +189,9 @@ test('what is searched stands in the address, for the list, its groups and its f
   // the same weakness in several places, and from there to its list
   await page.locator('[data-more-filters]').click()
   await page.locator('[data-filter="by"]').selectOption('alike')
-  const alike = page.locator('[data-group]').first()
+  // not the groups that are repaired together, further down on the page
+  const groups = page.locator('[data-finding-groups] [data-group]')
+  const alike = groups.first()
   await expect(alike).toContainText(words('groups.found_other', { number: 3 }))
   await expect(alike).toContainText(words('groups.repositories_other', { number: 2 }))
   await inBothThemes(page)
@@ -198,10 +200,10 @@ test('what is searched stands in the address, for the list, its groups and its f
   await expect(rows(page)).toHaveCount(3)
   await expect(page.locator('[data-only-group]')).toBeVisible()
   await page.goBack()
-  await expect(page.locator('[data-group]').first()).toBeVisible()
+  await expect(groups.first()).toBeVisible()
   await page.locator('[data-filter="by"]').selectOption('repository')
-  await expect(page.locator('[data-group]')).toHaveCount(2)
-  await page.locator('[data-group]').filter({ hasText: `${workspace}/web` }).getByRole('link').click()
+  await expect(groups).toHaveCount(2)
+  await groups.filter({ hasText: `${workspace}/web` }).getByRole('link').click()
   await expect(rows(page)).toHaveCount(2)
 
   // the file has what the list shows

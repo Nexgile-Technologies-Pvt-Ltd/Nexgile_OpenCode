@@ -17,6 +17,7 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import type { CoworkSpecsFound } from '@nexgile/shared/specs/cowork-specs'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { FileText, ListTodo } from 'lucide-react'
 import { answersFor, fileItems, filterSections, narrowed, specsItems, type FileAnswer } from './mention-search'
 import { isInputMethodKey } from '@nexgile/ui/input-method'
@@ -392,6 +393,7 @@ export function useInlineMention({
   workspaceId,
   findSpecs,
 }: UseInlineMentionOptions): UseInlineMentionReturn {
+  const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
   const [filter, setFilter] = React.useState('')
   // committedFilter: only updates when IPC returns (or immediately when no IPC needed).
@@ -429,19 +431,19 @@ export function useInlineMention({
 
     // What the team has in Specs, first: it is there only where the chat knows it
     if (specsResults.length > 0) {
-      result.push({ id: 'specs', label: 'Specs', items: specsResults })
+      result.push({ id: 'specs', label: t('mentions.group.specs'), items: specsResults })
     }
 
     // Skills section
     if (skills.length > 0) {
       result.push({
         id: 'skills',
-        label: 'Skills',
+        label: t('mentions.group.skills'),
         items: skills.map(skill => ({
           id: skill.slug,
           type: 'skill' as const,
           label: skill.metadata.name,
-          description: skill.metadata.description,
+          description: builtIn(skill.metadata.description),
           skill,
         })),
       })
@@ -451,7 +453,7 @@ export function useInlineMention({
     if (sources.length > 0) {
       result.push({
         id: 'sources',
-        label: 'Sources',
+        label: t('mentions.group.sources'),
         items: sources
           .filter(source => source.config.slug && source.config.name)
           .map(source => ({
@@ -468,7 +470,7 @@ export function useInlineMention({
     if (fileResults.length > 0) {
       result.push({
         id: 'files',
-        label: 'Files',
+        label: t('mentions.group.files'),
         items: fileResults,
       })
     }

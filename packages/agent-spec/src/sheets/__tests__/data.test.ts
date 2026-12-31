@@ -26,6 +26,41 @@ describe('taking numbers out of a source', () => {
     } })
   })
 
+  test('rows of Excel and Google Sheets are entries with the names of their first row', () => {
+    const order = { columns: [{ title: 'Month', field: 'Day', by: 'month' as const }, { title: 'Back', field: 'Pieces', how: 'sum' as const }], split: 'Lamp' }
+    const taken = { ok: true, data: { columns: [{ title: 'Month', kind: 'month' }, { title: 'Reading lamp', kind: 'number', how: 'sum' }, { title: 'Desk lamp', kind: 'number', how: 'sum' }], rows: [['2026-01', '3', '1.5'], ['2026-02', '4', null]] } }
+    const head = ['Day', 'Lamp', 'Pieces', 'Why']
+    const lines = [['2026-01-03', 'Reading lamp', '3', 'broken'], ['2026-01-31', 'Desk lamp', '1.5'], ['2026-02-02', 'Reading lamp', '4', '']]
+    // read-rows
+    expect(takeData([head, ...lines].map((values, at) => ({ row: at + 4, values })), order, BERLIN)).toMatchObject(taken)
+    // read-cells: empty cells are left out, and each says what it is
+    const cells = [head, ...lines].map((values, at) => ({ sheet: 'Returns', row: at + 4, cells: values.flatMap((value, column) => (value === '' ? [] : [{ cell: `${'CDEF'[column]}${at + 4}`, [at > 0 && column === 0 ? 'date' : at > 0 && column === 2 ? 'number' : 'text']: value }])) }))
+    expect(takeData(cells, order, BERLIN)).toMatchObject(taken)
+    // find-row: each cell says its column, and there is no first row with names
+    const found = lines.map((values, at) => ({ table: 'Returns', sheet: 'Returns', row: at + 5, cells: values.map((value, column) => ({ column: head[column], cell: `${'CDEF'[column]}${at + 5}`, text: value })) }))
+    expect(takeData(found, order, BERLIN)).toMatchObject(taken)
+    expect(fieldsOf(listsIn(cells)[0]!.entries)).toEqual(['row', ...head])
+    // years beside words are names, too
+    expect(rows(takeData([{ row: 1, values: ['Lamp', '2025', '2026'] }, { row: 2, values: ['Desk lamp', '12', '9'] }], { columns: [{ title: 'Lamp', field: 'Lamp' }, { title: 'Now', field: '2026' }] }, BERLIN))).toEqual([['Desk lamp', '9']])
+  })
+
+  test('rows without a first row with names say how their columns are called', () => {
+    const order = (field: string) => ({ columns: [{ title: 'Sum', field, how: 'sum' as const }] })
+    // from the middle of a table
+    const middle = [{ row: 200, values: ['Desk lamp', '4', '2026-01-03'] }, { row: 201, values: ['Desk lamp', '5', '2026-01-04'] }]
+    expect(why(takeData(middle, order('Pieces'), BERLIN))).toBe('No entry has a field "Pieces". The fields are: "row", "Column 1", "Column 2", "Column 3".')
+    expect(rows(takeData(middle, order('Column 2'), BERLIN))).toEqual([['9']])
+    const letters = [{ sheet: 'Returns', row: 7, cells: [{ cell: 'AB7', number: '4' }] }, { sheet: 'Returns', row: 8, cells: [{ cell: 'AB8', number: '5' }] }]
+    expect(rows(takeData(letters, order('AB'), BERLIN))).toEqual([['9']])
+    // two columns with one name, and a gap in the names: nobody guesses
+    expect(why(takeData([{ row: 1, values: ['Price', 'Price'] }, { row: 2, values: ['1', '2'] }], order('Price'), BERLIN))).toContain('"Column 1", "Column 2"')
+    expect(rows(takeData([{ row: 1, values: ['Lamp', '', 'Price'] }, { row: 2, values: ['Desk lamp', '7', '2'] }], order('Column 2'), BERLIN))).toEqual([['7']])
+    // a single row has nothing below its names
+    expect(why(takeData([{ row: 1, values: ['Lamp', 'Price'] }], order('Price'), BERLIN))).toContain('"Column 1", "Column 2"')
+    // an entry of another source that is only alike stays as it is
+    expect(fieldsOf(listsIn([{ row: 1, values: ['Lamp'], shop: 'Bonn' }])[0]!.entries)).toEqual(['row', 'shop'])
+  })
+
   test('100 numbers of a source, taken as they are and as sums, are the same to the last digit', () => {
     const entries = Array.from({ length: 100 }, (_, at) => ({ id: `R-${at}`, part: at % 7, amount: `${at % 3 === 0 ? '-' : ''}${at * 7919}.${String((at * 37) % 100).padStart(2, '0')}` }))
     const same = rows(takeData(entries, { columns: [{ title: 'Id', field: 'id' }, { title: 'Amount', field: 'amount' }] }, BERLIN))

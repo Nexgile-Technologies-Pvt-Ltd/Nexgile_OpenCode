@@ -21,6 +21,7 @@ import { STUDIO_BRANCH_LIMITS as L, studioBranchesMeet, studioBranchKey, studioB
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { copyCases, type ClassEnv } from '../classes/cases.ts'
 import { askGit, deleteLink, findLink, keepPusher, noteOutside, outsideOf, overlappingLinks, putLink, putStart, type LinkRow, type LinkStart, type OutsideBranch } from '../git/links.ts'
@@ -35,11 +36,13 @@ import { noProjectRight } from '../rights.ts'
 import { findOrigin, setOrigin } from '../store/store.ts'
 import { copySets } from '../tests/store.ts'
 import { copyUses } from '../texts/store.ts'
-import { refuseProtected } from './check.ts'
+import { stepOf, wayOf } from '../ways/store.ts'
+import { mayReleaseProject, refuseProtected } from './check.ts'
 import { beginBranches, branchJson, findBranch, insertBranch, listBranches, ownBranch, renameBranch, setRules, type BranchRow } from './store.ts'
 
 export interface BranchEnv extends ClassEnv {
   queue: JobQueue
+  notifier: Notifier
 }
 export type BranchActor = StudioActor & ProjectStanding & { userId: string }
 
@@ -61,9 +64,13 @@ export async function viewBranches(env: Pick<BranchEnv, 'now'>, tx: OrgTx, actor
   const mainId = project.branchOf ?? project.id
   const rows = await listBranches(tx, mainId, goneBefore(env.now()))
   const all = rows.map((row) => json(actor, row))
+  const { way } = await wayOf(tx, mainId)
+  const asked = rows.find(({ id }) => id === project.id)
+  const nth = way && asked ? stepOf(way.steps, asked) + 1 : 0
+  const next = way && nth > 0 && nth < way.steps.length ? rows.find((row) => row.deletedAt === null && stepOf(way.steps, row) === nth) : undefined
   return {
     branches: all.filter(({ deleted }) => deleted === null), deleted: all.filter(({ deleted }) => deleted !== null),
-    may: { change: mayEdit(actor), rule: mayRule(actor) }, limit: L.branches,
+    may: { change: mayEdit(actor), rule: mayRule(actor) }, limit: L.branches, next: next?.id ?? null,
     outside: await outsideJson(tx, mainId, rows),
   }
 }
@@ -116,6 +123,18 @@ function refuseTaken(all: readonly BranchRow[], name: string, but: string | null
 
 const refuseFull = (all: readonly BranchRow[]): void => {
   if (all.length >= L.branches) throw new ApiError('limit_reached', `A project can have at most ${L.branches} branches. Delete one that nobody needs.`, { details: { limit: 'studio_branches', max: L.branches } })
+}
+
+/**
+ * 409 when a branch would be a later step of the way by its name, and this person may not release the project: otherwise anybody could begin "Live" with something that
+ * nobody has looked at (../ways/).
+ */
+async function refuseStepName(tx: OrgTx, mainId: string, branch: { name: string; isMain: boolean }, userId: string | null): Promise<void> {
+  const { way } = await wayOf(tx, mainId)
+  const nth = way ? stepOf(way.steps, branch) : 0
+  if (nth === 0 || (await mayReleaseProject(tx, mainId, userId))) return
+  const { id, name } = way!.steps[nth]!
+  throw conflict('step_name', `The branch "${branch.name}" is "${name}" in the way of the organisation. Only somebody who may release the project makes it.`, { step: { id, name } })
 }
 
 /** A new branch of the project with the files of a version of another one, and everything that it takes along. */
@@ -172,6 +191,7 @@ export async function takeInBranch(
   if (!link) throw conflict('not_connected', 'This project is not connected to a repository.')
   const all = await listBranches(tx, main.id)
   refuseTaken(all, as)
+  await refuseStepName(tx, main.id, { name: as, isMain: false }, actor.userId)
   refuseFull(all)
   const source = all.find(({ isMain }) => isMain)!
   const version = Math.min(source.version, seen.version ?? (link.place.version > 0 ? link.place.version : source.version))
@@ -199,6 +219,7 @@ export async function makeBranch(env: BranchEnv, tx: OrgTx, actor: BranchActor, 
   const source = await holdBranch(tx, main, input.from ?? projectId)
   const all = await listBranches(tx, main.id)
   refuseTaken(all, input.name)
+  await refuseStepName(tx, main.id, { name: input.name, isMain: false }, actor.userId)
   refuseFull(all)
   const version = input.version ?? source.version
   await knownVersion(tx, source.id, version)
@@ -216,6 +237,7 @@ export async function changeName(env: BranchEnv, tx: OrgTx, actor: BranchActor, 
   if (branch.name !== was) throw changedMeanwhile(branch)
   await refuseProtected(tx, branch.id, actor)
   refuseTaken(await listBranches(tx, main.id), name, branch.id)
+  await refuseStepName(tx, main.id, { name, isMain: branch.isMain }, actor.userId)
   await beginBranches(tx, main.id)
   await renameBranch(tx, branch.id, name)
   await record(env, tx, actor, 'studio.branch.renamed', main.id, { branchId: branch.id })
@@ -228,8 +250,12 @@ export async function changeRules(env: BranchEnv, tx: OrgTx, actor: BranchActor,
   const branch = await holdBranch(tx, main, branchId)
   if (branch.isProtected === to.protected && branch.mayRelease === to.mayRelease) return json(actor, branch)
   if (branch.isProtected !== to.was.protected || branch.mayRelease !== to.was.mayRelease) throw changedMeanwhile(branch)
+  const { ownRules, step } = branch
+  // what the way says holds, whatever stands in the rules of the branch itself
+  const [byWay, letByWay] = [branch.isProtected && !ownRules.isProtected, branch.mayRelease && !ownRules.mayRelease]
+  if ((byWay && !to.protected) || (letByWay && !to.mayRelease)) throw conflict('step', `The branch "${branch.name}" is "${step!.name}" in the way of the organisation, and that says so.`, { step: { id: step!.id, name: step!.name } })
   await beginBranches(tx, main.id)
-  await setRules(tx, branch.id, { isProtected: to.protected, mayRelease: to.mayRelease })
+  await setRules(tx, branch.id, { isProtected: byWay ? false : to.protected, mayRelease: letByWay ? false : to.mayRelease })
   await record(env, tx, actor, 'studio.branch.rules_changed', main.id, { branchId: branch.id, protected: to.protected, mayRelease: to.mayRelease })
   // a commit may wait for this
   await askGit(env.queue, tx, branch.id)
@@ -269,6 +295,7 @@ export async function bringBackBranch(env: BranchEnv, tx: OrgTx, actor: BranchAc
   if (branch.deletedAt < goneBefore(env.now())) throw noBranch()
   const all = await listBranches(tx, main.id)
   refuseTaken(all, branch.name)
+  await refuseStepName(tx, main.id, branch, actor.userId)
   refuseFull(all)
   await markDeleted(tx, branch.id, null)
   await comeBack(env, tx, actor, main.id, branch)

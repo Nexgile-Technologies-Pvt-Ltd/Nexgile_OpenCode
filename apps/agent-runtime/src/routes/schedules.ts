@@ -219,7 +219,7 @@ export const scheduleRoutes = [
         connections: z.array(FormChoices),
         safeAgain: SafeAgain.nullable(),
         /** Why the clock cannot start it: it begins only by events, or it acts in the name of a person. Null: it can. */
-        whyNot: z.enum(['only_by_events', 'needs_person']).nullable(),
+        whyNot: z.enum(['only_by_events', 'needs_person', 'needs_file']).nullable(),
       })),
       calendars: z.array(z.object({ id: z.string(), en: z.string(), de: z.string(), /** One of them has to be chosen. Empty: the days are the same in all of the country. */ regions: z.array(z.object({ id: z.string(), en: z.string(), de: z.string() })) })),
       /** Each with what it would be now. */

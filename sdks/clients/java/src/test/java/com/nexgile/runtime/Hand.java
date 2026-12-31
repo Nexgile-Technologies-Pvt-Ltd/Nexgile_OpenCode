@@ -151,6 +151,11 @@ public final class Hand {
             var sent = w.keeps(w.<Area>kept("on").sendFile(w.text("name"), madeUp(w), w.has("goesOnWith") ? how.goesOnWith(w.text("goesOnWith")) : how));
             return of("id", sent.id(), "name", sent.info().name(), "state", sent.info().state(), "far", far);
         });
+        DOES.put("linkFile", w -> {
+            var sent = w.keeps(w.<Area>kept("on").linkFile(w.text("place"), w.text("path"), w.limit()));
+            var linked = sent.info().linked();
+            return of("id", sent.id(), "name", sent.info().name(), "size", sent.info().size(), "state", sent.info().state(), "linked", of("place", linked.place(), "path", linked.path(), "stays", linked.stays()));
+        });
         DOES.put("fetchFile", w -> {
             var bytes = w.<Area>kept("on").fetchFile(w.has("id") ? w.text("id") : w.<SentFile>kept("file").id());
             return of("size", bytes.length, "digest", digest(bytes));

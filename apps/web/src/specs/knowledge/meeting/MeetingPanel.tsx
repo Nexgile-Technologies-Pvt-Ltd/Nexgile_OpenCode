@@ -260,8 +260,8 @@ function Found(props: FoundProps) {
             {counts.length > 0 && <WhereItGoes counts={counts} isNumber={mayTake && changesNumber(points)} />}
             {canPress && others > 0 && others < chosen.length && <p className={QUIET} data-meeting-others={others}>{t('specs.knowledge.meeting.others', { count: others })}</p>}
             {(canPress || canChoose) && (
-              // in sight however many cards there are, where the page is high enough for both
-              <div className="-mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:720px)]:sticky [@media(min-height:720px)]:bottom-0" data-meeting-buttons="">
+              // in sight however many cards there are, unless the window is so low that they would cover the cards
+              <div className="meeting-buttons -mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:480px)]:sticky [@media(min-height:480px)]:bottom-0" data-meeting-buttons="">
                 {hasProblemHere && <div className="w-full min-w-0">{problem$}</div>}
                 {canPress && (
                   <PrimaryButton onClick={() => void suggest(chosen.map((p) => p.id))} className="h-9 !px-2.5 text-label-sm" disabled={isBusy || chosen.length === 0} data-meeting-suggest={chosen.length}>

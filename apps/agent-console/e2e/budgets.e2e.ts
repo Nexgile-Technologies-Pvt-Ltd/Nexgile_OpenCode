@@ -181,7 +181,7 @@ test('twenty dollars a day for the help desk: they are used up, 14 runs wait, an
   await expect(stopped.getByLabel('Why')).toBeFocused()
   await page.keyboard.type('The Monday after Christmas <b>is</b> busy 🎄')
   await stopped.getByRole('button', { name: 'Give it' }).press('Enter')
-  await hears(page, 'more is there, only for today. Runs that wait begin now, as far as it goes.')
+  await hears(page, 'more, only for today. Runs that wait begin now, as far as it goes.')
   await expect(stopped).toHaveCount(0)
   await expect.poll(() => runsOf(page, bench, 'treasury', 'queued'), { timeout: 30_000 }).toBe(0)
   await expect.poll(() => runsOf(page, bench, 'treasury', 'done'), { timeout: 60_000 }).toBeGreaterThanOrEqual(20)
@@ -431,7 +431,7 @@ test('a budget that the settings file holds is only shown, and without the part 
   await give(till, stopped, '1.5', 'One more')
   await expect(stopped.getByLabel('Give more')).toHaveAccessibleDescription(/Write a whole number of 1 or more\./)
   await give(till, stopped, '1', 'One more')
-  await hears(till, '1 run more is there, only for today.')
+  await hears(till, 'You gave 1 run more, only for today.')
   await expect(row(till, 'Area Till')).toContainText('3 runs')
   await unfold(till, 'Area Till')
   await expect(depth(till).getByRole('button')).toHaveText(['Give more'])
@@ -466,7 +466,7 @@ test('somebody else gives more at the same moment, or the day ends: nothing is g
   await expect(stopped.getByRole('alert').last()).toContainText('Nothing was given: the time that you have seen is over, and a new one runs.')
   await page.unroute(/\/more$/)
   await stopped.getByRole('button', { name: 'Give it' }).click()
-  await hears(page, 'more is there, only for today.')
+  await hears(page, 'more, only for today.')
   expect(Number((await budget()).all.limit)).toBe(3.5)
 })
 
@@ -540,9 +540,9 @@ test('one key gets a limit of its own that rolls: its program reads how long to 
   const ends = Math.floor(Date.now() / 60_000) * 60_000 + 2 * 3_600_000
   await card.getByLabel('Until').fill(wallInTokyo(ends))
   await card.getByRole('button', { name: 'Give it' }).click()
-  await hears(page, `1 run more is there, until `)
+  await hears(page, `You gave 1 run more, until `)
   await expect(card).toHaveCount(0)
-  await expect(main(page).getByRole('region', { name: 'More for once' })).toContainText(new RegExp(`\\+ 1 run for Access key “shop” until (.*, )?${inTokyo(ends)}: “fair in Vienna”\\. By Adam Admin\\.`))
+  await expect(main(page).getByRole('region', { name: 'More for once' })).toContainText(new RegExp(`\\+ 1 run for Access key “shop” until (.*, )?${inTokyo(ends)}, by Adam Admin: “fair in Vienna”`))
   expect([(await start(shop)).status, (await start(shop)).status]).toEqual([201, 429])
   // the alert that stands in the limit leads to the limit
   await page.goto(`${bench.address}/areas/drachma/alerts`)

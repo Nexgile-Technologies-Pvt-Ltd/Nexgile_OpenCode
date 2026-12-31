@@ -6,21 +6,27 @@
  * What a project tells has its own rights: its documents and items are for whoever may open the project; its tests, its feedback and its alarms
  * for whoever may read those; and a role on a part of a project, or a guest's, hears nothing of it (SGN-7, SGN-2). Of an event itself a file of
  * Knowledge or a document that is closed to the person stays closed, because it is read in a transaction of theirs (`specs.ts`).
+ *
+ * A channel of a chat program is heard for whoever has connected their account there, reads the channel there too, and may start something in it by
+ * the channel's own settings (DOR-4). Whether they read it is asked of the chat program (`chat-rooms.ts`); here stands what it said last.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { TaskTrigger, TaskTriggerProblem, TaskTriggerSource, TaskTriggerType, TrackerConnectionKind, TriggerSystem } from '@nexgile/platform-client'
+import { isRepositoryTrigger, type GitPlace, type RepositoryEventType, type TaskTrigger, type TaskTriggerOf, type TaskTriggerProblem, type TaskTriggerSource, type TaskTriggerType, type TrackerConnectionKind, type TriggerSystem } from '@nexgile/platform-client'
 import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import type { FlagKey } from '../../flags/registry.ts'
 import { feedbackActionsOf } from '../../feedback/authz.ts'
+import { BITBUCKET_CLOUD_HOST, productOf } from '../../modules/git/bitbucket/place.ts'
 import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
 import { effectiveAccess, findLiveProject, type SpecsRole } from '../../specs/authz.ts'
 import { testsActionsOf } from '../../testing/authz.ts'
 import { findTracker, type TrackerRow } from '../../trackers/store.ts'
 import { offBy } from '../access.ts'
+import type { ChatProgramKind } from '../chat/kinds.ts'
+import { accountsOf, isHeardIn, listPrograms, type OwnAccount, type ProgramRow, readProgram, readRoom, type RoomRow } from '../chat/store.ts'
 import type { TaskStartsEnv } from '../task-starts/env.ts'
 
-type ProjectType = Exclude<TaskTriggerType, 'code_push' | 'ticket_labeled' | 'ticket_assigned' | 'ticket_status'>
+type ProjectType = Exclude<TaskTriggerType, 'code_push' | 'ticket_labeled' | 'ticket_assigned' | 'ticket_status' | 'chat_message' | 'chat_marked' | RepositoryEventType>
 /** The switch of a part of Specs that a trigger hears from, besides the switches of Specs in Cowork (`offBy`). */
 const SWITCH: Partial<Record<TaskTriggerType, FlagKey>> = {
   alarm: 'specs.feedback_alarms',
@@ -43,6 +49,22 @@ export const SYSTEM_OF_TRACKER: Readonly<Record<TrackerConnectionKind, TriggerSy
 }
 const HOSTS = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
 export const systemOfHost = (provider: string): TriggerSystem | null => HOSTS.find((host) => host === provider) ?? null
+/** AUT-3: where a repository lies. `server`: that of its connection, which tells the two products of Bitbucket apart. */
+export function placeOf(provider: string, server: string | null): GitPlace | null {
+  const system = systemOfHost(provider)
+  return system === 'bitbucket' ? (productOf(server ?? BITBUCKET_CLOUD_HOST) === 'cloud' ? 'bitbucket_cloud' : 'bitbucket_server') : (system as Exclude<GitPlace, 'bitbucket_cloud' | 'bitbucket_server'> | null)
+}
+
+export const systemOfChat = (kind: string): TriggerSystem | null => (['slack', 'teams'] as const).find((one) => one === kind) ?? null
+/** A channel, with its program. */
+export interface ChatPlace {
+  room: RoomRow
+  program: ProgramRow
+  kind: ChatProgramKind | undefined
+}
+/** Whether somebody reads a channel there, as far as anybody asked. */
+export const readsThere = ({ room, kind }: Pick<ChatPlace, 'kind'> & { room: Pick<RoomRow, 'id' | 'isPrivate'> }, account: OwnAccount | undefined): boolean =>
+  account !== undefined && (account.sees[room.id] ?? (kind?.listens?.hasOpenRooms === true && !room.isPrivate))
 
 export interface OpenProject {
   id: string
@@ -58,10 +80,12 @@ export class Access {
   private readonly projects = new Map<string, Promise<OpenProject | 'gone' | 'closed'>>()
   private readonly repositories = new Map<string, Promise<RepositoryRow | null>>()
   private readonly trackers = new Map<string, Promise<TrackerRow | null>>()
+  private readonly chatRooms = new Map<string, Promise<ChatPlace | null>>()
+  private accounts?: Promise<OwnAccount[]>
 
   constructor(
     private readonly tx: OrgTx,
-    private readonly env: Pick<TaskStartsEnv, 'flags'>,
+    private readonly env: Pick<TaskStartsEnv, 'flags' | 'chat'>,
     readonly userId: string,
   ) {}
 
@@ -102,6 +126,39 @@ export class Access {
     return asked
   }
 
+  chatRoom(id: string): Promise<ChatPlace | null> {
+    const asked = this.chatRooms.get(id) ?? (async () => {
+      const room = await readRoom(this.tx, id)
+      const program = room && (await readProgram(this.tx, room.programId))
+      return room && program ? { room, program, kind: this.env.chat.kinds.get(program.kind) } : null
+    })()
+    this.chatRooms.set(id, asked)
+    return asked
+  }
+  /** Those that are connected and not paused; null: they are switched off. */
+  async chatPrograms(): Promise<Array<Omit<ChatPlace, 'room'>> | null> {
+    if (!this.env.chat.enabled(this.tx.orgId)) return null
+    return (await listPrograms(this.tx)).filter((one) => one.pausedAt === null).map((program) => ({ program, kind: this.env.chat.kinds.get(program.kind) }))
+  }
+  /** Their own accounts in the chat programs. */
+  chatAccounts(): Promise<OwnAccount[]> {
+    return (this.accounts ??= accountsOf(this.tx, this.userId))
+  }
+  private async chatProblem(trigger: TaskTriggerOf<'chat_message' | 'chat_marked'>, who: Standing): Promise<TaskTriggerProblem | null> {
+    if (!this.env.chat.enabled(this.tx.orgId)) return 'off'
+    const at = await this.chatRoom(trigger.roomId)
+    if (!at) return 'gone'
+    const { room, program, kind } = at
+    const what = trigger.type === 'chat_marked' ? 'marks' : 'words'
+    if (!kind?.listens || (what === 'marks' && !kind.listens.hasMarks)) return 'off'
+    const account = (await this.chatAccounts()).find((one) => one.programId === program.id)
+    if (!account) return 'not_linked'
+    if (!isHeardIn(room, this.userId, who) || !readsThere(at, account)) return 'rights'
+    if (program.pausedAt) return 'paused'
+    if (program.problem === 'login' || !room.isThere || room.isArchived) return 'not_connected'
+    return kind.listens.rights(room, what).some((right) => program.missing.includes(right)) ? 'missing_right' : null
+  }
+
   private async projectProblem(id: string, type: TaskTriggerType): Promise<TaskTriggerProblem | null> {
     if ((await this.specsOff()) || !this.isOn(type)) return 'off'
     const project = await this.project(id)
@@ -116,15 +173,17 @@ export class Access {
   async problem(trigger: TaskTrigger): Promise<TaskTriggerProblem | null> {
     const who = await this.who()
     if (!who) return 'maker_left'
-    if (trigger.type === 'code_push') {
+    if ('repositoryId' in trigger) {
       if (!memberAllows(who, 'repo.list')) return 'rights'
       const repository = await this.repository(trigger.repositoryId)
-      if (!repository) return 'gone'
-      const ofProject = trigger.projectId ? await this.projectProblem(trigger.projectId, trigger.type) : null
+      // an import is seen through its project only
+      if (!repository || (isRepositoryTrigger(trigger) && !systemOfHost(repository.provider))) return 'gone'
+      const ofProject = trigger.type === 'code_push' && trigger.projectId ? await this.projectProblem(trigger.projectId, trigger.type) : null
       if (ofProject) return ofProject
       if (repository.removedAt || !(await this.isConnected(repository.installationId))) return 'not_connected'
       return null
     }
+    if ('roomId' in trigger) return this.chatProblem(trigger, who)
     if ('trackerId' in trigger) {
       const tracker = await this.tracker(trigger.trackerId)
       if (!tracker || tracker.state === 'removing') return 'gone'
@@ -142,6 +201,11 @@ export class Access {
       select removed_at is null and suspended_at is null as on from git_installations where org_id = ${this.tx.orgId} and id = ${installationId}`
     return row?.on === true
   }
+  /** The server of a connection with a token; null: GitHub's App. */
+  async serverOf(installationId: string): Promise<string | null> {
+    const [row] = await this.tx.named('cowork.trigger_server')<{ host: string }>`select host from git_token_credentials where org_id = ${this.tx.orgId} and installation_id = ${installationId}`
+    return row?.host ?? null
+  }
   private async takesAlarms(projectId: string): Promise<boolean> {
     const [row] = await this.tx.named('cowork.trigger_alarm_address')<{ on: boolean }>`select enabled as on from feedback_alarm_addresses where org_id = ${this.tx.orgId} and project_id = ${projectId}`
     return row?.on === true
@@ -155,11 +219,21 @@ export class Access {
       const project = await this.project(id)
       return typeof project === 'string' ? null : project
     }
-    if (trigger.type === 'code_push') {
+    if ('repositoryId' in trigger) {
       const repository = memberAllows(who, 'repo.list') ? await this.repository(trigger.repositoryId) : null
-      const project = trigger.projectId ? await open(trigger.projectId) : null
-      if (!repository || (trigger.projectId && !project)) return null
-      return { name: repository.fullName.slice(0, 300), project: project?.name ?? null, system: systemOfHost(repository.provider), about: {} }
+      const projectId = trigger.type === 'code_push' ? trigger.projectId : undefined
+      const project = projectId ? await open(projectId) : null
+      if (!repository || (projectId && !project)) return null
+      const place = placeOf(repository.provider, await this.serverOf(repository.installationId))
+      return { name: repository.fullName.slice(0, 300), project: project?.name ?? null, system: systemOfHost(repository.provider), ...(place ? { place } : {}), about: {} }
+    }
+    if ('roomId' in trigger) {
+      const at = await this.chatRoom(trigger.roomId)
+      if (!at) return null
+      const { room, program } = at
+      // the name of a closed channel is for whoever reads it, and for those who see it in the settings
+      const isNamed = !room.isPrivate || memberAllows(who, 'knowledge.connect') || readsThere(at, (await this.chatAccounts()).find((one) => one.programId === program.id))
+      return isNamed ? { name: (room.name ?? room.outsideId).slice(0, 300), project: null, system: systemOfChat(program.kind), about: {} } : null
     }
     if ('trackerId' in trigger) {
       const tracker = await this.tracker(trigger.trackerId)

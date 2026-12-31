@@ -84,6 +84,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.reading form_field.reading', { as: v.word('reading') }),
   ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
+  ...all('document.class workflow.case.class', { as: v.informationClass }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
   ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
@@ -116,6 +117,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('browser.browse browser.steps call.about call.ask_web call.country call.language call.page call.since call.until call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
   ...all('call.files_in call.from call.into', { as: v.filePlace }),
   ...all('call.where', { as: v.where }),
+  ...all('call.age', { as: v.searchAge }),
   ...all('link.when', { as: v.linkWhen }),
   // emails in the words of the package, and people outside who answer
   ...all('approval.mail step.mail', { as: v.mail }),
@@ -220,7 +222,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['call.order', { as: v.order }],
   ['call.person', { as: v.callPerson }],
   // agents, connections and the business map
-  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
+  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) }, other: ({ kind, after }) => (kind === 'added' && of(of(after, 'chat'), 'public') ? 'public' : null) }],
   ['agent.calculate', { as: v.calculates }],
   ['agent.calculate.memory_mb', { as: v.megabytes }],
   ['agent.calculate.seconds', { as: v.seconds }],

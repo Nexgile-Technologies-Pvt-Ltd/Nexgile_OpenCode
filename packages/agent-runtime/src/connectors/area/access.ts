@@ -8,8 +8,9 @@
  */
 import { addAreaEvent } from '../../record/index.ts'
 import { type AreaAccessRow, type AreaTx, changeAreaAccess, forgetConnectionLook, getAreaAccess, listAreaAccess, listConnections, putAreaAccess } from '../../store/index.ts'
+import { CallFailure } from '../failure.ts'
 import { type AccessState, type Came, type ConsentDeps, Consents, type Exchanged, type GivenAccount, type Holder, type Kept, NoAccess } from '../consent.ts'
-import { areaSignInOf } from '../sign-in.ts'
+import { areaSignInOf, otherScopesOf } from '../sign-in.ts'
 
 export interface AreaAccount {
   connection: string
@@ -73,7 +74,26 @@ export class AreaAccess {
     return { kind: 'connected' }
   }
 
-  /** For a test of a package: a made-up service has given it, without a page. False: nobody connects an account of the area to this. */
+  /**
+   * What this account signs in with now, for the program that runs the tests of a draft for some minutes. Nothing is in it with which the access could be
+   * renewed: with a refresh token that holds only once, two programs would end the account for each other. Rejects with a `CallFailure`.
+   */
+  async lend(areaId: string, connection: string): Promise<GivenAccount> {
+    const found = await this.found(areaId, connection, 'lend')
+    const { token: access, scope } = await this.accessOf(areaId, connection)
+    const others: Record<string, string> = {}
+    for (const scope of found ? otherScopesOf(found.row.settings) : []) {
+      try {
+        others[scope] = (await this.accessOf(areaId, connection, null, scope)).token
+      } catch (error) {
+        // only this interface is out of reach, and whatever needs it says so
+        if (!(error instanceof CallFailure)) throw error
+      }
+    }
+    return { access, refresh: null, seconds: null, scope, others }
+  }
+
+  /** For a test of a package: a made-up service has given it without a page, or another program has lent it. False: nobody connects an account of the area to this. */
   async give(areaId: string, connection: string, by: string, given: GivenAccount): Promise<boolean> {
     const found = await this.found(areaId, connection, 'give')
     if (found) await this.keep(areaId, connection, by, this.consents.keptOf(found, given))

@@ -6,10 +6,12 @@
  * named all get the same answer. A visitor is known by a secret that their browser has made, in the header `X-Visitor`. No cookie is set.
  */
 import { isSiteOf, MOST_ASKS_IN_A_MINUTE, MOST_CONTACT, MOST_IN_A_MINUTE, MOST_LETTERS, networkOf, type NotTaken, type Visit, type VisitRefusal } from '@nexgile/agent-runtime/public-agents'
+import { asRuntime, type PublicDoor } from '@nexgile/agent-runtime/store'
 import { PUBLIC_LANGUAGES } from '@nexgile/agent-spec/public-agents'
 import { markOfSite } from '@nexgile/agent-spec/public-window'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
+import { noteVisitor } from '../http/caller.ts'
 import { cameFrom, isProxyUnsaid } from '../http/came-from.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import type { StreamEvent } from '../http/event-streams.ts'
@@ -33,6 +35,8 @@ const From = {
   language: z.string().max(35).optional(),
 }
 const FromHere = z.strictObject(From)
+/** A program over A2A has no address of the protocol to say this, so it says it here. */
+const FromAnywhere = z.strictObject({ ...From, /** `a2a`: a program that talks with it over A2A. Its `contextId` is what `X-Visitor` wants. */ door: z.enum(['page', 'window', 'a2a']).default('page') })
 /** What a browser makes for itself: 32 random bytes. */
 const VISITOR = 'x-visitor'
 
@@ -58,6 +62,7 @@ const Face = z.object({
   look: z.object({ color: z.string().nullable(), sign: z.string().nullable() }),
   privacy: z.string().nullable(),
   canHandOver: z.boolean(),
+  takesTalk: z.boolean(),
   keepDays: z.int(),
   mostLetters: z.int(),
 })
@@ -80,7 +85,7 @@ const CODES: Record<VisitRefusal, HttpErrorCode> = {
   gone: 'not_found', stopped: 'unavailable', used_up: 'too_many', too_fast: 'too_many', limit: 'too_many', later: 'unavailable', over: 'conflict', empty: 'bad_request', too_long: 'bad_request', content: 'bad_request', away: 'unavailable',
   wrong: 'bad_request',
 }
-const SAYS: Record<VisitRefusal, string> = {
+export const SAYS: Record<VisitRefusal, string> = {
   gone: 'There is nothing at this address.',
   stopped: 'This agent pauses at the moment.',
   used_up: 'This agent answers nobody any more today. Come back tomorrow.',
@@ -102,11 +107,12 @@ function notTaken({ reason, seconds, say, field }: NotTaken): HttpError {
 }
 
 /** Counts the request, and says who comes to what. Throws the same for everything that is not open. */
-export function visitOf({ runtime, request, params, query }: Pick<RouteContext<{ place: string; name: string }, { door: 'page' | 'window'; site?: string | undefined; language?: string | undefined }>, 'runtime' | 'request' | 'params' | 'query'>): Visit {
+export function visitOf({ runtime, request, params, query }: Pick<RouteContext<{ place: string; name: string }, { door: PublicDoor; site?: string | undefined; language?: string | undefined }>, 'runtime' | 'request' | 'params' | 'query'>): Visit {
   const { settings, publicAgents } = runtime
   assertMayAsk(runtime, request, params.place)
-  if (!hasFeature(settings, params.place, 'public_agents') || !hasFeature(settings, params.place, 'chat')) throw nothingOpen()
+  if (!hasFeature(settings, params.place, 'public_agents') || !hasFeature(settings, params.place, 'chat') || (query.door === 'a2a' && !hasFeature(settings, params.place, 'a2a'))) throw nothingOpen()
   if (isProxyUnsaid(request, settings)) publicAgents.seen.isProxyUnsaid = true
+  noteVisitor(request, params.place)
   return { areaId: params.place, name: params.name, door: query.door, site: query.site ?? null, address: cameFrom(request, settings), secret: request.headers.get(VISITOR), languages: languagesOf(request, query.language) }
 }
 const originOf = (address: string | null): string | null => {
@@ -127,7 +133,7 @@ export const languagesOf = (request: Request, first?: string): string[] => [
   ...(request.headers.get('accept-language') ?? '').split(',').slice(0, 10).map((one) => one.split(';')[0]!.trim()).filter((one) => one !== ''),
 ]
 /** What changes something comes from a page of this Runtime, or from a program. */
-function assertHere({ request, runtime }: Pick<RouteContext, 'request' | 'runtime'>): void {
+export function assertHere({ request, runtime }: Pick<RouteContext, 'request' | 'runtime'>): void {
   if (request.headers.has('origin') && !isOwnPage(request, runtime)) throw nothingOpen()
 }
 
@@ -189,7 +195,7 @@ export const visitorRoutes = [
     summary: 'What an opened agent says before the first word, and with which talk the visitor goes on. "used_up": nobody begins a talk before tomorrow.',
     params: z.object(Place),
     query: FromHere,
-    answer: z.object({ face: Face, talk: Id.nullable() }),
+    answer: z.object({ face: Face, talk: Id.nullable(), /** This visitor gave a message to a person of the company today. */ handedOver: z.boolean() }),
     errors: [...ERRORS],
     async handle(ctx) {
       const { visits } = ctx.runtime.publicAgents
@@ -199,7 +205,8 @@ export const visitorRoutes = [
         if (visit.door === 'window' && visit.site !== null) await visits.noteSite(visit.areaId, visit.name, visit.site)
         throw nothingOpen()
       }
-      return { face: found.face, talk: visit.secret === null ? null : ((await visits.last(visit))?.conversation ?? null) }
+      const last = visit.secret === null ? null : await visits.last(visit)
+      return { face: found.face, talk: last?.conversation ?? null, handedOver: last?.handedOver ?? false }
     },
   }),
   route({
@@ -348,7 +355,7 @@ export const visitorRoutes = [
     query: FromHere,
     body: z.strictObject({ contact: z.string().max(MOST_CONTACT * 4), message: Letters, key: Key, talk: Id.nullable().default(null), riddle: Solved.optional() }),
     maxBody: 65_536,
-    answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('handed_over') }), z.object({ kind: z.literal('riddle'), riddle: Riddle })]),
+    answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('handed_over'), /** For whoever may hurt themselves: where help is, also before a person answers. */ say: z.string().optional() }), z.object({ kind: z.literal('riddle'), riddle: Riddle })]),
     errors: [...ERRORS, 'conflict', 'unavailable'],
     async handle(ctx) {
       assertHere(ctx)
@@ -365,12 +372,14 @@ export const visitorRoutes = [
     who: ANYONE,
     summary: 'Deletes everything that this visitor has said and proven. What was given to a person of the company stays with them.',
     params: z.object(Place),
-    query: FromHere,
+    query: FromAnywhere,
     answer: z.object({ /** So many talks have to stay for a legal case. */ kept: z.int() }),
     errors: [...ERRORS],
     async handle(ctx) {
       assertHere(ctx)
-      const gone = await ctx.runtime.publicAgents.visits.forget(visitOf(ctx))
+      const visit = visitOf(ctx)
+      // also a talk that they may no longer read because of its class (GRD-3)
+      const gone = await asRuntime(() => ctx.runtime.publicAgents.visits.forget(visit))
       if (!gone) throw nothingOpen()
       return gone
     },

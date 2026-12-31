@@ -22,9 +22,9 @@ A project that only some people see has a mark beside its name, in the list and 
 | Right | What it allows |
 | --- | --- |
 | Look at it (`look`) | read all of it: the procedure, the rules, the tests, the versions, the tries and the releases |
-| Change it (`change`) | also change it, try it, run its tests, work on it with the assistant, ask for a release |
-| Approve releases (`release`) | also approve entries of the business map and releases, sign or take back a release, start a release in a Runtime |
-| Manage the project (`manage`) | also say who sees the project, connect it with Git, put it into the [app store](app-store.md), delete it |
+| Change it (`change`) | also change it, try it, run its tests, work on it with the assistant, ask for a release, [bring a branch into another one](bring-into.md) |
+| Approve releases (`release`) | also approve entries of the business map and releases, say yes to a branch that waits for a protected one, sign or take back a release, start a release in a Runtime |
+| Manage the project (`manage`) | also say who sees the project, connect it with Git, choose its [way](ways.md) from development to live, put it into the [app store](app-store.md), delete it |
 
 A right on a project never allows more than the person's [role in the organisation](../cloud/organisations-and-roles.md): a Viewer who may "change" a project still only reads it, and
 the list says so beside the name. Of several rights (their own, and those of their groups) a person has the highest.

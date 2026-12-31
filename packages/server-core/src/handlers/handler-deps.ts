@@ -67,6 +67,11 @@ export interface HandlerDeps<
   coworkSpecs?: 'account'
   /** CLI-5: `'account'`: chats go on in the cloud with this computer's cloud account (the desktop, `chat-moves/to-cloud.ts`). */
   chatsToCloud?: 'account'
+  /**
+   * CLI-1: the terminal program's engine makes room for the desktop app: it ends at once when no chat works or `isStopping`, else it says
+   * which ones do. Absent on every other server, which nobody asks for its place.
+   */
+  handOver?(isStopping: boolean): Promise<import('./rpc/terminal-program').HandOverAnswer>
   /** RUN-08: how the cloud runner's Threads differ from the desktop's (absent: the desktop's rules). */
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */

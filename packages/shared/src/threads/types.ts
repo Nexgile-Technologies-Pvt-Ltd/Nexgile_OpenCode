@@ -27,6 +27,7 @@ import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
 import { incidentReportSchema } from './incident-report.ts'
+import { MEASURE_LIMITS, measurementSchema } from '../security-scan/measure.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -383,6 +384,18 @@ export type ThreadInsights = z.infer<typeof threadInsightsSchema>
 export const THREAD_INSIGHTS_REASONS = ['failed', 'blocked', 'verify_rounds', 'changes_requested'] as const
 export type ThreadInsightsReason = (typeof THREAD_INSIGHTS_REASONS)[number]
 
+/** AUT-7: the workstream's goal (`goals.ts`) that a card or a thread is for, and the round that it came from. */
+export const goalRefSchema = z.object({ id: nonEmpty, round: z.number().int().min(0) })
+export type GoalRef = z.infer<typeof goalRefSchema>
+/**
+ * AUT-7: a thread that works for the goal: the goal pays for it. `usd`: what it may spend so far, from its beginning on. The goal gives that in parts, as long as its
+ * week has money. At its end the thread asks nobody: it waits until there is more, at the latest when the next week begins (`resetsAt`, in the goal's `timeZone`).
+ */
+export const threadGoalSchema = goalRefSchema.extend({ usd: z.number().min(0), resetsAt: isoTime, timeZone: z.string().max(100) })
+export type ThreadGoal = z.infer<typeof threadGoalSchema>
+/** AUT-7: what the chat says of a goal. `waiting`: a round that asked nobody, because the work of the last ones still waits; `not_measured`: with the reason. */
+export const GOAL_NEWS = ['set', 'changed', 'paused', 'resumed', 'ended', 'reached', 'no_change', 'until', 'money', 'waiting', 'not_measured', 'counted'] as const
+
 /** THR-10: a thread's budget (the reference's "A thread's budget"). */
 export const threadBudgetSchema = z.object({
   /** What it may spend now, in USD. */
@@ -418,7 +431,7 @@ export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(n
 export const THREAD_PERSON_SAID_KEPT = 10
 export const THREAD_PERSON_SAID_MAX = 2_000
 /** CTL-1: which budget in money is used up, as a project's files say it: without its amount, which is one person's to know. */
-export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person', 'group']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
+export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person', 'group', 'goal']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
 /** THR-24: a thread trying its failed request again by itself; CTL-1 (`budget`): one that waits because a budget in money is used up. */
 export const THREAD_RETRY_KINDS = ['failed', 'provider_limit', 'budget'] as const
 export const threadRetrySchema = z.object({
@@ -729,6 +742,9 @@ export const threadRecordSchema = z.object({
     /** AUT-6: it looks into an alarm, and what it found out so far (`readIncidentReport`). */
     tellsIncident: z.boolean().optional().catch(undefined),
     incident: incidentReportSchema.optional().catch(undefined),
+    /** SCN-5: its repair is proved by numbers, and those that it has so far (`withMeasurement`). */
+    tellsMeasured: z.boolean().optional().catch(undefined),
+    measured: z.array(measurementSchema).max(MEASURE_LIMITS.kept).optional().catch(undefined),
     /** The only secrets that its commands get, by name. One that cannot be read is none at all. */
     secrets: z.array(nonEmpty).optional().catch([]),
     /** Commands that only read, which it may run in the mode `safe` too. */
@@ -767,6 +783,8 @@ export const threadRecordSchema = z.object({
    * absent: the session's own default.
    */
   sources: z.array(nonEmpty).max(100).optional().catch(undefined),
+  /** AUT-7: it works for the workstream's goal. */
+  goal: threadGoalSchema.optional().catch(undefined),
   /**
    * THR-20: a run of one of the project's scheduled tasks started this thread: the task (its
    * automation id and name when the run started) and what started it (its time, the person's
@@ -1027,6 +1045,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     }).optional(),
     /** Who wrote it, where several people share the workspace: absent on the desktop. */
     author: z.object({ id: nonEmpty, name: nonEmpty }).optional().catch(undefined),
+    /** CTL-13: what the organisation's rules for messages did with it. */
+    underRules: z.object({ did: z.enum(['hid', 'asks', 'let_through', 'refused']), rules: z.array(z.string()), contact: z.string().optional() }).optional().catch(undefined),
+    /** What the person let through in it, as digests, for the coordinator's own chat. */
+    letThrough: z.array(nonEmpty).optional().catch(undefined),
   }),
   entry('coordinator_message', {
     text: z.string(),
@@ -1037,6 +1059,11 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
      * post is shown with that thread's card, after its report (`orderProjectChat`).
      */
     aboutThread: nonEmpty.optional(),
+    /**
+     * AUT-7: it is the report of a round for the workstream's goal. `measured` and `target` are the app's own numbers with their unit; `leftOut`: sentences of
+     * the coordinator that claimed a better value than the measured one are not in the text.
+     */
+    aboutGoal: z.object({ id: nonEmpty, round: z.number().int(), measured: z.string().optional(), target: z.string().optional(), leftOut: z.array(z.string()).optional() }).optional().catch(undefined),
     /** The artifacts the coordinator made or changed in the turn, each at the last version it wrote (cards under the reply). */
     artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, type: z.string().optional() })).max(50).optional().catch(undefined),
     /** The person's emoji reactions on it. */
@@ -1057,6 +1084,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    */
   entry('suggested_threads', {
     threads: z.array(plannedThreadSchema).min(1),
+    /** AUT-7: work for the workstream's goal: the threads that it starts count for that goal. */
+    goal: goalRefSchema.optional().catch(undefined),
     replyTo: nonEmpty.optional(),
   }),
   /**
@@ -1192,8 +1221,22 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal',
     ]),
+    /**
+     * AUT-7 `goal`: what happened to the workstream's goal (`detail`: the same in words, for an app that is older). `by`: the name of the person who did it;
+     * `value`, `target`: with their unit, as people read them.
+     */
+    goal: z.object({
+      id: nonEmpty,
+      what: z.enum(GOAL_NEWS),
+      round: z.number().int().optional(),
+      title: z.string().optional(),
+      value: z.string().optional(),
+      target: z.string().optional(),
+      by: z.string().optional(),
+      why: z.string().optional(),
+    }).optional().catch(undefined),
     /** CTL-1 `budget_end`: the coordinator waits for money (`detail`: the same in words, for an app that is older). */
     budgetEnd: threadBudgetEndSchema.optional().catch(undefined),
     folder: z.string().optional(),

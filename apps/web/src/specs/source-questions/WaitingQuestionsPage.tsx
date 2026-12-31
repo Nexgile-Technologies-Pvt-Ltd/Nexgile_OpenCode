@@ -24,7 +24,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { ageWords, askedWords, placeOfQuestion, questionProblem, reasonWords } from './model'
 

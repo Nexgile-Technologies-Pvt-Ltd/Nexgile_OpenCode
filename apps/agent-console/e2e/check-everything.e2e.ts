@@ -389,6 +389,20 @@ test('with the keyboard alone on a phone: an index of its own is made, and the r
   await looksRight(page)
 })
 
+test('the first page of an area asks the Runtime each thing once, however many of its parts show it', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { brickworks: ['administrator'] })
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.includes('/api/v1/areas/')) asked.push(pathname.split('/api/v1/areas/brickworks')[1]!)
+  })
+  await page.goto(`${bench.address}/areas/brickworks`)
+  // several parts of the page show whether the databases were checked, and there are a thousand of them
+  await expect.poll(() => asked).toContain('/checks-of-everything')
+  await page.waitForLoadState('networkidle')
+  expect(asked.toSorted()).toEqual([...new Set(asked)].toSorted())
+})
+
 test('with a thousand databases the list is there at once, and finds one by a word', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada Admin', { brickworks: ['administrator'] })
   const took: number[] = []
@@ -397,7 +411,8 @@ test('with a thousand databases the list is there at once, and finds one by a wo
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await page.goto(`${bench.address}/areas/brickworks/checks-of-everything`, { waitUntil: 'commit' })
     const begun = performance.now()
-    await expect(main(page).locator('[data-proof]').first()).toBeVisible()
+    // looks at each picture that the browser draws. An expectation would look every half a second only, and count that too
+    await page.waitForFunction(() => document.querySelector('main [data-proof]')?.checkVisibility())
     took.push(performance.now() - begun)
   }
   const p95 = took.toSorted((a, b) => a - b)[18]!

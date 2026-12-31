@@ -561,9 +561,9 @@ In an area with the part `organization_rules` the page **For programs** has the 
 
 The page **Public agents** (`areas/<area>/public-agents`) is there when the area has the part [`public_agents`](public-agents.md): people without an account talk with these agents. Administrators, operators and auditors see for each one where it stands, how many talks there were today and how many questions had no answer, what they cost of the amount for the day, who was refused and why, how many cases went to a person, which walls hold, and what the agent may use. More than six agents have a search.
 
-- **Administrators open an agent** of an active release, with a reason: in a window on the websites that they name, on a page of its own with a link, or both. They change its limits, and what somebody else has changed in the meantime is not overwritten.
+- **Administrators open an agent** of an active release, with a reason: in a window on the websites that they name, on a page of its own with a link, or for programs of others over A2A, when that part of the area is on. They change its limits, and what somebody else has changed in the meantime is not overwritten.
 - **Close now** closes it for everybody in the same second. Nobody has to say why first. **Open it again** has the terms of before.
-- **`public-agents/<id>`** is one agent: the line of script for the website, the websites that wanted the window today and may not show it, the address of the page, and the questions without an answer. What a visitor wrote is shown one question at a time, to the roles that may read talks (`conversations.textsFor`), and each look stands in the [record of the area](record.md).
+- **`public-agents/<id>`** is one agent: the line of script for the website, the websites that wanted the window today and may not show it, the address of the page, the address of the card for programs, and the questions without an answer. What a visitor wrote is shown one question at a time, to the roles that may read talks (`conversations.textsFor`), and each look stands in the [record of the area](record.md).
 
 ## People outside
 
@@ -582,7 +582,7 @@ The page **Alerts** (`areas/<area>/alerts`) is there when the area has the part 
 
 ## Sealed box
 
-The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
+The page **Sealed box and computers** (`areas/<area>/sealed-box`, in the list of pages **Sealed box**) is there when the area has the part [`sealed_box`](sealed-box.md) or [`computers`](computer.md). It begins with [where code and browsers of the area run now](outside-places.md) and what leaves the network with them, and with a card in which somebody [tries a search in the web](web.md). Below it, for the own box, administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
 
 ## Changes
 

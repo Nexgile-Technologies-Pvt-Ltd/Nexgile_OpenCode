@@ -169,6 +169,7 @@ const AGENT_HAS_NO_LIST: Record<Exclude<MachineKind, 'interactive'>, string> = {
   review_agent: 'A workspace of the automatic review has no access list: nobody connects to it.',
   search_agent: 'A workspace in which a repository is searched has no access list: nobody connects to it.',
   environment_build: 'The machine of a build has no access list: nobody connects to it.',
+  code_index: 'The machine of the code index has no access list: nobody connects to it.',
   thread: 'The machine of a thread has no access list of its own: it is open to whoever may open its workspace.',
 }
 const agentConflict = (kind: Exclude<MachineKind, 'interactive'>) => new ApiError('conflict', AGENT_HAS_NO_LIST[kind], { details: { reason: kind } })

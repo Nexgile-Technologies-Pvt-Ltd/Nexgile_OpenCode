@@ -89,6 +89,60 @@ describe('reading', () => {
     expect(w.names()).toEqual(['a.md', 'b.md', 'c1.md'])
   })
 
+  test('more files that somebody asks for while the level is read again stay there, however the answers come, and it is read once more', async () => {
+    const first = () => page([file('a'), file('b')], { nextCursor: 'n' })
+    const more = () => page([file('c')])
+    for (const isMoreFirst of [true, false]) {
+      const w = world(around)
+      stops.push(w.store.subscribe(() => undefined))
+      const begun = w.store.refresh()
+      w.next('tree.level').answer(first())
+      await begun
+      // as while files are being read: the level is asked for again and again, and the person goes on
+      const again = w.store.refresh()
+      const adding = w.store.more(TOP)
+      const [ofRefresh, ofMore] = [w.next('tree.level'), w.next('tree.level')]
+      expect([ofRefresh.query.cursor, ofMore.query.cursor]).toEqual([undefined, 'n'])
+      if (isMoreFirst) ofMore.answer(more())
+      else ofRefresh.answer(first())
+      await settled()
+      expect(w.store.snapshot().levels.get(TOP)).toMatchObject(isMoreFirst ? { state: 'ready', nextCursor: null } : { state: 'more' })
+      if (isMoreFirst) ofRefresh.answer(first())
+      else ofMore.answer(more())
+      await Promise.all([again, adding])
+      expect(w.names()).toEqual(['a.md', 'b.md', 'c.md'])
+      expect(w.store.snapshot().levels.get(TOP)).toMatchObject({ state: 'ready', nextCursor: null })
+      // what is new in the files before them comes with the next reading, which asks for all of them
+      await Bun.sleep(TREE_GAP_MS + 50)
+      w.next('tree.level').answer(page([file('a')], { nextCursor: 'n' }))
+      await settled()
+      w.next('tree.level').answer(page([file('c')], { nextCursor: 'm' }))
+      await settled()
+      w.next('tree.level').answer(page([file('d')]))
+      await settled()
+      expect(w.names()).toEqual(['a.md', 'c.md', 'd.md'])
+    }
+  })
+
+  test('more files that somebody asked for before something was moved hold up nothing', async () => {
+    const w = world(around)
+    const begun = w.store.refresh()
+    w.next('tree.level').answer(page([folder('a', 0), file('b')], { nextCursor: 'n' }))
+    await begun
+    const adding = w.store.more(TOP)
+    const ofMore = w.next('tree.level')
+    const moving = w.store.move(moveInto(file('b'), top, { folderId: 'a' }))
+    await settled()
+    w.next('tree.move').answer({ folderId: 'a' })
+    await settled()
+    w.next('tree.level').answer(page([folder('a', 1)], { nextCursor: 'n' }))
+    await moving
+    ofMore.answer(page([file('c')]))
+    await adding
+    expect(w.names()).toEqual(['a'])
+    expect(w.store.snapshot().levels.get(TOP)).toMatchObject({ state: 'ready', nextCursor: 'n' })
+  })
+
   test('what somebody moves while a level is read page by page stands there once', async () => {
     const w = world({ ...around, 'tree.level': ({ query }) => (query.cursor ? page([file('b'), file('c')]) : page([file('a'), file('b')], { nextCursor: 'n' })) })
     await w.store.refresh()

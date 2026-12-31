@@ -1,7 +1,7 @@
 /** Asks the model of an area about a text, within the time and the money that the rules allow (GRD-4). */
 import type { ContentPlace } from '@nexgile/agent-spec/content'
 import { type JudgedRules, JUDGED_LIMITS } from '@nexgile/agent-spec/content-rules'
-import type { ModelClient, ModelMessage } from '../../contracts/index.ts'
+import type { ModelClient, ModelMessage, OfTexts } from '../../contracts/index.ts'
 import { JUDGE_ROLE } from '../../evals/model-judge.ts'
 import { compare, sum } from '../../models/decimal.ts'
 import { highestCostOf, type ModelPrices } from '../../models/prices.ts'
@@ -15,13 +15,14 @@ import type { RuleToJudge } from './rules.ts'
  * - `too_dear`: it could cost more than the rules allow for one text
  * - `too_slow`: the model needs longer than the rules allow
  * - `away`: the model gave no answer
+ * - `not_allowed`: the model may not read this text, because of its class or of a label that the agent asks for
  * - `not_understood`: it answered something else than was asked, twice
  * - `told`: the text tells whoever judges it how to judge, and the model found nothing in it
  */
-export const NOT_JUDGED = ['too_long', 'too_dear', 'too_slow', 'away', 'not_understood', 'told'] as const
+export const NOT_JUDGED = ['too_long', 'too_dear', 'too_slow', 'away', 'not_allowed', 'not_understood', 'told'] as const
 export type NotJudged = (typeof NOT_JUDGED)[number]
 /** These stay as they are, however often somebody asks. */
-export const isForGood = (why: NotJudged): boolean => why === 'too_long' || why === 'too_dear' || why === 'told'
+export const isForGood = (why: NotJudged): boolean => why === 'too_long' || why === 'too_dear' || why === 'told' || why === 'not_allowed'
 
 export interface Judgement {
   /** Each rule once at most in a part of the text, in the order of the text. */
@@ -40,6 +41,7 @@ export function notJudgedWords(why: NotJudged, { most }: Pick<JudgedRules, 'most
     case 'too_dear': return `To judge the text could cost more than the ${most.usd} USD that the rules allow.`
     case 'too_slow': return `The model that judges the text needed longer than the ${most.seconds} s that the rules allow.`
     case 'away': return 'The model that judges the text gave no answer.'
+    case 'not_allowed': return 'The model that judges the text may not read it, because of its class or of a label that the agent asks for.'
     case 'not_understood': return 'The model that judges the text answered something else than it was asked.'
     case 'told': return 'The text tells whoever judges it how to judge, so the model cannot be trusted with it.'
   }
@@ -55,6 +57,8 @@ export interface AskToJudge {
   labels: readonly string[]
   model: string | null
   most: JudgedRules['most']
+  /** Whose text it is, for the rules about classes such as PROTECTED. */
+  of?: OfTexts | undefined
   signal: AbortSignal
 }
 export interface JudgeParts {
@@ -78,7 +82,7 @@ class Not extends Error {
   }
 }
 
-export async function judge({ areaId, place = null, rules, texts, labels, model, most, signal }: AskToJudge, { models, pricesOf, now = () => performance.now() }: JudgeParts): Promise<Judgement> {
+export async function judge({ areaId, place = null, rules, texts, labels, model, most, of, signal }: AskToJudge, { models, pricesOf, now = () => performance.now() }: JudgeParts): Promise<Judgement> {
   const began = now()
   const role = model ?? JUDGE_ROLE
   const parts = partsOf(texts)
@@ -99,9 +103,9 @@ export async function judge({ areaId, place = null, rules, texts, labels, model,
     for (let left = TRIES; ; left--) {
       calls++
       const answer = await models.call({
-        areaId, releaseDigest: '', role, instructions: question.instructions, messages, tools: [], maxOutputTokens: MOST_TOKENS, thinks: false, ...(labels.length > 0 && { labels }),
+        areaId, releaseDigest: '', role, instructions: question.instructions, messages, tools: [], maxOutputTokens: MOST_TOKENS, thinks: false, ...(labels.length > 0 && { labels }), ...of,
       }, both)
-      if (answer.kind === 'failed') throw new Not('away')
+      if (answer.kind === 'failed') throw new Not(answer.code === 'not_for_agent' ? 'not_allowed' : 'away')
       costs.push(answer.costUsd ?? '0')
       const read = readPart(answer.message.text, rules, texts, part)
       if (read.ok) return read

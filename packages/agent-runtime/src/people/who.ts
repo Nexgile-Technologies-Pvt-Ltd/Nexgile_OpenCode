@@ -28,7 +28,7 @@ export interface Asked {
   excluded: ReadonlyArray<string>
   /** The reason with which the package lets them approve it all the same, or null. */
   ownAllowed: string | null
-  /** Who wanted exactly this instead of an earlier request. */
+  /** Who wanted this instead of an earlier request. */
   wantedBy: ReadonlyArray<string>
 }
 
@@ -46,7 +46,7 @@ export type MayNot =
   | 'not_asked' // has not the role, or has it no more
   | 'not_yet' // the stand-in, before the deadline
   | 'own' // started it, or it happens in their name
-  | 'wanted' // wanted exactly this instead of an earlier request
+  | 'wanted' // wanted this instead of an earlier request
 
 export type MayDecide = { may: true; role: string; ownReason: string | null } | { may: false; why: MayNot }
 

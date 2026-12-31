@@ -1,5 +1,6 @@
 /** What the runner and the thread that looks at its texts (`worker.ts`) say to each other (CTL-13). */
-import type { CheckedText, Found, RuleHere, RuleWhat } from '@nexgile/agent-runtime/content-checks/messages'
+import type { CheckedText, Found, RuleHere } from '@nexgile/agent-runtime/content-checks/messages'
+import type { MessagePlace } from '@nexgile/platform-client'
 
 export type { RuleHere }
 
@@ -22,11 +23,17 @@ export interface TextsToCheck {
   excerpt: number
   /** What a person let through (`CheckedHere.asked`). */
   through: readonly string[]
+  /** Where they stand and in whose work, for a service that has rules of its own. */
+  from?: AskedFrom
+}
+export interface AskedFrom {
+  place: MessagePlace
+  person: string | null
 }
 
 /** A find, without the value: `ids` names each thing that was found, by a digest that only this workspace can make. */
 export type FoundHere = Omit<Found, 'keys'> & { ids: string[] }
-export interface CheckedHere extends Omit<CheckedText, 'text' | 'found'> {
+export interface CheckedHere extends Omit<CheckedText, 'text' | 'found' | 'passed'> {
   /** Null: the text goes on as it is. */
   text: string | null
   found: FoundHere[]
@@ -44,7 +51,7 @@ export type Ask =
   | { do: 'said'; call: number; value: unknown }
 
 /** What the thread asks for on its way: it has no address of a model or a service, and no token. */
-export type Call = { kind: 'subjects'; instructions: string; text: string } | { kind: 'service'; rule: { id: string; what: Extract<RuleWhat, { kind: 'service' }> }; text: string }
+export type Call = { kind: 'subjects'; rules: string[]; text: string } | { kind: 'service'; rule: string; text: string }
 export type Answer = { id: number; value: unknown } | { id: number; error: string } | { of: number; call: number; asks: Call }
 
 export interface FileRule {

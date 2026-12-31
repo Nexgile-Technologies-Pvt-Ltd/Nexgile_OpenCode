@@ -11,7 +11,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type AllChoices, type NameWithChoices, type Possible, settingOf } from '../setting.ts'
-import { leadsToWords, TONES, whoWords } from '../words.ts'
+import { leadsApart, TONES, whoWords } from '../words.ts'
 import { ChoiceDialog, type ChoiceDialogProps, TakeAway } from './ChoiceDialog.tsx'
 import { useFound } from './found.tsx'
 
@@ -71,6 +71,7 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
   const dialogs = dialogsOf(around, of, name)
   const { shown, field, more } = useFound(choices, name)
   const hasButtons = dialogs !== null && !isAlone
+  const leadsWords = leadsApart(texts, choices.map((one) => one.leadsTo))
   const titleOf = (key: string): string => visible(choices.find((one) => one.key === key)?.title ?? key)
   const columns = [
     { id: 'key', name: t('choices.column.key'), ...(isAlone && { className: 'w-[30%]' }) }, { id: 'leads', name: t('choices.column.leads'), ...(isAlone && { className: 'w-[34%]' }) }, { id: 'for', name: t('choices.column.for') },
@@ -101,7 +102,7 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
                 <span className="flex items-baseline gap-1.5">
                   <Dot tone={TONES[leadsTo.state]} className="translate-y-[-1px]" />
                   <span className="min-w-0 wrap-anywhere">
-                    {leadsToWords(texts, leadsTo)}
+                    {leadsWords(leadsTo)}
                     <span className="block text-secondary">{t(`choices.state.${leadsTo.state}`)}</span>
                   </span>
                 </span>

@@ -19,6 +19,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Library, Pencil, Plus, RefreshCw, Settings2, Store, Trash2, XCircle } from 'lucide-react'
@@ -37,6 +38,7 @@ import {
   type SkillOverrideState,
 } from '@nexgile/shared/skills/overrides'
 import type { OrgSkillsError, OrgSkillsRepositoryState, OrgSkillsState } from '@nexgile/shared/skills/org-skills-types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import {
   sortSkillRows,
   unusedSkillsToNameOnly,
@@ -151,7 +153,7 @@ function SkillSuggestions({ view, onSaved }: { view: SkillsSettingsView; onSaved
 
 // ── Skill list size ─────────────────────────────────────────────────────
 
-const DIGIT_GROUP_SEPARATOR = new Intl.NumberFormat().formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
+const digitGroupSeparator = () => new Intl.NumberFormat(shownLocale()).formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
 
 function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
   const { t } = useTranslation()
@@ -160,7 +162,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
     setText(view.listSize.setting === null ? '' : String(view.listSize.setting))
   }, [view.listSize.setting])
   // The limits are shown with toLocaleString(), so read the same locale's digit grouping back
-  const value = parseSkillListBudgetInput(text, DIGIT_GROUP_SEPARATOR)
+  const value = parseSkillListBudgetInput(text, digitGroupSeparator())
   const invalid = value !== null && !isValidSkillListBudget(value)
   const save = async () => {
     if (invalid || value === view.listSize.setting) return
@@ -194,7 +196,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
           </div>
           {invalid && (
             <div role="alert" className="text-label-sm text-destructive">
-              {t('settings.skills.listSize.invalid', { min: SKILL_LIST_BUDGET_MIN.toLocaleString(), max: SKILL_LIST_BUDGET_MAX.toLocaleString() })}
+              {t('settings.skills.listSize.invalid', { min: SKILL_LIST_BUDGET_MIN.toLocaleString(shownLocale()), max: SKILL_LIST_BUDGET_MAX.toLocaleString(shownLocale()) })}
             </div>
           )}
           <div className="text-label-sm text-secondary" data-testid="skill-list-counts">
@@ -203,7 +205,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
               full: summary.full,
               nameOnly: summary.nameOnly,
               notListed: summary.notListed,
-              budget: summary.budget.toLocaleString(),
+              budget: summary.budget.toLocaleString(shownLocale()),
             })}
           </div>
         </div>
@@ -410,7 +412,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             </span>
           )}
         </div>
-        <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{row.description}</div>
+        <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{builtIn(row.description)}</div>
         {offeredFor && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-paths>{offeredFor}</div>}
         {mcp && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-mcp={row.mcp?.state}>{mcp}</div>}
         {row.mcp?.problem && (
@@ -525,7 +527,7 @@ function BuiltinSkills({ rows, replaced, ...rowProps }: { rows: SkillSettingsRow
                     {t('settings.skills.builtin.replaced')}
                   </span>
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{item.skill!.description}</div>
+                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{builtIn(item.skill!.description)}</div>
                 <div className="mt-0.5 text-label-sm text-tertiary">{t('settings.skills.builtin.replacedTooltip', { name: item.skill!.slug })}</div>
               </div>
               <IconButton
@@ -563,8 +565,8 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
   const libraryOrg = library && repo.setBy === 'account' ? libraryOrgId(repo.id) : null
   const synced = repo.sha && repo.syncedAt
     ? library
-      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString() })
-      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString() })
+      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString(shownLocale()) })
+      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString(shownLocale()) })
     : null
   const status = repo.status === 'ok' ? synced
     : repo.status === 'never' ? t('settings.skills.org.never')

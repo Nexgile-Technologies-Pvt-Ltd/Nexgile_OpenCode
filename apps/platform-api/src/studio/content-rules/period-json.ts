@@ -70,12 +70,20 @@ function setJson(period: Period, t: Translate, { id, set, inUse, since, isOlder,
 
 const proofJson = (t: Translate, sums: readonly ProofSum[]): StudioPeriodProof[] => sums.map(({ kind, count, exceptions }) => ({ kind, title: t(`${SETS}.proof.${kind}`), count, exceptions: hasExceptions(kind) ? exceptions : null }))
 
+/** One kind of proof as a line. What an exception of this kind is stands beside their number: "0 exceptions" says nothing to whoever reads it beside a rule that did not hold. */
+export function proofLine(t: Translate, kind: string, count: number, exceptions: number | null, format: (number: number) => string = String): string {
+  const what = t(`${SETS}.proof.${kind}`)
+  if (count === 0 && !exceptions) return t(`${SETS}.period.proofNone`, { what })
+  return exceptions === null ? t(`${SETS}.period.proofLine`, { what, number: format(count) }) : t(`${SETS}.period.proofWith`, { what, number: format(count), which: t(`${SETS}.exceptionOf.${kind}`), exceptions: format(exceptions) })
+}
+
 /** Why a rule stands as it does, with the names of the first areas. */
-export function whyInPeriod(t: Translate, { why, where }: Pick<RuleInPeriod, 'why' | 'where'>, areas: ReadonlyMap<string, AreaOfPeriod>): string | null {
+export function whyInPeriod(t: Translate, { why, where, areas: inAreas }: Pick<RuleInPeriod, 'why' | 'where' | 'areas'>, areas: ReadonlyMap<string, AreaOfPeriod>): string | null {
   if (why === null) return null
   const names = where.map((key) => (areas.has(key) ? nameOfPeriodArea(areas.get(key)!) : key))
   const more = names.length - NAMED
   const list = [...names.slice(0, NAMED), ...(more > 0 ? [t(`${SETS}.period.more`, { count: more, number: numbers.format(more) })] : [])].join('; ')
+  if (why === 'days_missing' && inAreas.some(({ right }) => right > 0)) return t(`${SETS}.period.why.held_when_told`, { where: list })
   return t(['wrong_days', 'days_missing', 'nothing_told', 'no_area'].includes(why) ? `${SETS}.period.why.${why}` : `${SETS}.why.${why}`, { where: list })
 }
 

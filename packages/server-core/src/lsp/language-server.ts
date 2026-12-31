@@ -13,7 +13,7 @@ import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbo
 import { StreamMessageTransport, type MessageTransport } from '../debug/dap-protocol'
 import { startFailure } from '../utils/start-failure'
 import type { DiskChange } from './disk-changes'
-import { FEATURE_CAPABILITIES, featuresOf, toAnswer, toWireRequest } from './features'
+import { FEATURE_CAPABILITIES, featuresOf, toAnswer, toNames, toWireRequest } from './features'
 import { JsonRpcConnection, METHOD_NOT_FOUND, type JsonRpcMessage } from './jsonrpc'
 import { lspLanguageId, type LanguageServerSpec } from './servers'
 import type { OpenDocument } from './text-document'
@@ -145,6 +145,7 @@ export class LanguageServer {
   error: string | undefined
   /** What it can be asked for, once it runs */
   features: LspFeature[] = []
+  private knowsNames = false
   private connection: JsonRpcConnection | null = null
   private child: ChildProcess | null = null
   private sync = { kind: SYNC_NONE, openClose: false, save: false }
@@ -275,6 +276,7 @@ export class LanguageServer {
     if (this.stopping) return
     this.sync = syncKindOf(result?.capabilities)
     this.features = featuresOf(result?.capabilities)
+    this.knowsNames = !!result?.capabilities?.completionProvider
     connection.notify('initialized', {})
     if (this.spec.settings) connection.notify('workspace/didChangeConfiguration', { settings: this.spec.settings })
     this.setState('running')
@@ -363,6 +365,17 @@ export class LanguageServer {
     } finally {
       // One that the editor opened meanwhile stays open
       for (const each of lent) if (this.lent.delete(each.uri)) this.notifyClose(each.uri)
+    }
+  }
+
+  /** The names in sight at a place of an open document. Never waits for a server that starts, nor longer than `limitMs`. */
+  async names(document: OpenDocument, place: { line: number; column: number }, limits: { most: number; limitMs: number }): Promise<string[]> {
+    if (this.state !== 'running' || !this.connection || !this.knowsNames || !this.opened.has(document.uri)) return []
+    const position = { line: place.line - 1, character: place.column - 1 }
+    try {
+      return toNames(await this.connection.request('textDocument/completion', { textDocument: { uri: document.uri }, position, context: { triggerKind: 1 } }, limits.limitMs), limits.most)
+    } catch {
+      return []
     }
   }
 

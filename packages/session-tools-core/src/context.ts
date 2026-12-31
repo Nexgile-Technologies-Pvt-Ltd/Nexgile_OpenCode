@@ -8,6 +8,7 @@
  */
 
 import type { ReportIncidentToolInput } from './incident-report.ts';
+import type { MeasureToolInput } from './measure.ts';
 import type {
   AuthRequest,
   ToolResult,
@@ -444,6 +445,9 @@ export interface SessionToolContext {
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
   fetchLargeFile?(path: string): Promise<string>;
+
+  /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
+  lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
 
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
@@ -1475,6 +1479,8 @@ export interface ThreadReportToolCallbacks {
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
   /** AUT-6: `report_incident`: what the thread found out about its alarm. Absent: it looks into none. */
   incident?(input: ReportIncidentToolInput): Promise<{ message: string }>;
+  /** SCN-5: `measure`: a number of the thread's repair, before it or after it. Absent: it repairs nothing that is measured. */
+  measure?(input: MeasureToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
@@ -2111,10 +2117,13 @@ export type SecurityScanToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 
-/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
-export type RunJourneysToolResult =
+/** What a tool that shows pictures gave, or why it could not. */
+export type ToolPictures =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
+export type RunJourneysToolResult = ToolPictures;
 
 /** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
 export interface UserQuestionSuggestion {
@@ -2164,7 +2173,7 @@ export interface UserQuestionAnswer {
   text?: string;
   mode?: string;
   answers?: string[][];
-  /** What the app adds after the answer for the agent (a spec created for the workflow picked) */
+  /** What the app adds after the answer for the agent (a spec created for the workflow picked, who else answered) */
   note?: string;
 }
 

@@ -25,7 +25,7 @@ import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type CallDraft, wholeAddress } from '../call.ts'
+import { type CallDraft, changes, wholeAddress } from '../call.ts'
 import { type Choices, draftOf, emptyCallDraft, emptyDraft, isSame, type OneSchedule, placeOf, type Problems, read, type ScheduleDraft, type ScheduleValue, type Workflow } from '../form.ts'
 import { CALL, idOf, newName } from '../names.ts'
 import { type SafeAgain, triesWords } from '../tries.ts'
@@ -240,7 +240,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
         <CatchUp draft={draft} error={wrongOf('catchUp')} set={(part) => set('catchUp', part)} />
         <WhileRunning draft={draft} error={wrongOf('whileRunning')} set={(part) => set('whileRunning', part)} />
       </div>
-      <TriesFields draft={draft.tries} safe={safe} isCall={isCall} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
+      <TriesFields draft={draft.tries} safe={safe} isCall={isCall} isOnce={draft.call !== null && changes(draft.call.method) && !draft.call.isSameTwice} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
       </MoreOfTimes>
       {draft.workflow !== '' && !isCall && (
         <InputPart

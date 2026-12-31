@@ -6,6 +6,7 @@ import {
   BUDGET_AMOUNT_MAX_USD,
   BUDGET_RAISE_USD,
   BUDGET_WARN_PERCENT,
+  GROUP_BUDGET_LIMITS,
   type AskForMoreBody,
   type BudgetAsk,
   type BudgetAskToAnswer,
@@ -22,7 +23,7 @@ import {
   type UpdateGroupBudgetBody,
 } from '@nexgile/platform-client'
 import { budgetAmount } from '@nexgile/shared/budgets'
-import { dateTimeFormat, formatDay, formatMonth } from '../format'
+import { dateTimeFormat, formatDay, formatMonth, formatNumber } from '../format'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
 import { apart } from '../shell/display'
 import { codeOf, detailsOf, detailString, reasonOf } from '../shell/errors'
@@ -116,6 +117,7 @@ export function reloadedGroupForm(form: GroupForm, before: GroupBudget, now: Gro
   }
 }
 export function groupProblem(error: unknown): BudgetProblem {
+  if (codeOf(error) === 'limit_reached') return { key: 'web.budgets.groups.form.full', values: { max: formatNumber(GROUP_BUDGET_LIMITS.perOrg) } }
   const problem = budgetProblem(error)
   if (problem.key === 'web.budgets.form.personGone') return problem
   if (problem.fields?.some((f) => f.endsWith('ownerId'))) return { key: 'web.budgets.form.personGone' }

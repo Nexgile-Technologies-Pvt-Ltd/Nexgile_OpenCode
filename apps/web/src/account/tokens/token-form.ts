@@ -11,6 +11,7 @@
  * - Each refusal has its words (`tokenProblem`), and the dialog keeps what was typed.
  */
 import type { z } from 'zod'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, mostTokenDays, PERSONAL_TOKENS_MAX, scopeFits, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { codeOf, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
 
@@ -237,7 +238,7 @@ export function tokenProblem(error: unknown): TokenProblem {
 
 /** The tokens of one organisation the tab lists: not revoked, the soonest to expire first. */
 export function tokensOf(items: readonly ApiToken[], orgId: string): ApiToken[] {
-  return items.filter(token => token.orgId === orgId && token.state !== 'revoked').sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || a.name.localeCompare(b.name))
+  return items.filter(token => token.orgId === orgId && token.state !== 'revoked').sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || a.name.localeCompare(b.name, shownLocale()))
 }
 
 /** An active token that expires within 7 days. */

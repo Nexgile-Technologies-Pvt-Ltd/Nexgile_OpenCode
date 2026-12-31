@@ -76,10 +76,14 @@ import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import * as cloudSignIn from './session-manager/cloud-sign-in'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
+import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
+import * as chatCostLimit from './session-manager/chat-cost-limit'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -121,6 +125,7 @@ import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
 import * as allWork from './session-manager/all-work'
+import * as sharedChats from './session-manager/shared-chats'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as messageRules from './session-manager/message-rules'
@@ -296,6 +301,8 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
+  cloudSignInHost: CloudSignInHost | null = null
   /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
@@ -523,6 +530,15 @@ export class SessionManager implements ISessionManager {
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
   }
 
+  setCloudSignInHost(host: CloudSignInHost | null): void {
+    this.cloudSignInHost = host
+  }
+
+  /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
+  signInWork(sessionId: string): { chat: string; folder: string | undefined; from: string[] } | null {
+    return cloudSignIn.signInWorkOf.call(this, sessionId)
+  }
+
   setOwnSignInsHost(host: OwnSignInsHost | null): void {
     this.stopOwnSignIns?.()
     this.ownSignInsHost = host
@@ -696,8 +712,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {
@@ -1029,6 +1045,17 @@ export class SessionManager implements ISessionManager {
   /** CLI-8: every chat of a workspace as the list of all work reads it. */
   chatsNow(workspaceId: string): allWork.ChatNow[] {
     return allWork.chatsNow.call(this, workspaceId)
+  }
+
+  /** SHW-4: a chat that is shared alone, and what its readers answer. */
+  chatToShare(workspaceId: string, sessionId: string): ReturnType<typeof sharedChats.chatToShare> {
+    return sharedChats.chatToShare.call(this, workspaceId, sessionId)
+  }
+  lastTurnOfReader(sessionId: string): { mayChange: boolean } | null {
+    return sharedChats.lastTurnOfReader.call(this, sessionId)
+  }
+  answerOfReader(sessionId: string, requestId: string, answer: Parameters<typeof sharedChats.answerOfReader>[2], by: sharedChats.ChatReader): boolean {
+    return sharedChats.answerOfReader.call(this, sessionId, requestId, answer, by)
   }
 
   onChatEvent(listener: () => void): () => void {
@@ -1690,6 +1717,14 @@ export class SessionManager implements ISessionManager {
 
   setSessionCostLimit(sessionId: string, usd: number | null): void {
     return sessionState.setSessionCostLimit.call(this, sessionId, usd)
+  }
+
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
+    return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setStepLimit(sessionId: string, steps: number | null): boolean {
+    return chatCostLimit.setStepLimit.call(this, sessionId, steps)
   }
 
   isAboveTaskLimit(sessionId: string, usd: number | null): boolean {

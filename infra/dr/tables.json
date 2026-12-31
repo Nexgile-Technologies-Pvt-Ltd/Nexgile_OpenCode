@@ -671,6 +671,10 @@
     "optional": true,
     "counts": false
   },
+  "oauth_device_codes": {
+    "optional": true,
+    "counts": false
+  },
   "oauth_grants": {
     "optional": true
   },
@@ -753,6 +757,15 @@
   "org_git_settings": {
     "optional": true
   },
+  "hosted_code_indexes": {
+    "optional": true
+  },
+  "hosted_code_files": {
+    "optional": true
+  },
+  "code_index_copies": {
+    "optional": true
+  },
   "person_git_accounts": {
     "optional": true
   },
@@ -808,6 +821,21 @@
     "optional": true
   },
   "org_message_rules_for_all": {
+    "optional": true
+  },
+  "cloud_sign_in_places": {
+    "optional": true
+  },
+  "cloud_sign_in_uses": {
+    "optional": true
+  },
+  "cloud_sign_ins": {
+    "optional": true
+  },
+  "identity_keys": {
+    "optional": true
+  },
+  "identity_names": {
     "optional": true
   },
   "org_rule_set_places": {
@@ -1003,6 +1031,45 @@
     "optional": true
   },
   "previews": {
+    "optional": true
+  },
+  "publication_people": {
+    "optional": true
+  },
+  "publication_rows": {
+    "optional": true
+  },
+  "publication_rules": {
+    "optional": true
+  },
+  "publication_versions": {
+    "optional": true
+  },
+  "publication_visitors": {
+    "optional": true
+  },
+  "publications": {
+    "optional": true
+  },
+  "shared_chat_entries": {
+    "optional": true
+  },
+  "shared_chat_files": {
+    "optional": true
+  },
+  "shared_chat_people": {
+    "optional": true
+  },
+  "shared_chat_reads": {
+    "optional": true
+  },
+  "shared_chat_rules": {
+    "optional": true
+  },
+  "shared_chat_words": {
+    "optional": true
+  },
+  "shared_chats": {
     "optional": true
   },
   "product_merge_features": {
@@ -1839,6 +1906,15 @@
   "studio_promotion_answers": {
     "optional": true
   },
+  "studio_ways": {
+    "optional": true
+  },
+  "studio_project_ways": {
+    "optional": true
+  },
+  "studio_step_values": {
+    "optional": true
+  },
   "studio_project_origins": {
     "optional": true
   },
@@ -2392,6 +2468,12 @@
   "studio_rule_examples": {
     "optional": true
   },
+  "studio_control_states": {
+    "optional": true
+  },
+  "studio_paper_files": {
+    "optional": true
+  },
   "studio_decision_tables": {
     "optional": true
   },
@@ -2543,6 +2625,9 @@
     "optional": true
   },
   "cowork_chat_rooms": {
+    "optional": true
+  },
+  "cowork_repository_looks": {
     "optional": true
   },
   "cowork_task_messages": {

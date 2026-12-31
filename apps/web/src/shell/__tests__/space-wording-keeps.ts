@@ -200,6 +200,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.promotions.host.reviewer.team': 'otherTeam',
   'studio.registry.fieldBy.manages': 'team',
   'studio.registry.fields.managersToo': 'team',
   'studio.registry.misfit.no_member': 'team',
@@ -861,6 +862,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.own.makeSecretMore': 'team',
   // A kind of personal data: the name of a firm that stands in a text
   'studio.contentRules.signs.organisation': 'otherSpace',
+  'studio.contentRules.papers.notYours': 'team',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made
@@ -977,4 +979,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
   'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
   'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
+  // SHW-3 (#2341): a page that names the people who may open it is not offered in a personal space; the others speak of the organisation whose page it is
+  'web.languages.standard.help': 'team',
+  'cloud.published.ask.text': 'team',
+  'cloud.published.ask.textNobody': 'team',
+  'cloud.published.gone.text': 'otherSpace',
+  'cloud.published.visit.stranger': 'otherSpace',
+  // How far people may share a chat (SHW-4): the page is not in a personal space, where nobody else is
+  'cloud.sharedChat.rule.lead': 'team',
 }

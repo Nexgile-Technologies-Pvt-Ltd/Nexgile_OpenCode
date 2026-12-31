@@ -6,7 +6,7 @@ import { PlatformApiError, type StudioModelChoice } from '@nexgile/platform-clie
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { isInDraft, takeOf, yamlOf } from '../into'
 import { modelPath, modelPlaceOf } from '../place'
-import { AS, costWords, LEVEL_NAMES, LEVELS, mustWords, pickProblem, reasonWords, unsaidWords } from '../words'
+import { AS, costWords, LEVEL_NAMES, LEVELS, mustWords, pickProblem, reasonWords, unsaidWords, whyOf } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -87,4 +87,13 @@ test('what the page shows is what the service writes: the role, its reserve, and
   expect(shown(kept, choice(['main', 'small'], 'small'), 'main')).toEqual({ role: 'main', reserve: 'spare', isKept: true })
   expect(yamlOf('letters', { role: 'main', reserve: 'spare', isKept: true })).toBe('# agents/letters.yaml\nmodel: main\n\n# models.yaml\nmodels:\n  main:\n    reserve: spare')
   expect(yamlOf('letters', { role: 'main', reserve: null, isKept: false })).toBe('# agents/letters.yaml\nmodel: main')
+})
+
+test('tests that ran and were right with no model are not called "not run yet"', () => {
+  const picked = (...rights: Array<number | null>) => rights.map((right) => ({ result: right === null ? null : { right, tests: 12 } })) as StudioModelChoice['picked']
+  const says = (by: StudioModelChoice['by'], ...rights: Array<number | null>): string => t(whyOf({ by, picked: picked(...rights) }) ?? '', { right: 11, all: 12 })
+  expect(says('level', null, null)).toStartWith('No test has run with these models yet.')
+  expect(says('level', 0, null, 0)).toStartWith('The tests ran, and none of them was right with any of these models')
+  expect(says('tests', 11, 0)).toStartWith('The tests decide: 11 of 12')
+  expect(whyOf({ by: null, picked: [] })).toBeNull()
 })

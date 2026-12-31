@@ -6,6 +6,7 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
 import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
@@ -42,7 +43,7 @@ export const STEP_FIELDS = {
   repeat: ['max'],
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
   data: ['only'],
-  rows: ['sheet', 'header', 'language'],
+  rows: ['sheet', 'header', 'language', 'where'],
   column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
@@ -220,13 +221,15 @@ export interface ColumnSpec {
   /** A cell may be empty. The field is left out then. */
   readonly optional?: true
 }
-interface FileRowsOptions {
+interface FileRowsOptions<Of extends Columns> {
   /** The name of the sheet, or its number among those that Excel shows. The first one when nothing is said. */
   sheet?: string | number
   /** The number of the row with the headings. Without it, the first row that has all of them. */
   header?: number
   /** How numbers are written that stand in the file as a text: `'de'` for 1.234,50. */
   language?: Language
+  /** Only the rows in which these columns have this value, or one of this list. The others are passed over while the file is read, so it can have a million rows. */
+  where?: { readonly [Name in keyof Of]?: AnyExpr | string }
 }
 type Columns = { readonly [field: string]: ColumnSpec }
 type CellOf<Column extends ColumnSpec> = Column extends { type: infer Type extends keyof CellWords } ? CellWords[Type] : 'text'
@@ -258,8 +261,9 @@ export interface ResultBuilder {
    *
    * @example
    * const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+   * const prices = data.rows('prices', w.input.prices, { part: {}, price: { type: 'decimal' } }, { where: { part: lines.pick('part') } })
    */
-  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions): ListExpr<RowOf<Of>>
+  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions<Of>): ListExpr<RowOf<Of>>
 }
 
 /** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
@@ -611,7 +615,7 @@ export interface WorkflowSpec<I extends Shape> {
   /** The time zone, by its place: Europe/Berlin. */
   timeZone: string
   /** One piece of business work. The same case is not started twice. */
-  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration }
+  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration; /** The class of its information for the rules of the organisation: one that every case has, such as 'protected', or the field that says it. */ class?: InformationClass | ((values: { input: ObjectExpr<I> }) => AnyExpr) }
   /** What starts it. Without it, only other workflows use it. */
   triggers?: readonly Trigger[]
   /** What is known at the start. */
@@ -666,8 +670,9 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     const remembered = keptOf(spec.kept, id, input)
     const whole = new Whole(id, spec.input, compiler, remembered.all)
     if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
-    only(spec.case, '"case"', ['key', 'keep'])
+    only(spec.case, '"case"', ['key', 'keep', 'class'])
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
+    const ofClass = spec.case.class
     const main = whole.list(['steps'], steps)
     const failure = spec.onFailure === undefined ? undefined : { steps: whole.list(['on_failure', 'steps'], spec.onFailure, 'onFailure').steps }
     if (spec.budget !== undefined && !isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one case may cost: { money: money('2.00', 'EUR') }.`)
@@ -679,7 +684,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       title: spec.title ?? titleOf(id),
       description: spec.description,
       time_zone: spec.timeZone,
-      case: said({ key, keep: spec.case.keep }),
+      case: said({ key, keep: spec.case.keep, class: typeof ofClass === 'function' ? expressionText(describing(() => ofClass({ input: input() }), touch), 'case.class') : ofClass }),
       open_to: spec.openTo,
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),
@@ -1172,9 +1177,11 @@ class ResultList {
       only(column, `The column "${field}" of the result "${name}"`, STEP_FIELDS.column)
       return [field, { ...column }]
     }))
-    const { sheet, header, language } = options
+    const { sheet, header, language, where } = options
+    if (where !== undefined && (!isGroup(where) || isExpr(where))) throw new DescriptionError(`"where" of the result "${name}" says by the names of the columns what stands in them: { part: lines.pick('part') }.`)
+    const wanted = where && Object.fromEntries(Object.entries(where).map(([field, value]) => [field, expressionText(value, `The value of "${field}" in "where" of the result "${name}"`)]))
     const cells = Object.entries(read).map(([field, { type = 'text', optional: isOptional }]): [string, FieldSpec] => [field, isOptional ? optional(WORD_OF_CELL[type] ?? 'text') : (WORD_OF_CELL[type] ?? 'text')])
-    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read }), dataOf(list(Object.fromEntries(cells))), file)
+    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read, where: wanted }), dataOf(list(Object.fromEntries(cells))), file)
   }
 
   /** What the function gave back: what has no name yet gets it now. */

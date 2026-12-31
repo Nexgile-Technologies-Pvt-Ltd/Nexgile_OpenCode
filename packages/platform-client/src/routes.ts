@@ -21,8 +21,10 @@ import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
+import { PUBLICATION_ROUTES } from './schemas/publications.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
+import { SHARED_CHAT_ROUTES } from './schemas/shared-chats.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
@@ -62,6 +64,7 @@ import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
+import { CLOUD_SIGN_IN_ROUTES, IDENTITY_ROUTES } from './schemas/cloud-sign-ins.ts'
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
@@ -73,6 +76,7 @@ import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
+import { HOSTED_CODE_ROUTES } from './schemas/hosted-code-index.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
@@ -296,6 +300,7 @@ export const ROUTES = {
   ...PULL_REQUESTS_ROUTES,
   ...PULL_REQUEST_REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
+  ...HOSTED_CODE_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,
@@ -320,8 +325,10 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
+  ...PUBLICATION_ROUTES,
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
+  ...SHARED_CHAT_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
@@ -519,6 +526,8 @@ export const ROUTES = {
   ...BUDGET_ASK_ROUTES,
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
+  ...CLOUD_SIGN_IN_ROUTES,
+  ...IDENTITY_ROUTES,
   ...RULE_SET_ROUTES,
   ...MESSAGE_RULE_ROUTES,
   ...SETTINGS_API_ROUTES,

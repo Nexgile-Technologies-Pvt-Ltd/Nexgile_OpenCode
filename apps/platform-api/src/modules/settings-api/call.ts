@@ -28,9 +28,14 @@ export interface Asking {
   tx?: OrgTx
   /** Nothing stays of it (`POST …/config/check`): it is not counted for the limit of the page. */
   isTry?: boolean
+  /** Only what was sent is looked at, by the kind and by the form of the first route that it calls; then `NotAsked` is thrown. */
+  isDry?: true
   /** The routes that this change was counted for: a group that gets 200 people is one change, not 200. */
   counted: Set<RouteId>
 }
+
+/** The place at which a dry change would ask the page, or somebody else's service. */
+export class NotAsked extends Error {}
 
 const allGates = { every: routeGates(), tokens: tokenRouteGates() }
 /** The switches that a route stands behind for this caller. */
@@ -92,11 +97,10 @@ export class PageRoutes {
     return new AuthzRefusal(action, decision.reason, 'forbidden', { message, details: { ...(details as object | undefined), right: action, of: id } })
   }
 
-  /** Throws what the page would answer to somebody who may not call this route; nothing is done. */
+  /** Throws what the page would answer to somebody who has no right to call this route; nothing is done. */
   async mayCall(id: RouteId, asking: Pick<Asking, 'ctx'> & { tx: OrgTx }, params: Record<string, string>): Promise<void> {
     const page = this.use(id)
     const { ctx, tx } = asking
-    checkFlags(gatesOf(id, ctx), this.deps, ctx, tx.orgId)
     // about one project of several: the route itself asks, as soon as it is known which one
     if (isOrgAuthz(page.handler.authz) && page.handler.authz.resource) return
     const action = this.actionOf(page, { params: { orgId: tx.orgId, ...params }, query: {}, body: {}, rawBody: undefined, bodyStream: undefined, file: undefined } as unknown as RouteInput, ctx)
@@ -110,11 +114,14 @@ export class PageRoutes {
     const route: AnyRouteDef = ROUTES[id]
     const outer = asking.ctx
     const orgId = outer.org!.orgId
+    // whoever got here is a member of the organisation and may hear which switch is off
+    checkFlags(gatesOf(id, outer), deps, outer, orgId)
     const input = {
       params: checked(route.params, { orgId, ...(sent.params as object | undefined) }, 'params'),
       query: checked(route.query, sent.query ?? {}, 'query'),
       body: checked(route.body, sent.body, 'body.value'),
     } as unknown as RouteInput
+    if (asking.isDry) throw new NotAsked()
     const ctx: RequestContext = { ...outer, route, audit: {}, org: undefined, responseHeaders: new Headers(), log: outer.log.child({ page_route: id }) }
     bindAuthorizer(ctx, deps.authorizer)
     if (route.method !== 'GET' && !asking.isTry && !asking.counted.has(id)) {
@@ -132,7 +139,6 @@ export class PageRoutes {
 
     let out: unknown
     if (asking.tx && this.sharesTransaction(id)) {
-      checkFlags(gatesOf(id, ctx), deps, ctx, orgId)
       const decision = await deps.authorizer.check(asking.tx, ctx.principal, action, target)
       if (!decision.allow) throw this.refused(id, action, decision, outer)
       out = await handle({ orgId, standing: decision.standing, tx: asking.tx })
@@ -142,10 +148,7 @@ export class PageRoutes {
         ctx.principal,
         action,
         target,
-        async (scope) => {
-          checkFlags(gatesOf(id, ctx), deps, ctx, orgId)
-          return shares ? { out: await handle(scope) } : { scope: { orgId, standing: scope.standing } }
-        },
+        async (scope) => (shares ? { out: await handle(scope) } : { scope: { orgId, standing: scope.standing } }),
         { name: `settings.${id}` },
       )
       if (!decided.allowed) throw this.refused(id, action, decided.decision, outer)

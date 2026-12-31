@@ -188,8 +188,7 @@ async function takenAway(kept: Kept, { app, round, doors, journals, terminal, st
 
 interface End { /** Where the description of the system lies, and the tests for what differs. */ repository: string; report: CheckReport; app: AppDescription; signed: SignedIn; left: LeftBehind[]; terminal: Terminal; folder: string; isMadeUp: boolean; isStopped: boolean }
 function end({ repository, report, app, signed, left, terminal, folder, isMadeUp, isStopped }: End): number {
-  // what a made-up copy says otherwise than itself belongs into no test of this repository
-  const isOdd = writeDown({ report, name: app.name, way: signed.words, left, terminal, folder, tests: isMadeUp ? folder : join(repository, 'packages/agent-connectors/src/proof/__tests__/found') })
+  const isOdd = writeDown({ report, name: app.name, way: signed.words, isMadeUp, left, terminal, folder, repositoryTests: join(repository, 'packages/agent-connectors/src/proof/__tests__/found') })
   if (isStopped) return 130
   if (!isMadeUp && report.isWhole && report.results.every(({ state }) => state !== 'differs')) {
     const path = join(repository, 'packages/agent-connectors/apps', report.system, 'app.yaml')

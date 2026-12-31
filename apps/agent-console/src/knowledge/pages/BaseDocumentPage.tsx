@@ -146,7 +146,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
+  const { name, title, address, changedOn, madeOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
   const system = systemOfDocument(name)
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
@@ -158,6 +158,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
         {index ? t('bases.outside.in', { index: nameOfIndex(index) }) : t('bases.document.version', { version: inVersion, base: visible(of) })}
         {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
         {changedOn !== null && ` · ${t('documents.changed', { day: changedDayIn(language, changedOn, timeZone) })}`}
+        {madeOn !== null && ` · ${t('bases.document.made', { day: changedDayIn(language, madeOn, timeZone) })}`}
         {/* that of another system says nothing to people */}
         {name !== title && system === null && !index && (
           <>

@@ -30,7 +30,7 @@ beforeAll(async () => {
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   key = await addKey(program, 'finance', 'operator')
-  await activate(program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
+  await activate(program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }), ...workflow({ id: 'papers', needs: 'order, paper', more: '    paper: { type: string, format: file }\n' }) }, 'finance', 'nights')
 })
 afterAll(() => t?.drop())
 
@@ -145,8 +145,8 @@ describe('an administrator', () => {
   test('chooses among the workflows, countries and values that there are', async () => {
     const { workflows, calendars, timeValues, timeZone } = (await ask('GET', '/choices')).body
     expect(timeZone).toBe('Europe/Berlin')
-    expect(workflows.map(({ package: name, workflow: id, whyNot }: { package: string; workflow: string; whyNot: string | null }) => [name, id, whyNot])).toEqual([['nights', 'letters', 'only_by_events'], ['nights', 'returns', null]])
-    expect(workflows[1].input).toMatchObject({ properties: { order: { type: 'string' } }, required: ['order'] })
+    expect(workflows.map(({ package: name, workflow: id, whyNot }: { package: string; workflow: string; whyNot: string | null }) => [name, id, whyNot])).toEqual([['nights', 'letters', 'only_by_events'], ['nights', 'papers', 'needs_file'], ['nights', 'returns', null]])
+    expect(workflows[2].input).toMatchObject({ properties: { order: { type: 'string' } }, required: ['order'] })
     expect(calendars.find(({ id }: { id: string }) => id === 'de')).toMatchObject({ en: 'Germany', de: 'Deutschland', regions: expect.arrayContaining([{ id: 'de-be', en: 'Berlin', de: 'Berlin' }]) })
     expect(timeValues.find(({ id }: { id: string }) => id === 'day_before').now).toMatch(/^\d{4}-\d\d-\d\d$/)
   })

@@ -42,9 +42,11 @@ describe('Azure DevOps', () => {
     expect(read).toMatchObject({ repositoryId: repository.id, pullRequest: { number: 12 }, comment: { id: 2, thread: 31, asks: ASKS } })
     expect(JSON.stringify(read)).not.toContain('Example')
     const without = (comment: object) => azureEventOf(AZURE_COMMENT_EVENT, { ...body, resource: { ...body.resource, comment: { ...body.resource.comment, ...comment } } } as never)
-    for (const text of OTHER) expect(without({ content: text })).toBeNull()
-    for (const _links of [undefined, null, {}, { threads: {} }, { threads: { href: 'https://dev.azure.com/contoso/_apis/git/repositories/x/pullRequests/12' } }, { threads: { href: 'https://dev.azure.com/x/threads/0' } }]) expect(without({ _links })).toBeNull()
-    for (const id of [0, null, '2', 1.5]) expect(without({ id })).toBeNull()
+    // of any other comment only that there is one (AUT-3)
+    const other = { repositoryId: repository.id, defaultBranch: 'refs/heads/main', pullRequest: read.pullRequest }
+    for (const text of OTHER) expect([text, without({ content: text })]).toEqual([text, other])
+    for (const _links of [undefined, null, {}, { threads: {} }, { threads: { href: 'https://dev.azure.com/contoso/_apis/git/repositories/x/pullRequests/12' } }, { threads: { href: 'https://dev.azure.com/x/threads/0' } }]) expect(without({ _links })).toEqual(other)
+    for (const id of [0, null, '2', 1.5]) expect(without({ id })).toEqual(other)
   })
 })
 

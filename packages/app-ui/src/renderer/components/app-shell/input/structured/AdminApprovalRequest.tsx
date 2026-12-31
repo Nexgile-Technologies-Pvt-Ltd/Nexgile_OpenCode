@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -59,14 +59,14 @@ export function AdminApprovalRequest({
         <DecisionHeader tone="info" icon={<ShieldAlert />} title={t('chat.adminApprovalRequired')} />
         <DecisionDetails>
           <p className="text-label text-secondary">
-            Installing <span className="font-medium text-foreground">{request.appName}</span> needs your Mac admin approval.
-            {request.requiresSystemPrompt ? " You’ll see your regular macOS password/Touch ID prompt." : ''}
+            <Trans i18nKey="adminApproval.installing" values={{ app: request.appName }} components={{ app: <span className="font-medium text-foreground" /> }} />
+            {request.requiresSystemPrompt ? ` ${t('adminApproval.systemPrompt')}` : ''}
             <br />
-            <span className="font-medium text-foreground">Why:</span> {request.reason}
+            <span className="font-medium text-foreground">{t('adminApproval.why')}</span> {request.reason}
             {request.impact && (
               <>
                 <br />
-                <span className="font-medium text-foreground">Impact:</span> {request.impact}
+                <span className="font-medium text-foreground">{t('adminApproval.impact')}</span> {request.impact}
               </>
             )}
           </p>
@@ -82,7 +82,7 @@ export function AdminApprovalRequest({
           className={`${DECISION_ACTION} cursor-pointer`}
           onClick={handleApprove}
         >
-          Approve
+          {t('adminApproval.approve')}
         </Button>
 
         <Button
@@ -91,7 +91,7 @@ export function AdminApprovalRequest({
           className={DECISION_ACTION}
           onClick={onCancel}
         >
-          Cancel
+          {t('common.cancel')}
         </Button>
 
         <DecisionSpacer />
@@ -100,10 +100,10 @@ export function AdminApprovalRequest({
           <Switch
             checked={rememberChoice}
             onCheckedChange={setRememberChoice}
-            aria-label={`Remember this exact command for ${rememberForMinutes} minutes`}
+            aria-label={t('adminApproval.rememberThisExactCommandForMinutes', { rememberForMinutes })}
           />
           <Label className="cursor-pointer text-label-sm text-secondary" onClick={() => setRememberChoice(!rememberChoice)}>
-            Remember for {rememberForMinutes} min
+            {t('adminApproval.rememberFor', { minutes: rememberForMinutes })}
           </Label>
         </div>
       </DecisionActions>

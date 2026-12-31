@@ -128,19 +128,20 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
   )
 }
 
-/** A whole number. What is none stays in the field, with a word about it. */
-export function NumberInput({ value, least, most, onCommit, describedBy = '', ...rest }: ControlProps & { value: string; least?: number; most?: number; onCommit(value: number | undefined): void }) {
+/** A whole number, or a decimal one with a point. What is none stays in the field, with a word about it. */
+export function NumberInput({ value, isDecimal, least, most, onCommit, describedBy = '', ...rest }: ControlProps & { value: string; isDecimal?: boolean; least?: number; most?: number; onCommit(value: number | undefined): void }) {
   const { t } = useTranslation()
   const about = useId()
   const [wrong, setWrong] = useState(false)
   const commit = (text: string): boolean => {
     const number = Number(text)
-    const isRight = text === '' || (/^-?\d+$/.test(text) && Number.isSafeInteger(number) && number >= (least ?? -Infinity) && number <= (most ?? Infinity))
+    const isRight = text === '' || ((isDecimal ? /^-?\d+(\.\d+)?$/ : /^-?\d+$/).test(text) && Math.abs(number) <= Number.MAX_SAFE_INTEGER && number >= (least ?? -Infinity) && number <= (most ?? Infinity))
     setWrong(!isRight)
     if (isRight) onCommit(text === '' ? undefined : number)
     return isRight
   }
-  const said = least !== undefined && most !== undefined ? t('studio.form.range', { least, most }) : least !== undefined ? t('studio.form.from', { least }) : most !== undefined ? t('studio.form.upTo', { most }) : t('studio.form.whole')
+  const said = isDecimal ? (least !== undefined && most !== undefined ? t('studio.form.decimalRange', { least, most, example: Number(((least + most) / 2).toFixed(2)) }) : t('studio.form.decimal'))
+    : least !== undefined && most !== undefined ? t('studio.form.range', { least, most }) : least !== undefined ? t('studio.form.from', { least }) : most !== undefined ? t('studio.form.upTo', { most }) : t('studio.form.whole')
   return (
     <>
       <TextInput {...rest} form="line" value={value} isWrong={rest.isWrong || wrong} describedBy={`${describedBy} ${wrong ? about : ''}`.trim() || undefined} onCommit={commit} />

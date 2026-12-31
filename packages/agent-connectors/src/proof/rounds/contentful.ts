@@ -37,7 +37,7 @@ export const contentful: Round = {
   async run({ given, read, make, change, choices, refused, pick, part, name, file }) {
     await read('list-environments', {}, { has: (all) => all.some((one: any) => one.isUsual) })
     await choices('environment')
-    const [{ language }] = await read('list-languages', {}, { has: ([first]) => first.isMain })
+    const { language } = (await read('list-languages', {}, { has: ([first]) => first.isMain }))[0]
     await choices('language', {}, { has: has('value', language) })
     const { kind, titleField } = pick(await read('list-kinds-of-content', { words: given('kind') }), (one: any) => one.name === given('kind'), 'a kind of content with this name')
     await choices('kind', {}, { has: has('value', kind) })

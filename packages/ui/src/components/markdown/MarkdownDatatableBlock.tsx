@@ -27,6 +27,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import niceTicks from 'nice-ticks'
 import { ArrowUpDown, Check, ChevronRight, Group, ListFilter, Maximize2, Table2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -56,6 +57,7 @@ import {
 } from '../ui/StyledDropdown'
 import { useTranslation } from 'react-i18next'
 import { currencyPrefix, formatMoney } from '@nexgile/shared/utils/currency'
+import i18n from 'i18next'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -94,7 +96,7 @@ function formatCell(value: unknown, type: ColumnDef['type'] | undefined, labels:
     case 'currency': {
       const num = typeof value === 'number' ? value : Number(value)
       if (isNaN(num)) return String(value)
-      return <span className="tabular-nums">{formatMoney(num, currency, { locale: 'en-US', whole: true })}</span>
+      return <span className="tabular-nums">{formatMoney(num, currency, { locale: shownLocale('en-US'), whole: true })}</span>
     }
     case 'percent': {
       const pct = typeof value === 'number' ? value : Number(value)
@@ -106,7 +108,7 @@ function formatCell(value: unknown, type: ColumnDef['type'] | undefined, labels:
     case 'number': {
       const n = typeof value === 'number' ? value : Number(value)
       if (isNaN(n)) return String(value)
-      return <span className="tabular-nums">{n.toLocaleString()}</span>
+      return <span className="tabular-nums">{n.toLocaleString(shownLocale())}</span>
     }
     case 'boolean':
       return value ? <span className="text-success">{labels.yes}</span> : <span className="text-tertiary">{labels.no}</span>
@@ -156,11 +158,11 @@ interface GranularityOption {
   value: string
 }
 
-const DATE_GRANULARITIES: GranularityOption[] = [
-  { label: 'Hour', value: 'hour' },
-  { label: 'Day', value: 'day' },
-  { label: 'Month', value: 'month' },
-  { label: 'Year', value: 'year' },
+const dateGranularities = (): GranularityOption[] => [
+  { label: i18n.t('dataTable.step.hour'), value: 'hour' },
+  { label: i18n.t('dataTable.step.day'), value: 'day' },
+  { label: i18n.t('dataTable.step.month'), value: 'month' },
+  { label: i18n.t('dataTable.step.year'), value: 'year' },
 ]
 
 function formatCompact(n: number): string {
@@ -181,7 +183,7 @@ function computeNumericGranularities(values: number[], type: 'number' | 'currenc
 
   const tickCounts = [3, 5, 8, 15]
   const seen = new Set<number>()
-  const options: GranularityOption[] = [{ label: 'Exact', value: 'exact' }]
+  const options: GranularityOption[] = [{ label: i18n.t('dataTable.step.exact'), value: 'exact' }]
 
   for (const count of tickCounts) {
     const ticks = niceTicks(min, max, count)
@@ -205,7 +207,7 @@ function computeNumericGranularities(values: number[], type: 'number' | 'currenc
 }
 
 function computeDateGranularities(values: number[]): GranularityOption[] {
-  if (values.length < 2) return DATE_GRANULARITIES
+  if (values.length < 2) return dateGranularities()
   const min = Math.min(...values)
   const max = Math.max(...values)
   const spanMs = max - min
@@ -216,11 +218,11 @@ function computeDateGranularities(values: number[]): GranularityOption[] {
   const YEAR = 365 * DAY
 
   const opts: GranularityOption[] = []
-  if (spanMs < 2 * YEAR) opts.push({ label: 'Hour', value: 'hour' })
-  if (spanMs >= 2 * DAY || spanMs < 2 * YEAR) opts.push({ label: 'Day', value: 'day' })
-  if (spanMs >= 2 * MONTH) opts.push({ label: 'Month', value: 'month' })
-  if (spanMs >= 2 * YEAR) opts.push({ label: 'Year', value: 'year' })
-  return opts.length ? opts : DATE_GRANULARITIES
+  if (spanMs < 2 * YEAR) opts.push({ label: i18n.t('dataTable.step.hour'), value: 'hour' })
+  if (spanMs >= 2 * DAY || spanMs < 2 * YEAR) opts.push({ label: i18n.t('dataTable.step.day'), value: 'day' })
+  if (spanMs >= 2 * MONTH) opts.push({ label: i18n.t('dataTable.step.month'), value: 'month' })
+  if (spanMs >= 2 * YEAR) opts.push({ label: i18n.t('dataTable.step.year'), value: 'year' })
+  return opts.length ? opts : dateGranularities()
 }
 
 function computeGranularityOptions(data: DatatableData): Map<string, GranularityOption[]> {
@@ -250,9 +252,9 @@ function bucketValue(value: unknown, type: ColumnDef['type'], granularity: strin
     const d = new Date(value as string | number)
     if (isNaN(d.getTime())) return String(value)
     switch (granularity) {
-      case 'hour': return d.toLocaleDateString() + ' ' + d.getHours() + ':00'
-      case 'day': return d.toLocaleDateString()
-      case 'month': return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
+      case 'hour': return d.toLocaleDateString(shownLocale()) + ' ' + d.getHours() + ':00'
+      case 'day': return d.toLocaleDateString(shownLocale())
+      case 'month': return d.toLocaleDateString(shownLocale(), { year: 'numeric', month: 'long' })
       case 'year': return String(d.getFullYear())
     }
   }
@@ -261,9 +263,9 @@ function bucketValue(value: unknown, type: ColumnDef['type'], granularity: strin
     const n = typeof value === 'number' ? value : Number(value)
     if (isNaN(n)) return String(value)
     if (granularity === 'exact') {
-      if (type === 'currency') return currencyPrefix(currency) + n.toLocaleString()
+      if (type === 'currency') return currencyPrefix(currency) + n.toLocaleString(shownLocale())
       if (type === 'percent') return (n * 100).toFixed(1) + '%'
-      return n.toLocaleString()
+      return n.toLocaleString(shownLocale())
     }
     const size = parseFloat(granularity)
     if (!size) return String(n)
@@ -349,14 +351,14 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
               rows: Array.isArray(raw.rows) ? raw.rows : [],
             })
           } else {
-            setFileError('File does not contain valid datatable data')
+            setFileError(t('markdownBlocks.fileDoesNotContainValidDatatable'))
           }
         } catch {
-          setFileError('Failed to parse data file as JSON')
+          setFileError(t('markdownBlocks.failedToParseDataFileAs'))
         }
       })
       .catch((err) => {
-        setFileError(err instanceof Error ? err.message : 'Failed to read data file')
+        setFileError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadDataFile'))
       })
       .finally(() => setFileLoading(false))
   }, [spec?.src, onReadFile])
@@ -406,7 +408,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
         if (bv === null || bv === undefined) return -1
         const cmp = typeof av === 'number' && typeof bv === 'number'
           ? av - bv
-          : String(av).localeCompare(String(bv))
+          : String(av).localeCompare(String(bv), shownLocale())
         return sortDir === 'asc' ? cmp : -cmp
       })
     }

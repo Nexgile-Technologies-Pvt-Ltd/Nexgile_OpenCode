@@ -418,6 +418,58 @@ int run(int id) { return answers[0](id); }
   }, 60_000)
 })
 
+describe.if(hasNode)('for a caller that looks at each piece afterwards (SCN-5)', () => {
+  const shop = join(temp, 'pieces')
+  const SHOP: Record<string, string> = {
+    'package.json': '{ "name": "shop", "main": "src/index.ts" }\n',
+    'src/index.ts': "export { passedOn } from './sums.ts'\nimport { total } from './sums.ts'\nconsole.log(total([1]))\n",
+    'src/sums.ts': `export function total(all: number[]): number {
+  return all.reduce((a, b) => a + b, 0)
+}
+
+export function triedOnly(n: number): number {
+  return n + 1
+}
+
+export function passedOn(n: number): number {
+  return n + 2
+}
+
+export function usedAndTried(n: number): number {
+  return n + 3
+}
+
+export const twice = (n: number): number => usedAndTried(usedAndTried(n))
+console.log(twice(2))
+`,
+    'test/sums.test.ts': "import { passedOn, triedOnly, usedAndTried } from '../src/sums.ts'\n\ntest('sums', () => {\n  triedOnly(1)\n  passedOn(1)\n  usedAndTried(1)\n})\n",
+    // Nothing in the code reaches this file: a list of settings names one of its functions
+    'web/settings.yaml': 'context:\n  - web.context.opening_times\n',
+    'web/context.py': 'def opening_times(request):\n    return {"opening": helped()}\n\n\ndef helped():\n    return "10 to 17"\n\n\ndef closing_days(request):\n    return {"closed": []}\n',
+    'composer.json': '{ "autoload": { "files": ["app/helpers.php"] } }\n',
+    'app/helpers.php': "<?php\n\nfunction short_day($day)\n{\n    return $day->format('j. n.');\n}\n\nfunction card_number($id)\n{\n    return 'K' . $id;\n}\n",
+    'views/list.blade.php': '<table>\n  <tr><td>{{ short_day($one->day) }}</td></tr>\n</table>\n',
+  }
+
+  it('lists the pieces of a file that only a name keeps, and what only tests use, and else neither', async () => {
+    for (const [file, text] of Object.entries(SHOP)) {
+      mkdirSync(dirname(join(shop, file)), { recursive: true })
+      writeFileSync(join(shop, file), text)
+    }
+    const shopStore = join(temp, 'pieces-store')
+    expect(build({ root: shop, store: shopStore }).last.type).toBe('done')
+    const [usual, review] = (await ask(shopStore, shop, [['unused', {}], ['unused', { forReview: true }]])).map(one => JSON.parse(one!) as UnusedCode)
+    const listed = (answer: UnusedCode) => answer.found.map(one => [one.file, one.name, one.why, one.whole])
+    expect(listed(usual!)).toEqual([])
+    expect(listed(review!)).toEqual([
+      ['app/helpers.php', 'card_number', 'nothing_uses', false],
+      ['src/sums.ts', 'triedOnly', 'only_tests', false],
+      ['web/context.py', 'closing_days', 'nothing_uses', false],
+    ])
+    for (const answer of [usual!, review!]) expect(answer.named.map(one => [one.file, one.at.file, one.at.name])).toEqual([['app/helpers.php', 'views/list.blade.php', 'short_day'], ['web/context.py', 'web/settings.yaml', 'opening_times']])
+  }, 60_000)
+})
+
 describe.if(hasNode)('a method of Go that a library can call', () => {
   const server = join(temp, 'server')
 

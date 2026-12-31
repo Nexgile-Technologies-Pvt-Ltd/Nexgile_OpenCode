@@ -25,8 +25,14 @@ export const PRODUCT_TREE_LIMITS = {
   /** Parts that several features use, and entries of what is no feature. */
   shared: 200,
   leftOut: 200,
-  /** What one part may say. */
+  /** What one part may say. Of code, what is over it loses nothing: its files get a place later (`withoutPlace`). */
   findings: 80,
+  /**
+   * The same of a part of documents, more than fit into an answer: a document has a place as soon as one feature names it, so nobody would
+   * see what is cut off. A reader writes what two documents say twice, and the longest one often comes last: of a brief of 41 pages and five pages
+   * made of it the first 80 features were kept, and none of the brief's own (WLK-1).
+   */
+  documentFindings: 400,
   /** Rules with their values that a finding names: what code and documents are compared by. */
   says: 6,
   saysChars: 200,
@@ -276,7 +282,8 @@ export function parsePartReply(reply: string, kind: PartKind, keys: readonly str
     for (const k of from) taken.add(k);
     return from;
   };
-  const named = objects(answer.features).slice(0, L.findings).filter((f) => said(f.name, L.nameChars) !== '');
+  const most = kind === 'documents' ? L.documentFindings : L.findings;
+  const named = objects(answer.features).slice(0, most).filter((f) => said(f.name, L.nameChars) !== '');
   const claims = named.map((f) => keysNamed(f.from, order, keys));
   const owned = kind === 'documents' ? claims : ownKeys(claims);
   for (const k of owned.flat()) taken.add(k);
@@ -293,7 +300,7 @@ export function parsePartReply(reply: string, kind: PartKind, keys: readonly str
     const name = said(s.name, L.nameChars);
     return name === '' || from.length === 0 ? [] : [{ name, does: said(s.does, L.sentenceChars), from }];
   });
-  const leftOut = objects(answer.leftOut).slice(0, L.findings).flatMap((o): PartLeftOut[] => {
+  const leftOut = objects(answer.leftOut).slice(0, most).flatMap((o): PartLeftOut[] => {
     const from = rest(o.from);
     return from.length === 0 ? [] : [{ why: leftOutReason(o.why), text: said(o.text, L.sentenceChars), from }];
   });

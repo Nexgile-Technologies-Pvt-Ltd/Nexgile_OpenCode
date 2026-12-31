@@ -221,3 +221,59 @@ describe('How the bases are chosen', () => {
     await one.desk.setChoosing(AREA, ADA, { by: 'meaning', mostUsd: '1' }, now.seen)
   })
 })
+
+describe('Newer documents count more (KNW-9)', () => {
+  const ago = (days: number): Date => new Date(w.clock.now().getTime() - days * 86_400_000)
+  const MUCH = { days: 90, floor: 0.3, day: 'changed', field: null } as const
+  const told = ({ parts }: Awaited<ReturnType<typeof search>>) => parts.map(({ base, document, aged }) => [base.replace(/-\d+$/, ''), document.name, aged && Number(aged.weight.toFixed(2))])
+  beforeEach(async () => {
+    await make('news', [lantern('n-old', 'The price of a lantern is 40 euros.', { changedOn: ago(700) }), lantern('n-new', 'The price of a lantern is 45 euros.', { changedOn: ago(9) })])
+    await make('law', [lantern('l-old', 'The price of a lantern is 41 euros.', { changedOn: ago(4_000) })])
+    await settle()
+  })
+
+  test('how it counts in each base, and which days the documents have, for whoever may search there', async () => {
+    await w.searching.set(AREA, ADA, id('news'), { age: MUCH }, {})
+    await make('closed', [lantern('c', 'A lantern of the board.', { changedOn: ago(1) })], { searchers: ['board'] })
+    await settle()
+    const days = async (by: Asker) => (await one.searching.days(AREA, by, { label })).map(({ id: base, age, days }) => [base.replace(/-\d+$/, ''), age?.days ?? null, days?.documents, days?.changed, days?.made])
+    expect(await days(ADA)).toEqual([['closed', null, 1, 1, 0], ['law', null, 1, 1, 0], ['news', 90, 2, 2, 0]])
+    // whoever may change it can do so with what they have seen here
+    const seen = async (by: Asker) => Object.fromEntries((await one.searching.days(AREA, by, { label })).map((base) => [base.id, base.seen]))
+    const [mine, his] = [await seen(ADA), await seen(SVEN)]
+    expect(Object.values(his)).toEqual([null, null])
+    await w.searching.set(AREA, ADA, id('law'), { age: MUCH }, { seen: mine[id('law')]! })
+    expect(await refused(w.searching.set(AREA, ADA, id('law'), { age: null }, { seen: mine[id('law')]! }))).toBe('changed')
+    await w.searching.set(AREA, ADA, id('law'), { age: null }, {})
+    expect(await days(SVEN)).toEqual([['law', null, 1, 1, 0], ['news', 90, 2, 2, 0]])
+  })
+
+  test('each base counts it as its own settings say: a law of eleven years ago is not old', async () => {
+    const before = await search(OLGA, 'price of a lantern')
+    expect(before.parts.every(({ aged }) => aged === null)).toBe(true)
+    await w.searching.set(AREA, ADA, id('news'), { age: MUCH }, {})
+    const got = await search(OLGA, 'price of a lantern')
+    expect(told(got).toSorted()).toEqual([['law', 'l-old', null], ['news', 'n-new', 0.93], ['news', 'n-old', 0.3]])
+    expect(got.parts.at(-1)!.document.name).toBe('n-old')
+    for (const { score, aged } of got.parts) if (aged) expect(score).toBeCloseTo(aged.fits * aged.weight, 10)
+  })
+
+  test('or as this one search says, for all of them, and "not at all" is the search of before', async () => {
+    const before = await search(OLGA, 'price of a lantern')
+    const got = await search(OLGA, 'price of a lantern', { age: { half_after_days: 90, day: 'changed' } })
+    expect(told(got)).toEqual([['news', 'n-new', 0.93], ['news', 'n-old', 0.3], ['law', 'l-old', 0.3]])
+    await w.searching.set(AREA, ADA, id('news'), { age: MUCH }, {})
+    expect((await search(OLGA, 'price of a lantern', { age: { counts: 'not_at_all' } })).parts).toEqual(before.parts)
+  })
+
+  test('the same text in two bases is as new as its newest document that this one may see', async () => {
+    const text = 'The price of a lantern is 45 euros.'
+    await make('board', [lantern('b-new', text, { changedOn: ago(1), readers: ['role:finance-head'] })])
+    await make('shops', [lantern('s-old', text, { changedOn: ago(2_000) })])
+    await settle()
+    const age = { half_after_days: 90, day: 'changed' } as const
+    const heads = async (by: Asker) => (await search(by, 'price of a lantern', { age })).parts.filter((part) => part.text.includes('45')).map(({ base, document, alsoInBases, aged }) => [base.replace(/-\d+$/, ''), document.name, alsoInBases.map(({ name }) => name).toSorted(), Number(aged!.weight.toFixed(2))])
+    expect(await heads(OLGA)).toEqual([['board', 'b-new', ['n-new', 's-old'], 0.99]])
+    expect(await heads(SVEN)).toEqual([['news', 'n-new', ['s-old'], 0.93]])
+  })
+})

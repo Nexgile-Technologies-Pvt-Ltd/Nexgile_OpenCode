@@ -108,8 +108,8 @@ export function sendsGetStarted(chat: Pick<ChatState, 'busy' | 'references' | 'd
   return skill !== null && !chat.busy && chat.references.length === 0 && (!draft || draft === words)
 }
 
-/** What a press came to: the words sent, left in the box (see `sendsGetStarted`, or the send was refused and the drawer says why), or nothing (closed). */
-export type GetStartedOutcome = 'sent' | 'filled' | 'closed'
+/** What a press came to: the words sent, left in the box (see `sendsGetStarted`, or the send was refused and the drawer says why), nothing (closed), or the chat where the agent waits for an answer (opened). */
+export type GetStartedOutcome = 'sent' | 'filled' | 'closed' | 'opened'
 
 export interface GetStartedInput {
   orgId: string
@@ -118,6 +118,8 @@ export interface GetStartedInput {
   words: string
   /** What the question carries (the drawer's chip: the page). */
   context?: () => AgentChatMessageContext | null
+  /** The chat in which the agent of the plan waits for an answer: it is shown, and no other one begins (WLK-1). */
+  asks?: string | undefined
   from?: Element | null
   /** Since when a close of the drawer counts; started here when not given. */
   watch?: DrawerCloseWatch
@@ -151,14 +153,25 @@ async function startWith(input: GetStartedInput, watch: DrawerCloseWatch): Promi
   const chat = input.chat ?? chatStoreFor(client, { orgId: input.orgId, projectId: input.projectId })
   const skills = input.skills ?? skillsSourceFor(client, input.orgId, input.projectId)
   const openDrawer = input.openDrawer ?? ((from?: Element | null) => openForQuestion(from ? { from } : {}))
+  if (input.asks) {
+    await chat.open(input.asks)
+    if (watch.closed()) return 'closed'
+    openDrawer(input.from)
+    return 'opened'
+  }
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
   const loaded = skills.load()
   await chat.open(null)
-  chat.setDraft(getStartedDraft(input.words, chat.snapshot().draft))
+  const fill = () => chat.setDraft(getStartedDraft(input.words, chat.snapshot().draft))
   // closed while the chats were read: the words wait in the box, and the drawer stays closed
-  if (watch.closed()) return 'closed'
+  if (watch.closed()) {
+    fill()
+    return 'closed'
+  }
   openDrawer(input.from)
+  // the words come into the box together with the skill: a second Enter that is in the box before that would send them without it
   await loaded
+  fill()
   const skill = getStartedSkillOf(skills.snapshot().skills)
   if (skill) chat.chooseSkill(skill)
   if (watch.closed() || !sendsGetStarted(chat.snapshot(), input.words, skill)) return watch.closed() ? 'closed' : 'filled'

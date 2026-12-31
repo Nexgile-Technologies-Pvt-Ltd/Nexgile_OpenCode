@@ -632,6 +632,7 @@ actions:
     docs: &update https://docs.github.com/en/rest/issues/issues#update-an-issue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo, labels: label, kind: kind, status: status, milestone: milestone }
@@ -669,6 +670,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/labels#add-labels-to-an-issue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo, add: label, remove: label }
@@ -763,6 +765,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/comments#delete-an-issue-comment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -783,6 +786,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: &codes [ "contents:write", *meta]
     choices: { repo: repo }
@@ -814,6 +818,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/contents#delete-a-file
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: *codes
     choices: { repo: repo }
@@ -860,8 +865,8 @@ actions:
     title: { en: Make a branch, de: Einen Branch anlegen }
     about: { en: 'Its name begins with "agent/", unless the settings of the connection say something else. It begins at the last commit of the main branch, or where "from" says.', de: 'Sein Name beginnt mit „agent/“, wenn die Einstellungen der Verbindung nichts anderes sagen. Er beginnt beim letzten Commit des Hauptbranches oder dort, wo „from“ es sagt.' }
     words:
-      en: [create a branch, new branch, start a repair, prepare a change, branch off, work on a copy of the code]
-      de: [Branch erstellen, neuer Branch, Reparatur beginnen, Änderung vorbereiten, abzweigen, an einer Kopie des Codes arbeiten]
+      en: [create a branch, new branch, start a repair, prepare a change, branch off, work on a copy of the code, create a branch for the fix, start a new line of work]
+      de: [Branch erstellen, neuer Branch, Reparatur beginnen, Änderung vorbereiten, abzweigen, an einer Kopie des Codes arbeiten, einen Branch für die Korrektur anlegen, einen neuen Zweig beginnen]
     docs: https://docs.github.com/en/rest/git/refs#create-a-reference
     changes: true
     undo: delete-own-branch
@@ -906,11 +911,12 @@ actions:
       en: 'All files, or none. "gone" takes a file away. Each is written byte for byte as it is given. A key or a password in one stops it, with its line. Taken back by another commit with the files of before.'
       de: 'Alle Dateien oder keine. „gone“ nimmt eine weg. Jede wird Byte für Byte so geschrieben. Ein Schlüssel oder Passwort darin hält alles auf. Zurück geht es nur mit einem neuen Commit.'
     words:
-      en: [commit files, change several files, push a change, write code, repair a bug in the code, save the repair, rename a file]
-      de: [Dateien committen, mehrere Dateien ändern, Änderung pushen, Code schreiben, Fehler im Code beheben, Reparatur speichern, Datei umbenennen]
+      en: [commit files, change several files, push a change, write code, repair a bug in the code, save the repair, rename a file, commit several files together, check in the files, push the changed files]
+      de: [Dateien committen, mehrere Dateien ändern, Änderung pushen, Code schreiben, Fehler im Code beheben, Reparatur speichern, Datei umbenennen, mehrere Dateien zusammen einchecken, geänderte Dateien hochladen]
     docs: https://docs.github.com/en/rest/git/commits#create-a-commit
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: *codes
     choices: { repo: repo }
@@ -957,8 +963,8 @@ actions:
     title: { en: List commits, de: Commits auflisten }
     about: { en: 'The newest first. "path" gives only those that have touched this file or folder.', de: 'Die neuesten zuerst. „path“ gibt nur die, die diese Datei oder diesen Ordner berührt haben.' }
     words:
-      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame, show the last commits, newest commits]
-      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame, die letzten Commits zeigen, neueste Commits]
+      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame, show the last commits, newest commits, what was changed in the last days]
+      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame, die letzten Commits zeigen, neueste Commits, was wurde in den letzten Tagen geändert]
     docs: https://docs.github.com/en/rest/commits/commits#list-commits
     changes: false
     right: *files
@@ -994,8 +1000,8 @@ actions:
     title: { en: See what a commit changes, de: "Sehen, was ein Commit ändert" }
     about: { en: "File by file, with the changed lines. GitHub leaves the lines out for a picture and for a very large file.", de: "Datei für Datei, mit den geänderten Zeilen. Bei Bildern und sehr großen Dateien lässt GitHub die Zeilen weg." }
     words:
-      en: [open a commit, diff of a commit, what was changed in this commit, changed files]
-      de: [Commit öffnen, Diff eines Commits, was wurde in diesem Commit geändert, geänderte Dateien]
+      en: [open a commit, diff of a commit, what was changed in this commit, changed files, what did this commit change, show the files changed in a commit]
+      de: [Commit öffnen, Diff eines Commits, was wurde in diesem Commit geändert, geänderte Dateien, was hat dieser Commit geändert, die geänderten Dateien eines Commits zeigen]
     docs: https://docs.github.com/en/rest/commits/commits#get-a-commit
     changes: false
     right: *files
@@ -1032,8 +1038,8 @@ actions:
     title: { en: Compare two branches or tags, de: Zwei Branches oder Tags vergleichen }
     about: { en: 'What "to" has and "from" has not, since both were the same for the last time. This is what a pull request from "to" into "from" would show.', de: 'Was „to“ hat und „from“ nicht, seit beide zuletzt gleich waren. Das würde ein Pull Request von „to“ nach „from“ zeigen.' }
     words:
-      en: [difference between two branches, what has changed since the last release, diff of two versions, is the branch behind, how far ahead]
-      de: [Unterschied zwischen zwei Branches, was hat sich seit dem letzten Release geändert, Diff zweier Versionen, ist der Branch zurück, wie weit voraus]
+      en: [difference between two branches, what has changed since the last release, diff of two versions, is the branch behind, how far ahead, what is different between two branches, compare main with another branch]
+      de: [Unterschied zwischen zwei Branches, was hat sich seit dem letzten Release geändert, Diff zweier Versionen, ist der Branch zurück, wie weit voraus, was ist zwischen zwei Branches anders, main mit einem anderen Branch vergleichen]
     docs: https://docs.github.com/en/rest/commits/commits#compare-two-commits
     changes: false
     right: *files
@@ -1083,8 +1089,8 @@ actions:
     title: { en: Make a pull request, de: Einen Pull Request anlegen }
     about: { en: 'Also as a draft. Name the issue in the text: "Closes #12" closes it when a person merges. No action merges or approves.', de: 'Auch als Entwurf. Nenne im Text das Issue: „Closes #12“ schließt es, sobald ein Mensch übernimmt. Keine Aktion übernimmt oder stimmt zu.' }
     words:
-      en: [open a pull request, create a PR, propose a change, offer a repair, hand in the code for a review]
-      de: [Pull Request öffnen, PR erstellen, Änderung vorschlagen, Reparatur anbieten, Code zur Prüfung geben]
+      en: [open a pull request, create a PR, propose a change, offer a repair, hand in the code for a review, propose my change for the main branch]
+      de: [Pull Request öffnen, PR erstellen, Änderung vorschlagen, Reparatur anbieten, Code zur Prüfung geben, einen Pull Request öffnen, meine Änderung für den Hauptzweig vorschlagen]
     docs: https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request
     changes: true
     undo: close-pull-request
@@ -1121,6 +1127,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["pull_requests:write", "issues:write", "contents:read", *meta]
     choices: { repo: repo, labels: label, addLabels: label, milestone: milestone }
@@ -1154,8 +1161,8 @@ actions:
     title: { en: Close a pull request, de: Einen Pull Request schließen }
     about: { en: "Without merging it. Its branch stays.", de: "Ohne ihn zu übernehmen. Sein Branch bleibt." }
     words:
-      en: [give up a pull request, take a PR back, it is not needed any more]
-      de: [Pull Request aufgeben, PR zurückziehen, er wird nicht mehr gebraucht]
+      en: [give up a pull request, take a PR back, it is not needed any more, we do not want this pull request]
+      de: [Pull Request aufgeben, PR zurückziehen, er wird nicht mehr gebraucht, diesen Pull Request wollen wir nicht]
     docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
     changes: true
     undo: reopen-pull-request
@@ -1200,11 +1207,12 @@ actions:
       en: "Takes into its branch what has come into its target since. Only where an agent may write. When both have changed the same lines, it says so and changes nothing. Nothing takes the commit back."
       de: "Holt in seinen Branch, was inzwischen in sein Ziel kam. Nur dort, wo ein Agent schreiben darf. Haben beide dieselben Zeilen geändert, sagt es das und ändert nichts."
     words:
-      en: [update the branch, merge main into the branch, the branch is behind, take in the changes of the target]
-      de: [Branch aktualisieren, main in den Branch holen, der Branch hinkt hinterher, Änderungen des Ziels übernehmen]
+      en: [update the branch, merge main into the branch, the branch is behind, take in the changes of the target, the branch is behind main]
+      de: [Branch aktualisieren, main in den Branch holen, der Branch hinkt hinterher, Änderungen des Ziels übernehmen, Branch auf den Stand von main bringen]
     docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: ["pull_requests:write", "contents:write", *meta]
     choices: { repo: repo }
@@ -1229,8 +1237,8 @@ actions:
     title: { en: Ask for a review, de: Um ein Review bitten }
     about: { en: 'GitHub tells them. Whoever has made the pull request cannot be asked.', de: 'GitHub sagt ihnen Bescheid. Wer den Pull Request angelegt hat, kann nicht gefragt werden.' }
     words:
-      en: [request a review, choose a reviewer, who shall look at it, ask a team for a review]
-      de: [Review anfordern, Prüfer auswählen, wer soll es ansehen, ein Team um Prüfung bitten]
+      en: [request a review, choose a reviewer, who shall look at it, ask a team for a review, ask somebody to look at the pull request]
+      de: [Review anfordern, Prüfer auswählen, wer soll es ansehen, ein Team um Prüfung bitten, jemanden um eine Durchsicht des Pull Requests bitten]
     docs: https://docs.github.com/en/rest/pulls/review-requests#request-reviewers-for-a-pull-request
     changes: true
     undo: take-back-review-request
@@ -1278,8 +1286,8 @@ actions:
     title: { en: Comment at a line of a pull request, de: Eine Zeile eines Pull Requests kommentieren }
     about: { en: "At a line that the pull request shows, at several, or without a line to the whole file. Never an approval.", de: "Zu einer Zeile, die der Pull Request zeigt, zu mehreren oder ohne Zeile zur ganzen Datei. Nie eine Zustimmung." }
     words:
-      en: [review comment, remark to the code, comment on a line, point at a mistake in a change]
-      de: [Review-Kommentar, Anmerkung zum Code, Zeile kommentieren, auf einen Fehler in einer Änderung hinweisen]
+      en: [review comment, remark to the code, comment on a line, point at a mistake in a change, comment on a line of code]
+      de: [Review-Kommentar, Anmerkung zum Code, Zeile kommentieren, auf einen Fehler in einer Änderung hinweisen, eine Zeile Code kommentieren]
     docs: https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request
     changes: true
     undo: delete-review-comment
@@ -1337,6 +1345,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/comments#delete-a-review-comment-for-a-pull-request
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *onlypulls
     choices: { repo: repo }
@@ -1355,11 +1364,12 @@ actions:
       en: "A text and comments to lines, which arrive together. It never approves and never asks for changes: it is a comment, and a person decides. GitHub does not delete a review that was sent."
       de: "Ein Text und Kommentare zu Zeilen, die zusammen ankommen. Es stimmt nie zu und verlangt nie Änderungen: Entscheiden bleibt bei Menschen. GitHub löscht kein gesendetes Review."
     words:
-      en: [review a pull request, look through a change, several remarks at once, summary of a review]
-      de: [Pull Request prüfen, Änderung durchsehen, mehrere Anmerkungen auf einmal, Zusammenfassung eines Reviews]
+      en: [review a pull request, look through a change, several remarks at once, summary of a review, say what I think of the pull request]
+      de: [Pull Request prüfen, Änderung durchsehen, mehrere Anmerkungen auf einmal, Zusammenfassung eines Reviews, "sagen, was ich von dem Pull Request halte"]
     docs: https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: *onlypulls
     choices: { repo: repo }
@@ -1388,8 +1398,8 @@ actions:
     title: { en: List releases, de: Releases auflisten }
     about: { en: "The newest first, also drafts when this account may write there.", de: "Das neueste zuerst, auch Entwürfe, wenn dieses Konto dort schreiben darf." }
     words:
-      en: [which versions were published, last release, release of a version, drafts of releases]
-      de: [welche Versionen wurden veröffentlicht, letztes Release, Release einer Version, Entwürfe von Releases]
+      en: [which versions were published, last release, release of a version, drafts of releases, which version came out last]
+      de: [welche Versionen wurden veröffentlicht, letztes Release, Release einer Version, Entwürfe von Releases, welche Version kam zuletzt heraus]
     docs: https://docs.github.com/en/rest/releases/releases#list-releases
     changes: false
     right: *files
@@ -1463,7 +1473,7 @@ actions:
     part: releases
     added: 2026-12-30
     title: { en: Read a file of a release, de: Eine Datei eines Releases lesen }
-    about: { en: "It comes into the case, at most 50 MB.", de: "Sie kommt in den Fall, höchstens 50 MB." }
+    about: { en: "It comes into the case, at most 100 MB.", de: "Sie kommt in den Fall, höchstens 100 MB." }
     words:
       en: [download a file of a release, get the package of a version, release asset]
       de: [Datei eines Releases herunterladen, Paket einer Version holen]
@@ -1484,8 +1494,8 @@ actions:
       en: "From the pull requests that were merged since the release before. GitHub writes them and keeps nothing: read them through, and put them into a draft."
       de: "Aus den Pull Requests, die seit dem Release davor gemergt wurden. GitHub schreibt sie und behält nichts: Lesen Sie sie durch und setzen Sie sie in einen Entwurf."
     words:
-      en: [changelog, what was merged since the last version, text for a release, list of the changes]
-      de: [Changelog, was wurde seit der letzten Version gemergt, Text für ein Release, Liste der Änderungen]
+      en: [changelog, what was merged since the last version, text for a release, list of the changes, what is new in this version, write the notes for a release]
+      de: [Changelog, was wurde seit der letzten Version gemergt, Text für ein Release, Liste der Änderungen, was ist neu in dieser Version, die Notizen für ein Release schreiben]
     docs: https://docs.github.com/en/rest/releases/releases#generate-release-notes-content-for-a-release
     changes: false
     right: &writesfiles ["contents:write", *meta]
@@ -1510,8 +1520,8 @@ actions:
       en: "Only those who may write there see it, and there is no tag yet. It holds to the commit at which the branch stands now. To publish it is an action of its own."
       de: "Nur wer dort schreiben darf, sieht ihn, und es gibt noch keinen Tag. Er bleibt bei dem Commit, bei dem der Branch jetzt steht. Veröffentlichen ist eine eigene Aktion."
     words:
-      en: [prepare a release, new version, draft release, get a version ready]
-      de: [Release vorbereiten, neue Version, Release-Entwurf, Version fertig machen]
+      en: [prepare a release, new version, draft release, get a version ready, prepare the next release]
+      de: [Release vorbereiten, neue Version, Release-Entwurf, Version fertig machen, das nächste Release vorbereiten]
     docs: https://docs.github.com/en/rest/releases/releases#create-a-release
     changes: true
     undo: delete-release-draft
@@ -1546,6 +1556,7 @@ actions:
     docs: https://docs.github.com/en/rest/releases/releases#update-a-release
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1580,6 +1591,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }]
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1595,7 +1607,7 @@ actions:
     part: releases
     added: 2026-12-30
     title: { en: Add a file to a draft of a release, de: Eine Datei an den Entwurf eines Releases hängen }
-    about: { en: "At most 50 MB, and nobody sees it before the release is published. GitHub puts points in place of spaces in its name.", de: "Höchstens 50 MB, und niemand sieht sie, bevor das Release veröffentlicht ist. GitHub setzt im Namen Punkte an die Stelle von Leerzeichen." }
+    about: { en: "At most 100 MB, and nobody sees it before the release is published. GitHub puts points in place of spaces in its name.", de: "Höchstens 100 MB, und niemand sieht sie, bevor das Release veröffentlicht ist. GitHub setzt im Namen Punkte an die Stelle von Leerzeichen." }
     words:
       en: [upload a file to a release, attach the package, release asset, add a download]
       de: [Datei zu einem Release hochladen, Paket anhängen, Download hinzufügen]
@@ -1633,6 +1645,7 @@ actions:
     docs: https://docs.github.com/en/rest/releases/assets#delete-a-release-asset
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1652,13 +1665,14 @@ actions:
       en: "The draft goes out with its text and its files, and GitHub makes the tag. A person sees all of it before. Whoever watches the repository hears of it, so nothing takes it back."
       de: "Der Entwurf geht mit Text und Dateien hinaus, und GitHub setzt den Tag. Ein Mensch sieht vorher alles davon. Wer das Repository beobachtet, erfährt es, darum nimmt es nichts zurück."
     words:
-      en: [ship a version, release a version, make a release public, new version is out]
-      de: [Version ausliefern, Version freigeben, Release öffentlich machen, neue Version ist da]
+      en: [ship a version, release a version, make a release public, new version is out, make the release public, ship the release, publish the version with its notes, bring the version out]
+      de: [Version ausliefern, Version freigeben, Release öffentlich machen, neue Version ist da, das Release veröffentlichen, Release herausgeben, die Version mit ihren Notizen herausbringen]
     docs: https://docs.github.com/en/rest/releases/releases#update-a-release
     changes: true
     asks_first: [{ because: public }]
     shows: what-is-published
     undo: null
+    no_way_back: sent
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1695,8 +1709,8 @@ actions:
     title: { en: List workflow runs, de: Läufe von Workflows auflisten }
     about: { en: "The newest first.", de: "Der neueste zuerst." }
     words:
-      en: [did the tests pass, failed builds, last run of a workflow, is the build green, what runs right now]
-      de: [sind die Tests durch, fehlgeschlagene Builds, letzter Lauf eines Workflows, ist der Build grün, was läuft gerade]
+      en: [did the tests pass, failed builds, last run of a workflow, is the build green, what runs right now, did the build pass]
+      de: [sind die Tests durch, fehlgeschlagene Builds, letzter Lauf eines Workflows, ist der Build grün, was läuft gerade, ist der Build durchgelaufen]
     docs: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
     changes: false
     right: *readsruns
@@ -1744,8 +1758,8 @@ actions:
     title: { en: Read a workflow run, de: Den Lauf eines Workflows lesen }
     about: { en: "Its jobs, the files that it has left, and the end of the log of each job that failed. For the log of another job, name it.", de: "Seine Jobs, die Dateien, die er hinterlassen hat, und das Ende des Protokolls jedes fehlgeschlagenen Jobs. Für das Protokoll eines anderen Jobs nennen Sie ihn." }
     words:
-      en: [why did the build fail, error of a test run, log of a job, end of the log, what went wrong in ci]
-      de: [warum ist der Build fehlgeschlagen, Fehler eines Testlaufs, Protokoll eines Jobs, Ende des Logs, was ging in der CI schief]
+      en: [why did the build fail, error of a test run, log of a job, end of the log, what went wrong in ci, what broke in the CI run, which job failed]
+      de: [warum ist der Build fehlgeschlagen, Fehler eines Testlaufs, Protokoll eines Jobs, Ende des Logs, was ging in der CI schief, was ist im CI-Lauf kaputtgegangen, welcher Job ist fehlgeschlagen]
     docs: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
     changes: false
     right: *readsruns
@@ -1798,7 +1812,7 @@ actions:
     part: runs
     added: 2026-12-30
     title: { en: Read a file of a workflow run, de: Eine Datei eines Laufs lesen }
-    about: { en: "GitHub packs it as a ZIP file. It comes into the case, at most 50 MB.", de: "GitHub packt sie als ZIP-Datei. Sie kommt in den Fall, höchstens 50 MB." }
+    about: { en: "GitHub packs it as a ZIP file. It comes into the case, at most 100 MB.", de: "GitHub packt sie als ZIP-Datei. Sie kommt in den Fall, höchstens 100 MB." }
     words:
       en: [artifact, download the build, report of the tests, result of a run as a file]
       de: [Artefakt, Build herunterladen, Testbericht, Ergebnis eines Laufs als Datei]
@@ -1819,12 +1833,13 @@ actions:
       en: "Only one that people can start by hand (workflow_dispatch). It can do everything that the repository can, with its secrets, so a person says yes before. Nothing takes back what it does."
       de: "Nur einen, den Menschen von Hand starten können (workflow_dispatch). Er kann alles, was das Repository kann, mit dessen Geheimnissen, darum sagt vorher ein Mensch Ja. Was er tut, nimmt nichts zurück."
     words:
-      en: [run an action, trigger a build, start a deployment, workflow dispatch, start the tests by hand]
-      de: [Action ausführen, Build auslösen, Deployment starten, Workflow von Hand starten, Tests starten]
+      en: [run an action, trigger a build, start a deployment, workflow dispatch, start the tests by hand, start the deployment by hand]
+      de: [Action ausführen, Build auslösen, Deployment starten, Workflow von Hand starten, Tests starten, das Deployment von Hand starten]
     docs: https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
     changes: true
     asks_first: [{ because: starts }]
     undo: null
+    no_way_back: one_way
     repeat: look
     right: &writesruns ["actions:write", *meta]
     choices: { repo: repo, workflow: workflow }
@@ -1853,8 +1868,8 @@ actions:
     title: { en: Run a workflow run again, de: Einen Lauf noch einmal starten }
     about: { en: "Only the jobs that failed, and those that need them. A person says yes before all of it runs once more. GitHub allows it for 30 days.", de: "Nur die Jobs, die fehlgeschlagen sind, und die, die sie brauchen. Bevor alles noch einmal läuft, sagt ein Mensch Ja. GitHub erlaubt es 30 Tage lang." }
     words:
-      en: [rerun failed jobs, try the build again, repeat the tests, restart a run]
-      de: [fehlgeschlagene Jobs wiederholen, Build noch einmal versuchen, Tests wiederholen, Lauf neu starten]
+      en: [rerun failed jobs, try the build again, repeat the tests, restart a run, run the failed jobs once more]
+      de: [fehlgeschlagene Jobs wiederholen, Build noch einmal versuchen, Tests wiederholen, Lauf neu starten, die fehlgeschlagenen Jobs noch einmal starten]
     docs: https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
     changes: true
     asks_first: [{ because: starts, when: { field: all, is: [true] } }]
@@ -1876,11 +1891,12 @@ actions:
     title: { en: Stop a workflow run, de: Einen Lauf anhalten }
     about: { en: 'What it has done already stays. "run-again" starts it once more.', de: 'Was er schon getan hat, bleibt. „run-again“ startet ihn noch einmal.' }
     words:
-      en: [cancel a run, abort the build, stop the tests]
-      de: [Lauf abbrechen, Build abbrechen, Tests anhalten]
+      en: [cancel a run, abort the build, stop the tests, cancel the build]
+      de: [Lauf abbrechen, Build abbrechen, Tests anhalten, den Build abbrechen]
     docs: https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: *writesruns
     choices: { repo: repo }
@@ -1899,12 +1915,13 @@ actions:
     title: { en: Make a repository, de: Ein Repository anlegen }
     about: { en: "It is private, unless the step says otherwise: then a person has to say yes first. It begins with a commit that has a README in it.", de: "Es ist privat, außer der Schritt sagt es anders: Dann muss vorher eine Person zustimmen. Es beginnt mit einem Commit mit einer README." }
     words:
-      en: [create a repository, new repo, start a new project, set up a git repository]
-      de: [Repository erstellen, neues Repo, neues Projekt beginnen, Git-Repository einrichten]
+      en: [create a repository, new repo, start a new project, set up a git repository, new repository for the project]
+      de: [Repository erstellen, neues Repo, neues Projekt beginnen, Git-Repository einrichten, neues Repository für das Projekt]
     docs: https://docs.github.com/en/rest/repos/repos#create-an-organization-repository
     changes: true
     asks_first: [{ because: public, when: { field: isPublic, is: [true] } }]
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: &administers ["administration:write", *meta]
     input:
@@ -1933,6 +1950,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/repos#update-a-repository
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *administers
     choices: { repo: repo }
@@ -1958,8 +1976,8 @@ actions:
     title: { en: List the people of a repository, de: Die Personen eines Repositorys auflisten }
     about: { en: "With their roles, also those that they have through a team or the organisation. The account itself needs the role to write there.", de: "Mit ihren Rollen, auch denen aus einem Team oder der Organisation. Das Konto selbst braucht dort die Rolle zum Schreiben." }
     words:
-      en: [collaborators, who has access, who may write, roles of a repository, who is an administrator]
-      de: [Mitarbeitende, wer hat Zugriff, wer darf schreiben, Rollen eines Repositorys, wer ist Administrator]
+      en: [collaborators, who has access, who may write, roles of a repository, who is an administrator, who may write into the repository]
+      de: [Mitarbeitende, wer hat Zugriff, wer darf schreiben, Rollen eines Repositorys, wer ist Administrator, wer darf in das Repository schreiben]
     docs: https://docs.github.com/en/rest/collaborators/collaborators#list-repository-collaborators
     changes: false
     right: *meta
@@ -1992,10 +2010,11 @@ actions:
     about: { en: "For all issues and pull requests of the repository. A person deletes it, because it goes away from every issue then.", de: "Für alle Issues und Pull Requests des Repositorys. Löschen kann es eine Person, denn dann verschwindet es von jedem Issue." }
     words:
       en: [create a label, new label, new tag for issues]
-      de: [Label erstellen, neues Label, neue Kennzeichnung für Issues]
+      de: [Label erstellen, neues Label, neue Kennzeichnung für Issues, ein Label für Issues anlegen]
     docs: https://docs.github.com/en/rest/issues/labels#create-a-label
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -2019,11 +2038,12 @@ actions:
     title: { en: Make a milestone, de: Einen Meilenstein anlegen }
     about: { en: "Issues and pull requests can belong to it, and GitHub counts how many are done.", de: "Issues und Pull Requests können dazugehören, und GitHub zählt, wie viele erledigt sind." }
     words:
-      en: [create a milestone, plan a version, new goal, set a due date]
-      de: [Meilenstein erstellen, Version planen, neues Ziel, Termin setzen]
+      en: [create a milestone, plan a version, new goal, set a due date, plan a milestone]
+      de: [Meilenstein erstellen, Version planen, neues Ziel, Termin setzen, einen Meilenstein planen]
     docs: https://docs.github.com/en/rest/issues/milestones#create-a-milestone
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -2061,6 +2081,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/milestones#update-a-milestone
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo, milestone: milestone }
@@ -2086,8 +2107,8 @@ actions:
     title: { en: Search in the code, de: Im Code suchen }
     about: { en: "Files of the main branch that hold all the words, with the lines around them. Files above 384 KB are not searched, and what is new is found some minutes later.", de: "Dateien des Hauptbranches, die alle Wörter enthalten, mit den Zeilen darum. Dateien über 384 KB fehlen, und Neues wird erst nach einigen Minuten gefunden." }
     words:
-      en: [find a function, where is this used, search files by their content, grep, which file has this text]
-      de: [Funktion finden, wo wird das benutzt, Dateien nach Inhalt durchsuchen, grep, welche Datei hat diesen Text]
+      en: [find a function, where is this used, search files by their content, grep, which file has this text, where in the code is this function used]
+      de: [Funktion finden, wo wird das benutzt, Dateien nach Inhalt durchsuchen, grep, welche Datei hat diesen Text, wo im Code wird diese Funktion verwendet]
     docs: https://docs.github.com/en/rest/search/search#search-code
     changes: false
     right: *files
@@ -2151,11 +2172,12 @@ actions:
     title: { en: Assign people, de: Personen zuweisen }
     about: { en: "To an issue or a pull request. Whoever has it already keeps it, unless the step takes them away.", de: "Einem Issue oder einem Pull Request. Wer es schon hat, behält es, außer der Schritt nimmt ihn weg." }
     words:
-      en: [give an issue to somebody, who works on it, take over an issue, hand over a pull request, assign an issue to somebody]
-      de: [Issue jemandem geben, wer arbeitet daran, Issue übernehmen, Pull Request übergeben, ein Issue einer Person zuweisen, weise das Issue zu]
+      en: [give an issue to somebody, who works on it, take over an issue, hand over a pull request, assign an issue to somebody, who shall look after the issue, give the issue to somebody]
+      de: [Issue jemandem geben, wer arbeitet daran, Issue übernehmen, Pull Request übergeben, ein Issue einer Person zuweisen, weise das Issue zu, wer soll sich um das Issue kümmern, das Issue jemandem geben]
     docs: https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -2180,8 +2202,8 @@ actions:
     title: { en: Lock an issue, de: Ein Issue sperren }
     about: { en: "Then only those who may write in the repository can comment. It holds for a pull request too, under its own number.", de: "Dann können nur noch die kommentieren, die im Repository schreiben dürfen. Das gilt auch für einen Pull Request, unter seiner Nummer." }
     words:
-      en: [close the comments, stop a discussion, no more comments, too heated, spam in an issue]
-      de: [Kommentare schließen, Diskussion beenden, keine Kommentare mehr, zu hitzig, Spam im Issue]
+      en: [close the comments, stop a discussion, no more comments, too heated, spam in an issue, nobody may comment on the issue any more]
+      de: [Kommentare schließen, Diskussion beenden, keine Kommentare mehr, zu hitzig, Spam im Issue, niemand darf mehr zum Issue schreiben]
     docs: https://docs.github.com/en/rest/issues/issues#lock-an-issue
     changes: true
     undo: unlock-issue
@@ -2300,8 +2322,8 @@ actions:
     title: { en: Start a discussion, de: Eine Diskussion beginnen }
     about: { en: "In a public repository, everybody can read it. In some categories, such as announcements, only those with a role may begin.", de: "In einem öffentlichen Repository kann sie jeder lesen. In manchen Kategorien, etwa Ankündigungen, dürfen nur die mit einer Rolle beginnen." }
     words:
-      en: [create a discussion, ask the community, post an announcement, collect ideas]
-      de: [Diskussion erstellen, Community fragen, Ankündigung schreiben, Ideen sammeln]
+      en: [create a discussion, ask the community, post an announcement, collect ideas, ask the community a question]
+      de: [Diskussion erstellen, Community fragen, Ankündigung schreiben, Ideen sammeln, der Community eine Frage stellen]
     docs: *talks
     changes: true
     undo: close-discussion
@@ -2348,6 +2370,7 @@ actions:
     docs: *talks
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writestalks
     choices: { repo: repo }
@@ -2513,8 +2536,8 @@ actions:
     title: { en: Put into a project, de: In ein Projekt aufnehmen }
     about: { en: "An issue or a pull request. One that is there already stays as it is.", de: "Ein Issue oder einen Pull Request. Was schon darin ist, bleibt, wie es ist." }
     words:
-      en: [add an issue to a board, plan an issue, put a card on the board, take an issue into a project]
-      de: [Issue auf ein Board setzen, Issue einplanen, Karte auf das Board legen, Issue ins Projekt aufnehmen, nimm das Issue ins Projekt auf]
+      en: [add an issue to a board, plan an issue, put a card on the board, take an issue into a project, put the issue on the project board]
+      de: [Issue auf ein Board setzen, Issue einplanen, Karte auf das Board legen, Issue ins Projekt aufnehmen, nimm das Issue ins Projekt auf, das Issue auf das Projektboard setzen]
     docs: *projects
     changes: true
     undo: take-out-of-project
@@ -2540,6 +2563,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }]
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: *writesprojects
     choices: { repo: repo }
@@ -2556,11 +2580,12 @@ actions:
     title: { en: Change a field in a project, de: Ein Feld in einem Projekt ändern }
     about: { en: 'Such as the status of a card. With "was", it is changed only while this value still stands there.', de: 'Etwa den Status einer Karte. Mit „was“ wird es nur geändert, solange dieser Wert noch dort steht.' }
     words:
-      en: [move a card, set the status in the board, plan for an iteration, set the priority, set a date]
-      de: [Karte verschieben, Status im Board setzen, für eine Iteration einplanen, Priorität setzen, Datum setzen]
+      en: [move a card, set the status in the board, plan for an iteration, set the priority, set a date, move the card on the project board to Done]
+      de: [Karte verschieben, Status im Board setzen, für eine Iteration einplanen, Priorität setzen, Datum setzen, die Karte auf dem Projektboard auf Erledigt setzen]
     docs: *projects
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writesprojects
     choices: { repo: repo }

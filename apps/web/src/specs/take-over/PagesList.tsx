@@ -81,8 +81,8 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, sending, onTak
           </ShellLink>
         )}
         {canTake && (
-          <SecondaryButton className={ROW_BUTTON} disabled={isBusy} onClick={() => onTake(page)} aria-label={isBusy ? undefined : t(page.flags > 0 ? 'specs.takeOver.acceptFlagOf' : 'specs.takeOver.acceptOf', { title: page.title })} data-page-take="">
-            {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : 'specs.takeOver.accept')}
+          <SecondaryButton className={ROW_BUTTON} disabled={isBusy} onClick={() => onTake(page)} aria-label={isBusy ? undefined : t(page.flags > 0 ? 'specs.takeOver.acceptFlagOf' : 'specs.takeOver.acceptOf', { title: page.title, count: page.flags })} data-page-take="">
+            {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : 'specs.takeOver.accept', { count: page.flags })}
           </SecondaryButton>
         )}
       </div>

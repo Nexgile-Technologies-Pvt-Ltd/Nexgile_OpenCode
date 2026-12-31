@@ -9,7 +9,7 @@
  * - Nothing of a person's private chats is a thing here; the last line says so.
  * - When the list cannot be read, a member can still be removed: taking somebody's access away never waits for it.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HandoverGroup, HandoverKind, HandoverThing, HandoverThings, PassOnResult, SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -46,9 +46,11 @@ export interface PassOnDialogProps {
   onClose(): void
   /** After each change, before the result is closed. */
   onDone(result: PassOnResult): void
+  /** With `remove`: an extra section in the body, e.g. #2419's list of what the person set up, to withdraw here. */
+  extra?: ReactNode
 }
 
-export function PassOnDialog({ client, orgId, project, from, name, mode: asked, title, describe = handoverProblem, isMe = false, onClose, onDone }: PassOnDialogProps) {
+export function PassOnDialog({ client, orgId, project, from, name, mode: asked, title, describe = handoverProblem, isMe = false, onClose, onDone, extra }: PassOnDialogProps) {
   const { t } = useTranslation()
   const [mode, setMode] = useState(asked)
   const [result, setResult] = useState<PassOnResult | null>(null)
@@ -175,6 +177,7 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
         />
       )}
       <ProblemNotice problem={problem} />
+      {mode === 'remove' && extra}
     </SettingsDialog>
   )
 }

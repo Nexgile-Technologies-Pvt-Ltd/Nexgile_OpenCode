@@ -25,7 +25,8 @@ export interface Principal {
   /** The token's `jti`. */
   tokenId: string
   /** The person or automation a platform caller acts for (the token's `act` claim). */
-  actingFor?: { sub: string }
+  /** `chat`: the person has this one chat of the workspace and nothing else (SHW-4). */
+  actingFor?: { sub: string; chat?: string }
 }
 
 export interface RequestContext {

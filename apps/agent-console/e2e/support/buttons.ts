@@ -364,13 +364,17 @@ const withQuestion = (bench: Bench, context: BrowserContext, path = '/test/quest
     await first?.(send, id)
   })
 /** The page "Test a search" for two bases that are searched as one (KNW-8), with so many known questions. `isLong`: a slow model writes for each of them first. */
-async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, path = async () => '', first }: { questions?: number; area?: string; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
+async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, age, path = async () => '', first }: { questions?: number; area?: string; /** Of the first of the two. */ age?: object; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
   const label = unique('group')
   const one = await madeBase(bench, { area, labels: [label], changes: [[rule('late')]] })
   await madeBase(bench, { area, labels: [label], title: 'Shops', changes: [[rule('shops', 5)]] })
   let place = ''
   const { page, get } = await at(bench, context, area, 'knowledge-bases', ['administrator', 'support'], {
     async first(send, look) {
+      if (age) {
+        const { seen } = await look(`knowledge-bases/${one}/settings`)
+        await send('PATCH', `knowledge-bases/${one}/settings`, { age, seen })
+      }
       if (isLong) {
         const { seen } = await look(`knowledge-bases/${one}/settings`)
         await send('PATCH', `knowledge-bases/${one}/settings`, { draft: true, seen })
@@ -599,6 +603,24 @@ const saw = (what: string): PressedButton['open'] => async (bench, context) => {
   const written = (): Locator => answer.getByLabel('What did you see there?')
   await written().fill('Seen with my own eyes.')
   return { page, written, words: 'Seen with my own eyes.', button: () => answer.getByRole('button', { name: `Send: ${what}` }), shows: says(page, what === 'I cannot tell' ? 'That you looked stands in the record.' : 'Your answer stands in the record, and the run goes on from it.'), count: async () => (await view()).looks.length + ((await view()).answered ? 1 : 0) }
+}
+
+const CLASS_AREA = 'keep'
+const OFFICER = ['operator', 'case-officer']
+const PROTECTED = 'PROTECTED\n\nThe visit is on Friday.\n\nPROTECTED'
+/** The page of a run about this letter, in an area with rules for classes of information. `askedFor`: this person has asked for that lower class already. */
+async function classed(bench: Bench, context: BrowserContext, note: string, { askedFor }: { askedFor?: string } = {}) {
+  await bench.tell('starts', { area: CLASS_AREA, triggers: '- { id: desk, kind: manual }' })
+  let run = ''
+  const { page, get } = await at(bench, context, CLASS_AREA, 'runs', OFFICER, { first: async (send, get) => {
+    const order = unique('C')
+    await send('POST', 'workflows/returns/runs', { input: { order, note } })
+    run = (await get(`runs?q=${order}`)).runs[0].id
+    if (askedFor) await send('POST', `runs/${run}/class-changes`, { from: 'protected', to: askedFor, reason: 'It is over' })
+  } })
+  await page.goto(`${bench.address}/areas/${CLASS_AREA}/runs/${run}`)
+  await settled(page)
+  return { page, run, get }
 }
 
 /** Opens the dialog of a button and writes a reason into it. */
@@ -3231,7 +3253,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'more of a limit, for this month': {
     route: 'budgets.give',
-    hears: /^USD\s50\.00 more is there, only for this month\./,
+    hears: /^You gave USD\s50\.00 more, only for this month\./,
     async open(bench, context) {
       const { page, budgets, id, rows } = await budgetsOf(bench, context, 'made')
       await budgets.getByRole('button', { name: /^Give more: / }).click()
@@ -4080,6 +4102,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       await bench.tell('changedTool', { id })
       const { page, get } = await at(bench, context, 'finance', `tools/refunds/action/${id}`, ['finance-lead'])
       return { page, button: () => page.getByRole('button', { name: 'Use the new tool' }), shows: says(page, 'This tool is right again, or its owner has confirmed it.'), count: async () => (JSON.stringify(await get('tool-changes')).includes(id) ? 0 : 1) }
+    },
+  },
+  'a higher class of a case': {
+    route: 'runs.raise_class',
+    hears: /^It is OFFICIAL from now on\./,
+    async open(bench, context) {
+      const { page, run, get } = await classed(bench, context, 'Good morning')
+      await main(page).getByRole('button', { name: 'Give it a class' }).click()
+      const written = (): Locator => dialog(page).getByLabel('New class')
+      await written().selectOption('official')
+      return {
+        page, written, words: 'official', button: () => dialog(page).getByRole('button', { name: 'Give it this class' }), shows: () => expect(page.locator('[data-class=official]')).toBeVisible(),
+        count: async () => (await get(`runs/${run}/class`)).why.length,
+      }
+    },
+  },
+  'a lower class that somebody asks for': {
+    route: 'runs.ask_lower_class',
+    hears: /^Asked\. Until another person agrees, the class stays as it is\./,
+    async open(bench, context) {
+      const { page, run, get } = await classed(bench, context, PROTECTED)
+      const opened = await inDialog(page, main(page).getByRole('button', { name: 'Ask for a lower class' }), 'Why it can be lower', 'Ask')
+      await dialog(page).getByLabel(/^Now it is PROTECTED/).selectOption('official')
+      return { page, ...opened, shows: () => expect(page.locator('[data-change]')).toBeVisible(), count: async () => (await get(`runs/${run}/class`)).changes.length }
+    },
+  },
+  'a second person who agrees to a lower class': {
+    route: 'class_changes.decide',
+    hears: /^The lower class counts from now on\./,
+    async open(bench, context) {
+      const other = await context.browser()!.newContext()
+      const { run } = await classed(bench, other, PROTECTED, { askedFor: 'official' })
+      await other.close()
+      const { page, get } = await at(bench, context, CLASS_AREA, `runs/${run}`, OFFICER)
+      await main(page).getByRole('button', { name: 'Agree: The case itself', exact: true }).click()
+      const written = (): Locator => dialog(page).getByRole('textbox')
+      await written().fill('Seen in the papers.')
+      return {
+        page, written, words: 'Seen in the papers.', button: () => dialog(page).getByRole('button', { name: 'Agree', exact: true }), shows: () => expect(page.locator('[data-class=official]')).toBeVisible(),
+        count: async () => (await get(`runs/${run}/class`)).changes.filter(({ decided }: { decided: object | null }) => decided !== null).length,
+      }
     },
   },
   'a problem that somebody has seen': {
@@ -5315,6 +5378,37 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: button('Run them'), shows: () => expect(main(page)).toContainText('In 1 of 1 question.'), count: async () => ((await measured()).newest === null ? 0 : 1) }
     },
   },
+  'one way for the age of documents to count in several knowledge bases': {
+    route: 'knowledge_bases.set_settings',
+    hears: /^1 knowledge base has this setting now\./,
+    async open(bench, context) {
+      // each base is asked for on its own, so one of the two has it already
+      const { page, button, get, label } = await ofGroup(bench, context, { questions: 0, age: { days: 400, floor: 0.3, day: 'changed', field: null } })
+      const slider = (): Locator => main(page).getByRole('slider', { name: 'Newer counts more' })
+      // it stands at that place already, and a press there means this place for all
+      await slider().dispatchEvent('click')
+      await button('Keep it for 1 knowledge base')().click()
+      return {
+        page, button: () => dialog(page).getByRole('button', { name: 'Keep them', exact: true }),
+        async shows() {
+          await expect(dialog(page)).toHaveCount(0)
+          await expect(main(page).getByRole('button', { name: /^Keep it for/ })).toHaveCount(0)
+          await expect(slider()).toHaveAttribute('aria-valuetext', /^After 400 days half as much/)
+        },
+        count: async () => ((await get(`knowledge-groups/days?label=${label}`)).bases as Array<{ age: unknown }>).every(({ age }) => age !== null) ? 1 : 0,
+      }
+    },
+  },
+  'the known questions with and without the age of the documents': {
+    route: 'knowledge_groups.measure',
+    hears: /^The measurement runs\./,
+    async open(bench, context) {
+      const { page, button, measured } = await ofGroup(bench, context)
+      await main(page).getByRole('slider', { name: 'Newer counts more' }).fill('4')
+      // the two bases were brought in the same moment, so which part comes first says nothing here
+      return { page, button: button('Measure both'), shows: () => expect(main(page).locator('[data-way=own]')).toContainText('%'), count: async () => ((await measured()).newest === null ? 0 : 1) }
+    },
+  },
   'a measurement of several knowledge bases that is stopped': {
     route: 'knowledge_groups.stop_measuring',
     hears: /^Stopped\. What was measured stays\./,
@@ -5584,6 +5678,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       await choice.selectOption((await choice.inputValue()) === '100' ? '75' : '100')
       const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
       return { page, ...form, shows: () => expect(card).toContainText('Saved. It holds for every file that comes from now on.'), count: async () => ((await saved()) > before ? 1 : 0) }
+    },
+  },
+  'a system from which links to files are taken': {
+    route: 'settings.set',
+    hears: /^It is added\. People can hand in links to files there within five seconds\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'gravel', 'files', ['administrator'])
+      const [card, title] = [main(page).getByRole('region', { name: 'Larger files by a link' }), unique('Store')]
+      const form = await inDialog(page, card.getByRole('button', { name: 'Add a system' }), 'Reason, for the record', 'Add')
+      await dialog(page).getByLabel('Name for people').fill(title)
+      await dialog(page).getByLabel('Connection').selectOption('plans')
+      const made = async (): Promise<number> => (await get('settings')).settings.filter(({ name, value }: { name: string; value: { title?: string } | null }) => name.startsWith('linkPlaces.') && value?.title === title).length
+      return { page, ...form, shows: () => expect(card.getByRole('listitem').filter({ hasText: title })).toBeVisible(), count: made }
     },
   },
   'a new secret of the area': {

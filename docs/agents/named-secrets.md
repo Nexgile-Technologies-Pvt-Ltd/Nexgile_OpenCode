@@ -49,10 +49,10 @@ Before a place uses a secret, the Runtime looks whether the value fits, and asks
 
 ### When another administrator agrees first
 
-A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody.
+A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody. While the value before it still goes on, they have to have given that one too, because a system that refuses the new one is asked with it. To say that a new value holds from now on is not to give it.
 
 - Until the second one agrees, the system is not asked with this value either.
-- A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees.
+- A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees, also after somebody has renewed it here: the Runtime cannot say who has put the value there that lies there now.
 
 ## Renew one
 

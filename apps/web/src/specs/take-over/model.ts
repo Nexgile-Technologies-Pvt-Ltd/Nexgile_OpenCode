@@ -110,10 +110,14 @@ export function groupsOf(items: readonly PageToTake[]): PageGroups {
 export const isForOnePress = (page: PageToTake, isChanged: boolean, { withFlags = false }: { withFlags?: boolean } = {}): boolean =>
   (page.change ? waits(page) : page.state === 'waits') && (page.sent ? page.sent.isToMe : page.of === null) && (withFlags || (page.flags === 0 && page.checking === 0 && !page.isLookedAt)) && !page.oneByOne && !isChanged
 
-/** Of two answers about presses the one that says how it stands: the newer press, and of one press the later answer. */
+/**
+ * Of two answers about presses the one that says how it stands: the newer press, and of one press the one with the later change. The list may
+ * have been read just before Undo and arrive after its answer: it is the older one then, although it was finished later.
+ */
 export function laterTake(a: PageTake | null, b: PageTake | null): PageTake | null {
   if (a === null || b === null) return a ?? b
   if (a.id !== b.id) return a.startedAt > b.startedAt ? a : b
+  if (a.changedAt !== undefined && b.changedAt !== undefined && a.changedAt !== b.changedAt) return a.changedAt > b.changedAt ? a : b
   return a.readAt >= b.readAt ? a : b
 }
 
@@ -205,6 +209,12 @@ export function leavable(markdown: string, kind: string): Leavable[] {
     const section = anchor.kind === 'requirement' && !anchor.isLine ? sections.get(anchor.line) : undefined
     return section ? [{ anchor, from: section.line, to: section.endLine }] : []
   })
+}
+
+/** What the places of a page are called on a button: a part by the words of its heading, the rest by its ID. */
+export function placeWords(markdown: string, kind: string, places: readonly string[]): ReadonlyMap<string, string> {
+  const parts = places.some((id) => id.startsWith('#')) ? new Map(sourceAnchorsOf(markdown, kind).map((a) => [a.id, a.text])) : null
+  return new Map(places.map((id) => [id, (id.startsWith('#') && parts?.get(id)) || id.replace(/^#/, '')]))
 }
 
 /** The page without these requirements. */

@@ -182,6 +182,7 @@ class AsyncArea(_Around):
     starts: Callable[[Any], Awaitable[Any]] = _awaited(Area.starts)
     tell = _awaited(Area.tell, int)
     send_file = _awaited(Area.send_file, File)
+    link_file = _awaited(Area.link_file, File)
     fetch_file = _awaited(Area.fetch_file, bytes)
     runs = _each(Area.runs)
     follow = _each(Area.follow)

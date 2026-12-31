@@ -80,6 +80,23 @@ describe('for somebody who may write', () => {
     expect(shown()).toContain('Refused · What goes out')
     expect(shown([...CONTENT_PLACES])).toContain('Refused · All texts')
   })
+  test('classes of information: which there are, what each rule asks for, and what a case without one counts as', () => {
+    const card = (shown: string) => plain(shown.split('data-rules-card="classes"')[1]!.split('data-rules-card=')[0]!).replaceAll(/\s+/g, ' ')
+    const empty = view(page({ newest }))
+    has(card(empty), ['Class of a case or a file UNOFFICIAL OFFICIAL OFFICIAL: Sensitive PROTECTED SECRET TOP SECRET', 'No class has a rule yet, so nobody looks for one.', 'Add a rule for a class'], ['Class of a case in which nothing names one'])
+    const rules: OrganizationRules = { content: { classes: { scheme: 'pspf', unmarked: 'official', rules: [
+      { from: 'official', systems: ['registry', 'mail'] }, { from: 'protected', models: { connections: ['own-au'] }, roles: ['case-officer'] }, { from: 'top-secret', models: { connections: ['own-au', 'own-nz'], labels: ['australia', 'sealed'] }, systems: [], roles: ['approver', 'case-officer'] },
+    ] } } }
+    const shown = view(page({ newest: at_(version(8, 'signed'), rules, {}) }))
+    has(card(shown), [
+      'OFFICIAL and higher: of the systems only “registry” and “mail”.', 'PROTECTED and higher: only the model “own-au”, only the role case-officer.',
+      'TOP SECRET: only the models “own-au” and “own-nz”, only models with the labels “australia” and “sealed”, no other system, only the roles Approvers and case-officer.', 'Class of a case in which nothing names one',
+    ], ['nobody looks for one'])
+    expect(shown).toMatch(/<option value="official" selected="">OFFICIAL</)
+    // whoever only reads has no button
+    const read = view(page({ mayWrite: false, newest: at_(version(8, 'signed'), rules, {}) }))
+    has(card(read), ['PROTECTED and higher: only the model “own-au”, only the role case-officer.', 'Class of a case in which nothing names one OFFICIAL'], ['Add a rule', 'Change', 'To the content rules'])
+  })
   test('a draft: what is different, the way to the approval, and what it lacks', () => {
     const of = { newest, draft: draft('draft') }
     has(view(page(of)), ['Ask for approval of version 9', 'Version 9, a draft', 'Changed by Adam Admin: “Dates of birth” now hidden.', 'See the difference', 'Throw it away', 'Somebody else has to approve it. Going back to version 8 takes one press then.'], ['Nobody else here may approve it', 'There is no key yet'])
@@ -88,6 +105,14 @@ describe('for somebody who may write', () => {
   })
   test('a draft that says the same as the version before it cannot be sent', () => {
     has(view(page({ newest, draft: draft('draft', {}, EIGHT) })), ['Adam Admin changed it, and it says the same as version 8.'], ['Ask for approval', 'See the difference'])
+  })
+  test('a page of its own says that there is a draft and where to ask for it, and the page itself has the button', () => {
+    const shown = view(page({ newest, draft: draft('draft') }), {}, { view: 'sets' })
+    has(shown, ['Your changes stand in version 9, a draft. It works nowhere until somebody else approves it.', 'To the content rules, where you ask for approval'])
+    expect(shown).toContain('href="/o/acme/studio/content-rules"')
+    has(view(page({ newest }), {}, { view: 'sets' }), ['What you change here goes into version 9, a draft.'], ['Your changes stand'])
+    has(view(page({ newest, draft: draft('draft'), mayWrite: false, mayNotReview: 'role' }), {}, { view: 'sets' }), [], ['Your changes stand'])
+    has(view(page({ newest, draft: draft('draft') })), ['Ask for approval of version 9'], ['Your changes stand'])
   })
   test('while it waits nobody changes a rule, and whoever wrote it can take it back but not approve it', () => {
     const shown = view(page({ newest, draft: draft('asked'), mayNotReview: 'edited_by_you' }))

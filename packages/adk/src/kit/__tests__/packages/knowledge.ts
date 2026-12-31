@@ -13,8 +13,8 @@ const FOUND = {
   owner: LEAD,
   valid: { from: '2027-01-01', until: null },
 } as const
-const findRule = read('find-rule', { title: 'Find the rule for a refund', connection: 'rules', call: ({ input }) => ({ search: input.question, limit: 5 }), use: 'decide', ...FOUND })
-const lookIntoHandbook = read('look-into-handbook', { title: 'Look into the handbook', connection: 'handbook', call: ({ input }) => ({ search: input.question, by: 'both', where: [{ field: 'valid from', is: 'at_most', today: true, orEmpty: true }] }), use: 'explain', ...FOUND })
+const findRule = read('find-rule', { title: 'Find the rule for a refund', connection: 'rules', call: ({ input }) => ({ search: input.question, age: { counts: 'a_little', day: 'changed' }, limit: 5 }), use: 'decide', ...FOUND })
+const lookIntoHandbook = read('look-into-handbook', { title: 'Look into the handbook', connection: 'handbook', call: ({ input }) => ({ search: input.question, by: 'both', where: [{ field: 'valid from', is: 'at_most', today: true, orEmpty: true }], age: { halfAfterDays: 365, neverBelow: 0.5, field: 'valid from' } }), use: 'explain', ...FOUND })
 
 const refundAnswers = agent('refund-answers', {
   title: 'Answers about refunds',

@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1050 channels.
+1076 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 821 | 0 |
+| Served by runner | 843 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 164 | |
+| Not offered | 168 | |
 
 ### Planned, by issue
 
@@ -191,7 +191,7 @@ Not offered:
 
 ### file
 
-16 channels: 15 work, 1 not offered.
+17 channels: 16 work, 1 not offered.
 
 Works in the cloud:
 
@@ -209,9 +209,10 @@ Works in the cloud:
 | `file:storeAttachment` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
-| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting. |
+| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/, or to a folder of the workspace that the person chose (SHW-8), and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
+| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<transfer id>/ or, without overwriting, to a folder of the workspace that the person chose (SHW-8), checks its SHA-256 and claims the transfer (WEB-14). Asked again, it answers the same. Two transfers at a time, eight waiting. |
 | `file:exportTransfer` | Served by runner | viewer and up | A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace's folders (runner override). |
+| `file:transferRoom` | Served by runner | viewer and up | How much the workspace's disk still takes, and the largest file, which the page says before it sends one (SHW-8). |
 
 Not offered:
 
@@ -498,7 +499,7 @@ Works in the cloud:
 
 ### settings
 
-34 channels: 32 work, 2 not offered.
+36 channels: 34 work, 2 not offered.
 
 Works in the cloud:
 
@@ -522,6 +523,8 @@ Works in the cloud:
 | `settings:setSubagentModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getHookModel` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setHookModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `settings:getCodeCompletion` | Served by runner | viewer and up | Suggestions while somebody types (`cloud.code_completion`): the settings, the model that is asked and what the caller used today. |
+| `settings:setCodeCompletion` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace (`cloud.code_completion`). |
 | `settings:getIntentDetection` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setIntentDetection` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getDelegationAutoApprovals` | Served by runner | viewer and up | As on the desktop. |
@@ -1193,7 +1196,7 @@ Works in the cloud:
 
 ### memory
 
-6 channels: 6 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1205,6 +1208,12 @@ Works in the cloud:
 | `memory:getProject` | Served by runner | viewer and up | As on the desktop. |
 | `memory:updateEntry` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
 | `memory:clearProject` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
+| `memory:getTidy` | Served by runner | viewer and up | Behind `cloud.memory_tidy`; the desktop app has it without a switch. |
+| `memory:lookTidy` | Served by runner | editor and up, with `cowork.settings` | As above. It may ask the small model, for the person who looks. |
+| `memory:answerTidy` | Served by runner | editor and up, with `cowork.settings` | As above: joins, deletes or corrects notes, or keeps them as they are. |
+| `memory:undoTidy` | Served by runner | editor and up, with `cowork.settings` | As above. |
+| `memory:setTidy` | Served by runner | editor and up, with `cowork.settings` | As above: the weekly look, the model, and lines of an index that lead to nothing. |
+| `memory:tidyChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### caching
 
@@ -1318,7 +1327,7 @@ Works in the cloud:
 
 ### codebaseIndex
 
-4 channels: 4 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1328,6 +1337,8 @@ Works in the cloud:
 | `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
 | `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
 | `codebaseIndex:apiCalls` | Served by runner | platform services only | IMP-4: who calls the routes of an API in a repository's files, as names, files and lines, from platform-api's code-index service (runner only). |
+| `codebaseIndex:pack` | Served by runner | platform services only | WIS-1: makes a repository's code index, or its code graph, into one file for platform-api's code-index service, and says how far that is (runner only). |
+| `codebaseIndex:packRead` | Served by runner | platform services only | WIS-1: a piece of that file, for platform-api's code-index service (runner only). |
 
 ### codeGraph
 
@@ -1444,6 +1455,17 @@ Works in the cloud:
 | `webEditor:state` | Served by runner | platform services only | SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api's web-editor service (runner token). |
 | `webEditor:close` | Served by runner | platform services only | SHW-6: ends the editor of one person, from platform-api's web-editor service (runner token). |
 
+### publications
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `publications:make` | Served by runner | platform services only | SHW-3: draws the page of a creation that a person wants to publish and looks for keys and personal data in it, for platform-api's publications service (runner only). |
+| `publications:piece` | Served by runner | platform services only | SHW-3: a piece of a page that was drawn, which the platform then keeps, for platform-api's publications service (runner only). |
+
 ### chatMoves
 
 6 channels: 6 work.
@@ -1461,7 +1483,7 @@ Works in the cloud:
 
 ### workbench
 
-11 channels: 11 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1478,6 +1500,7 @@ Works in the cloud:
 | `workbench:listFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:searchText` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:replaceText` | Served by runner | editor and up, with `cowork.files.change` | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:completeCode` | Served by runner | editor and up, with `cowork.files.change` and `cowork.threads.start` | Asks a small model of the workspace's AI connection what could come next at the cursor (`cloud.code_completion`); it writes nothing. A hidden file is never sent, and the use counts for the caller. Only paths inside the workspace's folders (runner override). |
 
 ### sourceControl
 
@@ -1868,7 +1891,7 @@ Works in the cloud:
 
 ### threads
 
-75 channels: 73 work, 2 not offered.
+79 channels: 77 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1911,6 +1934,10 @@ Works in the cloud:
 | `threads:setThreadProfile` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setThreadMachine` | Served by runner | editor and up, with `cowork.threads.start` | Only here: the desktop app has no machines for threads. |
 | `threads:answerMemoryNote` | Served by runner | editor and up, with `cowork.settings` | Only here: the desktop app has no machines for threads. |
+| `threads:getGoal` | Served by runner | viewer and up | Only here: the desktop app has no goals that are a number (`cloud.workstream_goal`). |
+| `threads:setGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above. A command that measures also needs the terminal right, a source the right to use sources. |
+| `threads:actOnGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: Pause, Resume, End, Measure now and Count from now. |
+| `threads:tryGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: measures once and keeps nothing. Needs what setting it needs. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
@@ -2156,7 +2183,7 @@ Works in the cloud:
 
 ### cloudAccount
 
-4 channels: 0 work, 4 not offered.
+6 channels: 0 work, 6 not offered.
 
 Not offered:
 
@@ -2164,6 +2191,8 @@ Not offered:
 | --- | --- |
 | `cloudAccount:listWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |
 | `cloudAccount:signIn` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |
+| `cloudAccount:signInWithCode` | The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in. |
+| `cloudAccount:waitForCode` | How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in. |
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
 
@@ -2202,6 +2231,30 @@ Not offered:
 | `allWork:reply` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
 | `allWork:again` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
 | `allWork:changed` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+
+### sharedChats
+
+4 channels: 4 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `sharedChats:follow` | Served by runner | platform services only | SHW-4: what is shared of this workspace has changed, from platform-api's shared-chats service; the runner asks for the list then. |
+| `sharedChats:look` | Served by runner | platform services only | SHW-4: what would leave the workspace if a chat were shared, for the person who is about to share it, from platform-api's shared-chats service, which checked their rights. |
+| `sharedChats:say` | Served by runner | platform services only | SHW-4: a message of somebody with whom one chat was shared for writing, in their name, from platform-api's shared-chats service. The agent then works with the rights of that person for this one chat. |
+| `sharedChats:answer` | Served by runner | platform services only | SHW-4: the answer of such a person to a question of the agent, from platform-api's shared-chats service. Commands, plans and everything else that asks for an approval are decided in the workspace only. |
+
+### terminalProgram
+
+2 channels: 0 work, 2 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `terminalProgram:shell` | The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace. |
+| `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
 
 ### chatToComputer
 

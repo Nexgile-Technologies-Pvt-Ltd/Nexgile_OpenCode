@@ -54,6 +54,7 @@ import { registerSourceSignInsExportPart } from './modules/person-sources/privac
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
+import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
@@ -179,6 +180,9 @@ import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerContainersSink } from './containers/index.ts'
+import { hostedCodeEnvOf } from './code-index/hosted/env.ts'
+import { registerHostedCodeJobs } from './code-index/hosted/jobs.ts'
+import { followHostedPushes } from './code-index/hosted/pushes.ts'
 import { environmentsEnvOf } from './environments/env.ts'
 import { registerEnvironmentJobs } from './environments/jobs.ts'
 import { proposalsEnvOf } from './environments/propose/env.ts'
@@ -197,6 +201,7 @@ import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket
 import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
+import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -261,6 +266,7 @@ import { registerAutomationDeletionStep, registerAutomationExportParts } from '.
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
 import { configureCallbacks, registerCallbackJob } from './cowork/threads/api/callbacks.ts'
+import { registerSharedChatHooks, registerSharedChatJobs } from './cowork/shares/jobs.ts'
 import { callbacksEnvOf, coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
 import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
@@ -389,6 +395,7 @@ import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
+import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -407,6 +414,7 @@ import { registerCommentsDeletionStep } from './specs/comments-privacy.ts'
 import { registerPageAlertsDeletionStep } from './specs/page-alerts/privacy.ts'
 import { registerQuestionSetsDeletionStep } from './specs/question-sets/privacy.ts'
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
+import { speaksFor } from './languages/index.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
@@ -571,8 +579,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
+  deps.lifecycle.onShutdown('shared_chats.followers', () => deps.sharedChatFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
+  deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
@@ -657,6 +667,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-5: that a task reached a limit, and what a person changed about its limits (`task_limits.reached`, `task_limits.changed`)
   const removeTaskLimitSinks = registerTaskLimitSinks(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_limit_sinks', async () => removeTaskLimitSinks())
+  // AUT-7: what people did with the goal of a workstream (`workstream_goal.changed`)
+  const removeGoalSink = registerWorkstreamGoalSink(deps.auditSink)
+  deps.lifecycle.onShutdown('cowork.workstream_goal_sink', async () => removeGoalSink())
   // MCH-5: what Docker and the system packages of the workspaces used, and what people changed of them (`containers.used`, `containers.changed`)
   const removeContainersSink = registerContainersSink(deps)
   deps.lifecycle.onShutdown('containers.event_sink', async () => removeContainersSink())
@@ -669,6 +682,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // below), and one stops as soon as the person whom it works for lost the workspace
   const removeCoworkThreadHooks = registerCoworkThreadHooks()
   deps.lifecycle.onShutdown('cowork_threads.hooks', async () => removeCoworkThreadHooks())
+  // SHW-4: what somebody shared of a workspace ends when they lose it
+  const removeSharedChatHooks = registerSharedChatHooks(deps)
+  deps.lifecycle.onShutdown('shared_chats.hooks', async () => removeSharedChatHooks())
   // PRQ-1: what stands on the code host under a finding follows the thread that repairs it
   const stopWatchingFixes = watchFixes()
   deps.lifecycle.onShutdown('review.fixes', async () => stopWatchingFixes())
@@ -1223,7 +1239,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCallbackJob(registry)
     // AUT-1: cowork.start_tasks (what came in for the tasks of a workspace goes to its runner), its sweep and the daily cleanup
     registerTaskStartJobs(registry, () => taskStartsEnvOf(deps))
-    // AUT-2: cowork.task_edit, .task_push_files, .task_alarms and .task_tickets (what a trigger of a task waited for)
+    // AUT-2: cowork.task_edit, .task_push_files, .task_alarms, .task_tickets and .task_chats (what a trigger of a task waited for)
     registerTaskTriggerJobs(registry, () => deps)
     // CWK-5: the videos of the runs whose days are over, once a day
     registerFilmJobs(registry, () => deps)
@@ -1235,6 +1251,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })
     deps.lifecycle.onShutdown('code_index.pushes', async () => removeCodeIndexPushes())
+    // WIS-1: the code index of the platform: built after each push, and settled each minute
+    const hostedCode = hostedCodeEnvOf({ ...deps, quotas: deps.usage.quotas })
+    registerHostedCodeJobs(registry, { env: () => hostedCode })
+    const removeHostedPushes = followHostedPushes(hostedCode, deps.git.bus)
+    deps.lifecycle.onShutdown('code_index.hosted_pushes', async () => removeHostedPushes())
     // MCH-3: environments that are built ahead: their builds, the nights, the changes of their default branches, and what nobody needs any more
     const environments = environmentsEnvOf(deps)
     const proposals = proposalsEnvOf(deps, environments)
@@ -1254,6 +1275,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerChatMoveJobs(registry, () => deps)
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
+    registerPublicationJobs(registry, () => deps)
+    // SHW-4: shared chats whose day is over, or whose people are gone
+    registerSharedChatJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
     const knowledgeRefuses = async (orgId: string, contentType: string) => (await deps.objects.classes.knowledge?.refuses?.(orgId, contentType)) ?? false
@@ -1422,6 +1446,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     registerAddressListJobs(registry)
+    registerCloudSignInJobs(registry)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
@@ -1570,6 +1595,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAddressListsExportPart()
     registerMessageRulesExportPart()
     registerEditorSettingsExportPart(deps.keys)
+    // SHW-3: the creations that a person published, and what they wrote into published pages
+    registerPublishedPagesExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()
@@ -1609,6 +1636,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,
       tellsPeople: (orgId) => deps.flags.isEnabled(TOLD_FLAG, { orgId }),
+      speaks: speaksFor(deps.flags),
     })
     // EVR-1: messages on phones and computers
     registerPushJobs(registry, () => deps.push.sender(deps.runnerCalls))
@@ -1629,6 +1657,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       from: config.email.from,
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
+      speaks: speaksFor(deps.flags),
     })
     // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
     registerUsageJobs(registry, deps.usage, deps.runners)

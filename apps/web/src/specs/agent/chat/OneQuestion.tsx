@@ -17,6 +17,7 @@ import { AskSomebody } from '../../comments/walk/AskSomebody'
 import { useCommentPeople } from '../../comments/people'
 import { ChoiceCard } from '../../components/ChoiceCard'
 import { chosenOf, courseAnswers, hasWays, isTooLong, keepDraft, keptDraft, NO_PICK, OWN, type CourseDraft, type CoursePick } from './course'
+import { hasFingers } from './fingers'
 import type { CardAnswers } from './questions'
 
 const BUTTON = 'min-h-8 px-3 text-label-sm pointer-coarse:min-h-11'
@@ -63,8 +64,9 @@ export function OneQuestion(props: OneQuestionProps) {
   /** Since when the question stands in the place of the one before: a second press on that one is not for it. */
   const shownAt = useRef(Number.NEGATIVE_INFINITY)
   useEffect(() => {
-    // who answered the card before goes on with the keyboard; who is somewhere else stays there
-    if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])')) title.current?.focus({ preventScroll: true })
+    // who answered the card before goes on with the keyboard; who is somewhere else stays there. For the empty box a phone shows its keyboard, over half
+    // of the question (WLK-1)
+    if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])') || (hasFingers() && document.activeElement?.matches('[data-chat-question]:placeholder-shown'))) title.current?.focus({ preventScroll: true })
   }, [])
   const at = Math.min(draft.at, questions.length - 1)
   const q = questions[at]!
@@ -82,10 +84,17 @@ export function OneQuestion(props: OneQuestionProps) {
     setIsAsking(false)
     requestAnimationFrame(() => title.current?.focus())
   }
-  /** A choice is only half of an answer: on a low screen the button that sends it stands below the edge, so it comes into view. */
+  /**
+   * A choice is only half of an answer: on a low screen the button that sends it stands below the edge, so it comes into view. Whoever goes through the
+   * answers with the keys reads the one they are on first: where there is no room for both it stays, and Tab leads to the button (WLK-1).
+   */
   const choose = (next: CoursePick) => {
     change({ ...draft, at, picks: { ...draft.picks, [q.id]: next } })
-    if (next.choice !== pick.choice && next.choice !== OWN) requestAnimationFrame(() => root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' }))
+    if (next.choice === pick.choice || next.choice === OWN) return
+    requestAnimationFrame(() => {
+      root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' })
+      root.current?.querySelector('[data-course-choices] input:focus-visible')?.scrollIntoView({ block: 'nearest' })
+    })
   }
   const isTooSoon = () => performance.now() - shownAt.current < TWICE_MS
   const send = (what: string, answers: CardAnswers) => {
@@ -111,7 +120,7 @@ export function OneQuestion(props: OneQuestionProps) {
 
   const { n, more } = props.stand(at)
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
+    <div ref={root} className="chat-one-question flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
       {!isPlan && <CourseLine n={n} more={more} locale={locale} />}
       <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (

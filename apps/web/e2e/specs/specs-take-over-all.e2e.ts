@@ -304,7 +304,8 @@ test('every answer takes five seconds, the server answers 500, the line is gone,
 
   await page.route(takes, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 5_000))
-    await route.continue()
+    // the page asks again how far it is while it waits: the last of these is let go below
+    await route.continue().catch(() => undefined)
   })
   await all(page).click()
   await expect(all(page)).toHaveText(en('specs.takeOver.accepting'))
@@ -426,7 +427,7 @@ test('WLK-1: once all of it is in the project the page says how it goes on: with
   const home = specsPaths.project(team.orgSlug, KEY)
   const goOn = page.getByRole('button', { name: en('specs.agent.getStarted.planGoOn'), exact: true })
   const chat = await chatWithPages(team, project.id, OLIVIA, [[
-    { title: 'Problem and goals', documentType: 'product', name: 'problem', markdown: '# Problem and goals\n\n## The problem\n\nTwo flats stand in front of one machine.\n' },
+    { title: 'Problem and goals', documentType: 'product', name: 'problem', markdown: '---\ninclusion: manual\n---\n\n# Problem and goals\n\n## The problem\n\nTwo flats stand in front of one machine.\n' },
     { title: 'Measures of success', documentType: 'product', name: 'measures', markdown: '# Measures of success\n\n- Booked in a minute\n' },
   ]])
   const save = (step: string) => systemSql([`insert into spec_workflow_runs (org_id, project_id, workflow, state, started_by) values ('${team.orgId}', '${project.id}', 'get_started', '{"step": "${step}", "product": "new"}'::jsonb, '${team.owner.userId}')
@@ -435,6 +436,11 @@ test('WLK-1: once all of it is in the project the page says how it goes on: with
 
   await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, all(page))
   await expect(goOn, 'two pages wait: they come first').toHaveCount(0)
+  // what a page says to agents about itself is no part of what a person reads here, and it is taken over with the page
+  await row(page, 'Problem and goals').locator('[data-page-read]').click()
+  await expect(page.locator('[data-written-page]')).toContainText('Two flats stand in front of one machine.', soon)
+  await expect(page.locator('[data-written-page] .spec-front-matter')).toBeHidden()
+  await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, all(page))
   await all(page).click()
   await expect(taken(page)).toHaveCount(2, soon)
   await expect(goOn).toBeVisible(soon)
@@ -447,6 +453,19 @@ test('WLK-1: once all of it is in the project the page says how it goes on: with
   await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, goOn)
   await goOn.click()
   await expect(page.locator('[data-agent-drawer]').filter({ visible: true }).first()).toBeVisible(soon)
+  // the agent asked something in a chat of the plan and waits: that chat opens with its question, instead of a new one that asks the same again
+  const asked = await chatWithPages(team, project.id, OLIVIA, [[]], { title: 'The plan' })
+  const question = JSON.stringify([{ id: 'q1', kind: 'text', text: 'Which features come first?' }])
+  await systemSql([
+    `update spec_agent_chat_messages set text = 'One question first.', questions = '${question}'::jsonb, created_at = now() + interval '1 second' where id = '${asked.messageIds[0]}'`,
+    `insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, skill_ids, created_at)
+      select gen_random_uuid(), '${team.orgId}', '${asked.chatId}', 'person', 'Get started', 'done', array_agg(id), now() from spec_documents where project_id = '${project.id}' and skill_source = 'builtin/get-started'`,
+  ])
+  await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, goOn)
+  await goOn.click()
+  const questions = page.locator('[data-agent-drawer] [data-chat-questions]')
+  await expect(questions).toContainText('Which features come first?', soon)
+  await expect(page.locator('[data-agent-drawer] [data-chat-message="person"]')).toHaveCount(1)
   // a plan that is over goes nowhere
   await save('done')
   await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, taken(page).first())

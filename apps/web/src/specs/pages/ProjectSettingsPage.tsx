@@ -53,6 +53,7 @@ import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { Archive, BadgeCheck, BookA, BookUp, Building2, Copy, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { toast } from '@/lib/host-toast'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { apart } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -109,9 +110,12 @@ import { canCreateProject, projectAllows, seesLess, settingsOpenedBy, visibleSet
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
 import { useProjectPeople } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
+import { ProjectLoading, WithProject, type ProjectControls } from './WithProject'
 import { VisibilityField } from './NewProjectPage'
 import { groupsOf, SETTINGS_TAB_KEYS } from './settings-groups'
+
+/** The tabs that hold settings of the whole organisation too, which may be kept in code (CLI-10), as the settings API names their pages. */
+const KEPT_PAGES: Partial<Record<SettingsTab, string>> = { templates: 'templates', terms: 'terms', approvals: 'project' }
 
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   general: Settings2,
@@ -207,6 +211,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} projectKey={project.key} /> : <NotFoundPage />
   const opened = allowed.includes(tab) ? tab : null
+  const keptPage = opened && KEPT_PAGES[opened]
   const openedBy = opened || org.personal ? null : settingsOpenedBy(project, tab)
   if (!opened && !openedBy) return <NotFoundPage />
   if (isAtConnect) return <ProjectLoading orgSlug={org.slug} projectKey={project.key} />
@@ -267,6 +272,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
             </div>
           </nav>
           <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-5`}>
+            {keptPage && <div className="mb-4 empty:hidden"><KeptInCode page={keptPage} /></div>}
             {openedBy && (
               <section className="flex min-w-0 flex-col gap-2">
                 <h2 className="text-title">{t(SETTINGS_TAB_KEYS[tab])}</h2>

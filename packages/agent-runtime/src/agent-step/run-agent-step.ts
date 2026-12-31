@@ -23,6 +23,7 @@ import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
+import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
@@ -171,7 +172,7 @@ const whyNoAnswer = (result: Exclude<ModelStepResult, { kind: 'answered' }>): st
   result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.kind === 'failed' ? result.answer.code : result.kind
 
 export async function runAgentStep(request: AgentStepRequest, services: AgentStepServices): Promise<AgentStepResult> {
-  return new AgentStep(request, services).run()
+  return forModelOf(request.agent.model, () => new AgentStep(request, services).run())
 }
 
 /**
@@ -179,7 +180,7 @@ export async function runAgentStep(request: AgentStepRequest, services: AgentSte
  * `goes` hands `only` to each of them as `AgentStepRequest.onlyPart`.
  */
 export async function fitsBefore(request: AgentStepRequest, services: AgentStepServices): Promise<Extract<Fitting, { kind: 'goes' }> | Failed> {
-  return new AgentStep(request, services).looksBefore()
+  return forModelOf(request.agent.model, () => new AgentStep(request, services).looksBefore())
 }
 
 /**
@@ -187,7 +188,7 @@ export async function fitsBefore(request: AgentStepRequest, services: AgentStepS
  * and nothing in here changes it.
  */
 export async function proposeAfter(request: AgentStepRequest, result: Pick<AgentStepResult, 'use' | 'read'>, services: AgentStepServices): Promise<void> {
-  if (request.agent.memory?.propose) await new AgentStep(request, services).propose(result)
+  if (request.agent.memory?.propose) await forModelOf(request.agent.model, () => new AgentStep(request, services).propose(result))
 }
 
 /**
@@ -195,7 +196,7 @@ export async function proposeAfter(request: AgentStepRequest, result: Pick<Agent
  * Where too few of them have a source and the package wants a person, that person decides now (SAF-5).
  */
 export async function decideAfter(request: AgentStepRequest, result: Extract<AgentStepResult, { kind: 'done' }>, services: AgentStepServices): Promise<Ending> {
-  return new AgentStep(request, services).decide(result)
+  return forModelOf(request.agent.model, () => new AgentStep(request, services).decide(result))
 }
 
 class AgentStep {

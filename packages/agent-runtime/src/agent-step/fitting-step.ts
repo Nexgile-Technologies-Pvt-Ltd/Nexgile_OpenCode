@@ -61,11 +61,14 @@ const LEAST_WORDS = 3
 const lettersIn = (text: string): number => text.match(/\p{L}/gu)?.length ?? 0
 const wordsIn = (text: string): number => text.match(/\p{L}+/gu)?.length ?? 0
 
+/** The id of a file, a number of a case, an address: one row of signs with a digit in it or the signs of an address. It names something and says nothing, also when it has many letters. */
+const isName = (text: string): boolean => /^[\x21-\x7e]+$/u.test(text.trim()) && /\d|@|:\/\/|^(?:[\w-]+\.)+[a-z]{2,}$/iu.test(text)
+
 /** In a flow the input is data. What is about something in it are its sentences, and what somebody has written is its longest text. */
 export function textOfInput(input: Json, files: readonly SourceText[]): TextToFit {
   const texts: string[] = []
   const look = (value: Json): void => {
-    if (typeof value === 'string') texts.push(value)
+    if (typeof value === 'string') texts.push(...(isName(value) ? [] : [value]))
     else if (Array.isArray(value)) value.forEach(look)
     else if (typeof value === 'object' && value !== null) Object.values(value).forEach(look)
   }

@@ -133,6 +133,9 @@ words that the agent reads are built in `packages/shared/src/threads/outside.ts`
   that are on their way (`unheard`), and the next turn gives them to the agent
   (`packages/server-core/src/sessions/session-manager/unfinished-turn.ts`). This holds for every chat, in the desktop app too.
 - Files that came along are in the folder `threads/pasted/` of the workstream, and the task names their paths.
+- **A repair that is proved by numbers** (SCN-5): a start with `tellMeasured` keeps `outside.tellsMeasured`. Such a thread alone is offered the tool `measure`, with which it has a number kept before and after its
+  change, and the built-in skills `find-slow-places` and `find-missing-tests`. The number is read by a program from what a program said in the thread's chat (`packages/server-core/src/threads/measures.ts`);
+  the runner sends it as `measured` with the thread's changes, and the platform keeps it in `cowork_threads.measured` ([quality-searches.md](quality-searches.md)).
 
 ## What is kept, and for how long
 

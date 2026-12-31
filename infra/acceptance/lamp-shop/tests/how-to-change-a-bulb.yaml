@@ -1,0 +1,10 @@
+id: how-to-change-a-bulb
+title: Looks into the help pages before it answers
+agent: help
+person: { account: somebody, roles: [role:visitor] }
+input: {}
+talk:
+  - says: How do I change a bulb?
+    answer: { has: [ten minutes], sources: [read:search-help] }
+expect:
+  state: done

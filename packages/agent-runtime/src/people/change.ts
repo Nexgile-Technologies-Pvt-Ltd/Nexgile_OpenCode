@@ -47,9 +47,9 @@ async function tellOperators(tx: AreaTx, on: { about: InboxKind; id: string }, k
 }
 
 /** Those of the names who may decide this approval at the moment and have not said yes yet. */
-async function canDecide(tx: AreaTx, row: ApprovalRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
+async function canDecide(deps: SeesClasses, tx: AreaTx, row: ApprovalRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
   const votes = new Set(votesOf(await listDecisions(tx, row.id)).map(d => d.person))
-  return (await peopleNamed(tx, names)).filter(p => !votes.has(p.id) && mayDecide(askedOf(row), p).may)
+  return (await whoSee(deps, tx, row, await peopleNamed(tx, names))).filter(p => !votes.has(p.id) && mayDecide(askedOf(row), p).may)
 }
 
 /** What cannot be taken back, or needs two people, never happens without somebody of the area. */
@@ -63,11 +63,11 @@ export const insideNeeded = (row: { effect: ApprovalRow['effect'] | null; people
 const LEFT_THE_TALK_MS = 10 * 60_000
 
 /** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
-export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+export async function askFirst(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   // whoever tries the draft looks at it, and no operator has to look for somebody
   if (row.role === TESTER_ROLE) return
   const on = { about: kind, id: row.id }
-  const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
+  const people = 'peopleNeeded' in row ? await canDecide(deps, tx, row, [row.role]) : await answerers(deps, tx, row, row.role === null ? [] : [row.role])
   const needed = await stillNeeded(tx, row)
   // it stands before the eyes of whoever talks with the agent in the Console. The email comes when they have gone away, and so it does to the others
   // whom nobody needs while they are there. In a chat program nobody sees it before this tells them
@@ -80,8 +80,16 @@ export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | Q
   if (people.length < needed) await tellOperators(tx, on, 'nobody', now)
 }
 
-async function answerers(tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
-  return await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)])
+async function answerers(deps: SeesClasses, tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
+  return await whoSee(deps, tx, row, await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)]))
+}
+
+type SeesClasses = Pick<PeopleDeps, 'classes'>
+/** Whoever may not see a case because of its class is not asked, and does not count among those who can answer. */
+async function whoSee({ classes }: SeesClasses, tx: AreaTx, { caseId }: Pick<ApprovalRow, 'caseId'>, people: PersonInArea[]): Promise<PersonInArea[]> {
+  if (!classes || people.length === 0) return people
+  const sees = await classes.whoSees(tx, [caseId])
+  return people.filter(({ roles }) => sees(caseId, roles))
 }
 
 async function stillNeeded(tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<number> {
@@ -91,9 +99,9 @@ async function stillNeeded(tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<
 }
 
 /** The stand-in is asked. When that brings nobody new (the same person, or nobody has the role), or fewer than are needed, the operators hear it. */
-export async function askStandIn(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+export async function askStandIn(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   const on = { about: kind, id: row.id }
-  const who = (name: string | null) => (name === null ? Promise.resolve([]) : 'peopleNeeded' in row ? canDecide(tx, row, [name]) : answerers(tx, row, [name]))
+  const who = (name: string | null) => (name === null ? Promise.resolve([]) : 'peopleNeeded' in row ? canDecide(deps, tx, row, [name]) : answerers(deps, tx, row, [name]))
   const standIns = await who(row.standIn)
   const before = new Set((await who(row.role)).map(p => p.id))
   await addNotices(tx, on, 'stand_in', standIns.map(p => p.id), now)
@@ -102,10 +110,10 @@ export async function askStandIn(tx: AreaTx, kind: InboxKind, row: ApprovalRow |
 }
 
 /** Who has not answered hears it once more. When fewer are left than are needed, such as after somebody has gone, the operators hear it too. */
-async function remind(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+async function remind(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   const on = { about: kind, id: row.id }
   const names = [row.role, row.standInAskedAt === null ? null : row.standIn].filter(name => name !== null)
-  const people = 'peopleNeeded' in row ? await canDecide(tx, row, names) : await answerers(tx, row, names)
+  const people = 'peopleNeeded' in row ? await canDecide(deps, tx, row, names) : await answerers(deps, tx, row, names)
   await addNotices(tx, on, 'remind', people.map(p => p.id), now)
   if (row.role !== TESTER_ROLE && people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
 }
@@ -168,8 +176,8 @@ export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRo
   if (due === null) return row
   if (due.nextAt === null) return await finishApproval(deps, tx, due.row, 'over', NOBODY, now)
   await moveApproval(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
-  if (due.step === 'stand_in') await askStandIn(tx, 'approval', due.row, now)
-  else await remind(tx, 'approval', due.row, now)
+  if (due.step === 'stand_in') await askStandIn(deps, tx, 'approval', due.row, now)
+  else await remind(deps, tx, 'approval', due.row, now)
   return due.row
 }
 
@@ -198,7 +206,7 @@ export async function stepQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRo
   if (due === null) return row
   if (due.nextAt === null) return await finishQuestion(deps, tx, due.row, { state: 'over', reason: NOBODY }, now)
   await moveQuestion(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
-  if (due.step === 'stand_in') await askStandIn(tx, 'question', due.row, now)
-  else await remind(tx, 'question', due.row, now)
+  if (due.step === 'stand_in') await askStandIn(deps, tx, 'question', due.row, now)
+  else await remind(deps, tx, 'question', due.row, now)
   return due.row
 }

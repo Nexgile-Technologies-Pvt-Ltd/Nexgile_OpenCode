@@ -225,6 +225,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
@@ -259,6 +260,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
@@ -443,6 +445,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/companies/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.companies.write, crm.objects.companies.read]
     record: "company/{company}"
@@ -477,6 +480,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/companies/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.companies.write, crm.objects.companies.read]
     record: "company/{company}"
@@ -657,6 +661,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.deals.write, crm.objects.deals.read]
     record: "deal/{deal}"
@@ -691,6 +696,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.deals.write, crm.objects.deals.read]
     record: "deal/{deal}"
@@ -869,6 +875,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/tickets/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.tickets.write, crm.objects.tickets.read]
     record: "ticket/{ticket}"
@@ -902,6 +909,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/tickets/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.tickets.write, crm.objects.tickets.read]
     record: "ticket/{ticket}"
@@ -962,6 +970,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     # whoever may write on one of the records may delete a note
     right: []
@@ -1079,6 +1088,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [conversations.write, conversations.read]
     input:
@@ -1161,8 +1171,8 @@ actions:
       en: "An administrator of HubSpot first makes the property \"nexgile_attempt\" for these records. The guide says how."
       de: "Vorher legt ein Administrator von HubSpot für diese Einträge die Eigenschaft „nexgile_attempt“ an. Die Anleitung sagt, wie."
     words:
-      en: [create a product, new article, add something to the price list, product with a price and a number]
-      de: [Produkt erstellen, neuer Artikel, etwas in die Preisliste aufnehmen, Produkt mit Preis und Nummer]
+      en: [create a product, new article, add something to the price list, product with a price and a number, add something that we sell]
+      de: [Produkt erstellen, neuer Artikel, etwas in die Preisliste aufnehmen, Produkt mit Preis und Nummer, "etwas aufnehmen, das wir verkaufen"]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide
     changes: true
     undo: archive-product
@@ -1205,6 +1215,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.products.write, crm.objects.products.read]
     record: "product/{product}"
@@ -1242,6 +1253,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.products.write, crm.objects.products.read]
     record: "product/{product}"
@@ -1356,8 +1368,8 @@ actions:
       en: "Name the deal or the quote. A shared quote takes none: take it back first. HubSpot first needs the property \"nexgile_attempt\" for lines."
       de: "Nenne den Deal oder das Angebot. Ein geteiltes Angebot nimmt keine: Nimm es erst zurück. HubSpot braucht vorher die Eigenschaft „nexgile_attempt“ für Positionen."
     words:
-      en: [add a product to a deal, new position in a quote, add an article with a discount]
-      de: [Produkt zu einem Deal hinzufügen, neue Position in einem Angebot, Artikel mit Rabatt hinzufügen]
+      en: [add a product to a deal, new position in a quote, add an article with a discount, put a product into the deal]
+      de: [Produkt zu einem Deal hinzufügen, neue Position in einem Angebot, Artikel mit Rabatt hinzufügen, ein Produkt in den Deal nehmen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide
     changes: true
     undo: archive-line-item
@@ -1406,6 +1418,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.line_items.write, crm.objects.line_items.read, crm.objects.quotes.read]
     record: "line/{lineItem}"
@@ -1447,6 +1460,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [crm.objects.line_items.write, crm.objects.line_items.read, crm.objects.quotes.read]
     record: "line/{lineItem}"
@@ -1515,8 +1529,8 @@ actions:
       en: "HubSpot needs some moments until its search knows a new or changed record."
       de: "HubSpot braucht einige Augenblicke, bis seine Suche einen neuen oder geänderten Eintrag kennt."
     words:
-      en: [search a quote, offers for a customer, which quotes are out, quotes that were accepted, quotes of a deal]
-      de: [Angebot suchen, Angebote für einen Kunden, welche Angebote sind draußen, angenommene Angebote, Angebote eines Deals]
+      en: [search a quote, offers for a customer, which quotes are out, quotes that were accepted, quotes of a deal, which quotes are open]
+      de: [Angebot suchen, Angebote für einen Kunden, welche Angebote sind draußen, angenommene Angebote, Angebote eines Deals, welche Angebote sind offen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm
     changes: false
     right: crm.objects.quotes.read
@@ -1613,8 +1627,8 @@ actions:
       en: "A draft that only colleagues see until somebody shares it. Without \"lines\" and \"contacts\" it takes those of the deal. It needs Revenue Hub and the property \"nexgile_attempt\" for quotes."
       de: "Ein Entwurf, den nur Kollegen sehen, bis ihn jemand teilt. Ohne „lines“ und „contacts“ nimmt er die des Deals. Er braucht Revenue Hub und die Eigenschaft „nexgile_attempt“ für Angebote."
     words:
-      en: [make a quote, create an offer, write a proposal with prices, offer with lines and tax, quote with a discount]
-      de: [Angebot erstellen, Angebot schreiben, Kostenvoranschlag, Angebot mit Positionen und Steuer, Angebot mit Rabatt]
+      en: [make a quote, create an offer, write a proposal with prices, offer with lines and tax, quote with a discount, draw up a quote, write an offer for the customer, prepare a price offer]
+      de: [Angebot erstellen, Angebot schreiben, Kostenvoranschlag, Angebot mit Positionen und Steuer, Angebot mit Rabatt, ein Angebot erstellen, Angebot für den Kunden schreiben, ein Preisangebot vorbereiten]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: archive-quote
@@ -1664,6 +1678,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
@@ -1701,6 +1716,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
@@ -1720,8 +1736,8 @@ actions:
       en: "From then on everybody who has the link can read it. HubSpot sends nothing by itself. A quote that waits for a yes in HubSpot is not shared from here."
       de: "Ab dann kann es jeder lesen, der den Link hat. HubSpot sendet von sich aus nichts. Ein Angebot, das in HubSpot auf ein Ja wartet, wird von hier nicht geteilt."
     words:
-      en: [publish a quote, send a quote, link for a quote, give the customer an offer]
-      de: [Angebot veröffentlichen, Angebot senden, Link für ein Angebot, dem Kunden ein Angebot geben]
+      en: [publish a quote, send a quote, link for a quote, give the customer an offer, send the quote to the customer]
+      de: [Angebot veröffentlichen, Angebot senden, Link für ein Angebot, dem Kunden ein Angebot geben, dem Kunden das Angebot schicken]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     asks_first: [{ because: public }]
@@ -1758,6 +1774,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
@@ -1873,6 +1890,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/campaigns/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [marketing.campaigns.write, marketing.campaigns.read]
     record: "campaign/{campaign}"
@@ -1910,6 +1928,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }]
     undo: null
+    no_way_back: gone
     repeat: look
     right: [marketing.campaigns.write, marketing.campaigns.read]
     record: "campaign/{campaign}"
@@ -1928,8 +1947,8 @@ actions:
       en: "It needs a plan with Marketing Hub Professional or Enterprise."
       de: "Das braucht einen Tarif mit Marketing Hub Professional oder Enterprise."
     words:
-      en: [how did the campaign do, revenue of a campaign, new contacts from a campaign, success of a campaign]
-      de: [wie lief die Kampagne, Umsatz einer Kampagne, neue Kontakte aus einer Kampagne, Erfolg einer Kampagne]
+      en: [how did the campaign do, revenue of a campaign, new contacts from a campaign, success of a campaign, did the campaign pay off, show how the campaign went]
+      de: [wie lief die Kampagne, Umsatz einer Kampagne, neue Kontakte aus einer Kampagne, Erfolg einer Kampagne, hat sich die Kampagne gelohnt, "zeigen, wie die Kampagne gelaufen ist"]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/campaigns/guide
     changes: false
     right: [marketing.campaigns.read, marketing.campaigns.revenue.read]
@@ -2059,7 +2078,7 @@ actions:
       de: "Es ist ein Entwurf. Niemand bekommt sie, bis sie jemand sendet."
     words:
       en: [write a newsletter, new newsletter, draft an email to many people]
-      de: [Newsletter schreiben, neuer Newsletter, E-Mail an viele entwerfen]
+      de: [Newsletter schreiben, neuer Newsletter, E-Mail an viele entwerfen, einen Newsletter schreiben]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: delete-marketing-email
@@ -2101,6 +2120,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: marketing-email
     record: "email/{email}"
@@ -2136,8 +2156,8 @@ actions:
       en: "The copy is a draft."
       de: "Die Kopie ist ein Entwurf."
     words:
-      en: [take the last newsletter again, duplicate a newsletter, newsletter in another language]
-      de: [letzten Newsletter wieder nehmen, Newsletter duplizieren, Newsletter in einer anderen Sprache]
+      en: [take the last newsletter again, duplicate a newsletter, newsletter in another language, use last month's newsletter again]
+      de: [letzten Newsletter wieder nehmen, Newsletter duplizieren, Newsletter in einer anderen Sprache, den Newsletter vom letzten Monat noch einmal verwenden]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: delete-marketing-email
@@ -2163,7 +2183,7 @@ actions:
       en: "A part of the people get each version, and all others get the better one. It needs Marketing Hub Professional or Enterprise."
       de: "Ein Teil der Personen bekommt je eine Version, alle anderen die bessere. Das braucht Marketing Hub Professional oder Enterprise."
     words:
-      en: [A/B test, try two subjects, which subject works better, second version of a newsletter]
+      en: [A/B test, try two subjects, which subject works better, second version of a newsletter, try two subject lines]
       de: [A/B-Test, zwei Betreffzeilen ausprobieren, welcher Betreff wirkt besser, zweite Version eines Newsletters]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
@@ -2225,6 +2245,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: marketing-email
     record: "email/{email}"
@@ -2239,7 +2260,7 @@ actions:
     added: 2026-12-31
     title: { en: "Numbers of an email", de: "Zahlen einer E-Mail" }
     words:
-      en: [how many opened the newsletter, open rate, click rate, who unsubscribed, success of a newsletter]
+      en: [how many opened the newsletter, open rate, click rate, who unsubscribed, success of a newsletter, how many people opened the newsletter]
       de: [wie viele haben den Newsletter geöffnet, Öffnungsrate, Klickrate, wie viele haben sich abgemeldet, Erfolg eines Newsletters]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: false
@@ -2282,8 +2303,8 @@ actions:
       en: "A person first sees how many people get it and who is left out. Exactly these people get it, and never whoever has said no. At most 5,000 people, and only with Marketing Hub Enterprise."
       de: "Vorher sieht ein Mensch, wie viele sie bekommen und wer nicht. Genau diese Personen bekommen sie, und nie, wer Nein gesagt hat. Höchstens 5.000, und nur mit Marketing Hub Enterprise."
     words:
-      en: [send the newsletter, send an email to a list, plan the newsletter for tomorrow, publish a marketing email]
-      de: [Newsletter senden, E-Mail an eine Liste senden, Newsletter für morgen planen, Marketing-E-Mail veröffentlichen]
+      en: [send the newsletter, send an email to a list, plan the newsletter for tomorrow, publish a marketing email, send the newsletter to all customers, send out the newsletter]
+      de: [Newsletter senden, E-Mail an eine Liste senden, Newsletter für morgen planen, Marketing-E-Mail veröffentlichen, den Newsletter an alle Kunden schicken, Newsletter versenden]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     asks_first: [{ because: many }, { because: public }]
@@ -2320,11 +2341,12 @@ actions:
       en: "What is on its way cannot be called back."
       de: "Was unterwegs ist, lässt sich nicht zurückholen."
     words:
-      en: [do not send the newsletter, cancel a planned newsletter]
-      de: [Newsletter doch nicht senden, geplanten Newsletter abbrechen]
+      en: [do not send the newsletter, cancel a planned newsletter, do not send the newsletter after all]
+      de: [Newsletter doch nicht senden, geplanten Newsletter abbrechen, den Newsletter doch nicht verschicken]
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: marketing-email
     record: "email/{email}"
@@ -2388,8 +2410,8 @@ actions:
       en: "Up to 1,000 records, each with its result. The wrong ones are named with their field, and the step once more sends only what is left. HubSpot first needs the property \"nexgile_attempt\"."
       de: "Bis zu 1.000 Datensätze, jeder mit Ergebnis. Falsche stehen mit ihrem Feld da, und der Schritt noch einmal sendet nur den Rest. HubSpot braucht vorher die Eigenschaft „nexgile_attempt“."
     words:
-      en: [import contacts, add a thousand records, bring a table into the CRM, create many contacts at once]
-      de: [Kontakte importieren, tausend Datensätze anlegen, Tabelle ins CRM bringen, viele Kontakte auf einmal anlegen]
+      en: [import contacts, add a thousand records, bring a table into the CRM, create many contacts at once, import contacts from a list, create 500 records at once]
+      de: [Kontakte importieren, tausend Datensätze anlegen, Tabelle ins CRM bringen, viele Kontakte auf einmal anlegen, Kontakte aus einer Liste importieren, 500 Datensätze auf einmal anlegen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: archive-many
@@ -2431,11 +2453,12 @@ actions:
       en: "Up to 1,000 records, each with its result. The wrong ones are named with their field, and the step once more sends only what is left. \"read-many\" with \"asOf\" says how it was before."
       de: "Bis zu 1.000 Datensätze, jeder mit Ergebnis. Falsche stehen mit ihrem Feld da, und der Schritt noch einmal sendet nur den Rest. „read-many“ mit „asOf“ sagt, wie es vorher war."
     words:
-      en: [update a thousand contacts, set a field for many records, bring contacts up to date from a table, bulk update]
-      de: [tausend Kontakte aktualisieren, ein Feld bei vielen setzen, Kontakte aus einer Tabelle aktualisieren, Massenänderung]
+      en: [update a thousand contacts, set a field for many records, bring contacts up to date from a table, bulk update, update 500 contacts at once, change many records in one go]
+      de: [tausend Kontakte aktualisieren, ein Feld bei vielen setzen, Kontakte aus einer Tabelle aktualisieren, Massenänderung, 500 Kontakte auf einmal ändern, viele Datensätze in einem Zug ändern]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *write_any
     input:
@@ -2475,13 +2498,14 @@ actions:
       en: "Up to 1,000 records in one step. A person sees their names before. For 90 days somebody can bring them back in HubSpot."
       de: "Bis zu 1.000 Datensätze in einem Schritt. Eine Person sieht vorher ihre Namen. 90 Tage lang kann sie jemand in HubSpot zurückholen."
     words:
-      en: [delete many contacts, remove old records, clean up the CRM, bulk delete]
-      de: [viele Kontakte löschen, alte Datensätze entfernen, CRM aufräumen, Massenlöschung]
+      en: [delete many contacts, remove old records, clean up the CRM, bulk delete, clean up old contacts]
+      de: [viele Kontakte löschen, alte Datensätze entfernen, CRM aufräumen, Massenlöschung, alte Kontakte aufräumen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     asks_first: [{ because: deletes }]
     shows: to-archive
     undo: null
+    no_way_back: bin
     repeat: look
     right: *write_any
     input:
@@ -2637,6 +2661,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *write_any
     record: "{object}/{record}"
@@ -2667,6 +2692,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: *write_any
     record: "{object}/{record}"
@@ -2690,8 +2716,8 @@ actions:
       en: "Two records can belong together in several ways. Those that are there stay."
       de: "Zwei Datensätze können auf mehrere Arten zusammengehören. Die Arten, die schon da sind, bleiben."
     words:
-      en: [associate a contact with a deal, link two records, add a contact to a company, decision maker of a deal]
-      de: [Kontakt mit einem Deal verbinden, zwei Datensätze verknüpfen, Kontakt einer Firma zuordnen, Entscheider eines Deals]
+      en: [associate a contact with a deal, link two records, add a contact to a company, decision maker of a deal, connect the contact with the company, the person belongs to this company]
+      de: [Kontakt mit einem Deal verbinden, zwei Datensätze verknüpfen, Kontakt einer Firma zuordnen, Entscheider eines Deals, den Kontakt mit der Firma verbinden, die Person gehört zu dieser Firma]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide
     changes: true
     undo: take-records-apart
@@ -2729,8 +2755,8 @@ actions:
       en: "Without \"kind\" they do not belong together in any way after it. The records themselves stay."
       de: "Ohne „kind“ gehören sie danach auf keine Art mehr zusammen. Die Datensätze selbst bleiben."
     words:
-      en: [remove an association, unlink two records, remove a contact from a deal]
-      de: [Verknüpfung entfernen, zwei Datensätze trennen, Kontakt von einem Deal lösen]
+      en: [remove an association, unlink two records, remove a contact from a deal, the person has left the company]
+      de: [Verknüpfung entfernen, zwei Datensätze trennen, Kontakt von einem Deal lösen, die Person hat die Firma verlassen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide
     changes: true
     undo: join-records
@@ -2829,8 +2855,8 @@ actions:
       en: "It only writes down what happened: the customer gets nothing. Name the contact, the company, the deal or the ticket."
       de: "Es hält nur fest, was war: Der Kunde bekommt nichts. Nenne den Kontakt, die Firma, den Deal oder das Ticket."
     words:
-      en: [log a call, I talked to the customer on the phone, note of a phone call]
-      de: [Anruf protokollieren, ich habe mit dem Kunden telefoniert, Telefonnotiz]
+      en: [log a call, I talked to the customer on the phone, note of a phone call, note a phone call]
+      de: [Anruf protokollieren, ich habe mit dem Kunden telefoniert, Telefonnotiz, ein Telefonat festhalten]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
     changes: true
     undo: delete-event
@@ -2863,8 +2889,8 @@ actions:
       en: "It only writes it down: nobody gets an invitation. Name the contact, the company, the deal or the ticket."
       de: "Es hält das Treffen nur fest: Niemand bekommt eine Einladung. Nenne den Kontakt, die Firma, den Deal oder das Ticket."
     words:
-      en: [log a meeting, what was said in a meeting, add an appointment with a customer to the CRM]
-      de: [Treffen protokollieren, was wurde in einem Gespräch gesagt, Termin mit einem Kunden ins CRM eintragen]
+      en: [log a meeting, what was said in a meeting, add an appointment with a customer to the CRM, note what was said in the meeting]
+      de: [Treffen protokollieren, was wurde in einem Gespräch gesagt, Termin mit einem Kunden ins CRM eintragen, "festhalten, was in der Besprechung gesagt wurde"]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/meetings/guide
     changes: true
     undo: delete-event
@@ -2933,8 +2959,8 @@ actions:
       en: "Name the contact, the company, the deal or the ticket that it is about."
       de: "Nenne den Kontakt, die Firma, den Deal oder das Ticket, um das es geht."
     words:
-      en: [remind a colleague, call the customer back on Friday, to do for a deal, follow up]
-      de: [Kollegen erinnern, Kunden am Freitag zurückrufen, Aufgabe zu einem Deal, nachfassen]
+      en: [remind a colleague, call the customer back on Friday, to do for a deal, follow up, remind somebody to call the customer]
+      de: [Kollegen erinnern, Kunden am Freitag zurückrufen, Aufgabe zu einem Deal, nachfassen, "jemanden daran erinnern, den Kunden anzurufen"]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/tasks/guide
     changes: true
     undo: delete-event
@@ -2968,8 +2994,8 @@ actions:
       en: "Calls, meetings, emails, tasks and notes in one list, the newest first. Name the contact, the company, the deal or the ticket."
       de: "Anrufe, Treffen, E-Mails, Aufgaben und Notizen in einer Liste, das Neueste zuerst. Nenne den Kontakt, die Firma, den Deal oder das Ticket."
     words:
-      en: [history of a customer, calls and meetings with a contact, last contact with a customer, open tasks of a deal, timeline]
-      de: [Verlauf eines Kunden, Anrufe und Treffen mit einem Kontakt, letzter Kontakt mit einem Kunden, offene Aufgaben eines Deals, Zeitleiste]
+      en: [history of a customer, calls and meetings with a contact, last contact with a customer, open tasks of a deal, timeline, what happened with this customer]
+      de: [Verlauf eines Kunden, Anrufe und Treffen mit einem Kontakt, letzter Kontakt mit einem Kunden, offene Aufgaben eines Deals, Zeitleiste, was war mit diesem Kunden]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
     changes: false
     right: [crm.objects.contacts.read, sales-email-read]
@@ -3065,6 +3091,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read, sales-email-read]
     record: "{kind}/{event}"
@@ -3104,6 +3131,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "{kind}/{event}"
@@ -3182,8 +3210,8 @@ actions:
       en: "Not for a list that HubSpot fills by its rules."
       de: "Nicht für eine Liste, die HubSpot nach Regeln füllt."
     words:
-      en: [put a contact into a list, add people to a segment, subscribe to the newsletter list]
-      de: [Kontakt in eine Liste aufnehmen, Personen einem Segment hinzufügen, in die Newsletterliste aufnehmen]
+      en: [put a contact into a list, add people to a segment, subscribe to the newsletter list, put a contact on the list of the newsletter, subscribe somebody]
+      de: [Kontakt in eine Liste aufnehmen, Personen einem Segment hinzufügen, in die Newsletterliste aufnehmen, den Kontakt auf die Liste des Newsletters setzen, jemanden für den Newsletter eintragen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/lists/guide
     changes: true
     undo: take-from-list
@@ -3210,8 +3238,8 @@ actions:
       en: "Not for a list that HubSpot fills by its rules."
       de: "Nicht für eine Liste, die HubSpot nach Regeln füllt."
     words:
-      en: [remove a contact from a list, remove people from a segment]
-      de: [Kontakt aus einer Liste entfernen, Personen aus einem Segment entfernen]
+      en: [remove a contact from a list, remove people from a segment, take a contact off the list]
+      de: [Kontakt aus einer Liste entfernen, Personen aus einem Segment entfernen, den Kontakt von der Liste nehmen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/lists/guide
     changes: true
     undo: add-to-list
@@ -3238,8 +3266,8 @@ actions:
       en: "It needs Service Hub Professional or Enterprise."
       de: "Das braucht Service Hub Professional oder Enterprise."
     words:
-      en: [answers to a survey, is the customer satisfied, net promoter score, what do customers say about support]
-      de: [Antworten auf eine Umfrage, ist der Kunde zufrieden, Weiterempfehlung, was sagen Kunden über den Service]
+      en: [answers to a survey, is the customer satisfied, net promoter score, what do customers say about support, how happy are the customers]
+      de: [Antworten auf eine Umfrage, ist der Kunde zufrieden, Weiterempfehlung, was sagen Kunden über den Service, wie zufrieden sind die Kunden]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/feedback-submissions/guide
     changes: false
     right: crm.objects.feedback_submission.read
@@ -3278,13 +3306,14 @@ actions:
       en: "For somebody who wants to be deleted. Nobody can ever bring the contact back, so a second person always decides. The question to them and our record hold only the number, and no name."
       de: "Für jemanden, der gelöscht werden will. Niemand kann den Kontakt je zurückholen, deshalb entscheidet immer ein zweiter Mensch. Die Frage an ihn und unser Protokoll enthalten nur die Nummer."
     words:
-      en: [right to be forgotten, delete a person for good, GDPR deletion, privacy request, erase all data about a contact]
-      de: [Recht auf Vergessenwerden, Person endgültig löschen, DSGVO-Löschung, Datenschutzanfrage, alle Daten zu einem Kontakt löschen]
+      en: [right to be forgotten, delete a person for good, GDPR deletion, privacy request, erase all data about a contact, erase everything about a person, somebody wants their data deleted]
+      de: [Recht auf Vergessenwerden, Person endgültig löschen, DSGVO-Löschung, Datenschutzanfrage, alle Daten zu einem Kontakt löschen, alles über eine Person löschen, jemand verlangt die Löschung]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/gdpr-delete-contact
     changes: true
     asks_first: [{ because: for_good }]
     shows: to-forget
     undo: null
+    no_way_back: gone
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
@@ -3368,8 +3397,8 @@ actions:
     added: 2026-12-31
     title: { en: "Make a field", de: "Ein Feld anlegen" }
     words:
-      en: [create a property, new field for contacts, add a column to deals, own field with choices]
-      de: [Eigenschaft anlegen, neues Feld für Kontakte, Feld für Deals hinzufügen, eigenes Feld mit Auswahl]
+      en: [create a property, new field for contacts, add a column to deals, own field with choices, we want to store one more thing about a contact, add a field]
+      de: [Eigenschaft anlegen, neues Feld für Kontakte, Feld für Deals hinzufügen, eigenes Feld mit Auswahl, noch etwas zu einem Kontakt speichern, ein Feld hinzufügen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide
     changes: true
     asks_first: [{ because: team }]
@@ -3408,6 +3437,7 @@ actions:
     changes: true
     asks_first: [{ because: team }]
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.schemas.contacts.write, crm.schemas.companies.write, crm.schemas.deals.write, crm.schemas.tickets.write]
     record: "field/{object}/{field}"
@@ -3443,6 +3473,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }, { because: team }]
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.schemas.contacts.write, crm.schemas.companies.write, crm.schemas.deals.write, crm.schemas.tickets.write]
     record: "field/{object}/{field}"
@@ -3492,8 +3523,8 @@ actions:
     added: 2026-12-31
     title: { en: "Make a stage", de: "Eine Phase anlegen" }
     words:
-      en: [add a stage to a pipeline, new step in the sales process, new state for tickets]
-      de: [Phase zu einer Pipeline hinzufügen, neuer Schritt im Verkaufsprozess, neuer Status für Tickets]
+      en: [add a stage to a pipeline, new step in the sales process, new state for tickets, a new phase in the sales pipeline, one more step before the deal is won]
+      de: [Phase zu einer Pipeline hinzufügen, neuer Schritt im Verkaufsprozess, neuer Status für Tickets, eine neue Phase in der Vertriebspipeline, noch ein Schritt vor dem Abschluss]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide
     changes: true
     asks_first: [{ because: team }]
@@ -3535,6 +3566,7 @@ actions:
     changes: true
     asks_first: [{ because: team }]
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.schemas.deals.write, crm.schemas.tickets.write, crm.objects.deals.read, crm.objects.tickets.read]
     record: "stage/{object}/{stage}"
@@ -3569,6 +3601,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }, { because: team }]
     undo: null
+    no_way_back: gone
     repeat: look
     right: [crm.schemas.deals.write, crm.schemas.tickets.write, crm.objects.deals.read, crm.objects.tickets.read]
     record: "stage/{object}/{stage}"

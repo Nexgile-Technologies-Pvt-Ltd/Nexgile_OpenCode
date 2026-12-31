@@ -70,11 +70,17 @@ export type RunnerLogEvent =
   | 'runner.sandbox_bridge'
   | 'runner.disk'
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
-  | 'runner.file_transfer'
+  | 'runner.file_transfer' | 'runner.file_transfers_settled' | 'runner.file_transfers_settle_failed'
   | 'runner.chat_moved'
   | 'runner.chat_given'
+  | 'runner.publication_made'
   | 'runner.all_work'
   | 'runner.all_work_answered'
+  // SHW-4: the copies of shared chats, their files, and what readers write and answer; numbers and reasons, never a word of a chat
+  | 'runner.shared_chats'
+  | 'runner.shared_chat_file'
+  | 'runner.shared_chat_said'
+  | 'runner.shared_chat_answered'
   | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'
@@ -90,6 +96,8 @@ export type RunnerLogEvent =
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'
+  | 'cloud_sign_in.socket'
+  | 'cloud_sign_in.tokens'
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'
@@ -117,6 +125,7 @@ export type RunnerLogEvent =
   // A new disk that began as the copy of a build's
   | 'environment.disk'
   | 'code_index.refresh'
+  | 'code_index.pack'
   | 'code_index.report'
   // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code
   | 'code_graph.ready'
@@ -151,6 +160,7 @@ export type RunnerLogEvent =
   | 'drain.started'
   | 'thread.auto_resumed'
   | 'schedule.missed'
+  | 'code_completion'
   | 'runner.features'
   | 'runner.time_zone'
   | 'runner.background_start'

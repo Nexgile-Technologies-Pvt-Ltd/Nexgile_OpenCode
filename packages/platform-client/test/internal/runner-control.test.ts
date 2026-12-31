@@ -8,6 +8,7 @@ import { ROUTES } from '../../src/routes.ts'
 import {
   RUNNER_AUTH_REFUSALS,
   RUNNER_MAX_BODY_BYTES,
+  RUNNER_MESSAGE_CHECK_LIMITS,
   RUNNER_PUBLIC_CODE_LIMITS,
   THREAD_LINE_MAX_BYTES,
   RUNNER_PROTOCOL_VERSION,
@@ -160,18 +161,21 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's two),three and MCH-13's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.webEditor.settings': 'POST /internal/v1/runner/editor-settings',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
+      'runner.identityTokens': 'POST /internal/v1/runner/identity-tokens',
       'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',
       'runner.protectorKey': 'GET /internal/v1/runner/protector-key',
       'runner.publicCode': 'POST /internal/v1/runner/public-code',
       'runner.publicCodeCheck': 'POST /internal/v1/runner/public-code/check',
       'runner.publicCodeLines': 'POST /internal/v1/runner/public-code/lines',
+      'runner.messageService': 'POST /internal/v1/runner/message-rules/service',
+      'runner.messageSubjects': 'POST /internal/v1/runner/message-rules/subjects',
       'runner.secrets': 'GET /internal/v1/runner/secrets',
       'runner.events': 'POST /internal/v1/runner/events',
       'runner.fileTransfers.content': 'GET /internal/v1/runner/file-transfers/:transferId/content',
@@ -180,6 +184,12 @@ describe('the routes', () => {
       'runner.fileTransfers.upload': 'PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
       'runner.allWork': 'POST /internal/v1/runner/work',
+      'runner.sharedChats.list': 'GET /internal/v1/runner/shared-chats',
+      'runner.sharedChats.copy': 'GET /internal/v1/runner/shared-chats/:sharedChatId',
+      'runner.sharedChats.tell': 'POST /internal/v1/runner/shared-chats/:sharedChatId',
+      'runner.sharedChats.file': 'PUT /internal/v1/runner/shared-chats/:sharedChatId/files/:key',
+      'runner.sharedChats.gone': 'POST /internal/v1/runner/shared-chats/:sharedChatId/gone',
+      'runner.sharedChats.taken': 'POST /internal/v1/runner/shared-chats/words/:wordsId/taken',
       'runner.chatMoves.content': 'GET /internal/v1/runner/chat-moves/:moveId/content',
       'runner.chatMoves.begin': 'POST /internal/v1/runner/chat-moves/:moveId/begin',
       'runner.chatMoves.part': 'PUT /internal/v1/runner/chat-moves/:moveId/parts/:part',
@@ -227,7 +237,9 @@ describe('the routes', () => {
       const isSettings = r.id === 'runner.webEditor.settings'
       // The fingerprints of all new lines of a branch (SCN-7)
       const isPrints = r.id === 'runner.publicCodeCheck'
-      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isLine ? THREAD_LINE_MAX_BYTES : isPrints ? RUNNER_PUBLIC_CODE_LIMITS.bodyBytes : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
+      // A text of a megabyte, in signs of six bytes (CTL-13)
+      const isText = r.id === 'runner.messageService' || r.id === 'runner.messageSubjects'
+      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isLine ? THREAD_LINE_MAX_BYTES : isText ? RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes : isPrints ? RUNNER_PUBLIC_CODE_LIMITS.bodyBytes : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
     }
     expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
     expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)

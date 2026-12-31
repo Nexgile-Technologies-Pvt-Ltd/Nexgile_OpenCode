@@ -115,7 +115,8 @@ describe('infra/dev/github-app-manifest.json', () => {
   it('has PLT-05 step 1\'s permissions and events, SYNC-6\'s issue_comment, and no workflows permission', () => {
     expect(manifest.default_permissions).toEqual({ metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read' })
     // SYNC-6: "/nexgile drift" in a pull request comment re-runs the drift check (docs/cloud/github-app.md)
-    expect([...manifest.default_events].sort()).toEqual(['check_run', 'check_suite', 'issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'])
+    // AUT-3: issues, releases and workflow runs start tasks at once (docs/cloud/start-a-task.md)
+    expect([...manifest.default_events].sort()).toEqual(['check_run', 'check_suite', 'issue_comment', 'issues', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'release', 'repository', 'status', 'workflow_run'])
     expect(manifest.default_permissions.workflows).toBeUndefined()
   })
 
@@ -141,8 +142,8 @@ describe('infra/dev/github-app-manifest.json', () => {
   })
 
   it('matches the fake App, so the fake behaves like a registered App', () => {
-    // the one permission that an App works without: docs/cloud/github-app.md, "An optional permission" (BLD-8)
-    expect(fixtures.app.permissions).toEqual({ ...manifest.default_permissions, repository_creation: 'write' })
+    // two of the permissions that an App works without: docs/cloud/github-app.md, "Optional permissions" (BLD-8, AUT-3)
+    expect(fixtures.app.permissions).toEqual({ ...manifest.default_permissions, repository_creation: 'write', deployments: 'read' })
     expect([...fixtures.app.events].sort()).toEqual([...manifest.default_events].sort())
   })
 })

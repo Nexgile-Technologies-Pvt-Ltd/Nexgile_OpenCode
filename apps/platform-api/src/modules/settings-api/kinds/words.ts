@@ -9,6 +9,7 @@ import type { RouteId, SettingsKind } from '@nexgile/platform-client'
 export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: string }>> = {
   organization: { title: 'The name and the address of the organisation' },
   'time-zone': { title: 'The time zone in which a day starts, also for budgets' },
+  language: { title: 'The language that the app starts in for people who chose none' },
   messages: { title: 'Which messages go to the devices of people' },
   invitations: { title: 'Who is invited, and with which role', why: 'an invitation does not change: delete it and make another one' },
   members: { title: 'The role of each member, the end of their time, and who approves in Studio or reads the audit log', why: 'nobody becomes a member without wanting to: invite them' },
@@ -17,6 +18,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'role-holders': { title: 'Who has such a role: a person, a group, a group of the directory or a service token', why: 'who has it does not change: take it away and give it to somebody else' },
   guests: { title: 'Whether people from outside may be let in, from where, for how long, and what they may do' },
   'company-domain': { title: 'With which role people of the company’s own domain come in' },
+  'single-sign-on': { title: 'The domains of the organisation and the identity provider at which people sign in', why: 'it can only be read: it could lock everybody out, so an owner sets it on the page' },
   git: { title: 'With whose name agents commit, and what they may read with the access of a person' },
   'git-connections': { title: 'Git servers that are connected with an access token or through a relay', why: 'GitHub is connected by a person who installs the app there' },
   'git-sign-ins': { title: 'The apps with which people sign in to a Git server of their own' },
@@ -33,7 +35,10 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   network: { title: 'The hosts that workspaces may reach' },
   'network-systems': { title: 'For whom a system behind a relay is open', why: 'the systems are written in the file of the relay' },
   containers: { title: 'Whether agents may use containers in a workspace, and how large these may be' },
+  'file-limit': { title: 'The largest file that a person may put into a workspace, in MB' },
   previews: { title: 'How far people may share an app that runs in a workspace' },
+  'published-pages': { title: 'How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model' },
+  'shared-chats': { title: 'How far people may share a single chat with others of the organisation: to read, to write in, or not at all' },
   addresses: { title: 'The network addresses from which the organisation can be reached' },
   'ai-connections': { title: 'Providers of AI models with their keys. A key can be written and never read' },
   'ai-use': { title: 'Whether the organisation uses AI at all' },
@@ -64,6 +69,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'rule-sets': { title: 'Sets of rules that differ from those of the organisation' },
   'message-rules': { title: 'What is looked for in messages, files and results before they go to a model', why: 'the secret of a service of your own is shown once, to the person who makes a new one on the page' },
   'message-rules-for-all': { title: 'What holds for all rules for messages: whom to ask, and what everybody may read' },
+  'cloud-sign-ins': { title: 'For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key', why: 'the page also shows what to enter in the cloud, and tries it' },
   'rule-places': { title: 'Where such a set holds: a repository, a group, a workspace and others', why: 'a place does not change: take the set away there and give it to another place' },
   'personal-data': { title: 'What happens to personal data in files that are read' },
   'secret-files': { title: 'Whether a file that holds a secret is refused' },
@@ -83,7 +89,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   security: { title: 'How findings in the code are repaired by agents' },
   'security-sources': { title: 'Scanners whose findings are read. A key can be written and never read' },
   'security-projects': { title: 'Which projects of a scanner are read, and which repository each one is', why: 'the projects are what the scanner shows' },
-  'security-searches': { title: 'How often a repository is searched for weaknesses', why: 'every repository has these settings from the start' },
+  'security-searches': { title: 'How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers', why: 'every repository has these settings from the start' },
   environments: { title: 'What is made ready for the workspaces of a repository' },
   'machine-pools': { title: 'Who may use which of the organisation’s own machines' },
   'automation-pause': { title: 'Whether all automations are paused' },
@@ -96,6 +102,8 @@ export interface NotByCode {
   /** The settings page where a person does it. */
   page: string | null
   why: string
+  /** The kind in which a token can read it nevertheless. */
+  readAs?: SettingsKind
   routes: readonly RouteId[]
   /** Every route whose id begins like this. */
   starts?: readonly string[]
@@ -106,7 +114,8 @@ export const NOT: readonly NotByCode[] = [
   {
     name: 'Single sign-on, the domains of the organisation and the link to its directory',
     page: 'sso',
-    why: 'it could lock everybody out: an owner who has just signed in does it and tries it before it holds. Reading it needs a person too',
+    why: 'it could lock everybody out: an owner who has just signed in does it and tries it before it holds',
+    readAs: 'single-sign-on',
     routes: ['sso.domains.create', 'sso.domains.verify', 'sso.domains.delete', 'sso.providers.create', 'sso.providers.update', 'sso.providers.delete', 'sso.providers.test', 'sso.providers.activate', 'sso.providers.disable', 'sso.settings.update', 'sso.directory.token', 'sso.directory.forget'],
   },
   { name: 'Closing, restoring and handing over the organisation', page: 'general', why: 'an owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program', routes: ['orgs.delete', 'orgs.restore', 'orgs.transfer'] },
@@ -123,11 +132,11 @@ export const NOT: readonly NotByCode[] = [
   { name: 'Plan and payment', page: 'billing', why: 'it is a purchase: a person makes it at the payment provider, and says where the invoices go', routes: ['billing.checkout', 'billing.portal', 'billing.email.update'] },
   { name: 'Opening a new part of Studio, and who is in charge of Studio', page: 'new-parts', why: 'whoever opens a part says why, and that stands beside it', routes: ['studio.parts.turn', 'studio.parts.ask', 'studio.access.updateSettings', 'studio.access.letIn', 'orgs.people.setShown'] },
   {
-    name: 'What Studio keeps for itself: its units, Runtimes, content rules, signatures and the hosted Runtime',
+    name: 'What Studio keeps for itself: its units, Runtimes, content rules, ways from development to live, signatures and the hosted Runtime',
     page: null,
     why: 'the people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write',
     routes: [],
-    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
+    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.rulePapers.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
   },
   { name: 'How the emails of Studio look', page: 'mail-designs', why: 'a second person signs a design before it is used', routes: ['studio.mailDesigns.create', 'studio.mailDesigns.delete', 'studio.mailDesigns.save', 'studio.mailDesigns.discard', 'studio.mailDesigns.goBack', 'studio.mailDesigns.test', 'studio.mailDesigns.use', 'studio.mailDesigns.sign', 'studio.mailDesigns.withdraw', 'studio.mailDesigns.allowFront', 'studio.mailDesigns.removeFront'] },
   {
@@ -155,6 +164,7 @@ export const NOT: readonly NotByCode[] = [
 export const ELSEWHERE: readonly { name: string; scope: string; routes: readonly RouteId[] }[] = [
   { name: 'Taking the audit log out', scope: 'audit:read', routes: ['audit.export'] },
   { name: 'The organisation’s own machines', scope: 'machines:write', routes: ['machines.keys.create', 'machines.keys.withdraw', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty'] },
+  { name: 'For which repositories the platform keeps an index of the code', scope: 'code_index:write', routes: ['codeIndex.update', 'codeIndex.build', 'codeIndex.remove'] },
   { name: 'Changing many people at once', scope: 'members:write', routes: ['orgs.people.change'] },
   { name: 'A library that a script fills, and its files', scope: 'knowledge:write', routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.sources.seen', 'specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledge.sources.deleteFile'] },
 ]

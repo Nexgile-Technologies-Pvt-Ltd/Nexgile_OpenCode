@@ -645,9 +645,9 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
 }
 
 /** The rows of a file of this case. The record says that they were taken, and what they are is in what the step gives. */
-async function rowsOf(run: WorkflowRun, { name }: Work<DataStep>, { result, file, table }: RowsWanted, opened: Map<string, OpenedMark>, signal: AbortSignal): Promise<RowsRead> {
+async function rowsOf(run: WorkflowRun, { name }: Work<DataStep>, { result, file, table, only }: RowsWanted, opened: Map<string, OpenedMark>, signal: AbortSignal): Promise<RowsRead> {
   const { files, record } = run.services
-  const read = await files.rows(run.scope, file, { table, timeZone: run.checked.workflow.time_zone }, signal)
+  const read = await files.rows(run.scope, file, { table, timeZone: run.checked.workflow.time_zone, ...(only && { only }) }, signal)
   if (read === null) return { ok: false, code: 'wrong_value', message: 'Nobody has given this case such a file.' }
   if (read.ok) {
     if (read.opened) opened.set(result, read.opened)

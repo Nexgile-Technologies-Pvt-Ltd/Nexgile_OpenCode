@@ -12,12 +12,17 @@
  * for it (RUN-08), RUN-06 reads `cloud.browser_tool` and RUN-07 the terminal and dev-server keys.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import type { RunnerRolloutFlag } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
 
 /** OPS-16's key that stops scheduled runs and automatic resumes from starting. */
 export const TASKS_START_FEATURE = 'cloud.tasks.start'
 /** Changes by hand on a page of the Browser panel (SHW-5). */
 export const PAGE_EDITS_FEATURE = 'cloud.page_edits'
+/** Suggestions while somebody types in the code editor (SHW-7). */
+export const CODE_COMPLETION_FEATURE = 'cloud.code_completion'
+/** The look through the notes of a memory (WIS-7). */
+export const MEMORY_TIDY_FEATURE = 'cloud.memory_tidy'
 
 let disabled: ReadonlySet<string> = new Set()
 const listeners = new Set<(disabled: ReadonlySet<string>) => void>()
@@ -62,8 +67,8 @@ let enabledFile: string | null = null
 let hasHeard = false
 const enabledListeners = new Set<() => void>()
 
-/** Whether the platform said that `key` is on for this workspace. */
-export function isFeatureEnabled(key: string): boolean {
+/** Whether the platform said that `key` is on for this workspace. It says so only of `RUNNER_ROLLOUT_FLAGS`: any other key would stay off for ever. */
+export function isFeatureEnabled(key: RunnerRolloutFlag): boolean {
   return enabled.has(key)
 }
 

@@ -9,9 +9,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AiConnection, AiKeyCheck, PlatformClient } from '@nexgile/platform-client'
 import { toast } from '@/lib/host-toast'
-import { ConnectionDialog } from '../../settings/AiConnectionDialog'
 import { checkWords } from '../../settings/ai-key-check'
 import { codeOf, isHandledBySession } from '../../shell/errors'
+import { partCode } from '../components/on-demand'
+
+/** On every page that names the agent, but few people ever open it: fetched with the press (#2286). */
+const formCode = partCode(() => import('../../settings/AiConnectionDialog'))
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
@@ -102,9 +105,8 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
     setupButton.current = from
     setBusy(true)
     setProblem(null)
-    void client
-      .call('ai.connections.list', { params: { orgId } })
-      .then((list) => {
+    void Promise.all([client.call('ai.connections.list', { params: { orgId } }), formCode.load()])
+      .then(([list]) => {
         if (alive.current) setDialog({ takenSlugs: list.items.map((c) => c.slug) })
       })
       .catch((error: unknown) => {
@@ -149,6 +151,6 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
     usable,
     onSetUp,
     onUse,
-    dialog: dialog && <ConnectionDialog takenSlugs={dialog.takenSlugs} onSaved={onSaved} onReload={async () => null} onClose={() => setDialog(null)} />,
+    dialog: dialog && formCode.there && <formCode.there.ConnectionDialog takenSlugs={dialog.takenSlugs} onSaved={onSaved} onReload={async () => null} onClose={() => setDialog(null)} />,
   }
 }

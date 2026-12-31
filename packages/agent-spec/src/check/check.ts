@@ -34,6 +34,7 @@ import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
 import { checkAlwaysRead } from './always-read.ts'
+import { checkToolCalls } from './tool-calls.ts'
 import { checkAlike } from './alike.ts'
 import { checkAnswerSources } from './answer-sources.ts'
 import { checkLists } from './lists.ts'
@@ -181,6 +182,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkAnswerSources(known, add)
   checkLists(known, add)
   checkAlwaysRead(known, add)
+  checkToolCalls(known, add)
   checkScores(known, add)
   checkPlans(known, add)
   checkComputers(known, add)

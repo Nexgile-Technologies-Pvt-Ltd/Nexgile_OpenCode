@@ -8,7 +8,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, each, instant, sent, timeIn } from '../asking.ts'
 import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteIn, momentAt, zoneIn } from '../clock.ts'
-import { isText } from '../common.ts'
+import { asAsked, inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { listed } from './common.ts'
@@ -42,13 +42,13 @@ async function listIn(parts: Asks, value: Json | undefined): Promise<List> {
   if (!isText(value)) {
     // the first one is the one that everybody has
     if (!lists[0]) throw new BadInput('This account has no list of tasks.')
-    return lists[0]
+    return withId(lists[0], 'the number of a list of tasks')
   }
   const wanted = value.trim()
   const found = lists.find(({ id }) => id === wanted)
   const named = lists.filter(({ title }) => title.trim().toLowerCase() === wanted.toLowerCase())
-  if (found ?? (named.length === 1)) return found ?? named[0]!
-  throw new BadInput(named.length > 1 ? `There is more than one list "${wanted}". Say its number.` : `There is no list "${wanted.slice(0, 100)}". There is ${lists.slice(0, 20).map(({ title }) => `"${title}"`).join(', ') || 'none'}.`)
+  if (found ?? (named.length === 1)) return found ?? withId(named[0]!, 'the number of a list of tasks')
+  throw new BadInput(named.length > 1 ? `There is more than one list "${wanted}". Say its number.` : `There is no list "${wanted.slice(0, 100)}". There is ${lists.filter(({ title }) => isText(title)).slice(0, 20).map(({ title }) => `"${title}"`).join(', ') || 'none'}.`)
 }
 /** The number of a list, and that of a task in it. */
 function placeOf(value: Json | undefined): { list: string; task: string } {
@@ -67,7 +67,7 @@ function shown(one: Task, list: Pick<List, 'id' | 'title'>): JsonObject {
 /** With those that somebody has done, and those that came out of a document or a chat. */
 const EVERY = { showCompleted: true, showHidden: true, showAssigned: true }
 const taskAt = async (parts: Asks, at: { list: string; task: string }): Promise<Task> => (await sent(parts, 'GET', TASK, { at: AT, values: at })).value as unknown as Task
-const titleOf = async (parts: Asks, list: string): Promise<List> => (await sent(parts, 'GET', `${LISTS}/{list}`, { at: AT, values: { list } })).value as unknown as List
+const titleOf = async (parts: Asks, list: string): Promise<List> => asAsked((await sent(parts, 'GET', `${LISTS}/{list}`, { at: AT, values: { list } })).value as unknown as List, list)
 
 const listLists: AppFunction = async (parts) => ({ lists: (await listsOf(parts)).slice(0, parts.limit + 1).map(({ id, title, updated }) => ({ list: id, title, changedAt: updated ?? null })) })
 
@@ -85,7 +85,7 @@ const findTasks: AppFunction = async (parts) => {
   let isCut = false
   for (const list of lists) {
     if (found.length > limit) break
-    const { all, more } = await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list: list.id }, query })
+    const { all, more } = await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list: inAnswer(list.id, 'the number of a list of tasks') }, query })
     isCut ||= more
     const some = all.map((one) => shown(one, list)).filter(({ title, note, due, isDone }) =>
       words.every((word) => `${String(title)}\n${String(note)}`.toLowerCase().includes(word)) && (typeof input.isDone !== 'boolean' || isDone === input.isDone) &&
@@ -260,7 +260,7 @@ const taskDue: AppFunction = async (parts) => {
   const [first, last] = [dayAt(Math.max(since, until - 31 * DAY), zone), dayAt(until - 1, zone)]
   const lists = isText(input.list) ? [await listIn(parts, input.list)] : await listsOf(parts)
   const found = (await each(lists, async (list) => {
-    const { all } = await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list: list.id }, query: { showCompleted: false, showAssigned: true, dueMin: `${dateOf(first)}T00:00:00Z`, dueMax: `${dateOf(last + 1)}T00:00:00Z` } })
+    const { all } = await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list: inAnswer(list.id, 'the number of a list of tasks') }, query: { showCompleted: false, showAssigned: true, dueMin: `${dateOf(first)}T00:00:00Z`, dueMax: `${dateOf(last + 1)}T00:00:00Z` } })
     return all.flatMap((one): JsonObject[] => {
       if (!isText(one.due) || one.status === 'completed') return []
       const day = dayOf(one.due.slice(0, 10))

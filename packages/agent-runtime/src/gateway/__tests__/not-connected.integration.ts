@@ -1,6 +1,7 @@
 /** The settings of the area lack a connection, or have it as another kind: the run waits, nobody is asked in vain, and nothing is written twice (#1669). */
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, RunScope } from '../../contracts/index.ts'
+import { putConnection, putIdentity } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import type { GatewayParts } from '../parts.ts'
 import { refundsPackage } from './package.ts'
@@ -122,6 +123,60 @@ test('it goes in the middle: the data behind an action cannot be read again, so 
   goesAfter = Infinity
   expect(codeOf(await w.gateway.act(request))).toBe('done')
   expect(w.finance.writes).toHaveLength(1)
+})
+
+describe('in an area for tests, where nobody gives access first', () => {
+  const at = new Date('2027-01-04T09:00:00Z')
+  const connect = () => w.people.t.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, forTests: true, by: 'test', at }))
+  /** What an administrator does: the connection is there for the gateway and for whoever looks up what an agent may use. */
+  const comes = async (): Promise<void> => (await connect(), void instead.clear())
+  const goes = async (): Promise<void> => (await w.people.sql`delete from connections`, void instead.set('ledgerly', 'none'))
+  beforeEach(async () => {
+    await w.people.sql`delete from identities`
+    w.testAreas.add('finance')
+    // another day, with its own limits
+    w.people.clock.forward(24 * 3_600_000)
+    await goes()
+  })
+  afterAll(async () => {
+    await w.people.sql`delete from connections`
+    w.testAreas.clear()
+    await openConnections(w.people.t.store, 'finance', refundsPackage())
+  })
+
+  test('the run of an agent and of a workflow waits for a connection that is not there, and goes on with it', async () => {
+    w.finance.invoices.set('nc-4', { invoiceId: 'nc-4', amount: '10.00' })
+    const [byAgent, byWorkflow] = [book(scope, { invoiceId: 'nc-4', amount: '4.00' }), book(await w.newRun('sam', 'workflow'), { agentId: null, amount: '5.00' })]
+    for (const request of [read('nc-4'), byAgent, byWorkflow]) expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true, message: expect.stringContaining('The connection "ledgerly" is not set up in this area.') })
+    expect([await approvals(), await w.attempts(scope), w.finance.writes.length, w.finance.reads.length]).toEqual([0, [], 0, 0])
+    await comes()
+    for (const request of [read('nc-4'), byAgent, byWorkflow]) expect(codeOf(await w.gateway.act(request))).toBe('done')
+    expect(w.finance.writes).toHaveLength(2)
+  })
+
+  test('the yes of a person holds while it is gone', async () => {
+    await comes()
+    const request = book(scope, { amount: '600.00' })
+    const waiting = await w.gateway.act(request)
+    if (waiting.kind !== 'waiting') throw new Error(codeOf(waiting))
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: 'ben', answer: 'yes', reason: null })
+    const allowed = { ...request, approvalId: waiting.approvalId }
+    await goes()
+    expect(await w.gateway.act(allowed)).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true })
+    await comes()
+    expect(codeOf(await w.gateway.act(allowed))).toBe('done')
+    expect([await approvals(), w.finance.writes.length]).toEqual([1, 1])
+  })
+
+  test('a try does not wait, and one with an identity has nothing beside it', async () => {
+    const tried = await w.newRun()
+    await w.people.sql`update cases set is_try = true where id = ${tried.caseId}`
+    expect(await w.gateway.act(book(tried))).toMatchObject({ kind: 'refused', code: 'no_access' })
+    await w.people.t.store.inArea('finance', (tx) => putIdentity(tx, { kind: 'agent', package: 'refunds', id: 'refund-agent', sponsor: 'ada', until: '2027-11-30', connections: {}, by: 'test', at }))
+    expect(await w.gateway.act(book(scope))).toMatchObject({ kind: 'refused', code: 'no_access', message: 'You may not use the system "ledgerly" in this area.' })
+    await comes()
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
+  })
 })
 
 test('in a test nobody waits: the call fails at once, and says why', async () => {

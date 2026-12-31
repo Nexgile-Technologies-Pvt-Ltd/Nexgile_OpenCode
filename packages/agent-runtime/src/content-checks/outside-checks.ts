@@ -6,7 +6,7 @@
  */
 
 import type { Follow } from '@nexgile/agent-spec/content-rules'
-import type { CheckFinding, ContentAbout, ContentHarm, FoundKind, ContentMarkKind, ContentPlace, ContentShape, HarmLevel, HarmRule, Json, JudgedFinding, Judging } from '../contracts/index.ts'
+import type { CheckFinding, ContentAbout, ContentHarm, FoundKind, ContentMarkKind, ContentPlace, ContentShape, HarmLevel, HarmRule, Json, JudgedFinding, Judging, OfTexts } from '../contracts/index.ts'
 import type { ContentPolicy } from './policy.ts'
 
 export interface OutsideCheckRequest {
@@ -24,6 +24,8 @@ export interface OutsideCheckRequest {
   ofPackage: ReadonlySet<number>
   /** The labels that a model needs to look at them. */
   modelLabels: readonly string[]
+  /** Whose texts they are, for the rules about classes such as PROTECTED: a model or a server that may not have them gets none. */
+  of?: OfTexts | undefined
   /** The whole value with these texts in it. */
   value(): Promise<Json>
   /** Fires when the time is over or the run was stopped. */

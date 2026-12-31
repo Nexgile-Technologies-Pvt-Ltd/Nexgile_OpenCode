@@ -86,6 +86,8 @@ internal static class Api
         quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        runs.class GET /api/v1/areas/{area}/runs/{run}/class
+        class_changes.list GET /api/v1/areas/{area}/class-changes
         case_sets.list GET /api/v1/areas/{area}/case-sets
         case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
         case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -158,6 +160,7 @@ internal static class Api
         knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
         knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
         knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+        knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
@@ -168,6 +171,7 @@ internal static class Api
         knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
         knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
         knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.days GET /api/v1/areas/{area}/knowledge-groups/days
         knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
         knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
         knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
@@ -299,6 +303,7 @@ internal static class Api
         event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
         event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
         event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+        files.link POST /api/v1/areas/{area}/files/links
         files.go_on PATCH /api/v1/areas/{area}/files/{file}
         files.drop DELETE /api/v1/areas/{area}/files/{file}
         files.get GET /api/v1/areas/{area}/files/{file}
@@ -372,6 +377,14 @@ public sealed record MeAreasSees
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
+public sealed record MeAreasClasses
+{
+    /// <summary>unofficial, official, official-sensitive, protected, secret, top-secret</summary>
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+}
+
+/// <summary>Of <c>me.get</c>.</summary>
 public sealed record MeAreas
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -380,6 +393,7 @@ public sealed record MeAreas
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
     /// <summary>a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
+    [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
 
@@ -790,12 +804,20 @@ public sealed record StartFormNeedsPerson
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormFilesLinks
+{
+    [JsonPropertyName("place")] public string Place { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormFiles
 {
     [JsonPropertyName("most")] public long Most { get; init; }
     [JsonPropertyName("ofArea")] public long OfArea { get; init; }
     [JsonPropertyName("together")] public long? Together { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
+    [JsonPropertyName("links")] public IReadOnlyList<StartFormFilesLinks> Links { get; init; } = null!;
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
@@ -850,6 +872,14 @@ public sealed record StartFormConnections
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormClasses
+{
+    /// <summary>unofficial, official, official-sensitive, protected, secret, top-secret</summary>
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartForm
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -867,6 +897,7 @@ public sealed record StartForm
     [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }
     [JsonPropertyName("examples")] public IReadOnlyList<StartFormExamples> Examples { get; init; } = null!;
     [JsonPropertyName("connections")] public IReadOnlyList<StartFormConnections> Connections { get; init; } = null!;
+    [JsonPropertyName("classes")] public IReadOnlyList<StartFormClasses> Classes { get; init; } = null!;
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
@@ -896,6 +927,8 @@ public sealed record StartRequest
 {
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
     [JsonPropertyName("connections")] public IReadOnlyDictionary<string, string>? Connections { get; init; }
+    /// <summary>unofficial, official, official-sensitive, protected, secret, top-secret</summary>
+    [JsonPropertyName("class")] public string? Class { get; init; }
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("trigger")] public string? Trigger { get; init; }
     [JsonPropertyName("inMyName")] public bool? InMyName { get; init; }
@@ -943,6 +976,7 @@ public sealed record Started
     [JsonPropertyName("isNew")] public bool IsNew { get; init; }
     [JsonPropertyName("waitsFor")] public StartedWaitsFor? WaitsFor { get; init; }
     [JsonPropertyName("callsWebhook")] public bool? CallsWebhook { get; init; }
+    [JsonPropertyName("isSeen")] public JsonElement? IsSeen { get; init; }
 }
 
 /// <summary>Of <c>events.tell</c>.</summary>
@@ -981,6 +1015,14 @@ public sealed record FileInfoProblem
 {
     [JsonPropertyName("code")] public string Code { get; init; } = null!;
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoLinked
+{
+    [JsonPropertyName("place")] public string Place { get; init; } = null!;
+    [JsonPropertyName("path")] public string Path { get; init; } = null!;
+    [JsonPropertyName("stays")] public bool Stays { get; init; }
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
@@ -1068,6 +1110,7 @@ public sealed record FileInfo
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("linked")] public FileInfoLinked? Linked { get; init; }
     [JsonPropertyName("run")] public string? Run { get; init; }
     [JsonPropertyName("written")] public FileInfoWritten? Written { get; init; }
     [JsonPropertyName("isShut")] public bool IsShut { get; init; }
@@ -1099,6 +1142,14 @@ public sealed record RunFileProblem
 {
     [JsonPropertyName("code")] public string Code { get; init; } = null!;
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileLinked
+{
+    [JsonPropertyName("place")] public string Place { get; init; } = null!;
+    [JsonPropertyName("path")] public string Path { get; init; } = null!;
+    [JsonPropertyName("stays")] public bool Stays { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -1169,6 +1220,7 @@ public sealed record RunFile
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("linked")] public RunFileLinked? Linked { get; init; }
     [JsonPropertyName("run")] public string? Run { get; init; }
     [JsonPropertyName("written")] public RunFileWritten? Written { get; init; }
     [JsonPropertyName("isShut")] public bool IsShut { get; init; }

@@ -11,7 +11,7 @@
  * proportion to its length (`__tests__/speed.test.ts`).
  */
 
-import { findSecrets } from '@nexgile/agent-spec/secrets'
+import { findSecrets, findSecretsInSettings } from '@nexgile/agent-spec/secrets'
 import { type ContentKind, type ContentShape, PLACE_MEANINGS, SHAPES_BY_CHOICE } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import { keyOfDay } from './days/kept.ts'
@@ -142,12 +142,15 @@ function lastGroupOfCard(text: string, chain: readonly Group[], i: number): numb
 
 // ── bank accounts ───────────────────────────────────────────────────────────
 
-const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})[ \t./_-]{0,3}[A-Za-z0-9])/gu
-const IBAN_GAP = /^(?:[ \t]{1,3}(?=[A-Za-z0-9])|[./_-](?=[A-Za-z0-9])| - (?=\d))/
+const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})(?:[ \t./_-]{0,3}|[ \t*_`]{1,8}|[ \t]{0,4}\r?\n[ \t>|*]{0,20})[A-Za-z0-9])/gu
+/** Also with a part of it in bold or as code: `**DE89** 3704`. */
+const IBAN_GAP = /^(?:[ \t]{1,3}(?=[A-Za-z0-9])|[./_-](?=[A-Za-z0-9])| - (?=\d)|[*_`]{1,3}[ \t]{0,3}[*_`]{0,3}(?=[A-Za-z0-9])|[ \t]{1,3}[*_`]{1,3}(?=[A-Za-z0-9]))/
 /** Where the five parts of a UUID start in it. Some of them have the check digits of an account by chance. */
 const UUID_PARTS = [0, 9, 14, 19, 24]
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
 const inUuid = (text: string, start: number) => UUID_PARTS.some((at) => start >= at && UUID.test(text.slice(start - at, start - at + 37)))
+/** An account that stands in a narrow column has each group in a line of its own. */
+const MOST_LINE_BREAKS = 8
 const LINE_BREAK = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}/
 
 const IBAN_WORD = /\biban\b[^\p{L}\p{N}\n]{0,8}$/iu
@@ -160,17 +163,17 @@ function findIbans(text: string, out: Found): Rest {
     const head = match[1]!
     const length = IBAN_LENGTHS[head.slice(0, 2).toUpperCase()]
     if (!length) return
-    // exactly the country's length, with spaces, dashes and the like and at most one line break between
+    // exactly the country's length, with spaces, dashes and the like and some line breaks between
     let value = head.replace(' ', '').toUpperCase()
     let end = start + head.length
-    let broken = false
+    let breaks = 0
     while (value.length < length) {
-      const gap = /[A-Za-z0-9]/.test(text[end] ?? '') ? null : IBAN_GAP.exec(text.slice(end, end + 4))
+      const gap = /[A-Za-z0-9]/.test(text[end] ?? '') ? null : IBAN_GAP.exec(text.slice(end, end + 10))
       if (gap) end += gap[0].length
-      else if (!broken && /[ \r\n]/.test(text[end] ?? '')) {
+      else if (breaks < MOST_LINE_BREAKS && /[ \r\n]/.test(text[end] ?? '')) {
         const skip = LINE_BREAK.exec(text.slice(end, end + 40))
         if (!skip) break
-        broken = true
+        breaks++
         end += skip[0].length
       }
       const c = text[end] ?? ''
@@ -242,10 +245,13 @@ const EMAIL_OTHERWISE = [
   String.raw`${LOCAL}(?: @ |@ )(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
   String.raw`"[^"\s@](?:[^"\n@]{0,62}[^"\s@])?"@(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
 ].map((pattern) => new RegExp(pattern, 'giu'))
+/** What each of them has in its middle. Hardly any text has it, and to look for that takes a tenth of the time. */
+const ONLY_WITH = [/[([{] ?(?:at|ät|@|arroba) ?[)\]}]/iu, / dot /i, /@ /, /"@/]
 
 /** Whoever writes an address so does not want a program to find it. A person finds it all the same. */
 function* findEmailsOtherwise(text: string, out: Found): Generator<void, void> {
-  for (const pattern of EMAIL_OTHERWISE) {
+  for (const [i, pattern] of EMAIL_OTHERWISE.entries()) {
+    if (!ONLY_WITH[i]!.test(text)) continue
     const rest = eachMatch(text, pattern, (m) => {
       if (!NOT_A_TLD.test(/\p{LC}+$/u.exec(m[0])![0])) out('email', m.index, m.index + m[0].length, m[0])
     })
@@ -355,7 +361,7 @@ for (const [country, length] of Object.entries(IBAN_LENGTHS)) COUNTRIES.set(leng
  */
 export const WIDE_SHAPES: Readonly<Record<Exclude<FirstShape, 'secret'>, readonly RegExp[]>> = {
   card: [String.raw`\d{13,19}`, String.raw`\d(?:(?:${JOINED})\d){12,18}`, ...CARD_LAYOUTS.map((layout) => [...layout].map((size) => String.raw`\d{${size}}`).join(`(?:${JOINED})`))].map((digits) => new RegExp(NO_GROUP_BEFORE + digits, 'u')),
-  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ \t]{1,3}|[./_-]| - |${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
+  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ \t]{1,3}|[./_-]| - |[ \t]{0,3}[*_\x60]{1,3}[ \t]{0,3}[*_\x60]{0,3}|${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
   us_ssn: [SSN],
   email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u'), ...EMAIL_OTHERWISE],
   phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE, PHONE_ANY, PHONE_IN_LINK],
@@ -378,20 +384,35 @@ export interface Asked extends ReadonlySet<ContentShape> {
   readonly onlyPersonInLinks?: boolean
   /** How strict the area is with a kind here, as a number. Without it: with all alike. */
   readonly strictWith?: (kind: ContentShape) => number
+  /** Passwords and keys without a shape too, by the name before them, as settings and commands have them. */
+  readonly secretsByName?: boolean
 }
-export const askedWith = (kinds: Iterable<ContentShape>, how: Pick<Asked, 'onlyPersonInLinks' | 'strictWith'>): Asked => Object.assign(new Set(kinds), how)
+export const askedWith = (kinds: Iterable<ContentShape>, how: Pick<Asked, 'onlyPersonInLinks' | 'strictWith' | 'secretsByName'>): Asked => Object.assign(new Set(kinds), how)
 const isByChoice = (kind: ContentShape): boolean => (SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind)
 /** What is found by its form in this file and in `find-more.ts`. */
 const NOTHING_MORE: Asked = new Set<ContentShape>()
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones, findPhonesBehindWords, findPhonesInLinks]
 
+/** Two that lie over each other are one, from the first character to the last, so that no part of either is left. */
+function joined(places: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (const [start, end] of places.toSorted((a, b) => a[0] - b[0])) {
+    const last = out.at(-1)
+    if (last && start < last[1]) last[1] = Math.max(last[1], end)
+    else out.push([start, end])
+  }
+  return out
+}
+
 /** Every value of the first six kinds in a text that was read already, also those that lie over each other. In a long text it rests between two kinds. */
-export function* findFirst(read: string): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
+export function* findFirst(read: string, secretsByName = false): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
   const rests = isLong(read)
   const found: Array<ContentHit & { kind: FirstShape }> = []
   const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
-  for (const [start, end] of yield* findSecrets(read)) add('secret', start, end, read.slice(start, end))
+  const secrets = yield* findSecrets(read)
+  if (secretsByName) secrets.push(...(yield* findSecretsInSettings(read)))
+  for (const [start, end] of joined(secrets)) add('secret', start, end, read.slice(start, end))
   if (rests) yield
   const emails = findEmails(read, add)
   if (emails) yield* emails
@@ -447,7 +468,7 @@ const inText = ({ startOf, endOf }: Pick<Reading, 'startOf' | 'endOf'>, hits: re
 
 function* findIn(read: string, asked: Asked): Generator<void, ContentHit[]> {
   const out: ContentHit[] = []
-  for (const hit of yield* findFirst(read)) {
+  for (const hit of yield* findFirst(read, asked.secretsByName && asked.has('secret'))) {
     const last = out.at(-1)
     if (!last || hit.start >= last.end) out.push(hit)
     else if (RANK[hit.kind] < RANK[last.kind as FirstShape]) out[out.length - 1] = hit

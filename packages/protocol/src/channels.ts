@@ -128,6 +128,8 @@ export const RPC_CHANNELS = {
     IMPORT_TRANSFER: 'file:importTransfer',
     /** WEB-14 (cloud runner only): sends a workspace file to object storage for the browser to download; answers the transfer */
     EXPORT_TRANSFER: 'file:exportTransfer',
+    /** SHW-8 (cloud runner only): how much the workspace's disk still takes, and the largest file it takes */
+    TRANSFER_ROOM: 'file:transferRoom',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -306,6 +308,9 @@ export const RPC_CHANNELS = {
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_HOOK_MODEL: 'settings:getHookModel',
     SET_HOOK_MODEL: 'settings:setHookModel',
+    /** Suggestions while somebody types (SHW-7): the settings with the model that holds, and changes of them */
+    GET_CODE_COMPLETION: 'settings:getCodeCompletion',
+    SET_CODE_COMPLETION: 'settings:setCodeCompletion',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
@@ -846,6 +851,13 @@ export const RPC_CHANNELS = {
     UPDATE_ENTRY: 'memory:updateEntry',
     /** Empty one project's memory (PRJ-03). */
     CLEAR_PROJECT: 'memory:clearProject',
+    /** WIS-7: the look through the notes: what it found, looking now, an answer to a proposal, taking a change back, the settings, and the push when any of it changed. */
+    GET_TIDY: 'memory:getTidy',
+    LOOK_TIDY: 'memory:lookTidy',
+    ANSWER_TIDY: 'memory:answerTidy',
+    UNDO_TIDY: 'memory:undoTidy',
+    SET_TIDY: 'memory:setTidy',
+    TIDY_CHANGED: 'memory:tidyChanged',
   },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
@@ -916,6 +928,10 @@ export const RPC_CHANNELS = {
     SEARCH: 'codebaseIndex:search',
     // IMP-4 (protocol/api-calls.ts): (workspaceId, ApiCallsRequest) → ApiCallsAnswer
     API_CALLS: 'codebaseIndex:apiCalls',
+    // WIS-1 (protocol/code-packs.ts): (workspaceId, CodePackRequest) → CodePackAnswer
+    PACK: 'codebaseIndex:pack',
+    // (workspaceId, CodePackReadRequest) → CodePackPiece
+    PACK_READ: 'codebaseIndex:packRead',
   },
   /**
    * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts,
@@ -1042,6 +1058,16 @@ export const RPC_CHANNELS = {
     CLOSE: 'webEditor:close',
   },
   /**
+   * The page of a creation that a person publishes (SHW-3); answered only by a cloud runner and called only by platform-api's publications
+   * service. The arguments and answers are in platform-client/internal publications.ts.
+   */
+  publications: {
+    // (PublicationsMakeArgs) → PublicationsMakeResult: draws the page of the newest version and looks for keys and personal data in it
+    MAKE: 'publications:make',
+    // (PublicationsPieceArgs) → PublicationsPieceResult: a piece of what was made
+    PIECE: 'publications:piece',
+  },
+  /**
    * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */
@@ -1081,6 +1107,8 @@ export const RPC_CHANNELS = {
     SEARCH_TEXT: 'workbench:searchText',
     /** Search view: replace matches in files, or preview what would change */
     REPLACE_TEXT: 'workbench:replaceText',
+    /** SHW-7: what could come next at the cursor (see protocol/code-completion.ts) */
+    COMPLETE_CODE: 'workbench:completeCode',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {
@@ -1469,6 +1497,11 @@ export const RPC_CHANNELS = {
     /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
     SET_THREAD_MACHINE: 'threads:setThreadMachine',
     ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
+    /** AUT-7: the goal of a workstream that is a number: what the page Goal shows, setting and changing it, what people do with it, and one measurement to try it. */
+    GET_GOAL: 'threads:getGoal',
+    SET_GOAL: 'threads:setGoal',
+    ACT_ON_GOAL: 'threads:actOnGoal',
+    TRY_GOAL: 'threads:tryGoal',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1709,6 +1742,10 @@ export const RPC_CHANNELS = {
     LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
     /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
     SIGN_IN: 'cloudAccount:signIn',
+    /** The account's sign-in with a code that the person types in a browser, on this computer or on another one (CLI-1) */
+    SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
+    /** How that sign-in stands; answers when it ends, or after a while */
+    WAIT_FOR_CODE: 'cloudAccount:waitForCode',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */
@@ -1752,6 +1789,24 @@ export const RPC_CHANNELS = {
     AGAIN: 'allWork:again',
     /** Push: a WorkChange */
     CHANGED: 'allWork:changed',
+  },
+  /** One chat of a cloud workspace, shared alone (SHW-4: `internal/shared-chats.ts` of the platform client). On the runner, for platform-api only. */
+  sharedChats: {
+    /** () → void: what is shared has changed */
+    FOLLOW: 'sharedChats:follow',
+    /** (SharedChatAskedLook) → SharedChatLooked */
+    LOOK: 'sharedChats:look',
+    /** (SharedChatWords) → SharedChatTaken; only for the chat that the token names (`one-chat.ts`) */
+    SAY: 'sharedChats:say',
+    /** (SharedChatRunnerAnswer) → SharedChatAnswerResult; the same */
+    ANSWER: 'sharedChats:answer',
+  },
+  /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
+  terminalProgram: {
+    /** (sessionId, env, { endsWithClient? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone */
+    SHELL: 'terminalProgram:shell',
+    /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
+    HAND_OVER: 'terminalProgram:handOver',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
@@ -1925,6 +1980,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.threads.REWIND_THREAD]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.UNDO_REWIND]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.KEEP_ATTEMPT]: WORKTREE_TIMEOUT_MS,
+  // It lays the repository out, runs the setup command and measures once, which may take 10 min
+  [RPC_CHANNELS.threads.TRY_GOAL]: 11 * 60_000,
   // It clones a repository that is not on the machine yet (10 min)
   [RPC_CHANNELS.git.CREATE_WORKTREE]: 12 * 60_000,
 }

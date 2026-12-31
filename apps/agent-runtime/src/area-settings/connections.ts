@@ -15,6 +15,8 @@
 import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
+import type { LinkPlaces } from '@nexgile/agent-runtime/files'
+import { givesParts, placesThatNeed } from './link-places.ts'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
@@ -41,12 +43,15 @@ type OfArea = Pick<AreaSettings, 'connections' | 'connectionHosts' | 'features' 
 const NO_AREA: OfArea = { connections: [], connectionHosts: [], features: [], mcpServers: { offered: null, others: true, hosts: [] } }
 
 const nameIt = (kind: string): string => `Whoever runs the Runtime can name the host in the settings file, under "${kind === 'mcp' ? 'mcpServers.hosts' : 'connectionHosts'}" of the area`
-const WORDS: Record<NotOutside, (kind: string) => string> = {
+const WORDS: Record<NotOutside, (kind: string, host: string) => string> = {
   not_encrypted: (kind) => (kind === 'sql' || kind === DATABASE ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
   inside: (kind) => `leads into the network of the Runtime. ${nameIt(kind)}`,
   never: () => 'leads to a place that the Runtime never calls',
-  unknown: (kind) => `leads to a host that nobody knows here. Look whether it is written right. ${nameIt(kind)}`,
+  // an address that a page puts together from the name of a company stands in no field, so the host is said
+  unknown: (kind, host) => `leads to a host that nobody knows here (${host}). Look whether it is written right. ${nameIt(kind)}`,
 }
+
+const hostIn = (address: string): string => (URL.canParse(address) ? plainHost(new URL(address).host) : address).slice(0, 253)
 
 /** The servers of the list that this area offers. */
 export const serversFor = ({ offered }: McpServersSettings): WellKnownServer[] => WELL_KNOWN_SERVERS.filter(({ id }) => offered?.includes(id) ?? true)
@@ -84,12 +89,12 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
     const { connectionHosts, mcpServers } = byId.get(areaId) ?? NO_AREA
     return { hosts: kind === 'mcp' ? [...connectionHosts, ...mcpServers.hosts] : connectionHosts, isOpen: development !== null, isOverProxy }
   }
-  const words = (problem: NotOutside | null, kind: string): string | null => problem && WORDS[problem](kind)
+  const words = (problem: NotOutside | null, kind: string, address: string): string | null => problem && WORDS[problem](kind, hostIn(address))
   return {
-    check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind),
+    check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind, address),
     async look(areaId, address, kind = 'mcp', servers) {
       const leads: LookUp = servers === undefined ? ask : async () => (await Promise.all((await serversOf(servers)).map((name) => ask(name)))).flat()
-      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind)
+      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind, servers ?? address)
     },
   }
 }
@@ -217,6 +222,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const own = would[key]
       const before = (now('connections') as Readonly<Record<string, ConnectionSettings>>)[key]
       const chosen = before === undefined || before.kind === own?.kind ? [] : choicesThatNeed(now('connectionChoices') as ConnectionChoices, key)
+      const places = own && givesParts(own) ? [] : placesThatNeed(now('linkPlaces') as LinkPlaces, key)
       const others = Object.values(would).filter(({ name }) => name !== key)
       // each secret of the area has one name, and those of a worker have one of their own
       const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
@@ -225,6 +231,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
         ...(chosen.length > 0 ? [{ path: own ? ['kind'] : [], message: `${own ? 'cannot change' : `The connection "${key}" cannot go`}: starts can choose it, as ${chosen.slice(0, 5).join(', ')}${chosen.length > 5 ? ` and ${chosen.length - 5} more` : ''}. Take it out of these choices first` }] : []),
+        ...(places.length > 0 ? [{ path: own ? ['kind'] : [], message: `${own ? 'cannot change' : `The connection "${key}" cannot go`}: links to files are taken from ${places.slice(0, 5).join(', ')}${places.length > 5 ? ` and ${places.length - 5} more` : ''} over it. Take these places away first` }] : []),
         ...(base ? [{ path: ['settings', 'base'], message: `is the knowledge base "${String(base.settings.base)}", which has its ${base.kind} at the connection "${base.name}" already` }] : []),
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),

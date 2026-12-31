@@ -198,7 +198,10 @@ export interface FoundDifference {
   feature: RecoveryFeature
   text: string
 }
-export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => feature.differences.map(({ text }) => ({ feature, text })))
+/** What a feature's sources say differently, without what was there when an earlier run wrote its page (WLK-3): that run's report has it. */
+export const newDifferences = (f: Pick<RecoveryFeature, 'differences'>): RecoveryFeature['differences'] => f.differences.filter((d) => !d.known)
+export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => newDifferences(feature).map(({ text }) => ({ feature, text })))
+export const countKnown = (features: readonly RecoveryFeature[]): number => features.reduce((n, f) => n + (f.state === 'in' ? f.differences.length - newDifferences(f).length : 0), 0)
 
 // ---- a product that was planned before its code ----
 
@@ -315,6 +318,14 @@ export function treeKey(rows: readonly TreeRow[], id: string, { key, altKey, ctr
 /** What can still be written: in the tree, and approved by nobody. */
 export const isWaiting = (f: Pick<RecoveryFeature, 'state' | 'approvedAt'>): boolean => f.state === 'in' && f.approvedAt === null
 
+/** What can be ticked: where something can still be written, there or in a part. A family whose own page came first, with some of its parts, is still chosen for the others. */
+export function tickable(features: readonly RecoveryFeature[]): ReadonlySet<string> {
+  const byId = new Map(features.map((f) => [f.id, f]))
+  const out = new Set<string>()
+  for (const f of features) if (isWaiting(f)) for (let at: RecoveryFeature | undefined = f; at && !out.has(at.id); at = at.parentId === null ? undefined : byId.get(at.parentId)) out.add(at.id)
+  return out
+}
+
 /** Of the features that somebody ticked: each stands for everything under it. */
 export type Chosen = ReadonlySet<string>
 export type Tick = 'yes' | 'some' | 'no'
@@ -323,8 +334,10 @@ export type Tick = 'yes' | 'some' | 'no'
 export function ticks(features: readonly RecoveryFeature[], chosen: Chosen): Map<string, Tick> {
   const out = new Map<string, Tick>()
   const parts = partsOf(features)
+  const open = tickable(features)
   const visit = (f: RecoveryFeature, isUnder: boolean): boolean => {
-    const own = isUnder || chosen.has(f.id)
+    // what is written is not written again, whatever is ticked above it
+    const own = open.has(f.id) && (isUnder || chosen.has(f.id))
     // each of them, since every one has to be there
     const below = (parts.get(f.id) ?? []).map((p) => visit(p, own)).includes(true)
     out.set(f.id, own ? 'yes' : below ? 'some' : 'no')
@@ -336,7 +349,8 @@ export function ticks(features: readonly RecoveryFeature[], chosen: Chosen): Map
 
 /** After a tick. A feature whose parts are all ticked is ticked itself, and one of them taken away leaves the others. */
 export function ticked(features: readonly RecoveryFeature[], chosen: Chosen, id: string): Chosen {
-  const parts = partsOf(features.filter(isWaiting))
+  const open = tickable(features)
+  const parts = partsOf(features.filter((f) => open.has(f.id)))
   const byId = new Map(features.map((f) => [f.id, f]))
   const next = new Set(chosen)
   const path: string[] = []
@@ -376,10 +390,10 @@ export interface TreePlan {
 export const newOf = (tree: Pick<RecoveryTree, 'isNew' | 'productPages'>): { pages: number } | undefined => (tree.isNew ? { pages: tree.productPages ?? 0 } : undefined)
 
 /** What it will be, and whether `budget` is enough. */
-export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'spentUsd' | 'isNew' | 'productPages'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
+export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'designPages' | 'spentUsd' | 'isNew' | 'productPages'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
   const written = new Set(toWrite(features, chosen).map((f) => f.id))
   // what several features share is written with the whole
-  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, model, isNew: newOf(tree) }
+  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, system: chosen === null ? tree.designPages : 0, model, isNew: newOf(tree) }
   const estimate = treeEstimate(chosen === null ? features : features.filter((f) => written.has(f.id) || !isWaiting(f)), o)
   const left = budget === null ? null : Math.max(0, budget - tree.spentUsd)
   return { estimate, left, within: left !== null && estimate.highUsd > left ? familiesWithin(features, left, o) : null }

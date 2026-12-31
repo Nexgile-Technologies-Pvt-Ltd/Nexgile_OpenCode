@@ -36,6 +36,7 @@ export const WORK_KEYS: Readonly<Record<SpendWork, string>> = {
   specs: 'web.budgets.work.specs',
   studio: 'web.budgets.work.studio',
   transcription: 'web.budgets.work.transcription',
+  typing: 'web.budgets.work.typing',
   other: 'web.budgets.work.other',
 }
 

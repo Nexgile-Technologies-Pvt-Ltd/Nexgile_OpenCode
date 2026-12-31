@@ -1187,6 +1187,15 @@ export interface ElectronAPI {
   getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
   updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
   clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
+  /** WIS-7: what the look through the notes of a memory found and changed; null where notes are not looked through. */
+  getMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView | null>
+  lookMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `text`: the words of the person for a joined or corrected note; absent: the proposal as it is. */
+  answerMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, findingId: string, answer: import('@nexgile/shared/memory/tidy/types').TidyAnswer, text?: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  undoMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, changeId: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  setMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, settings: import('@nexgile/shared/memory/tidy/types').TidyChoices): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `memory`: the id of the project, or `account`. */
+  onMemoryTidyChanged(callback: (workspaceId: string, memory: string) => void): () => void
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>
@@ -1250,6 +1259,10 @@ export interface ElectronAPI {
   listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
   /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
   signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  /** The cloud account's sign-in with a code that is typed in any browser, at this address or the one in force (CLI-1) */
+  signInToCloudWithCode(address?: string): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
+  /** How that sign-in stands: answers when it ends, or after a while */
+  waitForCloudCode(): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
   /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */
@@ -1360,6 +1373,8 @@ export interface ElectronAPI {
   onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
   /** Search view: find text in a folder's files; a newer call from this window cancels the running one */
   workbenchSearchText(query: import('@nexgile/shared/protocol').WorkbenchSearchQuery): Promise<import('@nexgile/shared/protocol').WorkbenchSearchResult>
+  /** What could come next at the cursor (SHW-7); a newer question of this window ends the one before */
+  workbenchCompleteCode(request: import('@nexgile/shared/protocol').CodeCompletionRequest): Promise<import('@nexgile/shared/protocol').CodeCompletionAnswer>
   /** Search view: replace matches (or preview with `dryRun`); files with unsaved edits go in `skipPaths` */
   workbenchReplaceText(request: import('@nexgile/shared/protocol').WorkbenchReplaceRequest): Promise<import('@nexgile/shared/protocol').WorkbenchReplaceResult>
 
@@ -1570,7 +1585,7 @@ export interface ElectronAPI {
     /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
     checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
     /** THR-03: the person's message in the project chat; the coordinator answers it. `files`: the absolute paths **Attach files** picked. */
-    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
+    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef, said?: import('@nexgile/shared/protocol').AboutRules): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
     /** THR-03: the project page opened; a new project's first open may take a first look. */
     openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
     /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
@@ -1631,6 +1646,13 @@ export interface ElectronAPI {
     setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: import('@nexgile/shared/threads/machines').ThreadWorksOn | null): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** MCH-2: a note of a thread on a machine of its own goes into the workstream's memory, or away. */
     answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** AUT-7: the goal of the workstream that is a number; null where there are no such goals. */
+    getGoal(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/goals').GoalView | null>
+    /** AUT-7: sets a goal (`version` null), or changes the one of this version. */
+    setGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput, version: number | null): Promise<import('@nexgile/shared/threads/goals').GoalView>
+    actOnGoal(workspaceId: string, projectIdOrSlug: string, action: import('@nexgile/shared/threads/goals').GoalAction, version: number): Promise<import('@nexgile/shared/threads/goals').GoalView>
+    /** AUT-7: measures once and keeps nothing. */
+    tryGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput): Promise<import('@nexgile/shared/threads/goals').GoalTried>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */
@@ -1659,7 +1681,7 @@ export interface ElectronAPI {
     /** THR-23: the project page this window shows (null: none), so a project on screen sends no notifications. */
     setViewing(workspaceId: string, projectIdOrSlug: string | null): Promise<void>
     /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
-    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
+    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[], said?: import('@nexgile/shared/protocol').AboutRules): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Delete one of the person's messages. */
     deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): Promise<void>
     /** An emoji reaction from the person on a project chat message, added or taken back: the entry as it is now, or null when nothing changed. */
@@ -1832,6 +1854,9 @@ export interface ElectronAPI {
   /** Model of prompt and verifier hooks (MSH-13). */
   getHookModel(): Promise<'fast' | 'session'>
   setHookModel(model: 'fast' | 'session' | null): Promise<void>
+  /** Suggestions while somebody types (SHW-7) */
+  getCodeCompletion(): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
+  setCodeCompletion(changes: Partial<import('@nexgile/shared/protocol').CodeCompletionSettings>): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
   /** Smart intent detection: a message read as a question is answered without changes (default on). */
   getIntentDetection(): Promise<boolean>
   setIntentDetection(enabled: boolean): Promise<void>

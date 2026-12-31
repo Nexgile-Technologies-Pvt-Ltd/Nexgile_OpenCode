@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.comment_commands (DOR-9, off until the owner turns it on) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.settings_api (CLI-10, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.incident_agent (AUT-6, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.side_services (MCH-6, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.comment_commands (DOR-9, off until the owner turns it on) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.settings_api (CLI-10, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.incident_agent (AUT-6, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and cloud.published_creations (SHW-3, off until the test walk of its epic) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.side_services (MCH-6, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done) and cloud.identity_tokens (MCH-13, off until a real account was tried)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
@@ -42,12 +42,16 @@ describe('the registry', () => {
       ['cloud.start_outside', false, '2027-06-28'],
       // DOR-9: commands in the comments of pull requests, off until the owner turns it on
       ['cloud.comment_commands', false, '2027-06-28'],
+      // CLI-1: the terminal program, off until the owner turns it on
+      ['cloud.terminal_program', false, '2027-06-28'],
       // AUT-1: off until the test walk of #2299
       ['cloud.task_starts', false, '2027-06-20'],
       // DOR-7: off until its steps on #2294 are done
       ['cloud.ticket_agents', false, '2027-06-28'],
       // DOR-4: off until the steps of its chat programs on #2294 are done
       ['cloud.chat_programs', false, '2027-06-28'],
+      // WIS-1: the code index of the platform, off until the owner turns it on
+      ['cloud.platform_code_index', false, '2027-06-28'],
       ['cloud.git_relay', false, '2027-06-20'],
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
@@ -72,19 +76,30 @@ describe('the registry', () => {
       ['cloud.person_budgets', false, '2027-06-27'],
       // CTL-3: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.own_roles', false, '2027-06-28'],
+      // AUT-7: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.workstream_goal', false, '2027-06-28'],
+      ['cloud.memory_tidy', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
+      // MCH-13: off until the owner has tried it with real accounts of the clouds
+      ['cloud.identity_tokens', false, '2027-06-28'],
       // CTL-13: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.message_rules', false, '2027-06-28'],
       // CLI-10: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.settings_api', false, '2027-06-28'],
+      // EVR-5: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.languages', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
+      ['cloud.shared_chats', false, '2027-06-28'],
       ['cloud.web_editor', false, '2027-06-28'],
       // SHW-5: a page changed by hand, off until the owner turns it on
       ['cloud.page_edits', false, '2027-06-28'],
+      // SHW-7: suggestions in the code editor, off until the owner turns them on
+      ['cloud.code_completion', false, '2027-06-28'],
       // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.handoff', false, '2027-06-25'],
+      ['cloud.published_creations', false, '2027-06-28'],
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
       ['cloud.prompt_hints', false, '2027-06-28'],
@@ -1043,6 +1058,19 @@ describe('the registry', () => {
       'chatPrograms.unlink',
       'chatPrograms.update',
       'chatPrograms.updateRoom',
+      // MCH-13: the sign-in to a cloud account
+      'cloudSignIns.check',
+      'cloudSignIns.create',
+      'cloudSignIns.delete',
+      'cloudSignIns.list',
+      'cloudSignIns.update',
+      // WIS-1: the code index of the platform
+      'codeIndex.build',
+      'codeIndex.get',
+      'codeIndex.list',
+      'codeIndex.remove',
+      'codeIndex.search',
+      'codeIndex.update',
       'codeSearches.continue',
       'codeSearches.estimate',
       'codeSearches.get',
@@ -1169,6 +1197,9 @@ describe('the registry', () => {
       'network.systems.uses',
       'orgs.containers.get',
       'orgs.containers.set',
+      // EVR-5: the language of the app for an organisation
+      'orgs.language.get',
+      'orgs.language.set',
       'orgs.members.rights',
       // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
       'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',
@@ -1199,6 +1230,14 @@ describe('the registry', () => {
       'publicCode.removeService',
       'publicCode.service',
       'publicCode.settings',
+      'publications.get',
+      'publications.list',
+      'publications.look',
+      'publications.ofCreation',
+      'publications.publish',
+      'publications.rules',
+      'publications.saveRules',
+      'publications.update',
       // PRQ-5: what a person says about one
       'pullRequestReview.ask',
       'pullRequestReview.deleteDraft',
@@ -1263,6 +1302,8 @@ describe('the registry', () => {
       'security.settings.set',
       'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'settingsApi.change', 'settingsApi.check', 'settingsApi.create', 'settingsApi.delete', 'settingsApi.get', 'settingsApi.kinds', 'settingsApi.list', 'settingsApi.managed', 'settingsApi.unmark',
+      // SHW-4: one chat, shared; the list, ending it and the rules are not gated
+      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say', 'sharedChats.whom',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
@@ -1316,7 +1357,16 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'memory:answerTidy': 'cloud.memory_tidy',
+      'memory:getTidy': 'cloud.memory_tidy',
+      'memory:lookTidy': 'cloud.memory_tidy',
+      'memory:setTidy': 'cloud.memory_tidy',
+      'memory:undoTidy': 'cloud.memory_tidy',
+      'threads:actOnGoal': 'cloud.workstream_goal',
+      'threads:getGoal': 'cloud.workstream_goal',
       'threads:sendMessage': 'cloud.tasks.start',
+      'threads:setGoal': 'cloud.workstream_goal',
+      'threads:tryGoal': 'cloud.workstream_goal',
       'terminal:open': 'cloud.terminal',
       'terminal:write': 'cloud.terminal',
       'terminal:resize': 'cloud.terminal',
@@ -1327,6 +1377,9 @@ describe('the registry', () => {
       'chatgpt:completeOAuth': 'cloud.signin',
       'chatgpt:completeOAuthFromUrl': 'cloud.signin',
       'copilot:startOAuth': 'cloud.signin',
+      'settings:getCodeCompletion': 'cloud.code_completion',
+      'settings:setCodeCompletion': 'cloud.code_completion',
+      'workbench:completeCode': 'cloud.code_completion',
     })
   })
 

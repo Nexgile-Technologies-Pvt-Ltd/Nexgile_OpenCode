@@ -2,12 +2,12 @@
  * The content rules of the whole organisation, `/o/:orgSlug/studio/content-rules` (SAF-1, docs/agents/content-rules.md#in-studio): what no agent may take in
  * or give out. Whoever may write changes the draft right here, a second person approves it, and the page says in which area of which Runtime a version
  * works. `?version=` shows an older one, `?set=` a ready set of rules for a law (SAF-8), `?view=sets` all of them with what is missing, `?view=report` how they
- * held in a time (GRD-1), `?view=models` what a model judges (GRD-4), and `?page=key` the key that signs.
+ * held in a time (GRD-1), `?view=papers` what an assessor asks for (GRD-3), `?view=models` what a model judges (GRD-4), and `?page=key` the key that signs.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import type { LawSetId } from '@nexgile/agent-spec/content-rules'
+import type { LawSetId, WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { memberAllows, type PlatformClient, type StudioContentRulesAt, type StudioContentRulesPage } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -30,6 +30,7 @@ import { Keys } from '../release/KeyPage'
 import { useKept } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
+import { Classes } from './Classes'
 import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
 import { type FitCardProps, OnlyTopicsCard, SenseCard } from './FitRules'
 import { Harmful } from './Harmful'
@@ -49,6 +50,7 @@ import { setIn, Sets, SetsAdd } from './Sets'
 import { fitRulesOf, rulesOf, withFit } from './rules'
 import { Sources } from './Sources'
 import { type AskedReport, askedIn } from './time'
+import { PapersPage } from './papers/PapersPage'
 import { TimeReportPage } from './TimeReportPage'
 import { type RulesPage, useRules } from './use-rules'
 import { type SetsSeen, useSetsSeen } from './use-sets'
@@ -76,6 +78,7 @@ const Rules = ({ slug, ...props }: CardProps & { slug: string | null }) => (
       <Topics {...props} />
       <OwnRules {...props} />
       <Models {...props} />
+      <Classes {...props} />
       <Readable {...props} />
       <Sources {...props} />
       <Memory {...props} />
@@ -102,14 +105,15 @@ const Columns = ({ children, side }: { children: ReactNode; side: ReactNode }) =
   </div>
 )
 
-/** Why nothing can be changed, or where a change goes. */
-function Note({ page, slug }: { page: StudioContentRulesPage; slug: string }) {
+/** Why nothing can be changed, or where a change goes. `isApart`: a page of its own, where nothing else says that there is a draft. */
+function Note({ page, slug, isApart = false }: { page: StudioContentRulesPage; slug: string; isApart?: boolean }) {
   const { t } = useTranslation()
   if (page.isPersonal) return <Notice tone="info"><span data-rules-note="personal">{t('studio.contentRules.lacks.personal')} <ShellLink href={studioPath(slug)} className={LINK}>{t('studio.project.back')}</ShellLink></span></Notice>
   const { draft, newest, mayWrite } = page
   if (!mayWrite) return newest || draft ? null : <Notice tone="info"><span data-rules-note="nothing">{t('studio.contentRules.note.nothing')}</span></Notice>
   if (draft && draft.version.state !== 'draft') return <Notice tone="info"><span data-rules-note="waits">{t('studio.contentRules.note.waits', { number: draft.version.number })}</span></Notice>
   if (!draft) return <Notice tone="info"><span data-rules-note="new">{t(newest ? 'studio.contentRules.note.next' : 'studio.contentRules.note.first', { number: (newest?.version.number ?? 0) + 1 })}</span></Notice>
+  if (isApart) return <Notice tone="info"><span data-rules-note="draft">{t('studio.contentRules.note.draft', { number: draft.version.number })} <ShellLink href={studioContentRulesPath(slug)} className={LINK}>{t('studio.contentRules.note.toAsk')}</ShellLink></span></Notice>
   return null
 }
 
@@ -133,12 +137,13 @@ interface ViewProps {
   /** The person may open and save the report for a time. */
   mayReport?: boolean
 }
-export type LawsView = 'sets' | 'report' | 'models' | 'personal'
+export type LawsView = 'sets' | 'report' | 'models' | 'personal' | 'papers'
 const VIEWS: Record<LawsView, { title: string; intro: string }> = {
   sets: { title: 'studio.contentRules.sets.laws.title', intro: 'studio.contentRules.sets.noAdvice' },
   report: { title: 'studio.contentRules.sets.time.title', intro: 'studio.contentRules.sets.time.intro' },
   models: { title: 'studio.contentRules.judged.title', intro: 'studio.contentRules.judged.intro' },
   personal: { title: 'studio.contentRules.personal.title', intro: 'studio.contentRules.personal.intro' },
+  papers: { title: 'studio.contentRules.papers.title', intro: 'studio.contentRules.papers.about' },
 }
 const isView = (word: string | null): word is LawsView => word !== null && Object.hasOwn(VIEWS, word)
 
@@ -169,7 +174,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
   const isMain = !isSide && set === null && view === null
   const editing = mayEdit ? { choose, save, orgId } : null
   // a set and the report lead back to all of the sets, and these to the rules
-  const [back, backTo] = isMain ? [studioPath(slug), 'studio.project.back'] : !isSide && (view === 'report' || view === null) ? [studioContentRulesPath(slug, { view: 'sets' }), VIEWS.sets.title] : [studioContentRulesPath(slug), 'studio.contentRules.pageTitle']
+  const [back, backTo] = isMain ? [studioPath(slug), 'studio.project.back'] : !isSide && (view === 'report' || view === 'papers' || view === null) ? [studioContentRulesPath(slug, { view: 'sets' }), VIEWS.sets.title] : [studioContentRulesPath(slug), 'studio.contentRules.pageTitle']
   return (
     <div className={STUDIO_PAGE} data-content-rules="" data-ready={page ? '' : undefined} data-saving={isSaving || undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -196,25 +201,26 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}
       {page && older !== null && !isKeyOpen && <Older key={older} number={older} {...steps} page={page} />}
       {page && !isSide && view === 'report' && <TimeReportPage client={client} orgId={orgId} slug={slug} page={page} asked={asked} mayReport={mayReport} />}
+      {page && !isSide && view === 'papers' && <PapersPage client={client} orgId={orgId} slug={slug} set="irap" rules={(page.newest?.rules ?? {}) as WrittenRules} sets={sets} mayRead={mayReport} />}
       {page && !isSide && view === 'personal' && (
         <>
-          <Note page={page} slug={slug} />
+          <Note page={page} slug={slug} isApart />
           <Refused error={notSaved} />
           <PersonalPage rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} isSaving={isSaving} />
         </>
       )}
       {page && !isSide && view === 'models' && (
         <>
-          <Note page={page} slug={slug} />
+          <Note page={page} slug={slug} isApart />
           <Refused error={notSaved} />
           <JudgedPage rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} isSaving={isSaving} />
         </>
       )}
       {page && !isSide && (view === 'sets' || (view === null && set !== null)) && (
         <>
-          <Note page={page} slug={slug} />
+          <Note page={page} slug={slug} isApart />
           <Refused error={notSaved} />
-          {view === 'sets' ? <LawsPage rules={rules} edit={editing} page={page} slug={slug} sets={sets} set={set} />
+          {view === 'sets' ? <LawsPage rules={rules} edit={editing} page={page} slug={slug} sets={sets} set={set} mayReport={mayReport} />
             : <SetPage key={set} id={set!} rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} sets={sets} />}
         </>
       )}

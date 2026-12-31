@@ -186,9 +186,12 @@ describe('a protected branch', () => {
     expect(asked).toMatchObject({ state: 'asked', ended: null, target: { before: null, version: null } })
     expect(await p.newest(main)).toBe(1)
     expect(refused(await p.ask(form, main), 409, 'conflict')).toMatchObject({ reason: 'waits_already', promotion: asked.id })
-    expect((await p.get(main, asked.id)).may).toEqual({ answer: false, renew: true, withdraw: true, undo: false, merge: false })
-    expect((await p.get(main, asked.id, adam)).may).toMatchObject({ answer: true })
-    refused(await p.step(main, asked.id, 'answer', mia, { said: 'yes', target: 1 }), 403, 'forbidden')
+    expect((await p.get(main, asked.id)).may).toEqual({ answer: false, yes: false, renew: true, withdraw: true, undo: false, merge: false })
+    expect((await p.get(main, asked.id, adam)).may).toMatchObject({ answer: true, yes: true })
+    // a writer without the right says neither yes nor no
+    for (const said of [{ said: 'yes', target: 1 }, { said: 'no', note: 'Not this one' }]) refused(await p.step(main, asked.id, 'answer', mia, said), 403, 'forbidden')
+    expect((await p.get(main, asked.id)).promotion.answers).toEqual([])
+    expect(await recorded('studio.promotion.asked', main)).toEqual([[eddie.userId, { promotionId: asked.id, from: form, version: 2, into: main, decided: 0 }]])
     const no = StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'no', note: 'The title is not right yet' })).body)
     expect(no).toMatchObject({ state: 'asked', answers: [{ by: { id: adam.userId }, said: 'no', note: 'The title is not right yet' }] })
 
@@ -224,6 +227,51 @@ describe('a protected branch', () => {
     expect((await p.files(main))[AGENT({}).path]).toBe(AGENT({ title: 'Form', model: 'main' }).content)
     // Mia decided whose words stand there, so she is one of those who wrote it
     expect(StudioReleasePage.parse(await s.ok(adam, 'GET', `/projects/${main}/release`)).editors.people.map(({ person }) => person.id).sort()).toEqual([eddie.userId, mia.userId, olivia.userId].sort())
+  })
+
+  test('whoever has to say yes sees what was decided, and a newer version asks again only about what is new', async () => {
+    const { main, form } = await start('Seen')
+    await p.protect(main, main, olivia)
+    await p.save(main, [AGENT({ title: 'Main', model: 'main' })], olivia)
+    await p.save(form, [AGENT({ title: 'Form', model: 'main' })])
+    const { conflicts } = await p.look(form, main)
+    const asked = await p.bring(form, main, eddie, { decisions: decide(conflicts, 'mine') })
+    expect(asked).toMatchObject({ state: 'asked', decided: 1 })
+    // by itself the place is open; with the one that waits it is decided, and says whose words stand there
+    expect(await p.look(form, main, adam)).toMatchObject({ open: 1, decided: 0, chosen: [], waits: asked.id })
+    const seen = await p.look(form, main, adam, { waiting: asked.id })
+    expect(seen).toMatchObject({ open: 0, decided: 1, chosen: decide(conflicts, 'mine') })
+    expect(seen.needs.yes).toMatchObject({ because: ['protected'] })
+    const words = async (body: Record<string, unknown>) => (await s.ok(adam, 'POST', `/projects/${form}/promotions/files`, { into: main, paths: [AGENT({}).path], ...body })).after[0].content
+    expect([await words({ waiting: asked.id }), await words({})]).toEqual([AGENT({ title: 'Form', model: 'main' }).content, AGENT({ title: 'Main', model: 'main' }).content])
+    // what this person says now goes before what was decided
+    expect(await words({ waiting: asked.id, decisions: decide(conflicts, 'theirs') })).toBe(AGENT({ title: 'Main', model: 'main' }).content)
+    const changed = async (body: Record<string, unknown>) => StudioComparison.parse(await s.ok(adam, 'POST', `/projects/${form}/promotions/compare`, { into: main, ...body })).unreadable.map(({ file }) => file)
+    expect([await changed({ waiting: asked.id }), await changed({})]).toEqual([[AGENT({}).path], []])
+
+    // Eddie changes something else: the place stays decided, and nobody is asked about it twice
+    await p.save(form, [doc('new', 'New.\n')])
+    expect(StudioPromotion.parse((await p.step(main, asked.id, 'renew', eddie, { version: 3, target: 2 })).body)).toMatchObject({ state: 'asked', decided: 1, source: { version: 3 } })
+    // he changes this place: what was decided was about other words
+    await p.save(form, [AGENT({ title: 'Better', model: 'main' })])
+    const open = refused(await p.step(main, asked.id, 'renew', eddie, { version: 4, target: 2 }), 409, 'conflict')
+    expect(open).toMatchObject({ reason: 'both_changed', open: 1 })
+    expect(StudioPromotion.parse((await p.step(main, asked.id, 'renew', eddie, { version: 4, target: 2, decisions: decide(open.conflicts, 'mine') })).body)).toMatchObject({ decided: 1, source: { version: 4 } })
+    const done = StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 2 })).body)
+    expect([done.state, (await p.files(main))[AGENT({}).path]]).toEqual(['done', AGENT({ title: 'Better', model: 'main' }).content])
+  })
+
+  test('one that waits somewhere else says nothing about these two branches', async () => {
+    const { main, form } = await start('Elsewhere')
+    const other = await start('Elsewhere too')
+    for (const [to, from] of [[main, form], [other.main, other.form]] as const) {
+      await p.protect(to, to, olivia)
+      await p.save(from, [AGENT({ title: 'X', model: 'main' })])
+    }
+    const [asked, elsewhere] = [await p.bring(form, main), await p.bring(other.form, other.main)]
+    refused(await s.call(eddie, 'POST', `/projects/${form}/promotions/look`, { into: main, waiting: elsewhere.id }), 404, 'not_found')
+    refused(await s.call(eddie, 'POST', `/projects/${main}/promotions/look`, { into: form, waiting: asked.id }), 404, 'not_found')
+    refused(await s.call(eddie, 'POST', `/projects/${form}/promotions/look`, { into: main, waiting: 'x' }), 400, 'validation_failed')
   })
 
   test('whoever asked takes it back, once', async () => {
@@ -320,6 +368,42 @@ describe('what went where', () => {
     for (const [search, found] of [['100%25', 1], ['one_x', 1], ['number', 4], ['new-form', 5], ['100%25%25', 0], ['%25', 1]] as const) expect([search, (await p.list(main, `?search=${search}`)).total]).toEqual([search, found])
     await p.undo(all.promotions[0]!)
     expect([(await p.list(main, '?state=undone')).total, (await p.list(main, '?state=done')).total, (await p.list(main, '?state=waits')).total]).toEqual([1, 4, 0])
+  })
+
+  test('1,000 of them: a page, the last page and a search in less than a second, and what changes for 200 files in less than two', async () => {
+    const letters = (words: string) => Array.from({ length: 200 }, (_, at) => doc(`letter-${at}`, `${words} ${at}. `.repeat(40)))
+    const { main, form } = await start('Years', [FILE, ...letters('Before')])
+    for (let n = 1; n <= 4; n++) {
+      await p.save(form, [doc(`note-${n}`, `Note ${n}`)])
+      await p.bring(form, main, eddie, { message: `Number ${n}` })
+      s.w.clock.now += 1_000
+    }
+    // each of the four once more for every month and day of years
+    await s.w.t.admin`
+      insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, changed_count, asked_by, asked_at, ended_by, ended_at)
+      select r.org_id, gen_random_uuid(), r.project_id, r.source_id, r.source_name, r.source_version, r.target_id, r.target_name, r.target_before, r.target_version, r.way, r.state, r.message || ' of ' || n, r.changed_count,
+        r.asked_by, r.asked_at + n * interval '1 millisecond', r.ended_by, r.ended_at + n * interval '1 millisecond'
+      from studio_promotions r cross join generate_series(1, 249) n where r.project_id = ${main}`
+    await p.save(form, letters('After'))
+    const [pages, looks]: [number[], number[]] = [[], []]
+    const timed = async <T>(into: number[], work: () => Promise<T>): Promise<T> => {
+      const from = performance.now()
+      const value = await work()
+      into.push(performance.now() - from)
+      return value
+    }
+    let before = ''
+    for (let nr = 0; nr < 20; nr++) {
+      const page = await timed(pages, () => p.list(main, `?limit=50${before}`, victor))
+      expect([page.total, page.promotions.length]).toEqual([1_000, 50])
+      before = `&before=${encodeURIComponent(page.next ?? '')}`
+    }
+    for (const search of ['of 249', 'Number 3', 'nobody wrote this']) await timed(pages, () => p.list(main, `?search=${encodeURIComponent(search)}`, victor))
+    for (let nr = 0; nr < 5; nr++) expect((await timed(looks, () => p.look(form, main))).files.total).toBe(200)
+    const [p95, look] = [pages.toSorted((a, b) => a - b)[Math.ceil(pages.length * 0.95) - 1]!, Math.max(...looks)]
+    console.log(`1,000 entries: p95 of a page ${Math.round(p95)} ms. 200 files: ${looks.map(Math.round).join(', ')} ms`)
+    expect(p95).toBeLessThan(1_000)
+    expect(look).toBeLessThan(2_000)
   })
 
   test('the branch that came is deleted: the list still names it, and what it brought is there', async () => {

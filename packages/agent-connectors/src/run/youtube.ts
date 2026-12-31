@@ -5,10 +5,11 @@
  * here, whatever anybody asks for: "public" is what YouTube takes when nobody says anything. YouTube takes no key against repeats. The way of a video
  * is written down and goes on where it broke off, and an answer to a comment is looked for before it is written once more.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { got, isSameJson, refusalIn, sent, textsIn, type Asks, type Query } from './asking.ts'
-import { CLOCKS_MS, isText, stillComing } from './common.ts'
+import { CLOCKS_MS, inAnswer, isText, stillComing } from './common.ts'
 import { inParts, wholeOf } from './files.ts'
 import { listed } from './google/common.ts'
 import { describedBytes } from './google/mime.ts'
@@ -130,7 +131,7 @@ async function ownVideo(parts: Pick<FunctionParts, 'ask' | 'me'>, value: Json | 
 
 const WHO: Readonly<Record<string, string>> = { public: 'everybody', unlisted: 'with_the_link', private: 'only_us' }
 const PRIVACY: Readonly<Record<string, string>> = { everybody: 'public', with_the_link: 'unlisted', only_us: 'private' }
-const SEEN_BY: Readonly<Record<string, string>> = { everybody: 'Everybody', with_the_link: 'Everybody who has the address', only_us: 'Only the channel itself' }
+const CAN_SEE: Readonly<Record<string, string>> = { everybody: SEEN_BY.everybody, with_the_link: SEEN_BY.with_the_address, only_us: SEEN_BY.only_the_channel }
 /** `PT1H2M3S`. YouTube says `P0D` while it is still working on it. */
 function secondsOf(duration: string | undefined): number | undefined {
   const [, days = 0, hours = 0, minutes = 0, seconds = 0] = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(duration ?? '') ?? []
@@ -221,12 +222,12 @@ async function videoToCome(parts: ShowParts, wanted: JsonObject, mustBe: JsonObj
     names.includes('forChildren') && `Made for children: ${next.forChildren === true ? 'yes' : 'no'}`,
   ].filter(isText)
   const isNew = (name: string): boolean => names.includes(name as (typeof FACTS)[number]) && !isSameJson(before[name], next[name])
-  const shown: ShownPart[] = [{ title: String(rest.title), text: String(rest.text ?? ''), raw: { video: video.id, body, before, now: next } }]
+  const shown: ShownPart[] = [{ ...(isText(rest.title) && { title: rest.title }), text: String(rest.text ?? ''), raw: { video: video.id, body, before, now: next } }]
   if (more.length > 0) shown.push({ title: 'What else it says', text: more.join('\n') })
   if (isNew('title') || isNew('text')) shown.push({ title: 'This stood there before', text: [isNew('title') && String(before.title), isNew('text') && (String(before.text ?? '') || 'No text.')].filter(isText).join('\n\n') })
   return {
     as: asOf(own), parts: shown,
-    facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: isText(goesPublicAt) ? 'Everybody, from this time on' : SEEN_BY[String(who)]! }, ...(isText(goesPublicAt) ? [{ kind: 'at' as const, value: goesPublicAt }] : [])],
+    facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: isText(goesPublicAt) ? SEEN_BY.from_then_on : CAN_SEE[String(who)]! }, ...(isText(goesPublicAt) ? [{ kind: 'at' as const, value: goesPublicAt }] : [])],
   }
 }
 const CATEGORIES: Readonly<Record<string, string>> = {
@@ -549,7 +550,7 @@ export const RUN: AppFunctions[string] = {
     const said = [input.language, video.snippet.defaultAudioLanguage, video.snippet.defaultLanguage].find(isText)
     const one = bestOf(all, said) ?? (isText(input.language) ? undefined : bestOf(all, undefined))
     if (one === undefined) throw new BadInput(`This video has no captions in "${String(input.language).slice(0, 20)}". There is: ${languages.join(', ')}.`)
-    const { file } = await ask({ method: 'GET', path: '/captions/{caption}', query: { tfmt: 'vtt' }, headers: { Accept: '*/*' } }, { caption: one.id }, { asFile: MOST_CAPTIONS })
+    const { file } = await ask({ method: 'GET', path: '/captions/{caption}', query: { tfmt: 'vtt' }, headers: { Accept: '*/*' } }, { caption: inAnswer(one.id, 'the number of the captions') }, { asFile: MOST_CAPTIONS })
     const lines = linesIn(new TextDecoder().decode(file!.bytes), isHeard(one))
     return { video: video.id, language: one.snippet.language, byMachine: isHeard(one), languages, lines: lines as unknown as Json[] }
   },
@@ -593,7 +594,7 @@ export const RUN: AppFunctions[string] = {
     const at = (comment: string): JsonObject => ({ comment, link: linkOfComment(video, comment) })
     if (begunAt !== null) {
       const there = (await answersTo(parts, parent)).find((one) => isOwn(one, own) && oneLine(one.snippet.textDisplay!) === oneLine(text) && Date.parse(timeOf(one.snippet.publishedAt)) >= Date.parse(begunAt) - CLOCKS_MS)
-      if (there) return at(there.id)
+      if (there) return at(inAnswer(there.id, 'the number of the comment'))
       const left = stillComing(now(), begunAt)
       if (left > 0) throw new NotYet('No answer came from YouTube, and its list may not know a new comment yet.', left)
     }
@@ -639,8 +640,8 @@ export const RUN: AppFunctions[string] = {
       ...(by === 'day' && { dimensions: 'day', sort: 'day' }), ...(by === 'video' && { dimensions: 'video', sort: '-views', maxResults: most }),
     } })
     if (!isObject(answer) || !Array.isArray(answer.columnHeaders)) throw half()
-    const names = (answer.columnHeaders as Array<{ name?: string }>).map(({ name }) => name)
-    const rows = ((answer.rows ?? []) as Json[][]).map((row) => Object.fromEntries(names.map((name, index) => [String(name), row[index]!])))
+    const names = (answer.columnHeaders as Array<{ name?: string }>).map(({ name }) => inAnswer(name, 'the name of a column'))
+    const rows = ((answer.rows ?? []) as Json[][]).map((row) => Object.fromEntries(names.map((name, index) => [name, row[index]!])))
     if (rows.length === 0) note('YouTube has no numbers for this time. It counts the last two or three days later.')
     const titles = by === 'video' ? new Map((await videosOf({ ask }, rows.map(({ video }) => String(video)), 'snippet')).map(({ id, snippet }) => [id, snippet.title])) : null
     return { found: rows.slice(0, most).map((row) => ({
@@ -660,7 +661,7 @@ export const SHOW: AppShows[string] = {
     const [own, video] = [await channelOf({ ask }, null), await ownVideo(parts, input.video, 'its picture cannot be changed')]
     return {
       as: asOf(own), parts: [{ title: video.snippet.title, files: [String(input.picture)], raw: { video: video.id } }],
-      facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: SEEN_BY[WHO[video.status?.privacyStatus ?? ''] ?? 'everybody']! }],
+      facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: CAN_SEE[WHO[video.status?.privacyStatus ?? ''] ?? 'everybody']! }],
     }
   },
   // a try that was begun may have deleted it already, and then there is nothing to be shown
@@ -679,7 +680,7 @@ export const SHOW: AppShows[string] = {
       if (comment.snippet.moderationStatus !== undefined && comment.snippet.moderationStatus !== 'published') throw new BadInput('Nobody sees this comment yet, so it cannot be answered. "Let everybody see a comment" comes first.')
       return { text, raw: { parent: firstOf(comment.id) } }
     })
-    return { ...shown, facts: [...shown.facts!, { kind: 'seen_by', value: 'Everybody' }] }
+    return { ...shown, facts: [...shown.facts!, { kind: 'seen_by', value: SEEN_BY.everybody }] }
   },
   async 'comment-that-goes'(parts) {
     const { input, ask, known } = parts
@@ -689,6 +690,6 @@ export const SHOW: AppShows[string] = {
       return { text: comment.snippet.textDisplay!, raw: { comment: comment.id } }
     })
   },
-  'comment-to-hide': toDecide('Nobody any more'),
-  'comment-to-show': toDecide('Everybody'),
+  'comment-to-hide': toDecide(SEEN_BY.nobody_any_more),
+  'comment-to-show': toDecide(SEEN_BY.everybody),
 }

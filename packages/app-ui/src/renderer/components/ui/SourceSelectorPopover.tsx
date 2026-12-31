@@ -51,15 +51,15 @@ export function SourceSelectorPopover({
       getLabel={(source) => source.config.name}
       isSelected={(source) => selectedSlugs.includes(source.config.slug)}
       onToggle={(source) => onToggleSlug(source.config.slug)}
-      filterPlaceholder="Search sources..."
+      filterPlaceholder={t('selectors.sources.searchSources')}
       emptyState={(
         <>
-          No sources configured.
+          {t('selectors.sources.noSourcesConfigured')}
           <br />
-          Add sources in Settings.
+          {t('selectors.sources.addSourcesInSettings')}
         </>
       )}
-      noResultsState="No matching sources."
+      noResultsState={t('selectors.sources.noMatchingSources')}
       minWidth={200}
       maxWidth={320}
       renderItem={(source, state, index) => (

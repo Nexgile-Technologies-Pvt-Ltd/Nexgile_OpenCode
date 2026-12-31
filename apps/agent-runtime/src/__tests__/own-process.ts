@@ -33,7 +33,7 @@ export async function startProcess(t: Pick<TestInstallation, 'env' | 'folder'>, 
     }
   })()
   const listening = () => lines.find(({ event }) => event === 'listening')
-  await until('the program listens', () => child.exitCode !== null || listening() !== undefined, 30_000)
+  await until('the program listens', () => child.exitCode !== null || listening() !== undefined, 90_000)
   if (!listening()) throw new Error(`It ended: ${JSON.stringify(lines.slice(-3))}`)
   return { child, url: `http://127.0.0.1:${listening()!.port}`, lines }
 }

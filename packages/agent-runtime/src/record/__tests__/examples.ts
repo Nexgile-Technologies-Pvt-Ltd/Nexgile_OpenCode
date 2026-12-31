@@ -16,6 +16,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.taken_away', v: 1, requestKey: 'work/3', connection: 'drive', kind: 'sharepoint', there: '01ADAEXAMPLE' },
   { type: 'file.deleted', v: 1, file: 'file-1', name: 'Invoice of Ada Example.pdf', size: 1234, because: 'person', reason: 'Ada Example has asked for it', days: null, madeFrom: null },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
+  {
+    type: 'file.given', v: 2, file: 'file-1', field: 'papers.3', name: 'Measurements of Ada Example.csv', mediaType: 'text/csv', size: 3_000_000_000, digest: null, lookedBy: null,
+    link: { place: 'plans', title: 'SharePoint · Plans', connection: 'plans', path: 'Claims/Ada Example/Measurements of Ada Example.csv', version: '"{5C2E},4"', stays: true, looksItself: true },
+  },
   { type: 'file.made', v: 1, step: 'check-order', requestKey: 'check-order/tool-1', file: 'file-3', name: 'Orders of Ada Example.png', mediaType: 'image/png', size: 4321, digest: 'digest-of-the-chart', lookedBy: null, replaces: 'file-2' },
   { type: 'file.written', v: 1, step: 'letter', file: 'file-4', name: 'Letter to Ada Example.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 9876, digest: 'digest-of-the-letter', lookedBy: 'ClamAV', version: 2, isNew: true, template: 'claim.docx', madeFrom: null },
   {
@@ -272,6 +276,9 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'conversation.heard', v: 1, step: 'answer', turn: 24, from: 16, summary: { number: 3, digest: '5b2402ed'.repeat(8), upTo: 12, isCorrected: true, isNew: false }, leftOut: { from: 13, to: 15 }, noSummary: 'no_connection' },
   { type: 'case.given_out', v: 1, test: 'test-1', askedBy: 'person-1', agreedBy: 'person-4', replaced: [{ kind: 'name', count: 2 }, { kind: 'date', count: 3 }], digest: 'd'.repeat(64), file: 'title: A letter of Ada Example' },
   { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft: false },
+  { type: 'case.classed', v: 1, class: 'protected', before: 'official', because: 'file', source: 'file-1' },
+  { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },
+  { type: 'case.class_decided', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', decision: 'approved', askedBy: 'person-1', person: 'person-4', note: 'Ada Example has said so too.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-4', reason: 'Ada Example called: the prices are wrong today.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-4', reason: 'Ada Example has the right price now.' },
   { type: 'run.finished', v: 1, result: 'done', output: { paid: '300.00', to: 'Ada Example' }, problem: null, costUsd: '0.012630' },

@@ -13,6 +13,9 @@
  *   was gone, because the app's strings are fetched ahead of time while the person already writes.
  *
  * In the development server the shell has every string, and the others are empty sets.
+ *
+ * EVR-5: another language than English (`showLanguage`) has the same parts, without those of Specs and Studio. A part of it comes with the English one, and with the
+ * change to the language where that is there already. What does not load, and what is not translated, is in English.
  */
 import type { i18n as I18n, InitOptions } from 'i18next'
 
@@ -25,16 +28,66 @@ const studioBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-st
 const coworkBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-cowork')
 const settingsBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-settings')
 
+/** The other languages: for each a loader for each part (`build/languages.ts`). */
+export type LanguagesSource = () => Promise<{ default: Readonly<Record<string, Readonly<Record<string, () => Promise<{ default: Record<string, string> } | void>>>>> }>
+const languagesBuild: LanguagesSource = () => import('virtual:nexgile-locales')
+
 type StringsSet = 'app' | 'specs' | 'studio' | 'cowork' | 'settings'
+/** The language that is shown, or on its way. */
+let language = 'en'
+let languages = languagesBuild
+const translated = new Map<string, Promise<void>>()
+
+/** Adds a part of a language, once; a failed load is tried again on the next call. */
+function loadTranslated(code: string, part: string, i18n: I18n): Promise<void> {
+  const name = `${code}/${part}`
+  const under = translated.get(name)
+  if (under) return under
+  const started = languages().then(async ({ default: all }) => {
+    const loaded = await all[code]?.[part]?.()
+    const messages = loaded ? loaded.default : undefined
+    // In silence, as below: whoever shows the language draws the page anew
+    if (messages && Object.keys(messages).length > 0) i18n.addResourceBundle(code, 'translation', messages, true, false, { silent: true, skipCopy: true })
+  }).catch((error: unknown) => {
+    translated.delete(name)
+    throw error
+  })
+  translated.set(name, started)
+  return started
+}
+
+/**
+ * Shows the app in `code`, once its texts are there: `false` when they do not come, or when another language was asked for meanwhile. Then nothing changes.
+ */
+export async function showLanguage(i18n: I18n, code: string, source: LanguagesSource = languagesBuild): Promise<boolean> {
+  const before = language
+  language = code
+  languages = source
+  if (code !== 'en') {
+    try {
+      await Promise.all(['shell', 'dates', ...loading.keys()].map((part) => loadTranslated(code, part, i18n)))
+    } catch {
+      if (language === code) language = before
+      return false
+    }
+  }
+  if (language !== code) return false
+  if (i18n.language !== code) await i18n.changeLanguage(code)
+  return true
+}
+
 const loading = new Map<StringsSet, Promise<void>>()
 /** A key was asked for that was not there yet: the page shows the key itself, and is drawn again when strings come. */
 let hasGap = false
 
-/** Adds a set of strings to `i18n` (English, the one locale), once; a failed load is tried again on the next call. */
+/** Adds a set of strings to `i18n` (English, and the language that is shown), once; a failed load is tried again on the next call. */
 function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<void> {
   const under = loading.get(which)
   if (under) return under
-  const started = source().then(({ default: messages }) => {
+  // a page waits for its words in the other language too, and is in English when they do not come
+  const other = language === 'en' ? undefined : loadTranslated(language, which, i18n).catch(() => undefined)
+  const started = source().then(async ({ default: messages }) => {
+    await other
     // `skipCopy`: nobody else holds the messages. The copy went through JSON, 2 MB for the Specs area, while the page waited
     if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false, { silent: !hasGap, skipCopy: true })
   }).catch((error: unknown) => {
@@ -67,6 +120,8 @@ export const withSettingsStrings = <Page>(i18n: I18n, page: () => Promise<Page>)
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {
   loading.clear()
+  translated.clear()
+  language = 'en'
   hasGap = false
 }
 
@@ -77,6 +132,10 @@ export function resetAppStrings(): void {
 export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, app: AppStringsSource = appBuild, specs: AppStringsSource = specsBuild, studio: AppStringsSource = studioBuild, cowork: AppStringsSource = coworkBuild, settings: AppStringsSource = settingsBuild): InitOptions {
   const reported = new Set<string>()
   return {
+    // EVR-5: never what the browser says by itself; every language of the app may come later (`showLanguage`)
+    lng: 'en',
+    supportedLngs: false,
+    load: 'currentOnly',
     saveMissing: true,
     missingKeyHandler: (_languages, _namespace, key) => {
       if (reported.has(key)) return

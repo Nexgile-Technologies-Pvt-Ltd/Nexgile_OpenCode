@@ -8,11 +8,12 @@
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
+import { fits, MOST_OF_A_FILE, sizeOf } from '../files.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownVersion } from '../shown.ts'
 import { afterAnOrder, listed, ORDERED, timeOf } from './common.ts'
-import { type By, byNumber, changed, type DriveItem, FAIL, folderIn, inside, isOurs, itemAt, itemIn, kindOf, MOST, nameIn, nameOfWho, roomFor, shown, taken, versionOf, whyLocked, wordsOf } from './files.ts'
+import { type By, byNumber, changed, type DriveItem, FAIL, folderIn, inside, isOurs, itemAt, itemIn, kindOf, nameIn, nameOfWho, roomFor, shown, taken, versionOf, whyLocked, wordsOf } from './files.ts'
 import { atSite, isAtHome, listedAt, pathOfSite } from './sharepoint.ts'
 import { siteAt } from './sites.ts'
 
@@ -137,15 +138,15 @@ const readVersion: AppFunction = async (parts) => {
   const { all: versions } = await listed<Version & { '@microsoft.graph.downloadUrl'?: string }>(parts, `${place.path}/versions`, 1_000, { values: place.values, page: 200 })
   const its = versions.find(({ id }) => id === version)
   if (!its) throw noVersion(item.name, version)
-  if ((its.size ?? 0) > MOST) throw new BadInput(`This version of "${item.name}" has ${Math.ceil(its.size! / 1024 / 1024)} MB, and a case takes at most ${MOST / 1024 / 1024} MB.`)
+  fits(its.size, `This version of "${item.name}"`)
   // the newest one is the file itself, and Graph gives no content for it here: https://learn.microsoft.com/en-us/graph/api/driveitemversion-get-contents
   const isNow = versions[0]!.id === version
   const link = isNow ? item['@microsoft.graph.downloadUrl'] : (its['@microsoft.graph.downloadUrl'] ?? (await parts.ask({ method: 'GET', path: `${place.path}/versions/{version}/content` }, { ...place.values, version }, { takes: [302] })).headerOf('location'))
   if (!isText(link ?? undefined)) throw new TypeError('Graph did not say where this version lies.')
-  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link: link!, asFile: MOST })
+  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link: link!, asFile: MOST_OF_A_FILE, goesOn: () => ({ name: inAnswer(item.name, 'the name of the file'), type: item.file?.mimeType ?? null }) })
   return {
-    file: item.id, name: item.name, version, size: file!.bytes.length, isNow, changedAt: its.lastModifiedDateTime === undefined ? null : timeOf(its.lastModifiedDateTime), changedBy: nameOfWho(its.lastModifiedBy),
-    content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: file!.bytes }),
+    file: item.id, name: item.name, version, size: sizeOf(file!), isNow, changedAt: its.lastModifiedDateTime === undefined ? null : timeOf(its.lastModifiedDateTime), changedBy: nameOfWho(its.lastModifiedBy),
+    content: parts.keep(file!),
   }
 }
 
@@ -216,7 +217,7 @@ const moveFile: AppFunction = async (parts) => {
 /** With another ending nobody could open the file. */
 function keepsEnding(item: DriveItem, name: string): void {
   const ending = (one: string): string => (kindOf(item) === 'file' ? (/\.[^.]+$/.exec(one)?.[0] ?? '').toLowerCase() : '')
-  if (ending(name) !== ending(item.name)) throw new BadInput(`"${item.name}" ends with "${ending(item.name)}", and "${name}" does not. With another ending nobody could open it.`)
+  if (ending(name) !== ending(inAnswer(item.name, 'the name of the file'))) throw new BadInput(`"${item.name}" ends with "${ending(item.name)}", and "${name}" does not. With another ending nobody could open it.`)
 }
 
 /** Taking it back is the same with the name of before. */

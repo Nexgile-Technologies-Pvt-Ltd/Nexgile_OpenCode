@@ -12,12 +12,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
-import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, sessionGitName, sessionIdentityFolder, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, ownGitSocketOf, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, ownGitSocketOf, runnerHiddenPaths, sandboxEnv, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -44,11 +44,19 @@ describe('commandEnv', () => {
     expect(commandEnv(image, 'script', rules).PYTHONNOUSERSITE).toBe('1')
   })
 
+  it('MCH-13: keeps the tokens of the chats where there is room for many, in a folder that no command sees', () => {
+    const folder = sessionIdentityDirOf('/run/nexgile/git-credentials.sock')
+    expect(folder.startsWith('/run/nexgile/')).toBe(false)
+    expect(runnerHiddenPaths({ dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock' })).toContain(folder)
+    // a runner on a developer's machine has it beside the socket, in a folder that is hidden too
+    expect(sessionIdentityDirOf('/home/dev/.nexgile/git-credentials.sock')).toBe('/home/dev/.nexgile/cloud')
+  })
+
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-docker', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.nexgile-editor', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-cloud', '/tmp/.nexgile-docker', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.nexgile-editor', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-docker:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.nexgile-editor:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-cloud:/tmp/.nexgile-docker:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.nexgile-editor:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
@@ -95,6 +103,9 @@ describe('makeToolFolders', () => {
       expect(failed).toEqual([join(home, '.gradle')])
       expect(existsSync(join(home, '.m2', 'kept'))).toBe(true)
       expect(toolFolders(home).every(folder => existsSync(folder))).toBe(true)
+      // where `aws` keeps the keys of a role (MCH-13): commands see an empty one in its place, and so they may not have this one
+      expect(existsSync(join(home, '.aws'))).toBe(true)
+      expect(toolFolders(home)).not.toContain(join(home, '.aws'))
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -324,6 +335,40 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     } finally {
       if (before === undefined) delete process.env[SESSION_GIT_ENV]
       else process.env[SESSION_GIT_ENV] = before
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('MCH-13: each command has the sign-in to the cloud accounts of whose it is, made ready before it starts, and the runner\'s own commands have none', async () => {
+    const dir = mkdtempSync('/tmp/nx-cloud-')
+    const before = process.env[SESSION_IDENTITY_ENV]
+    process.env[SESSION_IDENTITY_ENV] = dir
+    const asked: string[] = []
+    // as the runner does it: the folder is there once somebody asked for it
+    const signsIn = async (sessionId: string, isShell: boolean) => {
+      const id = isShell ? shellOf(sessionId) : sessionId
+      asked.push(id)
+      if (sessionId === 'without') return
+      mkdirSync(sessionIdentityFolder(dir, id), { recursive: true })
+      writeFileSync(join(sessionIdentityFolder(dir, id), 'env.json'), JSON.stringify({ AWS_ROLE_ARN: `role of ${id}` }))
+      writeFileSync(join(sessionIdentityFolder(dir, id), 'identity.sock'), '')
+    }
+    try {
+      const made = { paths, env: rules, limitRun: () => [], signsIn, createSandbox: () => ({ wrapSpawn: async (f: string, a: string[]) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }) }
+      const launcher = createSandboxLauncher(made)
+      const role = async (over: Partial<LaunchRequest>, from = launcher) => (await from.launch(req(over))).env.AWS_ROLE_ARN
+      expect(await role({ sessionId: 'chat', purpose: 'mcp' })).toBe('role of chat')
+      expect(await role({ sessionId: 'chat', purpose: 'terminal' })).toBe('role of chat')
+      expect(await role({ sessionId: 'chat', purpose: 'terminal', interactive: true })).toBe(`role of ${shellOf('chat')}`)
+      expect(await role({ sessionId: 'without', purpose: 'hook' })).toBeUndefined()
+      expect(asked.splice(0)).toEqual(['chat', 'chat', shellOf('chat'), 'without'])
+      for (const purpose of ['lsp', 'script', 'engine'] as const) expect(await role({ sessionId: 'chat', purpose })).toBeUndefined()
+      expect(await role({ purpose: 'setup' })).toBeUndefined()
+      expect(await role({ sessionId: 'chat' }, createSandboxLauncher({ ...made, runnersOwn: true }))).toBeUndefined()
+      expect(asked).toEqual([])
+    } finally {
+      if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
+      else process.env[SESSION_IDENTITY_ENV] = before
       rmSync(dir, { recursive: true, force: true })
     }
   })

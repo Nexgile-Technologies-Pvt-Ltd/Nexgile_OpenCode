@@ -1,6 +1,6 @@
 /** The servers of the settings file that check texts and actions, and how the program gets to them (SAF-7, SAF-6). */
 import { type AreaChecks, createCompanyChecks, type CompanyChecks } from '@nexgile/agent-runtime/company-checks'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Clock, WhyNotTo } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, localSecrets, referenceOf } from '@nexgile/agent-runtime/secrets'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -11,6 +11,7 @@ import type { Settings } from './settings.ts'
 interface Base {
   settings: Pick<Settings, 'checks' | 'folder'>
   checksOf(areaId: string): AreaChecks
+  whyNotTo: WhyNotTo
   store: Store
   secrets: AreaSecrets
   network: Pick<Network, 'fetch'>
@@ -22,9 +23,9 @@ interface Base {
   log: Log
 }
 
-export const createChecks = ({ settings: { checks, folder }, checksOf, store, secrets, network, env, whyNot, clock, log }: Base): CompanyChecks =>
+export const createChecks = ({ settings: { checks, folder }, checksOf, whyNotTo, store, secrets, network, env, whyNot, clock, log }: Base): CompanyChecks =>
   createCompanyChecks({
-    servers: checks, checksOf, send: network.fetch, store, clock, log, env, whyNot,
+    servers: checks, checksOf, whyNotTo, send: network.fetch, store, clock, log, env, whyNot,
     own: localSecrets(env, folder),
     readKey: (area, { id, name }, place) => secrets.readPlace(area, `checks.${id}`, referenceOf(place, folder), `the check "${name}" cannot be asked`),
   })

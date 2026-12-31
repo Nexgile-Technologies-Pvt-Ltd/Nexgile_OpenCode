@@ -175,9 +175,9 @@ describe('somebody with a role on a part', () => {
     const closed = ['NEX/settings', 'NEX/settings/members', 'NEX/product', 'NEX/design', 'NEX/skills', 'NEX/feedback', 'NEX/automations', 'NEX/history', 'NEX/open-points', 'NEX/releases', 'NEX/demands', 'NEX/changes', 'NEX/parity', 'NEX/tests/runs', 'NEX/tests/bugs']
     expect(closed.filter(page)).toEqual([])
     expect(closed.filter((path) => matchSpecsRoute(path).page === 'notFound')).toEqual([])
-    // DGN-4: the map alone; the documents of the design stay closed
+    // DGN-4: the map, and by its address the design of a feature of theirs, which the server answers; any other one is not found there
     const inDepth = (path: string) => PART_PAGES_IN_DEPTH.has(matchSpecsRoute(path).page)
-    expect([open.filter((path) => !inDepth(path)), closed.filter(inDepth), inDepth('NEX/design/overview')]).toEqual([[], ['NEX/design'], false])
+    expect([open.filter((path) => !inDepth(path)), closed.filter(inDepth), page('NEX/design/shipping'), inDepth('NEX/design/shipping'), inDepth('NEX/design/components/shop')]).toEqual([[], ['NEX/design'], false, true, false])
   })
 
   // #1777: the search and the project's home name every document to a guest, whose pages were not found

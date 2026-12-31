@@ -12,7 +12,7 @@ import type { AppFunction } from '../index.ts'
 import { columnFinder, columnName, columnsIn, FIRST_DAY, givenIn, type Kind, numberOf, numberShown, type ShownAs } from '../cells.ts'
 import { DAY, dateOf, momentAt, written } from '../clock.ts'
 import { type Asks, got, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { filled, isText } from '../common.ts'
 
 interface Format { type?: string; pattern?: string }
 interface Value { numberValue?: number; stringValue?: string; boolValue?: boolean; formulaValue?: string; errorValue?: { type?: string } }
@@ -31,7 +31,10 @@ const gridsIn = ({ sheets = [] }: Book): Tab[] => sheets.filter(({ properties: {
 function tabIn(book: Book, name: Json | undefined): Tab {
   const all = gridsIn(book)
   const found = isText(name) ? (all.find(({ properties: { title } }) => title === name) ?? all.find(({ properties: { title } }) => title.toLowerCase() === name.trim().toLowerCase())) : all[0]
-  if (!found) throw new BadInput(`This spreadsheet has no tab "${String(name).slice(0, 100)}". It has ${all.slice(0, 20).map(({ properties: { title } }) => `"${title}"`).join(', ')}.`)
+  if (!found) {
+    const titles = all.flatMap(({ properties: { title } }) => (isText(title) ? [`"${title}"`] : [])).slice(0, 20).join(', ')
+    throw new BadInput(`This spreadsheet has no tab${isText(name) ? ` "${name.slice(0, 100)}"` : ' with rows'}.${titles === '' ? '' : ` It has ${titles}.`}`)
+  }
   return found
 }
 
@@ -125,7 +128,7 @@ const addRows: AppFunction = async (parts) => {
   const { input, run, known } = parts
   const rows = objects(input.rows)
   const { book, tab, zone, columnOf, formats, width } = await tableIn(parts, input)
-  const answer = { rows: rows.length, tab: tab.properties.title, link: book.spreadsheetUrl === undefined ? null : `${book.spreadsheetUrl.split('?')[0]}#gid=${tab.properties.sheetId}` }
+  const answer = { rows: rows.length, tab: tab.properties.title, link: filled`${book.spreadsheetUrl?.split('?')[0]}#gid=${tab.properties.sheetId}` }
   const marks = (book.developerMetadata ?? []).filter(({ metadataKey }) => metadataKey === MARK)
   const isOurs = ({ metadataValue = '' }: { metadataValue?: string }): boolean => metadataValue.startsWith(`${run.uuid!} `)
   if (marks.some(isOurs)) return answer

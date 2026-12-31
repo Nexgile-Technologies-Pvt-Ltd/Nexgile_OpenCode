@@ -77,7 +77,7 @@ from nexgile_adk import (
 )  # fmt: skip
 from nexgile_adk import number as a_number
 from nexgile_adk._yaml import block
-from nexgile_adk.expr import is_missing, length, lower, parse_json, where
+from nexgile_adk.expr import is_missing, length, lower, parse_json, pick, where
 from nexgile_adk.keeping import Kept
 from nexgile_adk.part import duration_text, json_of
 
@@ -364,7 +364,7 @@ def test_the_rows_of_a_file() -> None:
             header=3,
             language="de",
         )
-        order.rows("prices", "${input.file}", {"part": column()}, sheet=2)
+        order.rows("prices", "${input.file}", {"part": column()}, sheet=2, where={"part": pick(lines, "part")})
         order.result("count", length(lines))
 
     [order] = steps_of(describe)
@@ -380,7 +380,12 @@ def test_the_rows_of_a_file() -> None:
                 "price": {"column": "AB", "type": "decimal"},
             },
         },
-        "prices": {"rows_of": "${input.file}", "sheet": 2, "columns": {"part": {}}},
+        "prices": {
+            "rows_of": "${input.file}",
+            "sheet": 2,
+            "columns": {"part": {}},
+            "where": {"part": 'pick(${steps.order.output.lines}, "part")'},
+        },
         "count": "len(${steps.order.output.lines})",
     }
 
@@ -1396,3 +1401,17 @@ def test_only_the_test_of_a_rule_runs_over_variants() -> None:
     assert made.value == {"in": ["basis", "gold"], "but": {"gold": {"state": "failed"}}}
     with pytest.raises(WrongPackage, match='Take "variants" out of the test "one"'):
         testing.package_test("one", a_desk(), input={}, expect=testing.expect(state="done"), variants=made)
+
+
+def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() -> None:
+    assert call.age("much", field="valid from").value == {"counts": "much", "field": "valid from"}
+    assert call.age(half_after_days=90, never_below=0.2).value == {"half_after_days": 90, "never_below": 0.2}
+    assert call.search("lamp", age=call.age(half_after_days=90, never_below=0.2, day="made")).value["age"] == {
+        "half_after_days": 90,
+        "never_below": 0.2,
+        "day": "made",
+    }
+    for wrong in ("0.3", True):
+        assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[misc]
+            f"{wrong!r} is no share. Write a number, such as never_below=0.3."
+        )

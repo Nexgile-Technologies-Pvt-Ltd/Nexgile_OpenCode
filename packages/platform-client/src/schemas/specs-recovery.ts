@@ -268,7 +268,7 @@ export const RecoveryArea = z.strictObject({
   /** What it cost until now, tries that failed included. */
   costUsd: Usd,
   tries: Count,
-  /** Why the last try failed: a code. */
+  /** Why the last try failed: a code. Of a page that is left out `unchanged`: nobody left it out, its code is as the last run read it (WLK-3). */
   lastError: z.string().nullable(),
   /** The documents it proposed, how many of them a person created, and the questions it asked. */
   documents: Count,
@@ -479,9 +479,10 @@ export const RecoveryRun = z.strictObject({
   model: RecoveryRunModel.optional(),
   /**
    * WHL-1: how far the reading for its tree is, until the tree is there: the parts of the code and of the documents that are read, of all;
-   * `tree`: every part is read, and one agent makes the tree.
+   * `tree`: every part is read, and one agent makes the tree. WLK-1: `compared`: the tree is made, and what was read about its features is held against
+   * each other, some features at a time: how many of these groups are done, of all.
    */
-  reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count }).optional(),
+  reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count, compared: z.strictObject({ done: Count, of: Count }).optional() }).optional(),
   /**
    * WHL-3: how many branches of its tree write at the same time now, at most, and why they are fewer than that: as many workspaces as the plan of the
    * organisation lets run, or what its admins set for the agents' work. Absent: it has no tree, or it has ended.
@@ -604,6 +605,8 @@ export type RecoveryPromise = z.infer<typeof RecoveryPromise>
 
 /** What a run reads beside the code, as the person who asks may see it: what they may not open is only counted. */
 export const RecoverySources = z.strictObject({
+  /** WLK-1, of a product without code: what people wrote for it in the project itself, which its tree was made of: its pages, its description, their answers in Get started. */
+  written: z.array(z.strictObject({ kind: z.enum(['page', 'description', 'answers']), name: z.string().min(1).max(300) })),
   /** Those that were read first, and in the order in which they are believed. */
   files: z.array(RecoverySourceFile).max(RECOVERY_LIMITS.sourceFiles),
   moreFiles: Count,

@@ -68,7 +68,7 @@ export function Documents(of: OfBase) {
       {may.change && (
         <>
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
-          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
+          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} classes={area.classes ?? []} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
           {hasUnread.current && <Unreadable {...of} named={named} />}
         </>
@@ -327,8 +327,8 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
 function Title({ document: { name, title, source, cameFrom }, to }: { document: Pick<List['documents'][number], 'name' | 'title' | 'source' | 'cameFrom'>; to: string }) {
   const { t } = useTexts()
   const system = systemOfDocument(name)
-  // the number that a file has in SharePoint says nothing to anybody, and where it is there does: its folder, or the chosen place itself
-  const place = system === null ? name : [systemCalled(system).short, source?.folder || source?.title].filter(Boolean).join(' · ')
+  // the number that a file has in SharePoint says nothing to anybody, and where it is there does: the chosen place, and its folder below it
+  const place = system === null ? name : [systemCalled(system).short, [source?.title, source?.folder].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')
   return (
     <>
       <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">

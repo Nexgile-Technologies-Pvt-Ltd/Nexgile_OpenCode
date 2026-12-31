@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** A list of the project: its field to choose or to look for something, or its buttons of which one is pressed. */
 interface List {
@@ -15,8 +15,8 @@ interface List {
   value: string
   /** The field is behind the button **Filters**, which is open again only when somebody presses it. */
   isFolded?: true
-  /** No menu and no line of links leads to it, so nobody can press the entry of the page that they are on. */
-  hasNoEntry?: true
+  /** No menu and no line of links leads to it, so nobody can press the entry of the page that they are on. `before`: with `specs.full_depth` the menu names it. */
+  hasNoEntry?: true | 'before'
 }
 
 /** What the list says that it shows. */
@@ -63,7 +63,7 @@ async function followsItsAddress(page: Page, team: SpecsTeam, base: string, list
     await expect.poll(() => addressOf(page)).toBe(base)
     await page.goBack()
     await shows(list.value, filtered)
-    if (list.hasNoEntry) return expect(page.locator(`a[href="${own}"]`)).toHaveCount(0)
+    if (list.hasNoEntry === 'before' ? !(await isInDepth(team)) : list.hasNoEntry) return expect(page.locator(`a[href="${own}"]`)).toHaveCount(0)
 
     // The page's own entry shows all of it, Back what was chosen, and Forward all of it again
     await page.locator(`a[href="${own}"]`).first().click()
@@ -93,7 +93,7 @@ const CAME_IN: readonly List[] = [
   { path: '/urgent-fixes', field: '[data-urgent-filter]', value: 'open', hasNoEntry: true },
   { path: '/requests', field: '[data-request-filter]', value: 'all', hasNoEntry: true },
   { path: '/security', field: '[data-security-findings] select', value: 'dismissed' },
-  { path: '/checks', buttons: 'data-rule-checks-show', value: 'answered', hasNoEntry: true },
+  { path: '/checks', buttons: 'data-rule-checks-show', value: 'answered', hasNoEntry: 'before' },
   { path: '/feedback/themes', field: '[data-filter="theme-sort"]', value: 'quotes' },
 ]
 

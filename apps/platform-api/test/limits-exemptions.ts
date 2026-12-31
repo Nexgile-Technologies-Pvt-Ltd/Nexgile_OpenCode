@@ -15,6 +15,18 @@ export interface LimitExemption {
 
 export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
   {
+    route: 'identity.configuration',
+    bound: 'public',
+    reason:
+      'Read by the clouds of customers (MCH-13), each of which comes for all of its customers from few addresses: 600 a minute per address. It is ' +
+      'the same short document for everybody, may be kept for an hour, and reads nothing but whether any organisation uses it.',
+  },
+  {
+    route: 'identity.keys',
+    bound: 'public',
+    reason: 'As `identity.configuration`: the public keys that belong to it.',
+  },
+  {
     route: 'auth.methods',
     bound: 'public',
     reason:
@@ -454,5 +466,17 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
     route,
     bound: 'state_changing' as const,
     reason: "Called by the company's directory only, which sends each person and group by itself: 1,800 a minute for its token.",
+  })),
+  // A published page that somebody looks at asks every seven seconds whether it is still theirs to see, so that Unpublish ends it within ten (SHW-3).
+  // Both only read; the name of a page has 128 random bits, so a thousand requests a minute find none.
+  ...(['publications.open', 'publications.rows'] as const).map((route) => ({
+    route,
+    bound: 'state_changing' as const,
+    reason: 'It changes nothing: a POST so that the name of the page stays out of logs. An open page asks every seven seconds, and a person has several open.',
+  })),
+  ...(['publications.linkOpen', 'publications.linkRows', 'publications.linkPage'] as const).map((route) => ({
+    route,
+    bound: 'public' as const,
+    reason: 'A published page for everybody with the link: a hundred people of one office read it from one address, and each open page asks every seven seconds.',
   })),
 ]

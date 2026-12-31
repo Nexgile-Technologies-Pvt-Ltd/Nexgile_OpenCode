@@ -174,7 +174,7 @@ export function RepairWords({ id, line, rules, seen, slug, onSwitchOn }: RepairP
 function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: Parameters<typeof RepairWords>[0]) {
   const { t } = useTranslation()
   const say = (key: string) => <p className="text-label-sm wrap-anywhere" data-set-how={key}>{t(`studio.contentRules.sets.repair.${key}`)}</p>
-  const link = (href: string, words: string) => <ShellLink href={href} className={`${LINK} self-start text-label-sm`} {...{ 'data-set-goes-to': '' }}>{words}</ShellLink>
+  const link = (href: string, words: string) => <ShellLink href={href} className={`${LINK} inline-flex min-h-6 items-center self-start text-label-sm`} {...{ 'data-set-goes-to': '' }}>{words}</ShellLink>
   const set = rules.sets?.[id]
   switch (why) {
     case 'not_in_rules':

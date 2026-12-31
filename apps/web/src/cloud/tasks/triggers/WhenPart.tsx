@@ -24,7 +24,7 @@ import { forgetForm, keepForm, readForm, type KeptForm } from './kept-form'
 import { TriggerDialog, type TriggerDialogProps } from './TriggerDialog'
 import { TriggerIcon } from './TriggerIcon'
 import { Tried } from './TriedPart'
-import { detailWords, PROBLEMS, systemOf, triggerName } from './trigger-words'
+import { detailWords, lookWords, problemKey, systemOf, triggerName } from './trigger-words'
 
 type Own = Pick<ComponentProps<HostTaskStarts['When']>, 'own' | 'onOwn' | 'hasGitHub'>
 type Open = { form: TriggerDialogProps['of'] } | { try: ShownTaskTrigger } | { remove: ShownTaskTrigger } | null
@@ -147,7 +147,7 @@ function TriggerRow({ client, place, store, may, trigger, onOpen }: TaskPartProp
   const { t } = useTranslation()
   const change = useChange()
   const { type, enabled, problem } = trigger
-  const name = triggerName(type, t, systemOf(trigger.trigger, trigger.source))
+  const name = triggerName(type, t, systemOf(trigger.trigger, trigger.source), trigger.trigger)
   // with a filter that names somebody else's project they can switch it off or remove it, but not look into it
   const canOpen = trigger.trigger !== null
   const turn = () => void change.run(async () => {
@@ -169,9 +169,16 @@ function TriggerRow({ client, place, store, may, trigger, onOpen }: TaskPartProp
           {problem && enabled && (
             <p className="mt-0.5 flex items-start gap-1.5 text-label-sm text-destructive" data-start-problem={problem}>
               <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{t(PROBLEMS[problem], { name: trigger.madeBy?.name ?? t('cloud.taskStarts.triggers.somebody') })}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{t(problemKey(type, problem), { name: trigger.madeBy?.name ?? t('cloud.taskStarts.triggers.somebody') })}</span>
             </p>
           )}
+          {/* why it starts nothing at all comes first; how the looks go says nothing beside that */}
+          {!problem && enabled && lookWords(trigger.look, t).map(({ kind, text }) => (
+            <p key={kind} className={`mt-0.5 flex items-start gap-1.5 text-label-sm ${kind === 'problem' ? 'text-destructive' : 'text-secondary'}`} data-start-look={kind}>
+              <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+            </p>
+          ))}
           {trigger.lastUsedAt && <p className="text-label-sm text-secondary">{t('cloud.taskStarts.triggers.lastUsed', { when: formatRelative(trigger.lastUsedAt) })}</p>}
           <Problem problem={change.problem} />
         </>
@@ -209,7 +216,7 @@ function TryDialog({ client, place, trigger, onClose }: Pick<TaskPartProps, 'cli
   return (
     <FormDialog
       name="try"
-      title={t('cloud.taskStarts.triggers.tryTitle', { name: triggerName(trigger.type, t, systemOf(trigger.trigger, trigger.source)) })}
+      title={t('cloud.taskStarts.triggers.tryTitle', { name: triggerName(trigger.type, t, systemOf(trigger.trigger, trigger.source), trigger.trigger) })}
       description={t('cloud.taskStarts.triggers.tryText')}
       saveLabel={t('cloud.taskStarts.triggers.tryAgain')}
       busyLabel={t('cloud.taskStarts.triggers.trying')}
@@ -220,7 +227,7 @@ function TryDialog({ client, place, trigger, onClose }: Pick<TaskPartProps, 'cli
       onClose={onClose}
     >
       <div role="status" className="min-w-0 empty:hidden">
-        {tried ? <Tried type={trigger.type} tried={tried} /> : trying.busy ? <p className="text-label-sm text-secondary">{t('cloud.taskStarts.loading')}</p> : null}
+        {tried ? <Tried type={trigger.type} tried={tried} system={trigger.source?.system ?? null} /> : trying.busy ? <p className="text-label-sm text-secondary">{t('cloud.taskStarts.loading')}</p> : null}
       </div>
     </FormDialog>
   )
@@ -233,7 +240,7 @@ function RemoveDialog({ client, place, store, trigger, onClose }: TaskPartProps 
     <FormDialog
       name="remove-trigger"
       danger
-      title={t('cloud.taskStarts.triggers.removeTitle', { name: triggerName(trigger.type, t, systemOf(trigger.trigger, trigger.source)) })}
+      title={t('cloud.taskStarts.triggers.removeTitle', { name: triggerName(trigger.type, t, systemOf(trigger.trigger, trigger.source), trigger.trigger) })}
       description={t('cloud.taskStarts.triggers.removeText')}
       saveLabel={t('cloud.taskStarts.triggers.remove')}
       busyLabel={t('cloud.taskStarts.address.removing')}

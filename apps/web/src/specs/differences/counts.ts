@@ -67,7 +67,7 @@ export function useDifferenceCounts(client: SpecsClient, orgId: string, projectI
     )
   }, [client, key, orgId, projectId])
   useEffect(read, [read])
-  useProjectEvents(orgId, projectId, read, undefined, false, isOnlySums)
+  useProjectEvents(orgId, projectId, read, undefined, undefined, isOnlySums)
   const subscribe = useCallback(
     (listener: () => void) => {
       if (key === null) return () => {}

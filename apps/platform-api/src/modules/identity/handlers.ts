@@ -19,6 +19,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { signupGateFor } from '../../beta/allowlist.ts'
+import { LANGUAGES_FLAG, myLanguages } from '../../languages/index.ts'
 import { meOrganisations } from '../orgs/handlers.ts'
 import { loadOrgProvider, providerForEmail, startOrgSignIn } from '../sso/sign-in.ts'
 import { OrgStore } from '../orgs/store.ts'
@@ -284,7 +285,8 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         const s = session(ctx)
         const me = await store.me(s.userId)
         if (!me) throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': clearSessionCookie(names) } })
-        const { memberships, currentOrgId } = await meOrganisations(orgs, ctx)
+        const { memberships, currentOrgId, standards } = await meOrganisations(orgs, ctx)
+        const languages = myLanguages(deps.flags, s.userId, me, standards)
         // Use the same in-memory rules and user context as flags.org. The shell
         // can draw its product links before the full set of flags arrives.
         const productFlags = Object.fromEntries(memberships.filter(m => !m.suspended).map(({ orgId }) => {
@@ -303,6 +305,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           session: { id: s.sessionId, createdAt: s.createdAt.toISOString(), expiresAt: effectiveExpiry(s).toISOString() },
           memberships,
           productFlags,
+          ...(languages && { languages }),
           currentOrgId,
           ...(me.emailVerified && me.email && config.operators.includes(me.email.toLowerCase()) && { operates: true as const }),
         }
@@ -349,10 +352,15 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       audit: { none: 'the identity store writes user.name_changed in the transaction of the change' },
       async handle(ctx, { body }) {
         const s = session(ctx)
+        if (body.language !== undefined || body.browserLanguage !== undefined) {
+          const { standards } = await meOrganisations(orgs, ctx)
+          if (!myLanguages(deps.flags, s.userId, { language: null, browserLanguage: null }, standards)) throw new ApiError('feature_disabled', undefined, { details: { flag: LANGUAGES_FLAG } })
+        }
         // The session was read a moment ago, so the person exists; null is a deletion that ran in between.
         const profile = await store.updateProfile(s.userId, body, requestInfo(ctx))
         if (!profile) throw new ApiError('unauthenticated')
-        return profile
+        const { language, ...said } = profile
+        return { ...said, ...(body.language !== undefined && { language }) }
       },
     },
 

@@ -100,6 +100,7 @@ const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
   conversations: ['conversation is open', 'conversations are open'],
   eventAddresses: ['address for events is set up', 'addresses for events are set up'],
   graphsOutside: ['knowledge base has its facts in a graph outside, too', 'knowledge bases have their facts in a graph outside, too'],
+  linkPlaces: ['place gives links to files', 'places give links to files'],
   looserRules: ['rule becomes looser without it, so a second administrator has to agree', 'rules become looser without it, so a second administrator has to agree'],
   memoryServices: ['memory service is set up', 'memory services are set up'],
   modelConnections: ['connection to a model is set up', 'connections to models are set up'],

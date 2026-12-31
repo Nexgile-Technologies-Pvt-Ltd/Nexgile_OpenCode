@@ -7,6 +7,7 @@
  * - Two copies of the program: one of them reads a page, and the other one waits for it.
  */
 import type { Clock } from '../contracts/index.ts'
+import { isLinked } from '../files/linked.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { getReadPage, keepPage, letGoOfPage, listPagePieces, listReadPages, type PageFound, putPage, type Store, takePage } from '../store/index.ts'
 import { type GivenPages, whereIn } from './given.ts'
@@ -14,7 +15,7 @@ import { openPage, sealPage } from './kept.ts'
 import { keyToKeep, keyToRead, type Owner, type OwnerOfBaseFile, type OwnerOfFile } from './owner.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
 import { type PagePieces, withPieces } from './pieces/page-pieces.ts'
-import { LEASE_MS, shared, whileOurs } from './share.ts'
+import { type BetweenPages, LEASE_MS, shared, whileOurs } from './share.ts'
 import type { PageOfFile } from './text.ts'
 import { countOf, type KeptPage } from './words.ts'
 
@@ -61,19 +62,19 @@ export class ReadPages {
 
   /**
    * These pages of a file, in their order. Those that nobody has read are read now, first their words, and then everything else on those for which
-   * somebody wants it. Rejects when `signal` ends it, and with `NoRoomToRead`. `onKept`: after each page that is done here.
+   * somebody wants it. Rejects when `signal` ends it, and with `NoRoomToRead`.
    */
-  async read(owner: Owner, file: GivenPages, pages: readonly number[], signal?: AbortSignal, onKept?: () => Promise<void>): Promise<PageOfFile[]> {
+  async read(owner: Owner, file: GivenPages, pages: readonly number[], signal?: AbortSignal, between: BetweenPages = {}): Promise<PageOfFile[]> {
     const { clock, pieces } = this.options
     let known = await this.kept(owner, file.id)
     const missing = pages.filter((page) => !known.has(page))
     if (missing.length > 0) {
-      await shared(missing, AT_ONCE, clock, signal, (page, all) => this.readOnce(owner, file, page, all, onKept))
+      await shared(missing, AT_ONCE, clock, signal, (page, all) => this.readOnce(owner, file, page, all, between))
       known = await this.kept(owner, file.id)
     }
     const open = pages.flatMap((page) => known.get(page) ?? []).filter((page) => page.pieces?.state === 'open')
     if (pieces && open.length > 0) {
-      await pieces.read(owner, file, open, signal, onKept)
+      await pieces.read(owner, file, open, signal, between)
       known = await this.kept(owner, file.id)
     }
     return pages.flatMap((page) => known.get(page) ?? [])
@@ -91,12 +92,13 @@ export class ReadPages {
   }
 
   /** Reads the page, unless it is read already. False: somebody else reads it now. */
-  private async readOnce(owner: Owner, file: GivenPages, page: number, signal: AbortSignal, onKept?: () => Promise<void>): Promise<boolean> {
+  private async readOnce(owner: Owner, file: GivenPages, page: number, signal: AbortSignal, { onKept, mayBegin }: BetweenPages): Promise<boolean> {
     const { store, clock, languagesOf } = this.options
     const { areaId } = owner
     const runId = 'file' in owner ? null : owner.runId
     const { id: fileId, bytes } = file
     signal.throwIfAborted()
+    if (mayBegin && !(await mayBegin())) return true
     const now = clock.now()
     const until = new Date(now.getTime() + this.leaseMs)
     const tries = await store.inArea(areaId, (tx) => takePage(tx, { fileId, page, runId, now, busyUntil: until }), 'pages.take')
@@ -117,6 +119,7 @@ export class ReadPages {
       const { codes, folder } = languagesOf(areaId)
       const answer = await this.reader.read(bytes, { ...whereIn(file, page), languages: codes, languageFolder: folder }, all)
       if (!answer.ok && answer.why === 'no_room') throw new NoRoomToRead()
+      if (isLinked(bytes)) await bytes.settled()
       const at = clock.now()
       await this.put(owner, fileId, page, answer.ok ? { ...answer.read, state: 'found', at } : { state: 'failed', why: answer.why, at })
       await onKept?.()

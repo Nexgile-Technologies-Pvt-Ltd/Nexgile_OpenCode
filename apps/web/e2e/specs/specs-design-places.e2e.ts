@@ -14,6 +14,7 @@ import type { FeatureDesign, ProjectDocumentSummary } from '@nexgile/platform-cl
 import { setFlag } from '../support/admin.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { onDevelopmentServer, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
@@ -129,7 +130,7 @@ test('from a new feature to the first word of its design in two presses, and the
   await openShown(page, team, shop.url('/design/vouchers'), text(page))
   // the page asks once more for what stands beside it, and for a place of that name, and there is none of it
   team.people[EDDIE]!.consoleGuard.allow(/\/feature-designs\/places\/vouchers/)
-  team.people[EDDIE]!.consoleGuard.allow(new RegExp(`/documents/${design!.id}/`))
+  team.people[EDDIE]!.consoleGuard.allow(new RegExp(`/api/v1/.*${design!.id}`))
   await owner.call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: gift.id } })
   await expect(page.locator('main')).toContainText(en('web.shell.notFound.title'), { timeout: 30_000 })
   await owner.call('specs.projectDocs.restore', { params: { orgId: team.orgId, projectId: shop.id, documentId: gift.id } })
@@ -145,7 +146,7 @@ test('nothing that was typed is lost: no connection, a reload, a slow server, a 
   const mia = team.people[MIA]!.page
   for (const [title, name] of [['One', 'one'], ['Two', 'two'], ['Three', 'three'], ['Four', 'four']] as const) await shop.feature(title, name)
   consoleGuard.allow(/\/feature-designs\/places$/)
-  consoleGuard.allow(/ERR_INTERNET_DISCONNECTED/)
+  consoleGuard.allow(OFFLINE_ERRORS)
 
   // the line goes with the first word
   await openShown(page, team, shop.url('/design/one'), write(page))
