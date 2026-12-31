@@ -404,6 +404,18 @@
 /* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
 
+/* A small phone, a phone that was turned and a low window have no room for both: the whole panel scrolls, and the chat comes behind what was
+   decided. In half of the panel nobody saw the button that takes it over (#2231) */
+@media (height < 720px) {
+  .frame-agent > [data-frame-slot]:has(> .meeting-panel) {
+    max-height: none;
+    overflow: visible;
+
+    & ~ .frame-agent-seat { min-height: 18.5rem; flex: 0 0 100%; }
+  }
+  .frame-agent:has(.meeting-panel) { overflow: auto; scrollbar-width: thin; }
+}
+
 .frame-agent-job {
   position: relative;
   padding: .75rem;
