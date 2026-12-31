@@ -17,6 +17,7 @@ import type { OutsideThreadChangedData } from '@nexgile/platform-client/internal
 import { isWorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
 import type { z } from 'zod'
+import { shownReport } from '../../incidents/clean.ts'
 import { registerRunnerEventSink } from '../../modules/runners/event-sinks.ts'
 import { changeThread, configuredThreadsEnv, enqueueStop, enqueueTrusted, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
 import { hasEnded, isUuid, readThreadRow, waitingMessages, type ThreadPatch, type ThreadRow } from './store.ts'
@@ -82,6 +83,8 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     ...(change.pr ? { pullRequest: change.pr } : {}),
     ...(change.report ? { report: text(change.report) } : {}),
     ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInMarkdown(step.text) })) } : {}),
+    // AUT-6: only of one that was started to look into an alarm
+    ...(change.incident && row.alarmRules?.looks ? { incident: shownReport(change.incident) } : {}),
   }
   if (!row.isFollowed) {
     // nobody hears of it any more; one that was to be stopped and works all the same is told again

@@ -122,8 +122,8 @@ export const OUTSIDE_THREAD_REFUSALS = [
 export type OutsideThreadRefusal = (typeof OUTSIDE_THREAD_REFUSALS)[number]
 
 export type StartOutsideThreadResult =
-  /** `now`: how it stands, as an event would say it. */
-  | { ok: true; now: OutsideThreadChange }
+  /** `now`: how it stands, as an event would say it. `keepsLimits`: it keeps to `secrets` and `readCommands`; a runner of before does not say so. */
+  | { ok: true; now: OutsideThreadChange; keepsLimits?: true }
   | { ok: false; code: OutsideThreadRefusal; message: string }
 
 export interface SendToOutsideThreadRequest extends OutsideOrigin {

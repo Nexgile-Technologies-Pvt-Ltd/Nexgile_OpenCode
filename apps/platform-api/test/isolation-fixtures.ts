@@ -5311,6 +5311,36 @@ function findingSourceFixture(request: (ids: { sourceId: string; projectId: stri
   }
 }
 
+/** AUT-6: a fixture of a route of the incidents: one of A with its alarm, a report, a message and a draft, and the agent that looked into it, with words that name them. */
+function incidentFixture(request: (ids: { agentId: string; incidentId: string; projectId: string; repositoryId: string; itemId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: boolean } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const f = await aFeedback(ctx)
+      const ws = await aWorkspace(ctx)
+      const [agentId, incidentId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, host, title, cause, draft] = [`A secret agent ${++n}`, `a-secret-webhook-${n}.test`, `A secret incident ${n}`, `A secret cause ${n}`, `A secret draft ${n}`]
+      const at = new Date(ctx.world.clock.now)
+      const { userId } = ctx.members.A.admin
+      const db = ctx.world.t.admin
+      await db`
+        insert into incident_agents (org_id, id, name, on_since, project_ids, workspace_id, repository_ids, secrets, tell, tell_address, tell_host, budget_usd, per_day, time_zone, acts_for, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${agentId}, ${name}, ${at}, array[${f.projectId}::uuid], ${ws.id}, array[${r.repoId}::uuid], '{A_SECRET_NAME}', 'webhook', ${new Uint8Array([1])}, ${host}, 3, 20, 'UTC', ${userId}, ${userId}, ${at}, ${at})`
+      const report = { title, found: true, summary: cause, causes: [{ what: cause, kind: 'code', speaksFor: [], speaksAgainst: [] }], doNow: 'A secret step', repair: 'A secret repair', notLooked: [], times: [], later: [] }
+      await db`
+        insert into incidents (org_id, id, number, agent_id, project_id, title, tool, repository_ids, state, began_at, first_alarm_at, last_alarm_at, round, report, report_at, reports, draft, draft_version, draft_at, draft_by, created_at, changed_at)
+        select ${A(ctx)}, ${incidentId}, coalesce(max(number), 0) + 1, ${agentId}, ${f.projectId}, ${title}, 'grafana', array[${r.repoId}::uuid], 'reported', ${at}, ${at}, ${at}, 1, ${report}::jsonb, ${at}, 1, ${draft}, 1, ${at}, ${userId}, ${at}, ${at}
+        from incidents where org_id = ${A(ctx)}`
+      await db`insert into incident_alarms (org_id, item_id, incident_id, added_at, seen_times, seen_state, seen_began_at) values (${A(ctx)}, ${f.itemId}, ${incidentId}, ${at}, 1, 'firing', ${at}) on conflict do nothing`
+      await db`insert into incident_events (org_id, id, incident_id, at, kind, data) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${incidentId}, ${at}, 'alarm', ${{ text: title }}::jsonb)`
+      await db`insert into incident_messages (org_id, id, incident_id, kind, n, place, content, wanted_at) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${incidentId}, 'report', 1, ${host}, ${{ text: cause, links: [] }}::jsonb, ${at})`
+      const { namesNothing, params, ...rest } = request({ agentId, incidentId, projectId: f.projectId, repositoryId: r.repoId, itemId: f.itemId })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [...f.ids, r.id, r.repoId, r.login, r.fullName, ws.id, agentId, incidentId, name, host, title, cause, draft, 'A_SECRET_NAME', 'A secret step', 'A secret repair'], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** SCN-2: a fixture of a route of the searches: one of A that a person stopped, in a repository of A, with words that name it. */
 function codeSearchFixture(request: (ids: { searchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
@@ -7906,6 +7936,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'security.file.take': codeFindingFixture(({ repositoryId }) => ({ query: { repositoryId }, body: { version: '2.1.0', runs: [] } })),
   'security.settings.get': codeFindingFixture(),
   'security.settings.set': codeFindingFixture(() => ({ namesNothing: true, body: { acceptNeedsAdmin: false, tellFrom: 'nothing', version: 0 } })),
+  'incidents.agents.list': incidentFixture(),
+  'incidents.agents.choices': incidentFixture(),
+  'incidents.agents.add': incidentFixture(({ projectId, repositoryId }) => ({ body: { name: 'By B', projectIds: [projectId], repositoryIds: [repositoryId], workspaceId: null, tell: { to: 'nobody' }, timeZone: 'UTC' } })),
+  'incidents.agents.change': incidentFixture(({ agentId }) => ({ params: { agentId }, body: { version: 1, isOn: false } })),
+  'incidents.agents.remove': incidentFixture(({ agentId }) => ({ params: { agentId } })),
+  'incidents.agents.test': incidentFixture(({ agentId }) => ({ params: { agentId } })),
+  'incidents.list': incidentFixture(({ projectId, itemId }) => ({ query: { project: projectId, item: itemId } })),
+  'incidents.get': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.look': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.say': incidentFixture(({ incidentId }) => ({ params: { incidentId }, body: { text: 'By B' } })),
+  'incidents.repair': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.draft.make': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.draft.save': incidentFixture(({ incidentId }) => ({ params: { incidentId }, body: { text: 'By B', version: 1 } })),
   'security.sources.list': findingSourceFixture(),
   // the address is refused before anything is asked
   'security.sources.add': findingSourceFixture(() => ({ namesNothing: true, body: { kind: 'sonarqube', address: 'http://sonar.test', key: 'k' } })),

@@ -157,6 +157,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | An address for events that does not give the challenge back | the address is not taken | [docs.slack.dev](https://docs.slack.dev/reference/events/url_verification) |
 | A file of an app with a longer name, an unknown right, or an event without its right | no app is made, and the page names the field | [docs.slack.dev](https://docs.slack.dev/reference/app-manifest) |
 | An installation that leads back to another address than the ones of the app | bad_redirect_uri | [docs.slack.dev](https://docs.slack.dev/authentication/installing-with-oauth) |
+| An incoming webhook that nobody made, or of an archived channel | 404 no_service, 410 channel_is_archived, as plain text | [docs.slack.dev](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) |
 | A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time | expired_trigger_id, exchanged_trigger_id; expired_url, used_url | [docs.slack.dev](https://docs.slack.dev/interactivity/handling-user-interaction) |
 
 It does not play: groups of several people (mpim); of Enterprise Grid, an installation in the whole company; of Slack Connect, the invitations; the search by meaning: a message is found by one of its words; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).

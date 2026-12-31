@@ -3428,6 +3428,20 @@ Off by default until the owner turns it on (`set cloud.weakness_search --enabled
 - **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners.
 - **After it is on again**: nobody has to do anything for the nights. A search that stood still goes on when somebody presses **Go on**, at the same place.
 
+### cloud.incident_agent
+
+Off by default until the owner turns it on (`set cloud.incident_agent --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.start_outside` too, which
+begins its threads.
+
+- **When**: [agents that look into alarms](../cloud/alerts-and-incidents.md) cost more than they should or take the places of other work, a channel gets wrong or too many
+  messages, or an agent of theirs reaches something that it must not (then also tell the security contact).
+- **Command and back on**: `set cloud.incident_agent --enabled false`, or `set cloud.incident_agent --deny-org <slug>` for one organisation, then
+  `set cloud.incident_agent --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the page of the incidents is not in Cowork, and links to it lead to "not found". Programs get 403 `feature_disabled`. No thread begins and nothing is told
+  to a channel. A thread that works already goes on until it is done: its page in the app stops it, and `cloud.start_outside` stops new ones of every door.
+- **What keeps working**: everything else. Alarms go on to arrive in Specs and are counted there.
+- **After it is on again**: the next alarm that arrives brings those of the last hour with it. Older ones are not looked into. Nobody has to do anything.
+
 ### cloud.containers
 
 Not a kill switch but one that is off until the owner opens it (MCH-5, [docker-in-a-workspace.md](../cloud/docker-in-a-workspace.md)): for everybody with

@@ -48,7 +48,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
-import { followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
+import { type AlarmRules, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -189,6 +189,8 @@ export interface StartThreadInput {
   /** How deep it is when a thread starts it, and that thread (DOR-3). Absent: it comes from outside, which is the first level. */
   level?: number
   startedIn?: string
+  /** AUT-6: it begins because of an alarm, and gets no more than this. */
+  alarmRules?: AlarmRules
 }
 
 export interface StartedThread {
@@ -553,7 +555,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
           fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, workspaceChoice: chosen.choice, permissionMode,
           // one that only reads changes nothing that a pull request could hold
           openPullRequest: permissionMode === 'safe' ? false : (input.openPullRequest ?? true),
-          baseBranch, sources, budgetUsd, level, startedIn: input.startedIn ?? null, waitsFor,
+          baseBranch, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, waitsFor,
         },
         at,
       )

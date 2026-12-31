@@ -9,6 +9,7 @@
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { CoworkThread } from '@nexgile/platform-client'
 import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import type { IncidentReport } from '@nexgile/shared/threads/incident-report'
 import { outsideThreadChange, type OutsidePlanStep, type SendToOutsideThreadRequest, type StartOutsideThreadRequest } from '@nexgile/shared/threads/outside'
 import type { ReadOutsideThreadRequest, ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -27,14 +28,14 @@ import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrg
 
 export type ThreadsPeople = Record<'owner' | 'admin' | 'dana' | 'ravi' | 'viewer' | 'outsider', Person>
 /** What a test says of a thread at the runner. */
-export type ThreadSays = Partial<Pick<ThreadRecord, 'running' | 'stopped' | 'needsYou' | 'asks' | 'lastReport' | 'pr' | 'branch' | 'budget' | 'resolvedAt' | 'retry' | 'folderRequest' | 'personSaid'>> & { plan?: OutsidePlanStep[] }
+export type ThreadSays = Partial<Pick<ThreadRecord, 'running' | 'stopped' | 'needsYou' | 'asks' | 'lastReport' | 'pr' | 'branch' | 'budget' | 'resolvedAt' | 'retry' | 'folderRequest' | 'personSaid'>> & { incident?: IncidentReport; plan?: OutsidePlanStep[] }
 
 /** A thread at the made-up runner. */
 export interface RunnerThread extends ThreadSays {
   id: string
   workspaceId: string
   sessionId: string
-  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[] }
+  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[]; tellsIncident?: true; incident?: IncidentReport }
   /** What it was told, the task first. */
   told: string[]
   taken: string[]
@@ -163,12 +164,12 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) {
       const id = `${tag}-thread-${at.size + 1}`
       thread = {
-        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
+        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}), ...(req.tellIncident ? { tellsIncident: true as const } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
         budget: { usd: req.budgetUsd, base: req.budgetUsd, spentUsd: 0 } as RunnerThread['budget'],
       }
       at.set(req.id, thread)
     }
-    return { ok: true, now: now(thread) }
+    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}) }
   })
   runner.onCall('threads:sendToOutsideThread', (args) => {
     const req = args[1] as SendToOutsideThreadRequest
@@ -261,8 +262,9 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     change(id, says) {
       const thread = at.get(id)
       if (!thread) throw new Error(`the runner has no thread ${id}`)
-      const { plan, ...rest } = says
+      const { plan, incident, ...rest } = says
       if (plan) thread.outside.plan = plan
+      if (incident) thread.outside.incident = incident
       return Object.assign(thread, rest)
     },
     async say(id, says, o = {}) {

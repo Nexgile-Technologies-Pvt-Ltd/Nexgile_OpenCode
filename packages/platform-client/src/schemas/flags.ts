@@ -24,6 +24,7 @@ export const FLAG_KEYS = [
   'cloud.cowork.direct',
   'cloud.findings',
   'cloud.weakness_search',
+  'cloud.incident_agent',
   'cloud.environments',
   // MCH-5: Docker and system packages in a workspace
   'cloud.containers',

@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { cutTo, FEEDBACK_ALARM_LIMITS, type AlarmTool, type FeedbackStatus } from '@nexgile/platform-client'
+import { alarmsChanged } from '../../incidents/queue.ts'
 import { createFeedbackItem, type FeedbackEnv, type Intake } from '../service.ts'
 import { writeItemTriage } from '../store.ts'
 import { queueVerdictsOfReport } from '../verdict-queue.ts'
@@ -208,5 +209,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     if (asksTheme) await queueVerdictsOfReport(tx, row.itemId, [row.themeId], now.getTime())
   }
   if (isNew > 0 || touched.some((w) => w.isBack)) await queueAlarmLook(tx, projectId, now.getTime())
+  // AUT-6: an agent that looks into alarms hears of them
+  if (touched.length > 0) await alarmsChanged(tx, projectId, now.getTime())
   return outcomes
 }

@@ -2419,6 +2419,21 @@
   "studio_watch_limits": {
     "optional": true
   },
+  "incident_agents": {
+    "optional": true
+  },
+  "incident_alarms": {
+    "optional": true
+  },
+  "incident_events": {
+    "optional": true
+  },
+  "incident_messages": {
+    "optional": true
+  },
+  "incidents": {
+    "optional": true
+  },
   "code_search_parts": {
     "optional": true
   },

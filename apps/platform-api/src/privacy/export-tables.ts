@@ -30,6 +30,7 @@ import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/exp
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
 import { SEARCH_ORG_COLUMNS, SEARCH_PERSONAL_COLUMNS } from '../security/search/export-columns.ts'
+import { INCIDENT_ORG_COLUMNS, INCIDENT_PERSONAL_COLUMNS } from '../incidents/export-columns.ts'
 import { PULL_REQUEST_PERSONAL_COLUMNS } from '../pull-requests/export-columns.ts'
 import { WIKI_ORG_COLUMNS, WIKI_PERSONAL_COLUMNS } from '../wiki/export-columns.ts'
 import type { ExportKind } from './exports.ts'
@@ -377,10 +378,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
   // and written is in the workspace's own export of its chats
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
       select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, sources,
-        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -800,6 +801,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SECURITY_ORG_COLUMNS,
     // SCN-2's part (security/search/privacy.ts), which does the same
     ...SEARCH_ORG_COLUMNS,
+    // AUT-6's part (incidents/privacy.ts), which does the same
+    ...INCIDENT_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
     // WIS-3's part (wiki/privacy.ts), which does the same
     ...WIKI_ORG_COLUMNS,
@@ -905,6 +908,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SECURITY_PERSONAL_COLUMNS,
     // code-searches.json (SCN-2, security/search/privacy.ts): the searches that the person started
     ...SEARCH_PERSONAL_COLUMNS,
+    // incidents.json (AUT-6, incidents/privacy.ts): what the person did with incidents
+    ...INCIDENT_PERSONAL_COLUMNS,
     ...ENVIRONMENT_PERSONAL_COLUMNS,
     // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
     ...WIKI_PERSONAL_COLUMNS,

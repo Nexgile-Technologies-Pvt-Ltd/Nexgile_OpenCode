@@ -46,6 +46,7 @@ import { registerProjectWordsExportPart } from '../../specs/project-words-export
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
 import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
 import { registerSearchExportParts } from '../../security/search/privacy.ts'
+import { registerIncidentExportParts } from '../../incidents/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
@@ -94,6 +95,7 @@ beforeAll(async () => {
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
   registerSearchExportParts(null)
+  registerIncidentExportParts(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
   registerWikiExportParts(null)

@@ -233,6 +233,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `handover.requests.list` (GET /api/v1/orgs/:orgId/handover-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
 | `health.live` (GET /healthz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `health.ready` (GET /readyz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
+| `incidents.agents.add` (POST /api/v1/orgs/:orgId/incident-agents) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.agents.change` (PUT /api/v1/orgs/:orgId/incident-agents/:agentId) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.agents.choices` (GET /api/v1/orgs/:orgId/incident-agents/choices) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.agents.list` (GET /api/v1/orgs/:orgId/incident-agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.agents.remove` (DELETE /api/v1/orgs/:orgId/incident-agents/:agentId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.agents.test` (POST /api/v1/orgs/:orgId/incident-agents/:agentId/test-message) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.agents.test` (POST /api/v1/orgs/:orgId/incident-agents/:agentId/test-message) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.draft.make` (POST /api/v1/orgs/:orgId/incidents/:incidentId/draft) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.draft.save` (PUT /api/v1/orgs/:orgId/incidents/:incidentId/draft) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.get` (GET /api/v1/orgs/:orgId/incidents/:incidentId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.list` (GET /api/v1/orgs/:orgId/incidents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.look` (POST /api/v1/orgs/:orgId/incidents/:incidentId/look) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.look` (POST /api/v1/orgs/:orgId/incidents/:incidentId/look) | organisation | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.repair` (POST /api/v1/orgs/:orgId/incidents/:incidentId/repair) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.repair` (POST /api/v1/orgs/:orgId/incidents/:incidentId/repair) | organisation | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `incidents.say` (POST /api/v1/orgs/:orgId/incidents/:incidentId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

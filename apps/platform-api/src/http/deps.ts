@@ -53,6 +53,8 @@ import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
 import { developmentRules, FAKE_SERVICE_FILE_HOSTS } from '../knowledge/connections/development.ts'
+import { madeUpWebhooks } from '../incidents/development.ts'
+import type { FetchRules } from '../knowledge/connections/session.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
@@ -278,6 +280,8 @@ export interface AppDeps {
   knowledgeConnections: ConnectionDeps
   /** How Studio reads the file of a service at an address (CNX-12), beside the rules of `safeFetch`. Tests have a network of their own. */
   serviceFiles: ServiceFileRules
+  /** How the message about an incident reaches the address that a team gave (AUT-6), beside the rules of `safeFetch`. Tests have a network of their own. */
+  incidentWebhooks: FetchRules
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -688,6 +692,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     gitTokens,
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
+    incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     relays,
     threadFollowers,
     ownMachines,

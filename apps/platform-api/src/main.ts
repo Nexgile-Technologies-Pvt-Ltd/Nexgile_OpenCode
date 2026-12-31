@@ -273,6 +273,7 @@ import { followFindings } from './security/findings/follow.ts'
 import { findingsEnv, watchRepairs } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
 import { registerSearchExportParts } from './security/search/privacy.ts'
+import { incidentsEnvOf, registerIncidentExportParts, registerIncidentJobs, watchIncidents } from './incidents/index.ts'
 import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { batchesEnv } from './security/batches/env.ts'
@@ -668,6 +669,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SCN-1: security findings follow the thread that repairs them
   const stopWatchingRepairs = watchRepairs(deps.now)
   deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())
+  // AUT-6: an incident follows the thread that looks into it, and the one that prepares its repair
+  const stopWatchingIncidents = watchIncidents(incidentsEnvOf(deps))
+  deps.lifecycle.onShutdown('incidents.threads', async () => stopWatchingIncidents())
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -1439,6 +1443,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
     // SCN-3: other scanners are read every hour and hear what people say here; the pull requests of a group begin one after the other
     registerSourceJobs(registry, sourcesEnv(deps), batchesEnv(deps), { db, pullRequests: runPullRequests(deps) })
+    // AUT-6: alarms become incidents, an agent looks into each, and the channel of the team hears what it found
+    registerIncidentJobs(registry, incidentsEnvOf(deps))
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
     registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: studioQualityOn }))
     // EVA-8: people and chats hear once a day or once a week what is new about the findings of their agents
@@ -1530,6 +1536,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSecurityExportParts(deps.git)
     // SCN-2: the searches of repositories, and those that a person started
     registerSearchExportParts(deps.git)
+    // AUT-6: the incidents that agents looked into
+    registerIncidentExportParts(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // PRQ-4: the files of pull requests that a person marked as read

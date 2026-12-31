@@ -209,6 +209,7 @@ import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywher
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
+import { INCIDENT_ROUTES } from './schemas/incidents.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
@@ -489,6 +490,7 @@ export const ROUTES = {
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
   ...FINDING_SOURCE_ROUTES,
+  ...INCIDENT_ROUTES,
   ...CODE_SEARCH_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,

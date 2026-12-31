@@ -324,6 +324,15 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** AUT-6: what an agent for alarms may do: names and numbers, never the address of a webhook or what is in a secret. */
+const IncidentAgentDetails = z.strictObject({
+  calledAs: z.string().max(80), isOn: z.boolean(), projectIds: z.array(Uuid).max(20), repositoryIds: z.array(Uuid).max(5), workspaceId: Uuid, sources: z.array(z.string().max(100)).max(20), readCommands: z.array(z.string().max(200)).max(5),
+  secretNames: z.array(z.string().max(100)).max(20), reportsTo: z.enum(['nobody', 'webhook', 'channel']), mayRepair: z.boolean(), budgetUsd: z.number().min(0), perDay: Count,
+})
+const INCIDENT_AGENT_SAMPLE = {
+  calledAs: 'Look into alerts', isOn: true, projectIds: ['01a2273d-97a2-7000-9e62-918f72541d23'], repositoryIds: ['01a2273d-97a2-7000-9e62-918f72541c95'], workspaceId: '01a2273d-97a2-7000-9e62-918f72541d29', sources: ['grafana'],
+  readCommands: ['kubectl logs'], secretNames: ['LOGS_READ_KEY'], reportsTo: 'webhook', mayRepair: false, budgetUsd: 3, perDay: 20,
+}
 const SecuritySettings = { acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), repairsAtOnce: Count } as const
 /** PRQ-9: how many of each a rule names, never which. */
 const APPROVAL_CONDITIONS = { paths: Count, max_lines: Count, accounts: Count, checks: Count, max_per_day: Count }
@@ -5272,6 +5281,73 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ batchId: Uuid, leftOut: Count }),
     description: 'Someone stopped the repair of a group: how many of its pull requests will not begin any more.',
     sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', leftOut: 2 },
+  },
+  // AUT-6: no row holds what an alarm or a report says, or the address of a webhook
+  'incident.agent_added': {
+    targetType: 'incident_agent',
+    details: IncidentAgentDetails,
+    description: 'An owner or an admin set up an agent that looks into alarms: which projects it hears, what its threads may read, the names of the secrets that they get, whether it may prepare a repair, and what an incident may cost. Its threads work with their rights.',
+    sample: INCIDENT_AGENT_SAMPLE,
+  },
+  'incident.agent_changed': {
+    targetType: 'incident_agent',
+    details: IncidentAgentDetails.partial().extend({ calledAs: z.string().max(80), isOn: z.boolean() }),
+    description: 'An owner or an admin changed an agent that looks into alarms, or switched it on or off. From then on its threads work with their rights, unless it was only switched off.',
+    sample: { calledAs: 'Look into alerts', isOn: false },
+  },
+  'incident.agent_removed': {
+    targetType: 'incident_agent',
+    details: z.strictObject({ calledAs: z.string().max(80) }),
+    description: 'An owner or an admin removed an agent that looks into alarms. Its incidents stay.',
+    sample: { calledAs: 'Look into alerts' },
+  },
+  'incident.agent_tested': {
+    targetType: 'incident_agent',
+    details: z.strictObject({ ok: z.boolean(), problem: Code.nullable() }),
+    description: 'An owner or an admin sent a test message to where an agent for alarms reports, and whether it arrived.',
+    sample: { ok: true, problem: null },
+  },
+  'incident.looked_into': {
+    targetType: 'incident',
+    details: z.strictObject({ agentId: Uuid, threadId: Uuid, actsFor: Uuid, round: Count }),
+    description: 'An agent began to look into an incident, by itself (actor system): in which thread, and with whose rights.',
+    sample: { agentId: '01a2273d-97a2-7000-9e62-918f72541d25', threadId: '01a2273d-97a2-7000-9e62-918f72541d26', actsFor: '01a2273d-97a2-7000-9e62-918f72541d27', round: 1 },
+  },
+  'incident.look_asked': {
+    targetType: 'incident',
+    details: z.strictObject({ round: Count }),
+    description: 'Someone let an incident be looked into again.',
+    sample: { round: 2 },
+  },
+  'incident.reported': {
+    targetType: 'incident',
+    details: z.strictObject({ found: z.boolean(), causes: Count, reports: Count }),
+    description: 'The agent said what it found out about an incident (actor system): whether it knows the cause, how many it names, and how often it reported.',
+    sample: { found: true, causes: 2, reports: 1 },
+  },
+  'incident.repair_asked': {
+    targetType: 'incident',
+    details: z.strictObject({ round: Count }),
+    description: 'Someone let an agent prepare the repair of an incident as a pull request.',
+    sample: { round: 1 },
+  },
+  'incident.repair_started': {
+    targetType: 'incident',
+    details: z.strictObject({ threadId: Uuid, repositoryId: Uuid, actsFor: Uuid }),
+    description: 'The thread that prepares the repair of an incident began: asked for by a person, or by itself where that was allowed (actor system).',
+    sample: { threadId: '01a2273d-97a2-7000-9e62-918f72541d28', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', actsFor: '01a2273d-97a2-7000-9e62-918f72541d27' },
+  },
+  'incident.draft_made': {
+    targetType: 'incident',
+    details: z.strictObject({ version: Count }),
+    description: 'Someone let the draft of the report on an incident be written from what was found.',
+    sample: { version: 1 },
+  },
+  'incident.draft_saved': {
+    targetType: 'incident',
+    details: z.strictObject({ version: Count }),
+    description: 'Someone changed the draft of the report on an incident.',
+    sample: { version: 2 },
   },
   // SCN-2: no row holds what was found, or what the team wrote for a search
   'code_search.started': {

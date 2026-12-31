@@ -5,6 +5,7 @@
  * A change always goes through `saveThread` on a row that the caller has locked (`readThreadRow(…, { lock: true })`): it keeps the
  * time of each state, counts the version up when a caller can see a difference, and answers the row as it is then.
  */
+import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import {
@@ -18,6 +19,7 @@ import {
   type CoworkThreadQuestion,
   type CoworkThreadState,
   type CoworkThreadWorkspaceChoice,
+  type IncidentReport,
 } from '@nexgile/platform-client'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -64,6 +66,10 @@ export interface ThreadRow {
   report: string | null
   /** The agent's plan; only of a thread whose door shows it (`PLAN_DOORS`). */
   plan: CoworkThreadPlanStep[] | null
+  /** AUT-6: it began because of an alarm. */
+  alarmRules: AlarmRules | null
+  /** AUT-6: what it found out about its alarm. */
+  incident: IncidentReport | null
   errorCode: CoworkThreadError | null
   errorMessage: string | null
   runnerProjectId: string | null
@@ -88,6 +94,16 @@ export interface ThreadRow {
   updatedAt: Date
 }
 
+/** What a thread that began because of an alarm (AUT-6) may use besides its sources, and nothing more. */
+export interface AlarmRules {
+  /** It only looks, and says what it found out with `report_incident`. */
+  looks: boolean
+  /** The names of the secrets that its commands get. */
+  secrets: string[]
+  /** Commands that only read, which it may run besides those that every such thread may. */
+  readCommands: string[]
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (s: string): boolean => UUID.test(s)
 export const hasEnded = (row: Pick<ThreadRow, 'state'>): boolean => isEndedCoworkThread(row.state)
@@ -99,7 +115,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   t.acts_for as "actsFor", u.display_name as "actsForName", t.door, t.door_key as "doorKey", t.is_service as "isService", t.token_id as "tokenId",
   t.from_name as "fromName", t.from_url as "fromUrl", t.title, t.workspace_choice as "workspaceChoice", t.permission_mode as "permissionMode",
   t.open_pull_request as "openPullRequest", t.base_branch as "baseBranch", t.sources, t.budget_usd::float8 as "budgetUsd", t.spent_usd::float8 as "spentUsd", not t.without_price as "costKnown", t.level,
-  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.plan, t.error_code as "errorCode", t.error_message as "errorMessage",
+  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.plan, t.alarm_rules as "alarmRules", t.incident_report as incident, t.error_code as "errorCode", t.error_message as "errorMessage",
   t.runner_project_id as "runnerProjectId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId", t.branch,
   case when t.pr_url is null then null else json_build_object('url', t.pr_url, 'number', t.pr_number, 'state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "pullRequest",
   t.stopped_by as "stoppedBy", su.display_name as "stoppedByName", t.stop_asked_at as "stopAskedAt", t.work_job as "workJob", t.work_job_at as "workJobAt",
@@ -144,14 +160,15 @@ export interface NewThread extends Pick<ThreadRow, 'id' | 'workspaceId' | 'repos
   level: number
   /** The thread that started it, when one did. */
   startedIn: string | null
+  alarmRules: AlarmRules | null
 }
 
 export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<ThreadRow> {
   await tx.named('cowork.threads.insert')`
     insert into cowork_threads (id, org_id, workspace_id, repository_id, acts_for, door, door_key, is_service, token_id, from_name, from_url, title, task, context,
-                                workspace_choice, permission_mode, open_pull_request, base_branch, sources, budget_usd, level, started_in, state, state_at, waits_for, created_at, updated_at)
+                                workspace_choice, permission_mode, open_pull_request, base_branch, sources, budget_usd, level, started_in, alarm_rules, state, state_at, waits_for, created_at, updated_at)
     values (${t.id}, ${tx.orgId}, ${t.workspaceId}, ${t.repositoryId}, ${t.actsFor}, ${t.door}, ${t.doorKey}, ${t.isService}, ${t.tokenId}, ${t.fromName}, ${t.fromUrl}, ${t.title}, ${t.task},
-            ${t.context.length > 0 ? t.context : null}::jsonb, ${t.workspaceChoice}, ${t.permissionMode}, ${t.openPullRequest}, ${t.baseBranch}, ${t.sources}::text[], ${t.budgetUsd}, ${t.level}, ${t.startedIn}, 'queued', ${at}, ${t.waitsFor}, ${at}, ${at})`
+            ${t.context.length > 0 ? t.context : null}::jsonb, ${t.workspaceChoice}, ${t.permissionMode}, ${t.openPullRequest}, ${t.baseBranch}, ${t.sources}::text[], ${t.budgetUsd}, ${t.level}, ${t.startedIn}, ${t.alarmRules}::jsonb, 'queued', ${at}, ${t.waitsFor}, ${at}, ${at})`
   await tx.named('cowork.threads.first_state')`insert into cowork_thread_changes (org_id, thread_id, n, state, at) values (${tx.orgId}, ${t.id}, 1, 'queued', ${at})`
   const row = await readThreadRow(tx, t.id)
   if (!row) throw new Error('cowork_threads: the insert returned no row')
@@ -162,7 +179,7 @@ export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<T
 export type ThreadPatch = Partial<
   Pick<
     ThreadRow,
-    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'pullRequest'
+    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'incident' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'pullRequest'
     | 'budgetUsd' | 'spentUsd' | 'costKnown' | 'stoppedBy' | 'stopAskedAt' | 'workJob' | 'workJobAt' | 'isFollowed' | 'isSettled' | 'lastEventAt' | 'heardAt' | 'startedAt'
   >
 >
@@ -174,9 +191,13 @@ export type ThreadPatch = Partial<
  */
 const seen = (r: ThreadRow): string =>
   JSON.stringify([
-    r.state, r.waitsFor, r.pause, r.question && [r.question.needs, r.question.text, r.question.choices], r.report, r.plan?.map(({ text, state }) => [text, state]), r.errorCode, r.errorMessage, r.branch,
+    r.state, r.waitsFor, r.pause, r.question && [r.question.needs, r.question.text, r.question.choices], r.report, r.plan?.map(({ text, state }) => [text, state]), ...(r.incident ? [digestOf(r.incident)] : []), r.errorCode, r.errorMessage, r.branch,
     r.pullRequest && [r.pullRequest.url, r.pullRequest.number, r.pullRequest.state, r.pullRequest.checks], r.budgetUsd, r.stoppedBy, r.runnerThreadId, r.startedAt,
   ])
+
+/** The same for the same report, in whatever order the names of its parts come back. */
+export const digestOf = (report: IncidentReport): string =>
+  createHash('sha256').update(JSON.stringify(report, (_name, part: unknown) => (part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part))).digest('hex')
 
 /** The change of a locked row. `state` with the same value again keeps its time. */
 export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatch, at: Date): Promise<ThreadRow> {
@@ -187,7 +208,7 @@ export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatc
   await tx.named('cowork.threads.save')`
     update cowork_threads set
       state = ${next.state}, state_at = ${moved ? at : before.stateAt}, ended_at = ${ended ? (moved || !before.endedAt ? at : before.endedAt) : null},
-      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, plan = ${next.plan}::jsonb, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
+      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, plan = ${next.plan}::jsonb, incident_report = ${next.incident}::jsonb, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
       runner_project_id = ${next.runnerProjectId}, runner_project_slug = ${next.runnerProjectSlug}, runner_thread_id = ${next.runnerThreadId}, branch = ${next.branch},
       pr_url = ${next.pullRequest?.url ?? null}, pr_number = ${next.pullRequest?.number ?? null}, pr_state = ${next.pullRequest?.state ?? null}, pr_checks = ${next.pullRequest?.checks ?? null},
       budget_usd = ${next.budgetUsd}, spent_usd = ${next.spentUsd}, without_price = ${!next.costKnown}, stopped_by = ${next.stoppedBy}, stop_asked_at = ${next.stopAskedAt}, work_job = ${next.workJob}, work_job_at = ${next.workJobAt},

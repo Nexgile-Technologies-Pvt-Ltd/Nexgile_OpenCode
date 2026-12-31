@@ -199,6 +199,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
         flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN.map((flag) => (options.closed?.includes(flag.key) ? { ...flag, defaultOn: false } : flag)) }),
         // CNX-12: no test asks a host of the internet
         serviceFiles: serviceFilesNetwork(),
+        // AUT-6: nor does the message about an incident leave the test
+        incidentWebhooks: { resolve: async () => Promise.reject(new Error('ENOTFOUND')), fetch: async () => Promise.reject(new Error('no network in a test')) },
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read
