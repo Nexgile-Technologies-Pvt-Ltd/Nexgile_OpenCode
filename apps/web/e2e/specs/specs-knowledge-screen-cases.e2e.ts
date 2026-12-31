@@ -313,8 +313,8 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
 
 test('WLK-1: once the first documents of a new product are read the page says what comes next, on a phone too, until something is specified', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
-  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer', projectRole: 'viewer' }])
-  const shop = await knowledgeShop(team)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
   const next = page.locator('[data-knowledge-next]')
   const go = next.getByRole('button', { name: en('specs.agent.getStarted.planButton'), exact: true })
   await start(page, team, shop)
