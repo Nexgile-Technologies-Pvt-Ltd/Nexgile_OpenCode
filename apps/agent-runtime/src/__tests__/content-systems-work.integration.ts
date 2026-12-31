@@ -1,6 +1,7 @@
 /**
- * Contentful, Algolia, arXiv and Hacker News (APP-3, #2148) through a whole program: an entry is changed in two languages and goes public as a person has seen it, a record of the
- * search is added, changed and deleted, and an agent says what is new since Monday from both places of research, with links.
+ * Contentful, Algolia, n8n, arXiv and Hacker News (APP-3, #2148) through a whole program: an entry is changed in two languages and goes public as a person has seen it, a record of the
+ * search is added, changed and deleted, a workflow of ten minutes gives its result to an agent and to forty cases that hold nothing meanwhile, and an agent says what is new since Monday
+ * from both places of research, with links.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
@@ -17,13 +18,15 @@ setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
 const TEXT = { type: 'string', maxLength: 300 }
 const [HOURS, TEAM] = ['hours', 'team'].map(contentfulId) as [string, string]
-const SYSTEMS = { contentful: 'Contentful', algolia: 'Algolia', arxiv: 'arXiv', 'hacker-news': 'Hacker News' } as const
+const REPORT = 'Make the report of a month'
+const SYSTEMS = { contentful: 'Contentful', algolia: 'Algolia', n8n: 'n8n', arxiv: 'arXiv', 'hacker-news': 'Hacker News' } as const
 const at = (app: keyof typeof SYSTEMS, id: string, action: string, title: string, more: Partial<Decided> = {}) => entry(id, { app, values: {}, action, title, ...more })
 const SYSTEM_OF: Record<string, string> = {}
 /** An action and the workflow of its name. The package says that nobody has to be asked: what the systems want to have asked is asked all the same. */
 function doing(app: keyof typeof SYSTEMS, id: string, action: string, title: string, takes: string[], more: Partial<Decided> = {}): Array<[string, string]> {
   SYSTEM_OF[id] = app
-  const check = app === 'contentful' ? { read: 'page', with: { entry: HOURS }, expect: 'true' } : { read: 'in-search', with: { index: 'products' }, expect: 'true' }
+  const [read, given] = app === 'contentful' ? ['page', { entry: HOURS }] : app === 'n8n' ? ['flow-there', { workflow: REPORT }] : ['in-search', { index: 'products' }]
+  const check = { read, with: given, expect: 'true', ...(app === 'n8n' && { late: '15s' }) }
   const [path, text] = at(app, id, action, title, { takes, decides: { key: ['${run.caseId}'], effect: 'final', undo: null, ...FREE, check }, ...more })
   const its = JSON.parse(text) as { input: { properties: Record<string, object> }; output: { properties: Record<string, object> } }
   return [[path, JSON.stringify({ ...its, owner: 'role:operator' })], [`workflows/${id}.yaml`, JSON.stringify({
@@ -36,6 +39,8 @@ const FILES = filesOfOffice(
   Object.fromEntries(Object.entries(SYSTEMS).map(([app, title]) => [app, { kind: 'app', app, title, access: 'itself' }])),
   at('contentful', 'page', 'read-entry', 'A page of the website', { takes: ['entry'], gives: ['entry', 'title', 'state'] }),
   at('algolia', 'in-search', 'find', 'What visitors find', { takes: ['index', 'words'], gives: ['total', 'records'] }),
+  at('n8n', 'flow-there', 'read-workflow', 'A workflow over there', { takes: ['workflow'], gives: ['workflow', 'name'] }),
+  at('n8n', 'run-there', 'read-run', 'What came out of it', { takes: ['run', 'untilItIsOver'], gives: ['run', 'state', 'result'] }),
   at('arxiv', 'papers', 'find-papers', 'Papers', { takes: ['words', 'since'], limit: 10 }),
   at('hacker-news', 'stories', 'find-stories', 'Stories', { takes: ['words', 'since', 'order'], limit: 10 }),
   at('hacker-news', 'discussion', 'read-story', 'What people say', { takes: ['story', 'most'] }),
@@ -44,6 +49,13 @@ const FILES = filesOfOffice(
   ...doing('algolia', 'put-in-search', 'add-records', 'Put it into the search', ['index', 'records']),
   ...doing('algolia', 'change-in-search', 'change-records', 'Change it in the search', ['index', 'records']),
   ...doing('algolia', 'out-of-search', 'delete-records', 'Take it out of the search', ['index', 'records']),
+  ...doing('n8n', 'start-there', 'start-workflow', 'Start it over there', ['workflow', 'values']),
+  agent('reporter', ['read:run-there', 'action:start-there'], {}),
+  agentWorkflow('report', 'reporter', {}),
+  ['workflows/wait-there.yaml', JSON.stringify({
+    id: 'wait-there', title: 'Wait for it', time_zone: 'Europe/Berlin', case: { key: '${input.name}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { type: 'object', properties: { name: TEXT, run: TEXT }, required: ['name', 'run'] }, deadline: '1d',
+    steps: [{ id: 'read', title: 'What came out', kind: 'read', read: 'run-there', with: { run: '${input.run}', untilItIsOver: true }, retry: { attempts: 6, wait: '2s', errors: 'any_error' } }], output: { state: '${steps.read.output.state}', result: '${steps.read.output.result}' },
+  })],
   agent('researcher', ['read:papers', 'read:stories', 'read:discussion', 'action:publish-page'], {}),
   agentWorkflow('research', 'researcher', {}),
   ['workflows/talk.yaml', JSON.stringify({
@@ -66,7 +78,7 @@ beforeAll(async () => {
   model = startScriptedModel()
   model.script = (asked) => script(asked)
   world = await AccountsWorld.open(
-    (_, apps) => contentLines(apps, ['contentful', 'algolia', 'arxiv', 'hacker-news']), CONTENT_KEYS,
+    (_, apps) => contentLines(apps), CONTENT_KEYS,
     `models:
   exchangeRates: { EUR: "1.10" }
   connections: { own: { kind: openai-compatible, address: "${model.url}", key: none } }
@@ -80,8 +92,8 @@ beforeAll(async () => {
   const { id: sponsor } = (await world.ask(olivia, 'GET', '/api/v1/me')).body
   const day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   const may = (who: string, systems: string[]) => world.ask(olivia, 'PUT', `${AREA}/identities/${who}`, { sponsor, until: day, connections: Object.fromEntries(systems.map((app) => [app, app])) })
-  for (const [id, app] of [...Object.entries(SYSTEM_OF), ['talk', 'hacker-news']] as const) expect((await may(`workflow/orders/${id}`, [app])).status).toBe(200)
-  expect((await may('agent/orders/researcher', Object.keys(SYSTEMS))).status).toBe(200)
+  for (const [id, app] of [...Object.entries(SYSTEM_OF), ['talk', 'hacker-news'], ['wait-there', 'n8n']] as const) expect((await may(`workflow/orders/${id}`, [app])).status).toBe(200)
+  for (const who of ['researcher', 'reporter']) expect((await may(`agent/orders/${who}`, Object.keys(SYSTEMS))).status).toBe(200)
 }, 90_000)
 afterAll(async () => {
   await world?.drop()
@@ -91,7 +103,7 @@ afterEach(() => world.apps.clearFaults())
 
 let names = 0
 async function start(id: string, input: object = {}): Promise<string> {
-  const { status, body } = await world.ask(otto, 'POST', `${AREA}/workflows/${id}/runs`, { input: { [id === 'research' ? 'case' : 'name']: `${id} ${++names}`, ...input } })
+  const { status, body } = await world.ask(otto, 'POST', `${AREA}/workflows/${id}/runs`, { input: { [id === 'research' || id === 'report' ? 'case' : 'name']: `${id} ${++names}`, ...input } })
   expect([status, body.error]).toEqual([201, undefined])
   return body.runId
 }
@@ -144,6 +156,21 @@ describe('an entry of the website', () => {
     await decide(second.id, 'yes')
     await over(run)
     expect(JSON.stringify(entryOf(HOURS).seen)).toContain('Von jemand anderem.')
+  })
+
+  test('somebody presses Stop while a person looks at it: not even a yes publishes it until the area goes on', async () => {
+    const version = entryOf(HOURS).version
+    await over(await start('write-page', { entry: HOURS, values: summary('Closed on Monday.', 'Montags geschlossen.') }))
+    const run = await start('publish-page', { entry: HOURS })
+    const { id } = await asked(run)
+    const { stopId } = (await world.ask(otto, 'POST', `${AREA}/stops`, { covers: 'area', form: 'pause', reason: 'We look at it' })).body.stop
+    expect(await decide(id, 'yes')).toMatchObject({ outcome: 'refused' })
+    await Bun.sleep(1_000)
+    expect([entryOf(HOURS).version, JSON.stringify(entryOf(HOURS).seen).includes('Montags geschlossen.')]).toEqual([version + 1, false])
+    expect((await world.ask(otto, 'DELETE', `${AREA}/stops/${stopId}`, { reason: 'It is well' })).status).toBe(204)
+    await decide(id, 'yes')
+    await over(run)
+    expect(JSON.stringify(entryOf(HOURS).seen)).toContain('Montags geschlossen.')
   })
 
   test('a no publishes nothing, a field that is empty in one language stops it before anybody is asked, and another company sees nothing', async () => {
@@ -199,6 +226,90 @@ describe('the search of the shop', () => {
   })
 })
 
+describe('a workflow of n8n that takes ten minutes', () => {
+  const there = (): any[] => (world.apps.state('n8n') as any).sites.fabrikam.runs.filter((one: any) => one.workflow === 'report')
+  /** It has asked for the end once, and was told that it is not there yet. */
+  const waits = async (run: string): Promise<boolean> => (await eventsOf(run)).some(({ type, problem, code }) => type !== 'run.finished' && (problem?.code ?? code) === 'still_at_work')
+
+  /** How often each run over there was asked about, by its number. */
+  const sent = (): Map<string, number> => {
+    const asked = new Map<string, number>()
+    for (const { what } of world.apps.log) {
+      const run = /^GET .*\/executions\/(\d+)/.exec(what)?.[1]
+      if (run !== undefined) asked.set(run, (asked.get(run) ?? 0) + 1)
+    }
+    return asked
+  }
+
+  test('is started by an agent after a yes, and its result comes back into the case', async () => {
+    script = ({ answers }): ReturnType<Script> => {
+      if (answers.length === 0) return { tool: 'start-there', input: { workflow: REPORT, values: [{ name: 'month', value: '2027-03' }] } }
+      if (answers.length === 1) return { tool: 'run-there', input: { run: String((dataIn(answers[0]!) as any).run), untilItIsOver: true } }
+      return { says: { did: `The report: ${(dataIn(answers[1]!) as any).result}` } }
+    }
+    const run = await start('report')
+    const { id, ...question } = await asked(run)
+    expect(JSON.stringify(question)).toContain('2027-03')
+    expect(there()).toEqual([])
+    await decide(id, 'yes')
+    await until('it is at work over there', async () => there().length === 1)
+    await until('it has asked for the end', () => waits(run))
+    await does('n8n', 'finish', { run: there()[0].id })
+    await over(run, 'done', 60_000)
+    const { did } = (await eventsOf(run)).filter(({ type }) => type === 'step.finished').at(-1).output
+    expect(did).toContain('184230.55')
+    expect(did).toContain('2027-03')
+  }, 90_000)
+
+  test('on a server that is away for a while: the case waits, asks again by itself, and has its result', async () => {
+    const { run: theirs } = await does('n8n', 'run', { workflow: 'echo', body: { month: 'May' } })
+    world.apps.fault({ fault: 'error_500', service: 'n8n', times: 100_000 })
+    const run = await start('wait-there', { run: String(theirs) })
+    // three questions are one attempt, so the second one has gone out in vain too
+    await until('it has asked again', () => (sent().get(String(theirs)) ?? 0) > 3, 40_000)
+    expect((await now(run)).state).toMatch(/^(running|waiting)$/)
+    world.apps.clearFaults()
+    expect(JSON.stringify((await over(run, 'done', 50_000)).output)).toContain('May')
+  }, 100_000)
+
+  test('on a server that goes away while one is started: nothing is started twice, and an operator hears that nobody knows, and asks it again when it is back', async () => {
+    const count = () => (world.apps.state('n8n') as any).sites.fabrikam.runs.filter((one: any) => one.workflow === 'long-answer').length
+    const before = count()
+    const run = await start('start-there', { workflow: 'Write a long text', values: [{ name: 'about', value: 'Lamps' }] })
+    const { id } = await asked(run)
+    await decide(id, 'yes')
+    // it holds the line until the text is finished, and before that n8n is gone
+    await until('it is at work over there', () => count() === before + 1)
+    world.apps.fault({ fault: 'error_500', service: 'n8n', times: 100_000 })
+    const { problem } = await over(run, 'failed', 50_000)
+    expect([problem.code, count() - before]).toEqual(['action_unknown', 1])
+    // it stands in the list of an operator, who can ask n8n from there how it stands
+    expect((await world.ask(otto, 'GET', `${AREA}/runs?state=failed&limit=100`)).body.runs.map((one: any) => one.id)).toContain(run)
+    const { attemptId } = (await eventsOf(run)).find(({ type }) => type === 'action.unknown')
+    const look = async () => (await world.ask(otto, 'POST', `${AREA}/actions/${attemptId}/look`)).body
+    expect(await look()).toMatchObject({ saw: 'unclear', times: null })
+    world.apps.clearFaults()
+    expect(await look()).toMatchObject({ saw: 'happened', times: 1, system: 'n8n' })
+    expect(count() - before).toBe(1)
+  }, 100_000)
+
+  test('forty cases wait for forty of them, and hold nothing that another case needs: neither a place in the program nor one at n8n', async () => {
+    const theirs = await Promise.all(Array.from({ length: 40 }, async (_, at) => String((await does('n8n', 'run', { workflow: 'report', body: { month: `case ${at}` } })).run)))
+    const runs = await Promise.all(theirs.map((run) => start('wait-there', { run })))
+    const steps = async (): Promise<string[]> => Promise.all(runs.map(async (run) => (await now(run)).state))
+    await until('each has asked for the end', () => theirs.every((run) => sent().has(run)), 30_000)
+    const { run: short } = await does('n8n', 'run', { workflow: 'echo' })
+    const began = performance.now()
+    await over(await start('wait-there', { run: String(short) }))
+    expect(performance.now() - began).toBeLessThan(3_000)
+    expect(await steps()).toEqual(theirs.map(() => 'waiting'))
+    // the pauses grow, so nobody asks n8n without an end
+    expect(Math.max(...theirs.map((run) => sent().get(run)!))).toBeLessThan(6)
+    for (const run of theirs) await does('n8n', 'finish', { run })
+    for (const [at, run] of runs.entries()) expect(JSON.stringify((await over(run, 'done', 90_000)).output)).toContain(`case ${at}\\"`)
+  }, 180_000)
+})
+
 describe('research without an account', () => {
   test('"What is new about agents since Monday?": an agent answers from both, with links', async () => {
     await does('arxiv', 'add', { title: 'Agents that ask before they act', subject: 'cs.AI', author: 'Ana Prova', summary: 'We let agents ask a person.' })
@@ -245,7 +356,7 @@ describe('research without an account', () => {
 
 test('no key and no token stands in the record, in the log or in a table', async () => {
   const tables = (await world.t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
-  for (const secret of [CONTENT_KEYS.CONTENTFUL_TOKEN, CONTENT_KEYS.ALGOLIA_KEY]) {
+  for (const secret of [CONTENT_KEYS.CONTENTFUL_TOKEN, CONTENT_KEYS.ALGOLIA_KEY, ...Object.values(JSON.parse(CONTENT_KEYS.N8N_KEY) as Record<string, string>)]) {
     const found: string[] = []
     for (const { s, n } of tables) if (((await world.t.owner.unsafe(`select count(*)::int as n from "${s}"."${n}" x where x::text like $1`, [`%${secret}%`])) as Array<{ n: number }>)[0]!.n > 0) found.push(n)
     expect(found).toEqual([])
