@@ -1218,12 +1218,12 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.25rem;
   white-space: nowrap;
-  cursor: pointer;
   user-select: none;
 }
+.spec-editor .spec-editor-content button.spec-place-number { cursor: pointer; }
 .spec-editor .spec-place-number[data-number]::before { content: attr(data-number); }
 .spec-editor .spec-place-number > svg { width: 0.875rem; height: 0.875rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.spec-editor .spec-editor-content .spec-place-number:hover { border-color: var(--border-control); background: var(--fill-hover); color: var(--foreground); }
+.spec-editor .spec-editor-content button.spec-place-number:hover { border-color: var(--border-control); background: var(--fill-hover); color: var(--foreground); }
 .spec-editor .spec-editor-content .spec-place-number:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .spec-editor .spec-editor-content .spec-place-number:has(+ .spec-connected-place) { background: var(--accent-tint); color: var(--accent-text); }
 /* A rule that stands in no list: the button is the first thing of its line */
