@@ -117,11 +117,20 @@ function withLogin(url: string, user: string, password: string, database: string
 }
 
 /** Runs `pg_dump` or `pg_restore`. The password goes in the environment, because everybody on a machine can read the arguments. */
-function copyTool(tool: 'pg_dump' | 'pg_restore', url: string, args: string[]): void {
+function toolEnv(url: string): Record<string, string> {
   const { hostname, port, username, password, pathname } = new URL(url)
-  const env = { PATH: process.env.PATH ?? '', PGHOST: hostname.replace(/^\[|\]$/g, ''), PGPORT: port || '5432', PGUSER: decodeURIComponent(username), PGPASSWORD: decodeURIComponent(password), PGDATABASE: pathname.slice(1) }
-  const { status, stderr, error } = spawnSync(tool, args, { env, encoding: 'utf8' })
+  return { PATH: process.env.PATH ?? '', PGHOST: hostname.replace(/^\[|\]$/g, ''), PGPORT: port || '5432', PGUSER: decodeURIComponent(username), PGPASSWORD: decodeURIComponent(password), PGDATABASE: pathname.slice(1) }
+}
+type CopyTool = 'pg_dump' | 'pg_restore'
+function copyTool(tool: CopyTool, url: string, args: string[]): void {
+  const { status, stderr, error } = spawnSync(tool, args, { env: toolEnv(url), encoding: 'utf8' })
   if (status !== 0) throw new Error(`${tool} failed: ${error?.message ?? stderr.slice(0, 500)}`)
+}
+/** The same, while this process goes on. */
+async function copyToolMeanwhile(tool: CopyTool, url: string, args: string[]): Promise<void> {
+  const child = Bun.spawn([tool, ...args], { env: toolEnv(url), stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })
+  const said = await new Response(child.stderr).text()
+  if ((await child.exited) !== 0) throw new Error(`${tool} failed: ${said.slice(0, 500)}`)
 }
 
 async function freePort(): Promise<number> {
@@ -151,7 +160,7 @@ interface Place {
   port: number
   processors: string | undefined
   env: Record<string, string>
-  from: Version | undefined
+  from: Version | null
   child: Bun.Subprocess | null
 }
 
@@ -198,7 +207,17 @@ class OwnDatabase {
     return async () => void (await this.server.unsafe(`drop role ${before}`))
   }
 
+  /** It gets another name, and an empty one takes its place, with the same login. Answers its address for its owner. */
+  async goAside(): Promise<string> {
+    const aside = `${this.name}_before`
+    await this.server.unsafe(`select pg_terminate_backend(pid) from pg_stat_activity where datname = '${this.name}'`)
+    await this.server.unsafe(`alter database ${this.name} rename to ${aside}`)
+    await this.server.unsafe(`create database ${this.name}`)
+    return Object.assign(new URL(this.urls.owner), { pathname: `/${aside}` }).toString()
+  }
+
   async remove(): Promise<void> {
+    await this.server.unsafe(`drop database if exists ${this.name}_before with (force)`)
     await this.server.unsafe(`drop database if exists ${this.name} with (force)`)
     for (const login of [this.name, `${this.name}_2`]) await this.server.unsafe(`drop role if exists ${login}`)
     await this.server.close()
@@ -226,7 +245,17 @@ export class Installation {
   private ahead = 0
   private databaseClock!: Awaited<ReturnType<typeof movesDatabaseClock>>
 
-  private constructor(private readonly options: InstallationOptions) {}
+  /** What a new program and a command run from, where nothing else is said. Null: the sources of this folder. */
+  private from: Version | null
+
+  private constructor(private readonly options: InstallationOptions) {
+    this.from = options.from ?? null
+  }
+
+  /** From now on, new programs are of this version, and commands too. Null: of the sources of this folder. */
+  runsFrom(version: Version | null): void {
+    this.from = version
+  }
 
   get eventSecret(): string {
     return this.secrets.LOAD_EVENTS
@@ -314,7 +343,7 @@ export class Installation {
   }
 
   /** One more program on the same database. `env` and `from`: for this one alone. */
-  async addProgram(env: Record<string, string> = {}, from = this.options.from): Promise<Program> {
+  async addProgram(env: Record<string, string> = {}, from: Version | null = this.from): Promise<Program> {
     const { folder, options, places } = this
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
@@ -428,6 +457,13 @@ export class Installation {
     return file
   }
 
+  /** The same, while this process goes on. */
+  async backUpMeanwhile(): Promise<string> {
+    const file = join(this.folder, `copy-${crypto.randomUUID()}.dump`)
+    await copyToolMeanwhile('pg_dump', this.database.urls.owner, ['--format=custom', '--no-owner', `--file=${file}`])
+    return file
+  }
+
   /** Waits until the programs have left a mark after this moment. Only then they notice a copy that was made before it. */
   async nextMark(): Promise<void> {
     const beat = async () => Number((await this.owner<Array<{ beat: string }>>`select beat::text as beat from installation`)[0]?.beat ?? 0)
@@ -445,6 +481,24 @@ export class Installation {
     this.connect()
     // after a restore nobody is signed in any more
     await this.signInAgain()
+  }
+
+  /**
+   * Takes the database back to a copy, on a server that has room for both: the one of before stays beside it under another name. `look` gets its address, before
+   * the programs start. Answers the seconds without a program.
+   */
+  async bringBackBeside(file: string, look: (before: string) => Promise<void>): Promise<number> {
+    const from = performance.now()
+    await this.stopAll()
+    const before = await this.database.goAside()
+    const { owner } = this.database.urls
+    await copyToolMeanwhile('pg_restore', owner, ['--no-owner', '--exit-on-error', '--jobs=4', `--dbname=${this.databaseName}`, file])
+    rmSync(file)
+    await look(before)
+    for (const program of this.programs) await this.start(program)
+    this.connect()
+    await this.signInAgain()
+    return (performance.now() - from) / 1000
   }
 
   private async stopAll(): Promise<void> {
@@ -475,23 +529,23 @@ export class Installation {
   }
 
   /** Runs one command of the program with the settings of the installation, such as `record check`. `input`: what stands on its standard input. */
-  command(args: string[], from = this.options.from, input = ''): { status: number | null; said: string } {
+  command(args: string[], from: Version | null = this.from, input = ''): { status: number | null; said: string } {
     const { line: [first, ...rest], options } = this.commandLine(args, from)
     const { status, stdout, stderr } = spawnSync(first!, rest, { ...options, encoding: 'utf8', input })
     return { status, said: stdout + stderr }
   }
 
   /** The same, for a command that asks something of this process, such as a made-up Studio. */
-  async commandMeanwhile(args: string[], from = this.options.from): Promise<{ status: number; said: string }> {
-    const { line, options } = this.commandLine(args, from)
+  async commandMeanwhile(args: string[], from: Version | null = this.from, more: Record<string, string> = {}): Promise<{ status: number; said: string }> {
+    const { line, options } = this.commandLine(args, from, more)
     const child = Bun.spawn(line, { ...options, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
     const said = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
     return { status: await child.exited, said: said.join('') }
   }
 
-  private commandLine(args: string[], from: InstallationOptions['from']): { line: string[]; options: { cwd: string; env: Record<string, string> } } {
+  private commandLine(args: string[], from: Version | null, more: Record<string, string> = {}): { line: string[]; options: { cwd: string; env: Record<string, string> } } {
     const place = [...this.places.values()].at(-1)!
-    const env = this.environment(place)
+    const env = { ...this.environment(place), ...more }
     const line = from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]
     return { line: [...line, '--settings', place.settings], options: { cwd: place.folder, env } }
   }

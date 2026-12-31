@@ -1,6 +1,6 @@
 /** After a restore from a backup (SHP-2): the Runtime notices it, and lets no action leave that may have been done already. docs/agents/restore.md */
 export { checkRestored, isWhole, type RestoredArea, type RestoredOptions } from './check.ts'
-export { askDatabaseBefore, type AskedBefore, type DoneSince, dropDoneSince, findDoneSince, readDoneSince } from './done-since.ts'
+export { askDatabaseBefore, type AskedBefore, type Done, type DoneSince, dropDoneSince, findDoneSince, readDoneSince } from './done-since.ts'
 export { BEAT_EVERY_MS, type Beat, Installation, type InstallationDeps, type OtherRuns, SILENT_AFTER_MS } from './installation.ts'
 export { type Mark, markForACopy, readMark, whatMarkSays, writeMark } from './mark.ts'
 export { isNotOurs, OwnObjects } from './own-objects.ts'

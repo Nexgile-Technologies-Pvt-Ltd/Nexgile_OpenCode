@@ -7,6 +7,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { createRecordVerifier, signersOf } from '@nexgile/agent-runtime/record'
 import { type AreaRecovery, askDatabaseBefore, type AskedBefore, checkRestored, Installation, isWhole, openArea, recoveryOf, type RestoredArea } from '@nexgile/agent-runtime/recovery'
 import { listAreas, openStore, type RecoveryReason, type Store } from '@nexgile/agent-runtime/store'
+import { csvRow } from '@nexgile/agent-runtime/usage'
 import { reason as reasonField } from './http/fields.ts'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
@@ -15,7 +16,7 @@ import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
 
 export const RECOVERY_USAGE = `Usage: recovery check [--area <area>]      is everything there? Ask it before you start the Runtime on a restored database
-       recovery since --before <VARIABLE>    what was done outside after the backup. The database of before is still there, and this variable of the environment holds its address
+       recovery since --before <VARIABLE> [--list]   what was done outside after the backup. The database of before is still there, and this variable of the environment holds its address
        recovery status [--area <area>]
        recovery restored --back-to <time>   the database came back from a backup, and the object store too: no action leaves until each area is opened
        recovery open --area <area> --reason <what you compared> [--by <your name>]
@@ -24,19 +25,19 @@ Each takes --settings <file> too. A time looks like 2027-01-31T08:00:00Z.`
 const text = { type: 'string' } as const
 const OPTIONS = {
   check: { settings: text, area: text },
-  since: { settings: text, before: text },
+  since: { settings: text, before: text, list: { type: 'boolean' } },
   status: { settings: text, area: text },
   restored: { settings: text, 'back-to': text },
   open: { settings: text, area: text, reason: text, by: text },
 } as const
 
-export type RecoveryCommand = { settings?: string } & ({ what: 'check' | 'status'; area?: string } | { what: 'since'; before: string } | { what: 'restored'; backTo: Date } | { what: 'open'; area: string; reason: string; by: string })
+export type RecoveryCommand = { settings?: string } & ({ what: 'check' | 'status'; area?: string } | { what: 'since'; before: string; list: boolean } | { what: 'restored'; backTo: Date } | { what: 'open'; area: string; reason: string; by: string })
 
 /** Null: this is no such command, or it does not say clearly what it wants. */
 export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
   const [what, ...rest] = args
   if (what === undefined || !Object.hasOwn(OPTIONS, what)) return null
-  let values: { settings?: string; area?: string; reason?: string; by?: string; before?: string; 'back-to'?: string }
+  let values: { settings?: string; area?: string; reason?: string; by?: string; before?: string; list?: boolean; 'back-to'?: string }
   try {
     values = parseArgs({ args: rest, options: OPTIONS[what as keyof typeof OPTIONS], allowPositionals: false }).values as typeof values
   } catch {
@@ -47,7 +48,7 @@ export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
   const common = settings === undefined ? {} : { settings }
   if (what === 'check' || what === 'status') return { what, ...common, ...(area === undefined ? {} : { area }) }
   // the name of the variable, as for every other address with a password: what stands in a command stays in lists
-  if (what === 'since') return /^[A-Za-z_][A-Za-z0-9_]*$/.test(values.before ?? '') ? { what, before: values.before!, ...common } : null
+  if (what === 'since') return /^[A-Za-z_][A-Za-z0-9_]*$/.test(values.before ?? '') ? { what, before: values.before!, list: values.list === true, ...common } : null
   if (what === 'restored') {
     const backTo = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(values['back-to'] ?? '') ? new Date(values['back-to']!) : null
     return backTo === null || Number.isNaN(backTo.getTime()) || backTo.getTime() > Date.now() ? null : { what, backTo, ...common }
@@ -77,7 +78,7 @@ export async function recoveryCommand(command: RecoveryCommand, settings: Settin
         return code
       }
       case 'since':
-        return await since(store, settings, command.before, output, env)
+        return await since(store, settings, command, output, env)
       case 'status':
         for (const area of named === undefined ? areas : [named]) output.out(`${area}: ${describe(await recoveryOf({ store, installation }, area))}`)
         return 0
@@ -102,16 +103,20 @@ const NOT_ASKED = {
   still_runs: 'The Runtime of that database still works, or worked half a minute ago. Stop it first: what it does from now on would be missing.',
 } as const
 
-/** Asks the database of before, so that the operators find the list in the Console. */
-async function since(store: Store, { encryptionKeys: keys }: Settings, variable: string, { out, err }: Output, env: Environment): Promise<number> {
+const LIST = ['area', 'at', 'action', 'key', 'run', 'sure']
+
+/** Asks the database of before, so that the operators find the list in the Console. With `list`, all of it goes to the output as CSV, and the words to the one for errors. */
+async function since(store: Store, { encryptionKeys: keys }: Settings, { before: variable, list }: Extract<RecoveryCommand, { what: 'since' }>, { out, err }: Output, env: Environment): Promise<number> {
+  const say = list ? err : out
   const url = env[variable]
   if (!url) {
     err(`The environment has no ${variable}. Put the address of the database of before there, with a login that may read all of it.`)
     return 1
   }
+  const lines = [LIST]
   let asked: AskedBefore
   try {
-    asked = await askDatabaseBefore({ store, keys, now: systemClock.now(), url })
+    asked = await askDatabaseBefore({ store, keys, now: systemClock.now(), url, ...(list && { tell: (area, { at, action, key, runId, isSure }) => void lines.push([area, at, action, key, runId, isSure ? 'yes' : 'no']) }) })
   } catch (error) {
     // never its words: they may name the address with its password
     err(`The database at ${variable} does not answer as one of the Runtime: ${(error as { code?: string }).code ?? 'no answer'}.`)
@@ -121,14 +126,15 @@ async function since(store: Store, { encryptionKeys: keys }: Settings, variable:
     err(NOT_ASKED[asked.kind])
     return 1
   }
+  if (list) for (const line of lines) out(csvRow(line, 'comma').trimEnd())
   const { after, areas } = asked.done
   const found = Object.entries(areas)
-  if (found.length === 0) out(`Nothing was done outside after ${after}.`)
+  if (found.length === 0) say(`Nothing was done outside after ${after}.`)
   for (const [area, { count, actions }] of found) {
     const unsure = actions.filter(({ isSure }) => !isSure).length
-    out(`${area}: ${plural(count, 'action')} after ${after}.${count > actions.length ? ` The list has the first ${actions.length.toLocaleString('en')}.` : ''}${unsure === 0 ? '' : ` Of ${unsure} of ${count > actions.length ? 'these' : 'them'} nobody knows whether it happened.`}`)
+    say(`${area}: ${plural(count, 'action')} after ${after}.${count > actions.length ? ` The list in the Console has the first ${actions.length.toLocaleString('en')}.` : ''}${unsure === 0 ? '' : ` Of ${unsure} of ${count > actions.length ? 'these' : 'them'} nobody knows whether it happened.`}`)
   }
-  out('The operators of each area find the list in the Console, above its pages, until a week after the last area was opened.')
+  say('The operators of each area find the list in the Console, above its pages, until a week after the last area was opened.')
   return 0
 }
 

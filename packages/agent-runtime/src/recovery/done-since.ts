@@ -9,10 +9,18 @@ import { openSecret, sealSecret } from '../secrets/stored.ts'
 import { allOpenSince, type ObjectStore, readInstallation, type Store, waitsSince } from '../store/index.ts'
 import { SILENT_AFTER_MS } from './installation.ts'
 
+export interface Done {
+  at: string
+  action: string
+  key: string
+  runId: string
+  /** False: it left, and nobody knows whether it happened. */
+  isSure: boolean
+}
 export interface DoneSince {
   /** The moment that the database has now. */
   after: string
-  areas: Record<string, { count: number; actions: Array<{ at: string; action: string; key: string; runId: string; isSure: boolean }> }>
+  areas: Record<string, { count: number; actions: Done[] }>
 }
 
 /** Of one area, the oldest first. Whoever has more compares with the lists of the business systems. */
@@ -21,14 +29,37 @@ const MOST = 1_000
 /** Of the database of before, whose Runtime has stopped. `without`: areas that nobody asks for. */
 export async function findDoneSince(sql: SQL, after: Date, without: readonly string[] = []): Promise<DoneSince> {
   // one that failed did nothing. Of one without an answer nobody knows it
-  const found = await sql<Array<{ area: string; at: Date; action: string; key: string; runId: string; state: string; count: number }>>`
+  const found = await sql<Array<Row & { count: number }>>`
     select * from (
       select area_id as area, coalesce(ended_at, sent_at) as at, action, key, run_id as "runId", state, count(*) over (partition by area_id)::int as count, row_number() over (partition by area_id order by sent_at, id) as n
       from action_attempts where sent_at is not null and state in ('sent', 'done', 'unknown') and coalesce(ended_at, now()) > ${after} and area_id <> all(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))) as one
     where n <= ${MOST} order by area, n`
   const areas: DoneSince['areas'] = {}
-  for (const { area, at, action, key, runId, state, count } of found) (areas[area] ??= { count, actions: [] }).actions.push({ at: at.toISOString(), action, key, runId, isSure: state === 'done' })
+  for (const { count, ...row } of found) (areas[row.area] ??= { count, actions: [] }).actions.push(doneOf(row))
   return { after: after.toISOString(), areas }
+}
+
+interface Row {
+  area: string
+  at: Date
+  action: string
+  key: string
+  runId: string
+  state: string
+}
+const doneOf = ({ at, action, key, runId, state }: Row): Done => ({ at: at.toISOString(), action, key, runId, isSure: state === 'done' })
+
+const AT_ONCE = 5_000
+/** All of it, in the same order: for a list outside of the Runtime. In a transaction. */
+async function eachDoneSince(tx: SQL, after: Date, tell: (area: string, done: Done) => void): Promise<void> {
+  await tx.unsafe(`declare done_since no scroll cursor for
+    select area_id as area, coalesce(ended_at, sent_at) as at, action, key, run_id as "runId", state from action_attempts
+    where sent_at is not null and state in ('sent', 'done', 'unknown') and coalesce(ended_at, now()) > '${after.toISOString()}'::timestamptz order by area_id, sent_at, id`)
+  for (;;) {
+    const rows = (await tx.unsafe(`fetch ${AT_ONCE} from done_since`)) as Row[]
+    for (const row of rows) tell(row.area, doneOf(row))
+    if (rows.length < AT_ONCE) return
+  }
 }
 
 /** Beside the mark of the installation. It is that of the last restore, or of one before it. */
@@ -92,8 +123,8 @@ export type AskedBefore =
   /** What it does from now on would be missing. */
   | { kind: 'still_runs' }
 
-/** Asks the database of before, which lies beside this one, and keeps what it says for the operators. `url`: with a login that may read all of it. */
-export async function askDatabaseBefore({ store, keys, now, url }: { store: Store; keys: RuntimeKeys; now: Date; url: string }): Promise<AskedBefore> {
+/** Asks the database of before, which lies beside this one, and keeps what it says for the operators. `url`: with a login that may read all of it. `tell` hears every action, also those for which the list of the operators is too short. */
+export async function askDatabaseBefore({ store, keys, now, url, tell }: { store: Store; keys: RuntimeKeys; now: Date; url: string; tell?: (area: string, done: Done) => void }): Promise<AskedBefore> {
   const { own, backTo } = await store.asAdministrator(async (tx) => ({ own: await readInstallation(tx), backTo: await waitsSince(tx) }), 'recovery.since')
   if (own === null) return { kind: 'no_runtime' }
   const sql = new SQL(url, { max: 1, connectionTimeout: 10 })
@@ -108,6 +139,7 @@ export async function askDatabaseBefore({ store, keys, now, url }: { store: Stor
       if (now.getTime() - before.beatAt.getTime() < SILENT_AFTER_MS) return { kind: 'still_runs' }
       const done = await findDoneSince(tx, after)
       await keep({ objects: store.objects, keys }, done)
+      if (tell) await eachDoneSince(tx, after, tell)
       return { kind: 'kept', done }
     })
   } finally {

@@ -218,6 +218,9 @@ test('the database of before, beside the one that came back, is asked what was d
   })
   const LAST = 'The operators of each area find the list in the Console, above its pages, until a week after the last area was opened.'
   expect(await since()).toEqual({ code: 0, out: [expect.stringMatching(/^finance: 3 actions after \d{4}-.*Z\. Of 2 of them nobody knows whether it happened\.$/), LAST], err: [] })
+  // all of it as a table, for the lists of the business systems, and the words beside it
+  const list = await command('since', '--before', 'BEFORE', '--list')
+  expect(list).toEqual({ code: 0, out: ['area,at,action,key,run,sure', `finance,${at.toISOString()},book,claim-1,${runId},yes`, `finance,${at.toISOString()},book,claim-2,${runId},no`, `finance,${at.toISOString()},book,claim-3,${runId},no`], err: [expect.stringMatching(/^finance: 3 actions after /), LAST] })
   const kept = await Bun.file(join(t.folder, 'objects', 'installation', 'since.json')).text()
   expect(kept).not.toMatch(/claim-|book/)
   expect(Buffer.from((JSON.parse(kept) as { done: string }).done, 'base64').toString('latin1')).not.toContain('claim-')
