@@ -1,10 +1,11 @@
 # How large
 
-This page helps you to choose the size of an installation: how many programs of the Runtime, how many processors and how much memory they need, and how large the database gets. Every number was measured with the real program on a real PostgreSQL. None was computed from another one, and what we did not measure stands [at the end](#what-was-not-measured).
+This page helps you to choose the size of an installation: how many programs of the Runtime, how many processors and how much memory they need, and how large the database gets. Every number was measured with the real program on a real PostgreSQL. Only the two columns for [2,000 and 20,000 people](#for-100-2000-and-20000-people) are computed, and they say so. What we did not measure stands [at the end](#what-was-not-measured).
 
 - [Choose a size](#choose-a-size)
 - [What a case was](#what-a-case-was)
 - [Everything at once](#everything-at-once)
+- [For 100, 2,000 and 20,000 people](#for-100-2000-and-20000-people)
 - [What takes the time](#what-takes-the-time)
 - [The database](#the-database)
 - [How far away the database is](#how-far-away-the-database-is)
@@ -117,6 +118,31 @@ An installation does not only work on cases. For five minutes, all of this happe
 
 The same was done while things went wrong: at this size with the database away for a minute and a clock that was an hour ahead and then an hour behind, and smaller with a disk that was full for some seconds. Nothing was lost or done twice there either ([`everything-goes-wrong`](../../infra/load/README.md#the-agent-runtime)).
 
+## For 100, 2,000 and 20,000 people
+
+A Monday morning of a whole company, with every part of the area on: people look at pages, talk with agents and search, orders come in from another system and each begins a run, agents write reports, programs run in boxes, judges look at a sample, and large files arrive. We measured it with 100 and with 400 people. **The numbers for 2,000 and 20,000 people are computed from these two**: what an empty installation needs, and what each hundred people add. Take them for a first order of machines, and [measure](#measure-it-yourself) before you rely on them.
+
+| | 100 people | 400 people | 2,000 people | 20,000 people |
+| --- | ---: | ---: | ---: | ---: |
+| How we know | measured | measured | computed | computed |
+| Conversations at the same time | 15 | 60 | 300 | 3,000 |
+| Runs in an hour | 20,000 | 49,000 | 200,000 | 1,900,000 |
+| Processors for all programs of the Runtime | 1.6 | 1.9 | 3.3 | 19 |
+| Programs of the Runtime | 2 | 2 | 5 | 21 |
+| Processors for PostgreSQL | 0.5 | 0.9 | 3.5 | 32 |
+| Connections that PostgreSQL has to allow | 43 | 43 | 106 | 442 |
+| Most memory of one program | 606 MiB | 789 MiB | 1 GiB | 1 GiB |
+| What the database grows by in an hour of such a morning | 0.9 GiB | 1.6 GiB | 5.2 GiB | 46 GiB |
+| The first word of an agent, beside a quiet minute | 1.1 times | 1.6 times | | |
+| The slowest of the ten most used pages, for 95 of 100 | 0.2 s | 1.2 s | | |
+
+- **Give the Runtime processors, and then PostgreSQL.** A program of the Runtime works on one processor for the most part, and on a second one for files, for encryption and for the programs that write reports. So count one program for each processor of the table, and one more, which carries the work while another one is updated or has failed. We had two in both runs, so with 400 people each of them was full.
+- **Boxes, the object store and the search by meaning are not in these numbers.** They ran on the same machine: with 400 people, 4 programs in [boxes](sealed-box.md) at a time took up to 4 processors more when they were free. Give the boxes a machine of their own from about 1,000 people on.
+- **The database grows with the runs.** One run needs about 34 KB in it, with its record. How long it stays is your [setting](record.md#how-long-it-stays).
+- **One limit that all runs of an area share** is one row of the database, and each action that counts against it waits for the one before. That row took at most 1,100 actions a second with the database on the same machine, 247 with 1 ms on the way to it, and 82 with 5 ms. The 2,000 people of the table do 50 a second. With 20,000 people it is 500 a second: then give each action, or each group of agents, a [limit](package-format.md#actions) of its own.
+
+**On the way there, everything broke.** With 400 people we took away, in two hours and one after the other: a program of the Runtime, the database (which changed over to its standby), the object store, the index of the handbook, the service of the boxes, the model and the line to Studio, each twice, and the last ones two at a time. One program stood still, one clock was five minutes wrong, and an operator stopped the area. (The full disk of the database was tried in a smaller run of the same kind.) The Runtime was updated from the version before, went back, and was updated again. 102,000 runs were given. **None was lost, none was done twice**, and after each break all was as before in at most 110 seconds, most of the time within 40. At the end the database went back to a copy that was 44 minutes old, and the [list of what was done outside](restore.md) since then was whole.
+
 ## What takes the time
 
 - **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.
@@ -214,6 +240,8 @@ bun run load:run --scenario A5 --env local --scale 1
 bun run load:run --scenario A2 --env local --scale 1 --duration 168h
 # Everything at once. It needs the service of the sealed boxes
 bun run load:run --scenario A7 --env local --scale 1 --duration 300s
+# The Monday of a company with 400 people, with the breaks. It needs Docker, 12 GB of memory and 25 GB of disk
+bun run load:run --scenario A8 --env local --scale 0.2 --duration 2h
 ```
 
 What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).
@@ -222,7 +250,7 @@ Every Monday the first scenario runs in our own CI, at a fifth of its size. When
 
 ## How it was measured
 
-One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own.
+One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own. The [Monday of a company](#for-100-2000-and-20000-people) was measured on 31 December 2026 on a machine like the last one.
 
 | Result | Commit | File in [infra/load/results](../../infra/load/results) |
 | --- | --- | --- |
@@ -240,12 +268,15 @@ One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 
 | A slow business system | `1c765f3d4d` | `2026-12-25-A5-local-medium.json` |
 | A smaller database | `1c765f3d4d` | `2026-12-25-A6-local-medium.json` |
 | Everything at once, with one program and with two | `93467e1ea4` | `2026-12-29-A7-local-one-program.json`, `2026-12-29-A7-local-two-programs.json` |
+| The Monday of a company, with 100 people and with 400, five minutes each | `f57573892f`, `3ac821b669` (on `main`: `4ec1642d13`) | `2026-12-31-A8-local-100-people.json`, `2026-12-31-A8-local-400-people.json` |
+| The same with 400 people, for two hours with all breaks, two updates and the way back to a copy | `3ac821b669` (on `main`: `4ec1642d13`) | `2026-12-31-A8-local-400-people-two-hours.json`. It counts ten messages as open at the end that had ended while the model was silent, with "Try again" as the answer. The count was repaired after this run |
 
 Beside each `.json` is a `.log` of the same name. It has the command and the way to the highest rate, step by step.
 
 ## What was not measured
 
 - **More than two programs**, and a PostgreSQL with more than two processors. The machine had four.
+- **2,000 and 20,000 people.** Those numbers are computed from 100 and 400 people. The machine had four processors, and 20,000 people need many.
 - **A real network between the programs and the database.** For [the distances](#how-far-away-the-database-is), a piece between the two held each answer back for the time that it says. It lost nothing and was never full.
 - **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
 - **Real models and real business systems.** The made-up ones answer after a fixed time.
