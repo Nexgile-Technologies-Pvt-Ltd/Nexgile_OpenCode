@@ -136,6 +136,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const ready = SAMPLE_PAYLOADS['specs.recovery_run.areas_ready']
   one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 1, questions: 1, name: 'src/billing' }, ctx)
   one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 2, questions: 0, name: 'src/billing' }, { ...ctx, detail: 'minimal' })
+  // WHL-3: families of features, by name and by number
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 6, questions: 0, name: 'Find a plant', way: 'tree' }, ctx)
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 6, questions: 0, name: 'Find a plant', way: 'tree' }, { ...ctx, detail: 'minimal' })
+  one('specs.recovery_run.areas_ready', { ...ready, way: 'tree' }, ctx)
   for (const reason of RECOVERY_PAUSES) one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], reason }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)

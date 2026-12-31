@@ -1142,15 +1142,17 @@ const recoveryBody = (data: { projectKey: string; runId: string }, ctx: RenderCo
   reason: reason(ctx),
 })
 
-/** Areas that have documents to look at or questions to answer. */
+/** Areas that have documents to look at or questions to answer; of a run along a tree, the pages of families of features. */
 function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_ready'>, ctx: RenderContext): EmailBody {
-  const subject: Msg = data.name === null || ctx.detail !== 'full' ? { key: `${P}.specs.recovery_run.areas_ready.subject`, params: { projectKey: data.projectKey, count: data.areas } } : { key: `${P}.specs.recovery_run.areas_ready.one.subject`, params: { projectKey: data.projectKey, name: data.name } }
+  const key = `${P}.specs.recovery_run.areas_ready`
+  const own = data.way === 'tree' ? `${key}.tree` : key
+  const isNamed = data.name !== null && ctx.detail === 'full'
   return {
-    ...recoveryBody(data, ctx, subject),
+    ...recoveryBody(data, ctx, isNamed ? { key: `${own}.one.subject`, params: { projectKey: data.projectKey, name: data.name! } } : { key: `${own}.subject`, params: { projectKey: data.projectKey, count: data.areas } }),
     paragraphs: [
-      ...(data.documents > 0 ? [{ key: `${P}.specs.recovery_run.areas_ready.documents`, params: { count: data.documents } }] : []),
-      ...(data.questions > 0 ? [{ key: `${P}.specs.recovery_run.areas_ready.questions`, params: { count: data.questions } }] : []),
-      { key: `${P}.specs.recovery_run.areas_ready.body` },
+      ...(data.documents > 0 ? [{ key: `${key}.documents`, params: { count: data.documents } }] : []),
+      ...(data.questions > 0 ? [{ key: `${key}.questions`, params: { count: data.questions } }] : []),
+      { key: `${own}.body` },
     ],
   }
 }

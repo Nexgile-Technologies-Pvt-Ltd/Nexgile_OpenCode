@@ -251,7 +251,7 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type === 'specs.recovery_run.paused') return typeof reason === 'string' && Object.hasOwn(RECOVERY_PAUSE_KEYS, reason) ? { key: RECOVERY_PAUSE_KEYS[reason]!, values: {} } : null
   if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
   if (typeof documents !== 'number') return null
-  if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
+  if (type === 'specs.recovery_run.areas_ready') return typeof questions === 'number' && questions > 0 ? { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions } } : { key: 'web.notifications.inbox.recoveryToRead', values: { count: documents } }
   if (type !== 'specs.recovery_run.ended') return null
   // WHL-5: how many things of its report a person has to decide
   const { differs, nobody } = (payload.report ?? {}) as { differs?: unknown; nobody?: unknown }

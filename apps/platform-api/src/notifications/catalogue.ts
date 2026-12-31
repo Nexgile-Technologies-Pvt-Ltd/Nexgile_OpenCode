@@ -186,8 +186,8 @@ const RecoveryRunRef = z.strictObject({
 })
 const Many = z.number().int().min(0).max(1_000_000)
 const Money = z.number().min(0).max(1_000_000)
-/** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. */
-export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
+/** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. `way` (WHL-3): the areas are families of features of one tree. */
+export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable(), way: z.literal('tree').optional() })
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
 /** WHL-5: what the report of a run has: pages with their requirements and criteria, and what a person has to decide (`differs`: documents and code do not agree; `nobody`: nobody could say). */
