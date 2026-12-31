@@ -396,7 +396,7 @@
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.4rem; }
 .spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li > .spec-suggest-block .spec-comment-marker { inset-inline-start: -2.9rem; }
 /* LNK-3: a criterion with a number of its own is the box that holds the marker, and its number stands beside it: the marker is left of that */
-.spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li.spec-numbered .spec-comment-marker { inset-inline-start: -4.5rem; }
+.spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li.spec-numbered .spec-comment-marker { inset-inline-start: -4.25rem; }
 /* A cell has half a rem beside its text: the mark is narrower there, so that it does not stand on the first letter */
 .spec-editor :is(td, th) .spec-comment-marker { inset-inline-start: -0.2rem; }
 .spec-editor :is(td, th) .spec-comment-marker::before { inset-inline: 0.25rem 0.8rem; }
