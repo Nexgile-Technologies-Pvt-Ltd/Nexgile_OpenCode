@@ -1,7 +1,7 @@
 /**
  * `DockerVolumeSnapshots` (OPS-11 step 2): workspace volume snapshots on the local Docker daemon, so OPS-06's scheduler
- * and restore tools run against the local stack. Development and test only, like `DockerRunnerProvider`: a snapshot is
- * a tar file on the developer's disk, not encrypted with an environment key.
+ * and restore tools run against the local stack. For development, tests, and a machine that a customer connected (MCH-9), like
+ * `DockerRunnerProvider`: a snapshot is a tar file on that machine's disk, not encrypted with an environment key.
  *
  * - A snapshot is `<root>/<region>/<id>.tar` (the volume's files, numeric owners kept) plus `<id>.json` (its
  *   `SnapshotRef`, tags, size and SHA-256). Folders are 0700 and files 0600. `root` defaults to `infra/.data/snapshots`
@@ -78,6 +78,8 @@ export interface DockerVolumeSnapshotsOptions {
   helperImage: string
   root?: string
   region?: string
+  /** On the volumes that it makes (MCH-9). */
+  labels?: Readonly<Record<string, string>>
   exec?: DockerExec
   stream?: DockerStream
   now?: () => Date
@@ -145,7 +147,7 @@ export class DockerVolumeSnapshots implements VolumeSnapshots {
       const orgId = found.tags['nexgile:org-id'] ?? ''
       // The provider's own volume (an overlay with nosuid,nodev, RUN-09), so a restored workspace starts like a new one.
       try {
-        await ensureWorkspaceVolume(this.exec, { orgId, workspaceId: target.workspaceId, labels: { 'nexgile.restored-from': found.id } })
+        await ensureWorkspaceVolume(this.exec, { orgId, workspaceId: target.workspaceId, labels: { ...this.o.labels, 'nexgile.restored-from': found.id } })
       } catch (err) {
         throw new SnapshotError('failed', `could not create the target volume: ${err instanceof Error ? err.message : String(err)}`)
       }

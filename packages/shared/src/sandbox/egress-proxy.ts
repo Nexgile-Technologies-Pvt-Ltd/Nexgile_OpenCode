@@ -26,6 +26,8 @@
  * request is relayed over that stream (`http-relay.ts`), a CONNECT piped through it. MCH-12's systems of the company's
  * network are such a route too (`systems.ts`): one that is not open for the workspace goes the ordinary way instead,
  * with a sentence for the person when that way is refused (`EgressPortRouteOther`, `NOTE_HEADER`).
+ *
+ * MCH-9: on a customer's own machine the gateway uses `checkedUpstream`, the proxy of that company.
  */
 
 import http from 'http';
@@ -40,9 +42,9 @@ export interface EgressDecision {
   port: number;
   allowed: boolean;
   /**
-   * Why it was refused: `unauthorized` (`authorize` said no), `not_allowed` (isAllowed said no), `limit`
-   * (over `limits`), `unresolved` (the name has no address), or the reason `checkAddress` gave. Absent
-   * when allowed.
+   * Why it was refused: `unauthorized` (`authorize` said no), `not_allowed` or a reason of its own (isAllowed
+   * said no), `limit` (over `limits`), `unresolved` (the name has no address), or the reason `checkAddress`
+   * gave. Absent when allowed.
    */
   reason?: string;
   /** The address the proxy checked and connects to (only with `checkAddress`). */
@@ -91,15 +93,25 @@ export interface EgressProxyOptions {
    * first: a refused client gets 407 and its request is not looked at further (no name is resolved).
    */
   authorize?(req: http.IncomingMessage): boolean;
-  /** Whether a connection to host:port may go out. `req`: the client's request, which says who asks (its `Proxy-Authorization`). */
-  isAllowed(host: string, port: number, req: http.IncomingMessage): boolean;
+  /**
+   * Whether a connection to host:port may go out: false refuses it as `not_allowed`, a text for that reason. `req`: the
+   * client's request, which says who asks (its `Proxy-Authorization`).
+   */
+  isAllowed(host: string, port: number, req: http.IncomingMessage): boolean | string;
   /**
    * When set, the proxy resolves an allowed name itself (`lookup`) and calls this for every address:
    * the reason to refuse it, or null. One refused address refuses the connection, and the proxy then
    * connects to an address it checked, never resolving again, so the name cannot change its answer in
-   * between. No upstream proxy is used then.
+   * between. No upstream proxy is used then, but for `checkedUpstream`.
    */
   checkAddress?(address: string, host: string, port: number): string | null;
+  /**
+   * MCH-9: with `checkAddress`, the proxy of a company through which every host is reached that `noProxy` does not name. A
+   * name that has an address here is checked as ever. One that has none is for the company's proxy to resolve: in such a
+   * network often nobody else knows the names of the internet. `isNear`: an address of the company's own network, which is
+   * reached without its proxy.
+   */
+  checkedUpstream?: { url: string; noProxy: string | null; isNear(address: string): boolean };
   /** Name resolution for `checkAddress`. Default: the system resolver (getaddrinfo), every address. */
   lookup?(host: string): Promise<Array<{ address: string; family: number }>>;
   limits?: EgressLimits;
@@ -201,6 +213,7 @@ function refusalBody(host: string, reason: string, note?: string | null): string
   if (reason === 'not_allowed') return BLOCKED_BODY;
   if (reason === 'limit') return LIMIT_BODY;
   if (reason === 'unresolved') return `${host} could not be resolved.\n`;
+  if (reason === 'machine_list') return `Blocked by the network list of this machine: its administrator does not allow ${host}.\n`;
   return `Blocked by the Nexgile network policy: ${host} resolves to an address that may not be reached (${reason}).\n`;
 }
 
@@ -405,13 +418,14 @@ type Admission =
 
 export async function startEgressProxy(listen: EgressListen, options: EgressProxyOptions): Promise<EgressProxy> {
   const checking = typeof options.checkAddress === 'function';
-  const upstream = checking ? null : parseUpstream(options.upstream !== undefined
+  const { checkedUpstream } = options;
+  const upstream = checking ? parseUpstream(checkedUpstream?.url) : parseUpstream(options.upstream !== undefined
     ? options.upstream
     : process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy);
-  const httpUpstream = checking ? null : options.upstream !== undefined
+  const httpUpstream = checking || options.upstream !== undefined
     ? upstream
     : parseUpstream(process.env.HTTP_PROXY || process.env.http_proxy) ?? upstream;
-  const noProxy = options.noProxy !== undefined ? options.noProxy : (process.env.NO_PROXY || process.env.no_proxy);
+  const noProxy = checking ? checkedUpstream?.noProxy : options.noProxy !== undefined ? options.noProxy : (process.env.NO_PROXY || process.env.no_proxy);
   const sockets = new Set<Duplex>();
   const limits = options.limits ?? {};
   const now = limits.now ?? Date.now;
@@ -443,11 +457,13 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       return false;
     }
   };
-  const allowedByList = (host: string, port: number, req: http.IncomingMessage): boolean => {
+  /** The reason to refuse it, or null. */
+  const refusedByList = (host: string, port: number, req: http.IncomingMessage): string | null => {
     try {
-      return options.isAllowed(host, port, req);
+      const answer = options.isAllowed(host, port, req);
+      return answer === true ? null : answer || 'not_allowed';
     } catch {
-      return false;
+      return 'not_allowed';
     }
   };
 
@@ -457,7 +473,8 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       report({ host, port, allowed: false, reason, kind, ...(address ? { address } : {}) });
       return { ok: false, reason };
     };
-    if (!routed && !allowedByList(host, port, req)) return refuse('not_allowed');
+    const refused = routed ? null : refusedByList(host, port, req);
+    if (refused) return refuse(refused);
     const at = now();
     while (recent.length && recent[0]! <= at - 1000) recent.shift();
     if ((limits.maxOpen !== undefined && totals.open >= limits.maxOpen)
@@ -487,7 +504,8 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       found = [];
     }
     const addresses = [...new Set(found.map(entry => entry.address))];
-    if (!addresses.length) {
+    const goesUpstream = upstreamFor(host) !== null && !(addresses.length && addresses.every(address => checkedUpstream!.isNear(address)));
+    if (!addresses.length && !goesUpstream) {
       release();
       return refuse('unresolved');
     }
@@ -503,8 +521,8 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         return refuse(reason, address);
       }
     }
-    report({ host, port, allowed: true, kind, address: addresses[0]! });
-    return { ok: true, addresses, release };
+    report({ host, port, allowed: true, kind, ...(goesUpstream ? {} : { address: addresses[0]! }) });
+    return { ok: true, addresses: goesUpstream ? null : addresses, release };
   };
 
   /** RUN-17: whether the route takes host:port (a throw: it does not). */
@@ -565,7 +583,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       delete headers['proxy-authorization'];
       // With checkAddress: the Host header names the host that was checked, so a request cannot reach another
       // site served from the same address (a CDN) by naming it in Host
-      if (admission.addresses) headers.host = target.host;
+      if (checking) headers.host = target.host;
       if (via?.auth) headers['proxy-authorization'] = via.auth;
       const forward = http.request({
         // With checkAddress: the address that was checked (the Host header is the checked host, above)

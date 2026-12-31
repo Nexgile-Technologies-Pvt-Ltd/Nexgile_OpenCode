@@ -187,18 +187,30 @@ export interface DockerExecResult {
   stderr: string
 }
 
+/**
+ * MCH-9: what is different on a machine that a customer connected (apps/own-machine/src/machine.ts), where this provider runs in every
+ * environment: its own gateway in place of the registered one, and a runner with a certificate for its port.
+ */
+export interface DockerOnMachine {
+  egress: DockerEgress
+  /** On all that it makes. Nothing without them is listed: other containers on the machine are the customer's. */
+  labels: Readonly<Record<string, string>>
+  /** What a runner gets beside its token (`files`, in the same folder), variables, and arguments of the machine's own. */
+  beside(spec: RunnerSpec): { files: Readonly<Record<string, string>>; env: Readonly<Record<string, string>>; args: readonly string[] }
+}
+
 /** Runs `docker <args>`; never a shell. Tests pass a recording one. */
 export type DockerExec = (args: readonly string[], opts?: { timeoutMs?: number }) => Promise<DockerExecResult>
 
-/** An exec that runs `binary` (default `docker` on PATH; DOCKER_HOST and DOCKER_CONTEXT apply as for the CLI). */
-export function createDockerExec(binary = 'docker'): DockerExec {
-  return (args, opts) => runDocker(binary, args, opts)
+/** An exec that runs `binary` (default `docker` on PATH; DOCKER_HOST and DOCKER_CONTEXT apply as for the CLI). `env`: beside the environment of this process. */
+export function createDockerExec(binary = 'docker', env?: Readonly<Record<string, string>>): DockerExec {
+  return (args, opts) => runDocker(binary, args, opts, env)
 }
 
-async function runDocker(binary: string, args: readonly string[], opts: { timeoutMs?: number } = {}): Promise<DockerExecResult> {
+async function runDocker(binary: string, args: readonly string[], opts: { timeoutMs?: number } = {}, env?: Readonly<Record<string, string>>): Promise<DockerExecResult> {
   let proc: ReturnType<typeof Bun.spawn>
   try {
-    proc = Bun.spawn([binary, ...args], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+    proc = Bun.spawn([binary, ...args], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', ...(env && { env: { ...process.env, ...env } }) })
   } catch (err) {
     return { code: 127, stdout: '', stderr: `docker CLI could not be started: ${err instanceof Error ? err.message : String(err)}` }
   }
@@ -325,8 +337,10 @@ export interface DockerCreateInputs {
   devGhCaFile: string | null
   /** RUN-19: the fake GitLab's certificate on the host, when the development variables apply (absolute). */
   devGitLabCaFile?: string | null
-  /** `process.platform` of the host; Linux gets `--add-host=host.docker.internal:host-gateway`. */
-  hostPlatform: NodeJS.Platform
+  /** `process.platform` of the host; Linux gets `--add-host=host.docker.internal:host-gateway`. Null: the runner gets no name for the host. */
+  hostPlatform: NodeJS.Platform | null
+  /** MCH-9: `DockerOnMachine.beside`'s arguments. */
+  extraArgs?: readonly string[]
   /** The egress gateway's proxy variables (RUN-09). */
   extraEnv?: Record<string, string>
   /**
@@ -419,6 +433,7 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
   args.push('--mount', `type=volume,source=${volumeName(spec.workspaceId)},target=${spec.volume.mountPath}`)
   args.push('--mount', `type=bind,source=${inputs.bootstrapFolder},target=${BOOTSTRAP_MOUNT},readonly`)
   if (inputs.devGhCaFile) args.push('--mount', `type=bind,source=${inputs.devGhCaFile},target=${DEV_GH_CA_TARGET},readonly`)
+  if (inputs.extraArgs) args.push(...inputs.extraArgs)
   if (inputs.devGitLabCaFile) args.push('--mount', `type=bind,source=${inputs.devGitLabCaFile},target=${DEV_GITLAB_CA_TARGET},readonly`)
   if (spec.security.profile === 'none') for (const t of RUNNER_TMPFS) args.push('--tmpfs', t)
   else args.push(...spec.security.dockerArgs)
@@ -628,6 +643,8 @@ export interface DockerRunnerProviderOptions {
   exec?: DockerExec
   /** Default `process.platform`. */
   hostPlatform?: NodeJS.Platform
+  /** MCH-9: on a customer's own machine. */
+  onMachine?: DockerOnMachine
 }
 
 export class DockerRunnerProvider implements RunnerProvider {
@@ -643,7 +660,7 @@ export class DockerRunnerProvider implements RunnerProvider {
   private caMissingLogged = false
 
   constructor(private readonly o: DockerRunnerProviderOptions) {
-    if (o.env === 'staging' || o.env === 'production') throw new Error(`the Docker runner provider is for development and test only, not ${o.env}`)
+    if (!o.onMachine && (o.env === 'staging' || o.env === 'production')) throw new Error(`the Docker runner provider is for development and test only, not ${o.env}`)
     if (!REF.test(o.network)) throw new TypeError('docker provider: RUNNER_DOCKER_NETWORK is not a Docker network name')
     for (const [name, p] of [
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', o.bootstrapDir],
@@ -665,6 +682,20 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   reachableFromRunner(url: string): string {
     return dockerReachable(url)
+  }
+
+  private get egress(): DockerEgress | null {
+    return this.o.onMachine?.egress ?? registeredEgress
+  }
+
+  /** `--filter` for what this provider made. */
+  private mine(label: string): string[] {
+    return [label, ...Object.entries(this.o.onMachine?.labels ?? {}).map(([k, v]) => `${k}=${v}`)].flatMap((l) => ['--filter', `label=${l}`])
+  }
+
+  private volumeOf(spec: RunnerSpec): Promise<{ volumeRef: string }> {
+    const labels = this.o.onMachine?.labels
+    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(labels && { labels }), ...(spec.volume.from && { from: { copyRef: spec.volume.from.copyRef, image: spec.image } }) })
   }
 
   /** Runs docker; a non-zero exit throws `DockerError` unless its kind is in `ok`. */
@@ -709,15 +740,17 @@ export class DockerRunnerProvider implements RunnerProvider {
   }
 
   /** Writes the token file: parent 0700, folder 0755, file 0644 (uid 10001 in the container reads it). */
-  private writeBootstrap(spec: RunnerSpec): string {
+  private writeBootstrap(spec: RunnerSpec, beside: Readonly<Record<string, string>> = {}): string {
     mkdirSync(this.o.bootstrapDir, { recursive: true, mode: 0o700 })
     chmodSync(this.o.bootstrapDir, 0o700)
     const folder = this.bootstrapFolder(spec.runnerInstanceId)
     mkdirSync(folder, { recursive: true, mode: 0o755 })
     chmodSync(folder, 0o755)
-    const file = join(folder, BOOTSTRAP_FILE_NAME)
-    writeFileSync(file, spec.bootstrapToken, { mode: 0o644 })
-    chmodSync(file, 0o644)
+    for (const [name, text] of Object.entries({ ...beside, [BOOTSTRAP_FILE_NAME]: spec.bootstrapToken })) {
+      const file = join(folder, name)
+      writeFileSync(file, text, { mode: 0o644 })
+      chmodSync(file, 0o644)
+    }
     return folder
   }
 
@@ -742,18 +775,18 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
     checkSpec(spec)
-    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: { copyRef: spec.volume.from.copyRef, image: spec.image } }) })
+    return this.volumeOf(spec)
   }
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     checkSpec(spec)
     // First: Docker would make a missing volume plain, and a plain one is never mounted (wake comes here too).
-    await ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: { copyRef: spec.volume.from.copyRef, image: spec.image } }) })
+    await this.volumeOf(spec)
     const name = containerName(spec.runnerInstanceId)
     let network = this.o.network
     let extraEnv: Record<string, string> = {}
     const devGhCaFile = this.devGhCa()
-    const egress = registeredEgress
+    const { egress } = this
     if (egress) {
       const started = await egress.start({
         workspaceId: spec.workspaceId,
@@ -769,7 +802,18 @@ export class DockerRunnerProvider implements RunnerProvider {
     } else {
       await this.ensureNetwork()
     }
-    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile, devGitLabCaFile: this.devGitLabCa(), hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
+    const beside = this.o.onMachine?.beside(spec)
+    const args = dockerCreateArgs(spec, {
+      network,
+      bootstrapFolder: this.writeBootstrap(spec, beside?.files),
+      devGhCaFile,
+      devGitLabCaFile: this.devGitLabCa(),
+      // the machine of a customer has no name in a workspace
+      hostPlatform: this.o.onMachine && this.o.env !== 'development' ? null : this.hostPlatform,
+      extraEnv: { ...extraEnv, ...beside?.env },
+      ...(beside && { extraArgs: beside.args }),
+      viaEgress: egress !== null,
+    })
     try {
       await this.run(args, { ok: ['conflict'] })
     } catch (err) {
@@ -814,7 +858,7 @@ export class DockerRunnerProvider implements RunnerProvider {
   }
 
   async delete(providerRef: string): Promise<void> {
-    const egress = registeredEgress
+    const { egress } = this
     let workspaceId: string | null = null
     if (egress && REF.test(providerRef)) {
       const r = await this.run(['container', 'inspect', '--format', '{{index .Config.Labels "nexgile.workspace"}}', providerRef], { ok: ['not_found'] })
@@ -835,7 +879,7 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   async status(providerRef: string): Promise<RunnerStatus> {
     if (!REF.test(providerRef)) return { phase: 'absent' }
-    const egress = registeredEgress
+    const { egress } = this
     // Behind the egress gateway the runner publishes nothing; its workspace label says whose gateway to ask.
     const format = egress ? '{{json .State}}\t{{json .NetworkSettings.Ports}}\t{{index .Config.Labels "nexgile.workspace"}}' : '{{json .State}}\t{{json .NetworkSettings.Ports}}'
     const r = await this.run(['container', 'inspect', '--format', format, providerRef], { ok: ['not_found'], timeoutMs: 15_000 })
@@ -853,13 +897,13 @@ export class DockerRunnerProvider implements RunnerProvider {
     const workspaceId = workspaceLabel?.trim() ?? ''
     if (egress && status.phase === 'running' && ID.test(workspaceId)) {
       const published = await egress.ports(workspaceId)
-      if (published) status.endpoint = { rpcUrl: `ws://127.0.0.1:${published.rpc}`, healthUrl: `http://127.0.0.1:${published.health}/health` }
+      if (published) status.endpoint = { rpcUrl: `${this.o.onMachine ? 'wss' : 'ws'}://127.0.0.1:${published.rpc}`, healthUrl: `http://127.0.0.1:${published.health}/health` }
     }
     return status
   }
 
   async listManaged(): Promise<ManagedRunner[]> {
-    const r = await this.run(['container', 'ls', '--all', '--no-trunc', '--filter', 'label=nexgile.managed=1', '--format', '{{.Names}}\t{{.Label "nexgile.workspace"}}\t{{.Label "nexgile.instance"}}'], { timeoutMs: 30_000 })
+    const r = await this.run(['container', 'ls', '--all', '--no-trunc', ...this.mine('nexgile.managed=1'), '--format', '{{.Names}}\t{{.Label "nexgile.workspace"}}\t{{.Label "nexgile.instance"}}'], { timeoutMs: 30_000 })
     const out: ManagedRunner[] = []
     for (const line of r.stdout.split('\n')) {
       const [name, workspaceId, runnerInstanceId] = line.trim().split('\t')
@@ -876,8 +920,8 @@ export class DockerRunnerProvider implements RunnerProvider {
    */
   async listWorkspaceResources(): Promise<string[]> {
     const format = `{{.Label "${EGRESS_LABEL}"}}`
-    const containers = await this.run(['container', 'ls', '--all', '--filter', `label=${EGRESS_LABEL}`, '--format', format], { timeoutMs: 30_000 })
-    const networks = await this.run(['network', 'ls', '--filter', `label=${EGRESS_LABEL}`, '--format', format], { timeoutMs: 30_000 })
+    const containers = await this.run(['container', 'ls', '--all', ...this.mine(EGRESS_LABEL), '--format', format], { timeoutMs: 30_000 })
+    const networks = await this.run(['network', 'ls', ...this.mine(EGRESS_LABEL), '--format', format], { timeoutMs: 30_000 })
     const ids = new Set<string>()
     for (const line of `${containers.stdout}\n${networks.stdout}`.split('\n')) {
       const id = line.trim()
@@ -889,7 +933,7 @@ export class DockerRunnerProvider implements RunnerProvider {
   /** The workspace's egress gateway and its network (RUN-09's `stop` when registered); never the volume. */
   async deleteWorkspaceResources(workspaceId: string): Promise<void> {
     if (!ID.test(workspaceId)) return
-    const egress = registeredEgress
+    const { egress } = this
     if (egress) {
       await egress.stop(workspaceId)
       return

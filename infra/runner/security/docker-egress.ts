@@ -22,6 +22,10 @@
  * The gateway's own variables (`gatewayEnv`) and the runner's proxy variables (`runnerProxyEnv`) are the same for
  * every host that runs the gateway: platform-api's Kubernetes binding (OPS-11 M2, `kubernetes-host.ts`) loads this
  * file from RUNNER_DOCKER_SECURITY_DIR for them and its command, port and folder, and starts the gateway as a pod.
+ *
+ * On a machine that a customer connected (MCH-9, `onMachine`; apps/own-machine) the same gateway runs in every environment. The runner's way
+ * to the platform there is no address on the network: the gateway is `platform.machine.internal` too, and leads that port to a Unix socket
+ * of the program on the machine, which passes it through its one connection.
  */
 export interface WorkspaceEgress {
   /** The internal network to start the runner on: `dockerRunArgs({ seccompFile, network })` */
@@ -55,7 +59,22 @@ export interface StartWorkspaceEgressOptions {
   publish?: { runnerHost: string; ports: Array<{ hostPort: number; runnerPort: number }>; bindAddress?: string }
   /** How long to wait for the gateway to listen (default 30 s) */
   readyTimeoutMs?: number
+  /** MCH-9: on a machine that a customer connected; every environment then, and `platformUrl` is the name that leads to `door` */
+  onMachine?: EgressOnMachine
 }
+
+export interface EgressOnMachine {
+  /** On the gateway and its network, beside the workspace's label */
+  labels: Readonly<Record<string, string>>
+  /** The folder on this machine with `platform.sock`, the workspace's door to the platform */
+  door: string
+  /** What the machine's administrator says (`NEXGILE_EGRESS_MACHINE_ONLY`, `_NETWORKS`, `NEXGILE_EGRESS_UPSTREAM`, `_DIRECT`) */
+  env: ReadonlyArray<[string, string]>
+}
+
+/** Where the gateway finds the folder of `EgressOnMachine.door`, and the socket in it */
+export const DOOR_FOLDER = '/run/nexgile-platform'
+export const DOOR_SOCKET = 'platform.sock'
 
 export const GATEWAY_PREFIX = 'nexgile-egress-'
 export const GATEWAY_PORT = 3128
@@ -102,16 +121,16 @@ export class DockerEgressError extends Error {
 
 interface Run { code: number; out: string; err: string }
 
-async function docker(args: string[], timeoutMs = 60_000): Promise<Run> {
-  const child = Bun.spawn(['docker', ...args], { stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+async function docker(args: string[], { timeoutMs = 60_000, env = {} }: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<Run> {
+  const child = Bun.spawn(['docker', ...args], { stdout: 'pipe', stderr: 'pipe', stdin: 'ignore', env: { ...process.env, ...env } })
   const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   clearTimeout(timer)
   return { code, out: out.trim(), err: err.trim() }
 }
 
-async function mustDocker(args: string[], what: string): Promise<string> {
-  const result = await docker(args)
+async function mustDocker(args: string[], what: string, env: Record<string, string> = {}): Promise<string> {
+  const result = await docker(args, { env })
   if (result.code !== 0) throw new DockerEgressError(`${what}: ${result.err || result.out || `docker exited with ${result.code}`}`)
   return result.out
 }
@@ -253,29 +272,32 @@ async function waitListening(name: string, since: string, timeoutMs: number): Pr
 }
 
 /** The gateway's own variables: a gateway is reused only when each has the value it would be created with */
-const GATEWAY_ENV_KEYS = ['NEXGILE_ENV', 'NEXGILE_EGRESS_ALLOWED_DOMAINS', 'NEXGILE_EGRESS_WORKSPACE_ID', 'NEXGILE_EGRESS_PORT', 'NEXGILE_EGRESS_PRIVATE_ALLOW', 'NEXGILE_EGRESS_RELAYS'] as const
+const GATEWAY_ENV_KEYS = ['NEXGILE_ENV', 'NEXGILE_EGRESS_ALLOWED_DOMAINS', 'NEXGILE_EGRESS_WORKSPACE_ID', 'NEXGILE_EGRESS_PORT', 'NEXGILE_EGRESS_PRIVATE_ALLOW', 'NEXGILE_EGRESS_RELAYS', 'NEXGILE_EGRESS_MACHINE_ONLY', 'NEXGILE_EGRESS_MACHINE_NETWORKS', 'NEXGILE_EGRESS_UPSTREAM', 'NEXGILE_EGRESS_UPSTREAM_DIRECT'] as const
 
 /**
  * Whether the existing gateway `name` was made from `image` (the image it runs is the one the name points at now),
- * with these variables and these published ports; false when it cannot be read.
+ * with these variables, these published ports and this door; false when it cannot be read.
  */
-async function gatewayMatches(name: string, image: string, env: Array<[string, string]>, published: Array<{ hostPort: number; runnerPort: number }>, bind: string, dns: string | null): Promise<boolean> {
-  const inspected = await docker(['container', 'inspect', '--format', '{{.Image}}\t{{json .Config.Env}}\t{{json .HostConfig.PortBindings}}\t{{json .HostConfig.Dns}}', name])
+async function gatewayMatches(name: string, image: string, env: Array<[string, string]>, published: Array<{ hostPort: number; runnerPort: number }>, bind: string, dns: string | null, door: string | null): Promise<boolean> {
+  const inspected = await docker(['container', 'inspect', '--format', '{{.Image}}\t{{json .Config.Env}}\t{{json .HostConfig.PortBindings}}\t{{json .HostConfig.Dns}}\t{{json .HostConfig.Mounts}}', name])
   const wanted = await docker(['image', 'inspect', '--format', '{{.Id}}', image])
   if (inspected.code !== 0 || wanted.code !== 0) return false
-  const [imageId, envJson, bindingsJson, dnsJson] = inspected.out.split('\t')
+  const [imageId, envJson, bindingsJson, dnsJson, mountsJson] = inspected.out.split('\t')
   if (imageId !== wanted.out) return false
   let actualEnv: string[]
   let bindings: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> | null
   let actualDns: string[]
+  let doors: string[]
   try {
     actualEnv = (JSON.parse(envJson ?? '[]') as string[] | null) ?? []
     bindings = JSON.parse(bindingsJson ?? 'null') as typeof bindings
     actualDns = (JSON.parse(dnsJson ?? 'null') as string[] | null) ?? []
+    doors = ((JSON.parse(mountsJson ?? 'null') as Array<{ Source?: string }> | null) ?? []).map(mount => mount.Source ?? '')
   } catch {
     return false
   }
   if (JSON.stringify(actualDns) !== JSON.stringify(dns ? [dns] : [])) return false
+  if (JSON.stringify(doors) !== JSON.stringify(door ? [door] : [])) return false
   const valueOf = (entries: string[], key: string) => entries.find(e => e.startsWith(`${key}=`))?.slice(key.length + 1)
   const own = env.map(([key, value]) => `${key}=${value}`)
   if (GATEWAY_ENV_KEYS.some(key => valueOf(actualEnv, key) !== valueOf(own, key))) return false
@@ -291,33 +313,42 @@ async function networksOf(name: string): Promise<string[]> {
 }
 
 export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): Promise<WorkspaceEgress> {
-  if (opts.env.NEXGILE_ENV !== 'development') {
+  const { onMachine } = opts
+  if (opts.env.NEXGILE_ENV !== 'development' && !onMachine) {
     throw new DockerEgressError(`startWorkspaceEgress runs only with NEXGILE_ENV=development (the only environment whose gateway accepts host.docker.internal), not ${opts.env.NEXGILE_ENV ?? 'unset'}`)
   }
   const name = gatewayName(opts.workspaceId)
   const entry = platformEntry(opts.platformUrl)
+  const platform = new URL(opts.platformUrl)
+  if (onMachine && !/^\/[^,\s]+$/.test(onMachine.door)) throw new DockerEgressError('the folder of the door must be an absolute path without a comma or a space')
+  const labels = Object.entries({ [LABEL]: opts.workspaceId, ...onMachine?.labels }).flatMap(([key, value]) => ['--label', `${key}=${value}`])
   const published = opts.publish?.ports.map(port => ({ ...port })) ?? []
   for (const port of published) {
     const valid = (p: number, min: number) => Number.isInteger(p) && p >= min && p <= 65535
     if (!valid(port.hostPort, 0) || !valid(port.runnerPort, 1)) throw new DockerEgressError('publish ports must be from 1 to 65535 (a host port of 0 lets Docker pick one)')
   }
   if (published.length && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(opts.publish!.runnerHost)) throw new DockerEgressError('publish.runnerHost must be the runner container\'s name')
-  const result: WorkspaceEgress = { network: name, gateway: name, runnerEnv: runnerProxyEnv(name), published }
+  const result: WorkspaceEgress = { network: name, gateway: name, runnerEnv: runnerProxyEnv(name, onMachine ? [platform.hostname] : []), published }
 
   const external = await docker(['network', 'inspect', '--format', `{{index .Labels "${DNS_LABEL}"}}`, opts.externalNetwork])
   if (external.code !== 0) throw new DockerEgressError(`the network ${opts.externalNetwork} does not exist`)
   const dns = gatewayDns(external.out === '<no value>' ? '' : external.out)
   if ((await docker(['network', 'inspect', name])).code !== 0) {
-    await mustDocker(['network', 'create', '--internal', '--label', `${LABEL}=${opts.workspaceId}`, name], `creating the network ${name}`)
+    // a network without a way out still holds the computer itself, on its first address, and with it every service there that listens on all addresses
+    const withoutHost = onMachine ? ['--ipv6=false', '--opt', 'com.docker.network.bridge.inhibit_ipv4=true'] : []
+    await mustDocker(['network', 'create', '--internal', ...withoutHost, ...labels, name], `creating the network ${name}`)
   }
 
-  // NEXGILE_ENV is development (checked above); platform-api's own calls go through the gateway here
-  const env = gatewayEnv({ workspaceId: opts.workspaceId, env: opts.env, extraAllowed: [entry] })
-  if (published.length) env.push(['NEXGILE_EGRESS_RELAYS', published.map(port => `${port.runnerPort}=${opts.publish!.runnerHost}:${port.runnerPort}`).join(',')])
+  // Without a machine NEXGILE_ENV is development (checked above); platform-api's own calls go through the gateway here
+  const env = gatewayEnv({ workspaceId: opts.workspaceId, env: opts.env, extraAllowed: onMachine ? [] : [entry] })
+  env.push(...onMachine?.env ?? [])
+  const relays = published.map(port => `${port.runnerPort}=${opts.publish!.runnerHost}:${port.runnerPort}`)
+  if (onMachine) relays.push(`${platform.port || 80}=unix:${DOOR_FOLDER}/${DOOR_SOCKET}`)
+  if (relays.length) env.push(['NEXGILE_EGRESS_RELAYS', relays.join(',')])
   const bind = opts.publish?.bindAddress ?? '127.0.0.1'
 
   const existing = await containerState(name)
-  if (existing && !(await gatewayMatches(name, opts.image, env, published, bind, dns))) {
+  if (existing && !(await gatewayMatches(name, opts.image, env, published, bind, dns, onMachine?.door ?? null))) {
     // Made with another allow-list, relays, DNS server or image (an organisation's egress hosts changed, a new runner
     // image): the gateway reads them only at start, so it is replaced while no runner uses it (PLT-07 starts it before
     // the runner)
@@ -335,19 +366,21 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
   const since = new Date(Date.now() - 1000).toISOString()
   // On the external network first: Docker publishes ports only there, and it gives the gateway its route out
   await mustDocker([
-    'create', '--name', name, '--label', `${LABEL}=${opts.workspaceId}`,
+    'create', '--name', name, ...labels,
     '--network', opts.externalNetwork,
-    '--add-host=host.docker.internal:host-gateway',
+    ...(opts.env.NEXGILE_ENV === 'development' ? ['--add-host=host.docker.internal:host-gateway'] : []),
+    ...(onMachine ? ['--pull', 'never', '--mount', `type=bind,source=${onMachine.door},target=${DOOR_FOLDER},readonly`] : []),
     ...(dns ? ['--dns', dns] : []),
     ...GATEWAY_RUN_ARGS,
-    ...env.flatMap(([key, value]) => ['-e', `${key}=${value}`]),
+    // without the values: everybody on the computer may read the arguments of a program, and a company's proxy has a password
+    ...env.flatMap(([key]) => ['-e', key]),
     ...published.flatMap(port => ['-p', `${bind}:${port.hostPort || ''}:${port.runnerPort}`]),
     '-w', GATEWAY_WORKDIR,
     '--entrypoint', 'bun',
     opts.image, ...GATEWAY_COMMAND,
-  ], `creating the egress gateway ${name}`)
+  ], `creating the egress gateway ${name}`, Object.fromEntries(env))
   try {
-    await mustDocker(['network', 'connect', name, name], `connecting ${name} to its network`)
+    await mustDocker(['network', 'connect', ...(onMachine ? ['--alias', platform.hostname] : []), name, name], `connecting ${name} to its network`)
     await mustDocker(['start', name], `starting the egress gateway ${name}`)
     await waitListening(name, since, opts.readyTimeoutMs ?? 30_000)
   } catch (error) {

@@ -24,6 +24,7 @@
  */
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, X509Certificate, type KeyObject } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
+import { isIPv4 } from 'node:net'
 import { bitString, boolean, children, explicit, implicitPrimitive, integer, namedBits, octetString, oid, pem, pemBlocks, readBoolean, readNamedBits, readOid, readSmallInteger, readTlv, sequence, setOf, TAG, time, utf8String, type Tlv, derNull, ia5String } from './der.ts'
 import type { RunnerTlsIssuer, RunnerTlsMaterial } from './hosted.ts'
 import { RunnerHostError, type HostCall } from './runner-host.ts'
@@ -251,8 +252,9 @@ function serial(): Uint8Array {
 }
 
 /** Issues one leaf certificate (the runner's RPC certificate) under `ca`. Exported for the tests; use `RunnerCaIssuer`. */
-export function issueLeaf(ca: LoadedRunnerCa, request: { dnsName: string; validHours: number }, now: number): RunnerTlsMaterial {
-  const { dnsName, validHours } = request
+export function issueLeaf(ca: LoadedRunnerCa, request: { dnsName: string; validHours: number; /** MCH-9: a runner on a customer's machine is called by its port there, `127.0.0.1`. */ ipv4?: string }, now: number): RunnerTlsMaterial {
+  const { dnsName, validHours, ipv4 } = request
+  if (ipv4 !== undefined && !isIPv4(ipv4)) throw new RunnerHostError('invalid', 'runner CA: the certificate address must be an IPv4 address')
   if (typeof dnsName !== 'string' || !DNS_NAME.test(dnsName)) throw new RunnerHostError('invalid', 'runner CA: the certificate name must be a lower-case DNS name')
   if (!Number.isInteger(validHours) || validHours < 1 || validHours > MAX_VALID_HOURS) throw new RunnerHostError('invalid', `runner CA: validHours must be a whole number from 1 to ${MAX_VALID_HOURS}`)
   const caFrom = ca.certificate.notBefore.getTime()
@@ -286,7 +288,7 @@ export function issueLeaf(ca: LoadedRunnerCa, request: { dnsName: string; validH
         extension(OIDS.basicConstraints, true, sequence()),
         extension(OIDS.keyUsage, true, namedBits([KEY_USAGE.digitalSignature])),
         extension(OIDS.extKeyUsage, false, sequence(oid(OIDS.serverAuth))),
-        extension(OIDS.subjectAltName, false, sequence(ia5String(dnsName, 0x82))),
+        extension(OIDS.subjectAltName, false, sequence(ia5String(dnsName, 0x82), ...(ipv4 === undefined ? [] : [implicitPrimitive(7, new Uint8Array(ipv4.split('.').map(Number)))]))),
         extension(OIDS.subjectKeyIdentifier, false, octetString(sha1(keyBits))),
         extension(OIDS.authorityKeyIdentifier, false, sequence(implicitPrimitive(0, ca.keyId))),
       ),
@@ -297,7 +299,7 @@ export function issueLeaf(ca: LoadedRunnerCa, request: { dnsName: string; validH
 
   // The certificate leaves only once it parses, verifies against the CA's key and names `dnsName`.
   const x509 = new X509Certificate(der)
-  if (!x509.verify(ca.publicKey) || x509.checkHost(dnsName) === undefined || x509.ca || !x509.checkIssued(new X509Certificate(ca.certificate.der))) {
+  if (!x509.verify(ca.publicKey) || x509.checkHost(dnsName) === undefined || (ipv4 !== undefined && x509.checkIP(ipv4) === undefined) || x509.ca || !x509.checkIssued(new X509Certificate(ca.certificate.der))) {
     throw new RunnerHostError('unavailable', 'runner CA: the issued certificate did not verify')
   }
   const leafPem = pem('CERTIFICATE', der)

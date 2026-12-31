@@ -1,0 +1,175 @@
+/**
+ * MCH-9 (#2334): the program that does the work, from its settings to the one connection: `nexgile-machine work`, which `run` starts and watches (./supervisor.ts).
+ */
+import { mkdirSync } from 'node:fs'
+
+import type { MachineFacts, MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
+import { MACHINE_PROTOCOL } from '@nexgile/platform-client/schemas/own-machines'
+import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
+import { ask, controlServer, type Status } from './control.ts'
+import { machineDocker } from './docker.ts'
+import { Doors } from './doors.ts'
+import { diskOf, dockerInfo, graphicsCards, Load, type DockerInfo } from './facts.ts'
+import { readIdentity, writeIdentity, type Identity } from './identity.ts'
+import { Images } from './images.ts'
+import { Line } from './line.ts'
+import { errorWords, type Log } from './log.ts'
+import { machineOf } from './machine.ts'
+import { NEW_VERSION, Programs } from './programs.ts'
+import { certificatesOf, doorsIn, Problem, proxyFor, type CompanyProxy, type Settings } from './settings.ts'
+import { Updates } from './updates.ts'
+import { VERSION } from './version.ts'
+import type { Way } from './way.ts'
+import { Work } from './work.ts'
+
+/** Connected for so long, and a new version is one that works. */
+const STEADY_MS = 20_000
+/** The platform may have gone back to an older state of its database: a certificate that it does not know may be known again soon. */
+const UNKNOWN_MS = 3_600_000
+const FACTS_MS = 3_600_000
+/** What was asked is finished before the program ends, but it does not wait for ever. */
+const FINISH_MS = 25_000
+const BEFORE_MS = 10_000
+
+export function wayOf(settings: Settings, proxy: CompanyProxy | null): Way {
+  return { server: settings.server, proxy: proxyFor(settings.server, proxy), ca: certificatesOf(settings) }
+}
+
+/** Without the name and the password in it. */
+export function namedProxy(url: string | null): string | null {
+  return url === null ? null : new URL(url).host
+}
+
+export function identityFor(settings: Settings): Identity {
+  const identity = readIdentity(settings.folder)
+  if (!identity) throw new Problem('This machine is not paired yet. Make a key on the page "Machines" of your organisation\'s settings, and run: nexgile-machine pair <key>')
+  if (new URL(identity.server).origin !== settings.server) throw new Problem(`This machine was paired at ${identity.server}, and its settings name ${settings.server}. A key is of no use at another address: pair it there.`)
+  return identity
+}
+
+/** What this machine has. In a container Docker's folder is not to be seen, and ours is. */
+export async function factsOf(docker: DockerInfo, folder: string): Promise<MachineFacts> {
+  return { architecture: docker.architecture, processors: docker.processors, memoryMiB: docker.memoryMiB, diskGiB: diskOf([docker.folder, folder]).totalGiB, graphicsCards: await graphicsCards() }
+}
+
+export const selfOf = (settings: Settings, docker: DockerInfo, facts: MachineFacts): MachineSelf => ({ system: 'linux', systemVersion: docker.system, facts, labels: settings.labels, isolation: settings.isolation, version: VERSION, protocol: MACHINE_PROTOCOL })
+
+/** Works until `signal`, or until a newer version takes its place. Resolves with the exit code. */
+export async function work(settings: Settings, proxy: CompanyProxy | null, signal: AbortSignal, log: Log): Promise<number> {
+  const { folder } = settings
+  const identity = identityFor(settings)
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  // the one before may still finish its work
+  for (const until = performance.now() + BEFORE_MS; await ask(folder, 'status'); await Bun.sleep(250)) if (performance.now() > until) throw new Problem(`Another nexgile-machine runs with ${folder} already.`)
+  const exec = machineDocker
+  const docker = await dockerInfo(exec)
+  if (docker.oddUsers) throw new Problem(`Docker here runs in the mode "${docker.oddUsers}", in which the disks of workspaces cannot be mounted. Use Docker without it.`)
+  const confinement = confinementOf(settings)
+  await loadAppArmor(settings, docker)
+  const way = wayOf(settings, proxy)
+  const programs = new Programs(folder)
+  const images = new Images({ folder, exec, way, architecture: docker.architecture, own: settings.image, tryOut: (image) => tryOut(exec, image, confinement, docker, folder), log }, VERSION)
+
+  const doors: Doors = new Doors(doorsIn(folder), { begin: (header) => line.begin(header), log })
+  const machine = machineOf({ machineId: identity.machineId, settings, proxy, certificates: way.ca, confinement, doors, exec, image: () => images.current, knows: (image) => images.knows(image) })
+  const works = new Work(machine, log)
+
+  const over = new AbortController()
+  let isNew = false
+  const updates = new Updates({ way, settings, programs, images, version: VERSION, architecture: docker.architecture, busy: () => works.busy, leave: () => ((isNew = true), over.abort()), log })
+  signal.addEventListener('abort', () => over.abort(), { once: true })
+  // who watches this program was killed: its next start brings another worker, and two are one too many
+  const watcher = process.ppid
+  const watched = setInterval(() => process.ppid !== watcher && over.abort(), 500)
+
+  // the runners that went on while no program ran find their door again, before they are asked for
+  const there = await machine.runners.listManaged()
+  const living = new Set(there.map((r) => r.workspaceId))
+  for (const workspace of living) doors.open(workspace)
+  for (const workspace of doors.all()) if (!living.has(workspace)) doors.close(workspace)
+
+  let facts = await factsOf(docker, folder)
+  const refresh = setInterval(() => void factsOf(docker, folder).then((now) => (facts = now)), FACTS_MS)
+  const load = new Load([docker.folder, folder])
+  let isPaused: boolean | null = null
+  let steady: ReturnType<typeof setTimeout> | undefined
+  let unknownSince: number | null = null
+
+  const line: Line = new Line({
+    way,
+    identity,
+    keep: (mine) => writeIdentity(folder, mine),
+    self: () => selfOf(settings, docker, facts),
+    report: async () => ({ load: load.now(), image: images.current, update: updates.state }),
+    onAsked: (stream, header) => works.asked(stream, header),
+    onConnected(welcome) {
+      unknownSince = null
+      updates.outdated(welcome.outdated)
+      clearTimeout(steady)
+      steady = setTimeout(() => line.isConnected && programs.isAlive(), STEADY_MS)
+    },
+    onRefused(code) {
+      if (code === 'certificate_unknown') unknownSince ??= Date.now()
+      const isOver = code === 'machine_removed' || (unknownSince !== null && Date.now() - unknownSince > UNKNOWN_MS)
+      if (isOver) void stopRunners(machine.runners, log)
+    },
+    onReport: (answer) => void (isPaused = answer.isPaused),
+    log,
+  })
+
+  const status = async (): Promise<Status> => ({
+    version: VERSION,
+    machineId: identity.machineId,
+    name: identity.name,
+    organisation: identity.organisation,
+    server: settings.server,
+    proxy: namedProxy(way.proxy),
+    isConnected: line.isConnected,
+    refusal: line.refusal,
+    isPaused,
+    clockMs: line.clockMs,
+    image: images.current,
+    imageProblem: updates.imageProblem,
+    update: updates.state,
+    load: load.now(),
+    runners: (await machine.runners.listManaged()).length,
+    busy: works.busy,
+  })
+  const control = controlServer(folder, { status, update: () => updates.look(true) })
+
+  // with an image that is here already the platform hears of it in the first report
+  await Promise.race([images.look().catch(() => {}), stopped(over.signal)])
+  if (!over.signal.aborted) {
+    log.info('machine.started', { version: VERSION, machine: identity.machineId, workspaces: living.size })
+    line.start()
+    updates.start()
+    await stopped(over.signal)
+  }
+
+  updates.stop()
+  clearInterval(refresh)
+  clearInterval(watched)
+  clearTimeout(steady)
+  const until = performance.now() + FINISH_MS
+  while (works.busy > 0 && performance.now() < until) await Bun.sleep(50)
+  await line.stop()
+  doors.stop()
+  control.stop()
+  log.info('machine.stopped', { version: VERSION })
+  return isNew ? NEW_VERSION : 0
+}
+
+const stopped = (signal: AbortSignal): Promise<void> => new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true })))
+
+/** This machine is no longer one of the organisation: nothing of it runs here any more. The disks are the company's, and stay until it takes them away (`remove`). */
+export async function stopRunners(runners: ReturnType<typeof machineOf>['runners'], log: Log): Promise<void> {
+  for (const { providerRef, workspaceId } of await runners.listManaged().catch(() => [])) {
+    try {
+      await runners.stop(providerRef, { graceSeconds: 10 })
+      log.info('runner.stopped', { workspace: workspaceId, reason: 'machine_removed' })
+    } catch (err) {
+      log.warn('runner.not_stopped', { workspace: workspaceId, ...errorWords(err) })
+    }
+  }
+}
+

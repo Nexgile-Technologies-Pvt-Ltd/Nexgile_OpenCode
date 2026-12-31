@@ -124,6 +124,83 @@ export interface EgressRules {
   environment: EgressEnvironment
   allow: AllowEntry[]
   privateAllow: PrivateAllowEntry[]
+  /** MCH-9: on a customer's own machine, what its administrator says. Null everywhere else. */
+  machine: MachineRules | null
+}
+
+/** MCH-9: the program on the machine sets these variables (apps/own-machine/src/egress.ts), never the platform. */
+export interface MachineRules {
+  /** `NEXGILE_EGRESS_MACHINE_ONLY`: a host has to stand here too, whatever the organisation allows. Null: this machine narrows nothing. */
+  only: AllowEntry[] | null
+  /** `NEXGILE_EGRESS_MACHINE_NETWORKS`: the parts of the company's network that a listed name may lead to. */
+  networks: Network[]
+  /** Of the gateway itself: the network of the containers on this machine, where nobody has business. */
+  own: Network[]
+}
+
+/** `10.20.0.0/16`, or an IPv6 one. */
+export interface Network {
+  text: string
+  groups: readonly number[]
+  bits: number
+}
+
+/** The ranges that companies number their own networks from (RFC 1918, 4193 and 6598). Nothing else can be opened on a machine: not itself, not its neighbours on the cable, not a metadata service. */
+const COMPANY_RANGES = ['10.0.0.0/8', '100.64.0.0/10', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'] as const
+
+/** An address as 8 groups of 16 bits; an IPv4 one in its mapped form. */
+function groupsOf(address: string): number[] | null {
+  const v4 = ipv4Number(address)
+  if (v4 !== null) return [0, 0, 0, 0, 0, 0xffff, v4 >>> 16, v4 & 0xffff]
+  return isIP(address) === 6 ? ipv6Groups(address) : null
+}
+
+export function parseNetwork(text: string): Network | null {
+  const [address = '', bitsText = '', ...more] = text.trim().split('/')
+  const groups = groupsOf(address)
+  const width = isIP(address) === 4 ? 32 : 128
+  if (!groups || more.length > 0 || !/^\d{1,3}$/.test(bitsText) || Number(bitsText) > width) return null
+  return { text: text.trim().toLowerCase(), groups, bits: Number(bitsText) + 128 - width }
+}
+
+export function isInNetwork(address: string, { groups, bits }: Network): boolean {
+  const given = groupsOf(address)
+  if (!given) return false
+  return given.every((group, i) => {
+    const kept = Math.min(16, Math.max(0, bits - i * 16))
+    const mask = (0xffff << (16 - kept)) & 0xffff
+    return (group & mask) === (groups[i]! & mask)
+  })
+}
+
+const COMPANY = COMPANY_RANGES.map(text => parseNetwork(text)!)
+
+/** What an administrator of a machine wrote, and what is wrong with it. */
+export function readMachineNetworks(texts: readonly string[]): { networks: Network[]; problems: string[] } {
+  const networks: Network[] = []
+  const problems: string[] = []
+  for (const text of texts) {
+    const network = parseNetwork(text)
+    if (!network) problems.push(`${JSON.stringify(text)} is not a network such as 10.20.0.0/16`)
+    else if (!COMPANY.some(range => range.bits <= network.bits && isInNetwork(network.text.split('/')[0]!, range))) problems.push(`${JSON.stringify(text)} is not inside a private range (${COMPANY_RANGES.join(', ')})`)
+    else networks.push(network)
+  }
+  return { networks, problems }
+}
+
+function readMachineRules(env: Record<string, string | undefined>, problems: string[]): MachineRules | null {
+  const names = ['NEXGILE_EGRESS_MACHINE_ONLY', 'NEXGILE_EGRESS_MACHINE_NETWORKS'] as const
+  if (names.every(name => env[name] === undefined)) return null
+  const [onlyTexts, networkTexts] = names.map(name => (env[name] ?? '').split(',').map(entry => entry.trim()).filter(Boolean)) as [string[], string[]]
+  const only: AllowEntry[] = []
+  for (const text of onlyTexts) {
+    const entry = parseAllowEntry(text)
+    if ('problem' in entry) problems.push(`NEXGILE_EGRESS_MACHINE_ONLY: ${entry.problem}`)
+    else only.push(entry)
+  }
+  const { networks, problems: wrong } = readMachineNetworks(networkTexts)
+  problems.push(...wrong.map(problem => `NEXGILE_EGRESS_MACHINE_NETWORKS: ${problem}`))
+  return { only: env.NEXGILE_EGRESS_MACHINE_ONLY === undefined ? null : only, networks, own: [] }
 }
 
 /**
@@ -178,8 +255,9 @@ export function readEgressRules(env: Record<string, string | undefined>, role: '
       }
     }
   }
+  const machine = role === 'gateway' ? readMachineRules(env, problems) : null
   if (problems.length || !environment) return { problems }
-  return { rules: { environment, allow, privateAllow }, problems }
+  return { rules: { environment, allow, privateAllow, machine }, problems }
 }
 
 export type AllowListAnswer = 'allowed' | 'not_allowed' | 'port'
@@ -196,6 +274,12 @@ export function allowListAnswer(allow: readonly AllowEntry[], rawHost: string, p
     if (entry.port === null ? WEB_PORTS.includes(port) : entry.port === port) return 'allowed'
   }
   return hostListed ? 'port' : 'not_allowed'
+}
+
+/** What the gateway says of host:port: the organisation's list, and on a customer's own machine that one's list, which only takes away (`machine_list`). */
+export function gatewayAnswer(rules: Pick<EgressRules, 'allow' | 'machine'>, host: string, port: number): AllowListAnswer | 'machine_list' {
+  const answer = allowListAnswer(rules.allow, host, port)
+  return answer === 'allowed' && rules.machine?.only && allowListAnswer(rules.machine.only, host, port) !== 'allowed' ? 'machine_list' : answer
 }
 
 /**
@@ -313,5 +397,11 @@ export function gatewayAddressRefusal(rules: EgressRules, address: string, rawHo
     && rules.allow.some(entry => !entry.wildcard && entry.name === DEV_HOST && entry.port === port)) return null
   if ((rules.environment === 'staging' || rules.environment === 'development')
     && rules.privateAllow.some(entry => entry.port === port && (entry.host === host || entry.host === address.toLowerCase()))) return null
-  return refusal
+  return isNear(rules, address) ? null : refusal
+}
+
+/** MCH-9: an address of the company's network that its administrator opened on this machine. */
+export function isNear({ machine }: Pick<EgressRules, 'machine'>, address: string): boolean {
+  const isIn = (networks: readonly Network[]) => networks.some(network => isInNetwork(address, network))
+  return machine !== null && addressRefusal(address) === 'private_address' && isIn(machine.networks) && isIn(COMPANY) && !isIn(machine.own)
 }

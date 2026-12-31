@@ -28,9 +28,10 @@ export interface SnapshotHarness {
   /**
    * False for an implementation that cannot copy a snapshot to another region (OPS-11 M2's Kubernetes binding: a
    * cluster's VolumeSnapshots stay in its region): the suite then
-   * checks that a copy is refused as `invalid` and leaves no snapshot behind. Default true.
+   * checks that a copy is refused as `invalid` and leaves no snapshot behind. Default true. `'never'`: there is no other
+   * place at all (MCH-9: a machine of a customer), so every copy is refused, also of a snapshot that nobody knows.
    */
-  crossRegionCopy?: boolean
+  crossRegionCopy?: boolean | 'never'
   cleanup?(): Promise<void>
 }
 
@@ -188,11 +189,11 @@ export function runSnapshotContract(name: string, make: () => Promise<SnapshotHa
         const { ref, workspace } = await volume(h)
         await h.writeFile(ref, 'workspace/copied.txt', new TextEncoder().encode('across'))
         const s = await snapshot(h, ref, workspace, 'scheduled')
-        if (h.crossRegionCopy === false) {
+        if (h.crossRegionCopy === false || h.crossRegionCopy === 'never') {
           await rejectsWith(h.snapshots.copySnapshotToRegion(s.id, h.otherRegion), 'invalid')
           expect((await h.snapshots.listSnapshots(ref)).map((x) => x.id)).toEqual([s.id])
           await rejectsWith(h.snapshots.copySnapshotToRegion(s.id, 'Not A Region'), 'invalid')
-          await rejectsWith(h.snapshots.copySnapshotToRegion(`snap-unknown-${Bun.randomUUIDv7()}`, h.otherRegion), 'not_found')
+          await rejectsWith(h.snapshots.copySnapshotToRegion(`snap-unknown-${Bun.randomUUIDv7()}`, h.otherRegion), h.crossRegionCopy === false ? 'not_found' : 'invalid')
           return
         }
         const copy = await h.snapshots.copySnapshotToRegion(s.id, h.otherRegion)

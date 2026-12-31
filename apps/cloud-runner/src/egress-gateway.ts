@@ -25,14 +25,19 @@
  * On a developer's machine alone, `NEXGILE_EGRESS_HERE` names hosts below `.test` that lead to this machine: a program there
  * calls `localhost` itself and never through a proxy, so what shall be seen to pass the gateway needs another name.
  *
+ * On a machine that a customer connected (MCH-9, docs/cloud/own-machines.md) its administrator says more, through the program there and never through the
+ * platform: a list that takes hosts away (`NEXGILE_EGRESS_MACHINE_ONLY`), the parts of the company's network that a listed name may lead to
+ * (`NEXGILE_EGRESS_MACHINE_NETWORKS`), and the company's proxy (`NEXGILE_EGRESS_UPSTREAM`). A relay to a Unix socket there is the runner's way to the platform.
+ *
  * A configuration it refuses stops it with exit 78, one line per problem.
  */
 import { timingSafeEqual } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import type { IncomingMessage } from 'node:http'
 import net from 'node:net'
+import { networkInterfaces } from 'node:os'
 import { startEgressProxy, type EgressLimits, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
-import { addressRefusal, allowListAnswer, gatewayAddressRefusal, readEgressRules, type EgressRules } from './egress-allow-list.ts'
+import { addressRefusal, allowListAnswer, gatewayAddressRefusal, gatewayAnswer, isNear, parseNetwork, readEgressRules, type EgressRules, type Network } from './egress-allow-list.ts'
 import { followList, LIST_EVERY_MS, type ListAddress, readListAddress } from './egress-list.ts'
 import { logEvent, runnerLogger } from './log.ts'
 import { captureConsole } from './telemetry/logger.ts'
@@ -51,11 +56,8 @@ export const BROWSE_PORTS: readonly number[] = [80, 443]
 /** RUN-09 step 3 (Proposed): OPS-13 may lower them per plan, never raise them. */
 export const GATEWAY_LIMITS = { maxOpen: 256, maxNewPerSecond: 100, idleSeconds: 600 } as const
 
-export interface GatewayRelay {
-  listenPort: number
-  targetHost: string
-  targetPort: number
-}
+/** To a port of a host, or to a Unix socket (`socketPath`). */
+export type GatewayRelay = { listenPort: number } & ({ targetHost: string; targetPort: number } | { socketPath: string })
 
 export interface GatewayConfig {
   rules: EgressRules
@@ -70,6 +72,8 @@ export interface GatewayConfig {
   list?: ListAddress
   /** Names that lead to this machine, in development only (`NEXGILE_EGRESS_HERE`). */
   here?: ReadonlySet<string>
+  /** MCH-9: the proxy of the company in whose network this machine stands (`NEXGILE_EGRESS_UPSTREAM`, `_DIRECT`). */
+  upstream?: { url: string; noProxy: string | null }
 }
 
 type Env = Record<string, string | undefined>
@@ -98,11 +102,16 @@ export function readGatewayConfig(env: Env): { config?: GatewayConfig; problems:
   }
   const relays: GatewayRelay[] = []
   for (const text of (env.NEXGILE_EGRESS_RELAYS ?? '').split(',').map(entry => entry.trim()).filter(Boolean)) {
+    const socket = /^(\d{1,5})=unix:(\/[A-Za-z0-9_./-]{1,100})$/.exec(text)
+    if (socket && Number(socket[1]) >= 1 && Number(socket[1]) <= 65535 && Number(socket[1]) !== port) {
+      relays.push({ listenPort: Number(socket[1]), socketPath: socket[2]! })
+      continue
+    }
     const match = /^(\d{1,5})=([A-Za-z0-9][A-Za-z0-9_.-]*):(\d{1,5})$/.exec(text)
     const listenPort = match ? Number(match[1]) : 0
     const targetPort = match ? Number(match[3]) : 0
     if (!match || listenPort < 1 || listenPort > 65535 || targetPort < 1 || targetPort > 65535 || listenPort === port) {
-      problems.push(`NEXGILE_EGRESS_RELAYS: entry ${JSON.stringify(text)} is not <port>=<host>:<port> (and not the gateway's own port)`)
+      problems.push(`NEXGILE_EGRESS_RELAYS: entry ${JSON.stringify(text)} is not <port>=<host>:<port> or <port>=unix:<path> (and not the gateway's own port)`)
       continue
     }
     relays.push({ listenPort, targetHost: match[2]!, targetPort })
@@ -126,8 +135,12 @@ export function readGatewayConfig(env: Env): { config?: GatewayConfig; problems:
   const here = new Set((env.NEXGILE_EGRESS_HERE ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean))
   if (here.size > 0 && env.NEXGILE_ENV?.trim() !== 'development') problems.push('NEXGILE_EGRESS_HERE is only for development')
   for (const name of here) if (!/^(?:[a-z0-9-]{1,63}\.){1,4}test$/.test(name)) problems.push(`NEXGILE_EGRESS_HERE: ${JSON.stringify(name)} is not a name below .test`)
+  const upstreamUrl = env.NEXGILE_EGRESS_UPSTREAM?.trim()
+  // its value may hold a password, so it is never printed
+  if (upstreamUrl && !(URL.canParse(upstreamUrl) && new URL(upstreamUrl).protocol === 'http:')) problems.push('NEXGILE_EGRESS_UPSTREAM must be a proxy as http://host:port')
+  const upstream = upstreamUrl ? { url: upstreamUrl, noProxy: env.NEXGILE_EGRESS_UPSTREAM_DIRECT?.trim() || null } : undefined
   if (problems.length || !rules) return { problems }
-  return { config: { rules, workspaceId, host, port, limits, relays, ...(browse ? { browse } : {}), ...(list ? { list } : {}), ...(here.size > 0 ? { here } : {}) }, problems }
+  return { config: { rules, workspaceId, host, port, limits, relays, ...(browse ? { browse } : {}), ...(list ? { list } : {}), ...(here.size > 0 ? { here } : {}), ...(upstream ? { upstream } : {}) }, problems }
 }
 
 export interface EgressGateway {
@@ -153,17 +166,21 @@ export interface GatewayDeps {
   now?(): number
   /** How often the list is asked for (tests). */
   listEveryMs?: number
+  /** The networks that this computer has an address in (tests). */
+  ownNetworks?(): Network[]
 }
+
+const ownNetworks = (): Network[] => Object.values(networkInterfaces()).flatMap(all => (all ?? []).map(({ cidr }) => parseNetwork(cidr ?? ''))).filter(network => network !== null)
 
 const lookupAll = (host: string) => lookup(host, { all: true, verbatim: true })
 
 function startRelay(relay: GatewayRelay, workspaceId: string): Promise<net.Server> {
   const server = net.createServer((inbound) => {
-    const outbound = net.connect(relay.targetPort, relay.targetHost)
+    const outbound = 'socketPath' in relay ? net.connect(relay.socketPath) : net.connect(relay.targetPort, relay.targetHost)
     const done = () => { inbound.destroy(); outbound.destroy() }
     inbound.on('error', done)
     outbound.on('error', (error) => {
-      logEvent('egress.relay', { workspaceId, listenPort: relay.listenPort, target: `${relay.targetHost}:${relay.targetPort}`, error: (error as NodeJS.ErrnoException).code ?? error.message }, 'warn')
+      logEvent('egress.relay', { workspaceId, listenPort: relay.listenPort, target: 'socketPath' in relay ? relay.socketPath : `${relay.targetHost}:${relay.targetPort}`, error: (error as NodeJS.ErrnoException).code ?? error.message }, 'warn')
       done()
     })
     inbound.on('close', done)
@@ -181,7 +198,7 @@ export async function startEgressGateway(config: GatewayConfig, given: GatewayDe
   const { workspaceId, here } = config
   const deps: GatewayDeps = here ? { ...given, lookup: async host => (here.has(host) || host.endsWith('.localhost') ? [{ address: '127.0.0.1', family: 4 }] : (given.lookup ?? lookupAll)(host)) } : given
   // the list can change; who asks for it reads it anew each time
-  const rules: EgressRules = { ...config.rules }
+  const rules: EgressRules = { ...config.rules, ...(config.rules.machine ? { machine: { ...config.rules.machine, own: (deps.ownNetworks ?? ownNetworks)() } } : {}) }
   const limits: EgressLimits = {
     maxOpen: config.limits.maxOpen,
     maxNewPerSecond: config.limits.maxNewPerSecond,
@@ -189,8 +206,13 @@ export async function startEgressGateway(config: GatewayConfig, given: GatewayDe
     ...(deps.now ? { now: deps.now } : {}),
   }
   const proxy = await startEgressProxy({ port: config.port, host: config.host }, {
-    isAllowed: (host, port) => allowListAnswer(rules.allow, host, port) === 'allowed',
+    isAllowed: (host, port) => {
+      const answer = gatewayAnswer(rules, host, port)
+      return answer === 'machine_list' ? answer : answer === 'allowed'
+    },
     checkAddress: (address, host, port) => gatewayAddressRefusal(rules, address, host, port),
+    ...(config.upstream ? { checkedUpstream: { ...config.upstream, isNear: address => isNear(rules, address) } } : {}),
+    onUpstreamRefused: refused => logEvent('egress.company_proxy_refused', { host: refused.host, port: refused.port, kind: refused.kind, status: refused.status, workspaceId }, 'warn'),
     ...(deps.lookup ? { lookup: deps.lookup } : {}),
     limits,
     onDecision: (decision) => {

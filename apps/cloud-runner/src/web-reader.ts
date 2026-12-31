@@ -115,6 +115,7 @@ function refusalReason(reason: string | null | undefined): string {
       return reason
     case 'not_allowed':
     case 'unauthorized':
+    case 'machine_list':
       return 'not_allowed'
     case 'check_failed':
       return 'private_address'
