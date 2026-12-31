@@ -204,6 +204,8 @@ import {
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
   STUDIO_ADDRESS_RULES,
+  STUDIO_FIELD_CHANGERS,
+  STUDIO_FIELD_KINDS,
   STUDIO_PART_LIMITS,
   STUDIO_SKILL_SOURCE_LIMITS,
   STUDIO_PROJECT_RIGHTS,
@@ -9186,8 +9188,8 @@ export const AUDIT_ACTIONS = {
   // LIB-1: what people note about agents (ids and numbers; never a name of a folder, a tag, a role or an address)
   'studio.registry.noted': {
     targetType: 'studio_registry',
-    details: z.strictObject({ agents: Count, projects: z.array(Uuid).max(20), what: z.array(z.enum(['folder', 'owner', 'tags'])).max(3), owner: z.enum(['nobody', 'person', 'role']).optional(), ownerId: Uuid.optional() }),
-    description: 'A person put agents into a folder, changed their tags, or said who answers for them. `agents`: how many are different now. `projects`: those that they belong to, at most 20. `ownerId`: the member who answers for them now.',
+    details: z.strictObject({ agents: Count, projects: z.array(Uuid).max(20), what: z.array(z.enum(['folder', 'owner', 'tags', 'notes'])).max(4), owner: z.enum(['nobody', 'person', 'role']).optional(), ownerId: Uuid.optional(), notes: Count.optional(), byFile: z.literal(true).optional() }),
+    description: 'A person put agents into a folder, changed their tags or their own notes, or said who answers for them. `agents`: how many are different now. `projects`: those that they belong to, at most 20. `ownerId`: the member who answers for them now. `notes`: how many notes of their own are different now. `byFile`: they came in with a file.',
     sample: { agents: 3, projects: ['01934f5e-7a1b-7c3d-8e9f-000000000f02'], what: ['owner'], owner: 'person', ownerId: '01934f5e-7a1b-7c3d-8e9f-000000000f03' },
   },
   'studio.registry.folder_changed': {
@@ -9195,6 +9197,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ folderId: Uuid, change: z.enum(['made', 'renamed', 'deleted']), agents: Count }),
     description: 'A person made a folder for agents, gave it another name, or deleted it. `agents`: how many lay in a deleted one, and are in no folder now.',
     sample: { folderId: '01934f5e-7a1b-7c3d-8e9f-000000000f04', change: 'deleted', agents: 12 },
+  },
+  'studio.registry.field_changed': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ fieldId: Uuid, change: z.enum(['made', 'changed', 'deleted']), kind: z.enum(STUDIO_FIELD_KINDS), isRequired: z.boolean(), changedBy: z.enum(STUDIO_FIELD_CHANGERS) }),
+    description: 'An Owner or Admin fixed a note that every agent has, changed it, or does not fix it any more. `kind`: what its values are. `isRequired`: it must be there. `changedBy`: who changes its values: everybody who may change the project, the person who answers for the agent, or Owners and Admins. After `deleted`, what agents have there stays with them.',
+    sample: { fieldId: '01934f5e-7a1b-7c3d-8e9f-000000000f06', change: 'made', kind: 'day', isRequired: true, changedBy: 'admin' },
   },
   'studio.registry.outside_changed': {
     targetType: 'studio_registry',

@@ -5,6 +5,7 @@ import {
   StudioProject, StudioRegistryList, StudioRegistryNoted, StudioSaved, type StudioFileInput, type StudioRegistryItem, type StudioRegistryNote, type StudioRegistryOutside, type StudioRegistryOwn, type StudioRegistryRef,
 } from '@nexgile/platform-client'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { forgetFacts } from '../../agents/facts.ts'
 import { forgetAgents } from '../../agents/service.ts'
 
 export const agent = (id: string, title: string, more: Record<string, unknown> = {}): StudioFileInput => ({
@@ -45,7 +46,7 @@ export interface RegistryWorld {
   call(who: Person, method: string, path?: string, body?: unknown, headers?: Record<string, string>): Promise<Answer>
   project(title: string, files: StudioFileInput[], who?: Person): Promise<string>
   save(id: string, base: number, body: object): Promise<StudioSaved>
-  list(query?: Record<string, string | number>, who?: Person): Promise<StudioRegistryList>
+  list(query?: Record<string, string | number | readonly string[]>, who?: Person): Promise<StudioRegistryList>
   one(name: string): Promise<StudioRegistryItem>
   own(name: string): Promise<StudioRegistryOwn>
   outside(name: string): Promise<StudioRegistryOutside>
@@ -55,7 +56,7 @@ export interface RegistryWorld {
   release(projectId: string, version: string, more?: { of?: number; forTests?: boolean; state?: 'published' | 'taken_back'; package?: string }): Promise<{ digest: string; package: string; version: string }>
   runtime(name: string, areas: Area[], more?: { lastSeenAt?: Date }): Promise<string>
   tell(runtimeId: string, lines: Told[]): Promise<void>
-  heard(runtimeId: string, one: { area?: string; package: string; agent: string; knownSince?: Date; lastUsedAt?: Date | null; answers?: boolean; askedAt?: Date; problem?: string }): Promise<void>
+  heard(runtimeId: string, one: { area?: string; package: string; agent: string; knownSince?: Date; lastUsedAt?: Date | null; answers?: boolean; askedAt?: Date; problem?: string; doors?: string[] }): Promise<void>
   /** Switches the flag of the registry, for everybody. */
   flag(on: boolean): Promise<void>
   /** Leaves both organisations without anything of Studio. */
@@ -78,7 +79,7 @@ export async function registryWorld(tag: string): Promise<RegistryWorld> {
     },
     save: async (id, base, body) => StudioSaved.parse((await w.call(editor, 'POST', `/api/v1/orgs/${A}/studio/projects/${id}/versions`, { base, files: [], ...body })).body),
     async list(query = {}, who = viewer) {
-      const answer = await r.call(who, 'GET', `?${new URLSearchParams(Object.entries(query).map(([name, value]): [string, string] => [name, String(value)]))}`)
+      const answer = await r.call(who, 'GET', `?${new URLSearchParams(Object.entries(query).flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((one): [string, string] => [name, String(one)])))}`)
       expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
       return StudioRegistryList.parse(answer.body)
     },
@@ -132,11 +133,12 @@ export async function registryWorld(tag: string): Promise<RegistryWorld> {
           values (${A}, ${runtimeId}, ${day}::date, ${area}, ${named}, ${id}, ${runs}, ${failed}, ${costUsd}::numeric, now())`
       }
     },
-    async heard(runtimeId, { area = 'finance', package: named, agent: id, knownSince = new Date(w.clock.now), lastUsedAt = null, answers, askedAt = new Date(w.clock.now), problem }) {
+    async heard(runtimeId, { area = 'finance', package: named, agent: id, knownSince = new Date(w.clock.now), lastUsedAt = null, answers, askedAt = new Date(w.clock.now), problem, doors }) {
       const asked = answers === undefined ? null : askedAt
       await w.t.admin`
-        insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, told_at)
-        values (${A}, ${runtimeId}, ${area}, ${named}, ${id}, ${knownSince}, ${lastUsedAt}, ${asked}, ${answers ?? null}, ${asked ? 120 : null}, ${asked}, ${problem ?? null}, now())`
+        insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, told_at, doors)
+        values (${A}, ${runtimeId}, ${area}, ${named}, ${id}, ${knownSince}, ${lastUsedAt}, ${asked}, ${answers ?? null}, ${asked ? 120 : null}, ${asked}, ${problem ?? null}, now(),
+          case when ${doors ? 1 : 0} = 1 then array(select jsonb_array_elements_text(${JSON.stringify(doors ?? [])}::text::jsonb)) end)`
     },
     async flag(on) {
       await w.t.admin`delete from feature_flags where key = ${key}`
@@ -151,10 +153,12 @@ export async function registryWorld(tag: string): Promise<RegistryWorld> {
         await w.t.admin`delete from studio_projects where org_id = ${org}`
         await w.t.admin`delete from studio_registry_outside where org_id = ${org}`
         await w.t.admin`delete from studio_registry_folders where org_id = ${org}`
+        await w.t.admin`delete from studio_registry_fields where org_id = ${org}`
         await w.t.admin`delete from studio_registry_views where org_id = ${org}`
         await w.t.admin`delete from studio_release_settings where org_id = ${org}`
       }
       forgetAgents()
+      forgetFacts()
     },
     audits: async (action) => (await w.t.admin`select actor_id as actor, details from audit_events where action = ${action} order by seq, occurred_at, id`) as Array<{ actor: string | null; details: Record<string, unknown> }>,
   }

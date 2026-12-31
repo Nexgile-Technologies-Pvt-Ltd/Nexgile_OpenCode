@@ -4,12 +4,14 @@ import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
+import { partsSay, type PartSays } from '../agents/parts.ts'
 import { agentsSay, type AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
+import { readValuesTable, type ReadValuesTable } from '../registry/values-table.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
@@ -24,6 +26,10 @@ export type ReadingTask =
   | { task: 'values'; files: Texts }
   /** What the list of agents says about each of these files of agents; null for one that nobody can read (#1770). */
   | { task: 'agents'; files: Texts }
+  /** What each of these workflows, reads and actions says about the agents that it uses, or that use it; null for one that nobody can read (BLD-3). */
+  | { task: 'parts'; files: Texts }
+  /** The rows of a file with notes about agents (BLD-3). */
+  | { task: 'valuesTable'; content: Uint8Array }
   /** What each of these templates needs, in words for the assistant; null for a file that is none (FIL-4). */
   | { task: 'templates'; files: Texts }
   /** Two changes of the same files in one. */
@@ -76,6 +82,10 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
             ? LookedForOthers
             : T extends { task: 'agents' }
               ? Array<AgentSays | null>
+              : T extends { task: 'parts' }
+              ? Array<PartSays | null>
+              : T extends { task: 'valuesTable' }
+              ? ReadValuesTable
               : T extends { task: 'templates' }
               ? Array<string | null>
               : T extends { task: 'named' }
@@ -91,7 +101,7 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                         : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | Texts | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
@@ -99,6 +109,10 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return task.files.map(([path, content]) => valueOfFile(path, bytesOfWords(content)) ?? null)
     case 'agents':
       return agentsSay(task.files)
+    case 'parts':
+      return partsSay(task.files)
+    case 'valuesTable':
+      return readValuesTable(task.content)
     case 'templates':
       return templateWords(task.files)
     case 'join':
