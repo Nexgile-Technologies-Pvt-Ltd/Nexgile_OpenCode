@@ -2,6 +2,7 @@
  * The pages of `two-weeks.integration.ts` as people see them: a real browser opens the steps of the walk in the Console of the living Runtime and in Studio, as operator, builder and head of a unit
  * (END-2, #2212). Each page shows what the routes say, holds no serious accessibility finding, is not wider than its window, and writes no mistake into the log of the browser.
  */
+import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
@@ -30,6 +31,7 @@ const WINDOWS = {
 
 let browser: Browser
 let vite: ReturnType<typeof Bun.spawn> | undefined
+let cache = ''
 let doors: Array<ReturnType<typeof Bun.serve>> = []
 let studioAt = ''
 let who: Step['who'] = 'editor'
@@ -74,9 +76,11 @@ export async function openPages(): Promise<void> {
   consoleAt = inside!
   const port = await freePort()
   studioAt = `http://${HOST}:${port}`
-  vite = Bun.spawn(['node', join(ROOT, 'node_modules/vite/bin/vite.js')], {
+  // with a cache of its own, because the web app may be served from this checkout already (`bun run local:dev`)
+  cache = join(ROOT, 'apps/web/node_modules', `.vite-${crypto.randomUUID()}`)
+  vite = Bun.spawn(['node', '--input-type=module', '-e', `await (await (await import('vite')).createServer({ cacheDir: ${JSON.stringify(cache)}, logLevel: 'error' })).listen()`], {
     cwd: join(ROOT, 'apps/web'), stdout: 'ignore', stderr: 'inherit',
-    env: { ...process.env, NEXGILE_WEB_PORT: String(port), NEXGILE_WEB_HOST: HOST, NEXGILE_WEB_PLATFORM_URL: platform },
+    env: { ...process.env, NEXGILE_WEB_PORT: String(port), NEXGILE_WEB_HOST: HOST, NEXGILE_WEB_PLATFORM_URL: platform, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' },
   })
   await until('the web app is served', async () => (await fetch(studioAt).catch(() => null))?.ok === true, 60_000)
   browser = await (await import('@playwright/test')).chromium.launch()
@@ -84,6 +88,8 @@ export async function openPages(): Promise<void> {
 export async function closePages(): Promise<void> {
   await browser?.close()
   vite?.kill()
+  await vite?.exited
+  if (cache !== '') await rm(cache, { recursive: true, force: true })
   for (const door of doors) await door.stop(true)
   doors = []
 }
@@ -96,10 +102,26 @@ async function accessibility(page: Page, axe: string): Promise<string[]> {
   return page.evaluate<string[]>(LOOK)
 }
 
+const addressOf = (step: Step) => `${step.who === 'olga' ? consoleAt : studioAt}${step.path}`
+const textOf = async (page: Page) => (await page.locator('main').allInnerTexts()).join(' ').replace(/\s+/g, ' ')
+let isWarm = false
+/** The first look at a page of Studio has Vite put its libraries together. That can take a minute and loads the page again, and what the browser writes meanwhile is no mistake. */
+async function warm(steps: readonly Step[]): Promise<void> {
+  const page = await browser.newPage()
+  for (const step of steps.filter(({ who: one }) => one !== 'olga')) {
+    who = step.who
+    await page.goto(addressOf(step), { waitUntil: 'domcontentloaded', timeout: 180_000 })
+    await until(`${step.name} is there`, async () => (await textOf(page).catch(() => '')).length > 40, 120_000)
+  }
+  await page.close()
+  isWarm = true
+}
+
 /** Opens each step in each window. Returns what is not right, with the step and the window; nothing when all is. */
 export async function walk(steps: readonly Step[]): Promise<string[]> {
   const axe = await Bun.file(join(ROOT, 'node_modules/axe-core/axe.min.js')).text()
   const wrong: string[] = []
+  if (!isWarm) await warm(steps)
   for (const [window, options] of Object.entries(WINDOWS)) {
     const context = await browser.newContext({ ...options, locale: 'en-GB', timezoneId: 'Europe/Berlin', reducedMotion: 'reduce' })
     const page = await context.newPage()
@@ -111,10 +133,9 @@ export async function walk(steps: readonly Step[]): Promise<string[]> {
     for (const step of steps) {
       at = `${step.name}, ${window}`
       who = step.who
-      await page.goto(`${step.who === 'olga' ? consoleAt : studioAt}${step.path}`, { waitUntil: 'domcontentloaded' })
-      const text = async () => (await page.locator('main').allInnerTexts()).join(' ').replace(/\s+/g, ' ')
+      await page.goto(addressOf(step), { waitUntil: 'domcontentloaded' })
       const missing = async () => {
-        const shown = await text()
+        const shown = await textOf(page)
         // the frame of the page is there before its content
         const waits = shown.length < 40 || /(Loading|Reading|Counting)[^.…]{0,40}…/.test(shown)
         return waits ? step.shows.concat('its content') : step.shows.filter((one) => !shown.includes(one))
