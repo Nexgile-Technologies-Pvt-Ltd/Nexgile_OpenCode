@@ -58,7 +58,7 @@ describe.skipIf(!hasBrowser)('an area with both', () => {
     for (const one of there().accounts) one.isOnHold = false
   })
 
-  const known = async () => (await call(program, adam, 'GET', '/api/v1/areas/finance/outside-places')).body.places[0]
+  const known = async () => (await call(program, adam, 'GET', '/api/v1/areas/finance/outside-places')).body.places.find(({ id }: { id: string }) => id === 'browserbase')
   async function set(more: object): Promise<void> {
     const { now, change } = await known()
     const value = { address: now.address, key: { named: now.key.at }, region: now.region, atOnce: now.atOnce, uses: now.uses, leavesTheNetwork: true, ...more }
@@ -92,7 +92,7 @@ describe.skipIf(!hasBrowser)('an area with both', () => {
     expect([await places(away), there().made]).toEqual([['browserbase'], made + 1])
     // event for event the same, but for the numbers of files, pictures and requests, the times, and the place
     const same = async (run: string) =>
-      JSON.stringify((await runs.events(run)).map(({ place: _, ms: _ms, ...event }) => event), (key, value) => (/^(?:digest|mark|receipt|requestKey|attemptId|file|tookMs|ms|bytes|covered)$/.test(key) ? 'one' : value))
+      JSON.stringify((await runs.events(run)).map(({ place: _, ms: _ms, ...event }) => event), (key, value) => (/^(?:digest|mark|receipt|requestKey|attemptId|file|ms|bytes|covered)$|(?:Ms|At)$/.test(key) ? 'one' : value))
         .replace(/file-[0-9a-f-]+/g, 'file').replaceAll('B-2', 'B-1').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'id').replace(/[0-9a-f]{40,}/g, 'digest')
     expect(await same(away)).toBe(await same(home))
     expect((await known()).now.state).toEqual({ works: true, why: null, triedAt: expect.any(String) })
