@@ -39,6 +39,12 @@ interface PDFPreview {
   filePath: string
 }
 
+/** A 3D model (SHW-8): the viewer reads it by itself */
+interface ModelPreview {
+  type: 'model'
+  filePath: string
+}
+
 /** The lines a preview opens at. */
 interface PreviewLines {
   line?: number
@@ -107,6 +113,7 @@ export type FilePreviewState =
   | OfficePreview
   | ImagePreview
   | PDFPreview
+  | ModelPreview
   | CodePreview
   | MarkdownPreview
   | JSONPreview
@@ -239,8 +246,8 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
 
     const type = classification.type
 
-    // For image/pdf: set state immediately — the overlay handles its own async loading
-    if (type === 'image' || type === 'pdf') {
+    // For image/pdf/model: set state immediately — the overlay handles its own async loading
+    if (type === 'image' || type === 'pdf' || type === 'model') {
       setPreviewState({ type, filePath: path })
       return
     }
@@ -366,7 +373,7 @@ function buildInitialTextState(type: FilePreviewType, path: string): FilePreview
     case 'text':
       return { type: 'text', filePath: path, content: null }
     default:
-      // Should never happen — image/pdf are handled before this function is called
+      // Should never happen — image/pdf/model are handled before this function is called
       return { type: 'text', filePath: path, content: null }
   }
 }

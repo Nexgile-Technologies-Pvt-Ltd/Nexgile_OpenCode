@@ -445,6 +445,9 @@ export interface SessionToolContext {
    */
   fetchLargeFile?(path: string): Promise<string>;
 
+  /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
+  lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
+
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
    * model. `ok: false`: none was started, and the text says why. Injected for a session that writes such an answer.
@@ -2111,10 +2114,13 @@ export type SecurityScanToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 
-/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
-export type RunJourneysToolResult =
+/** What a tool that shows pictures gave, or why it could not. */
+export type ToolPictures =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
+export type RunJourneysToolResult = ToolPictures;
 
 /** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
 export interface UserQuestionSuggestion {

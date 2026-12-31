@@ -4,6 +4,7 @@
  * they can be unit tested.
  */
 
+import { MODEL_FORMATS } from '@nexgile/shared/model-3d/formats'
 import type { WorkbenchDirEntry, WorkbenchDirListing, WorkbenchGitDecoration } from '@nexgile/shared/protocol'
 
 export type FolderState = WorkbenchDirListing | { error: string } | 'loading'
@@ -128,11 +129,12 @@ export const DECORATION_COLOR: Record<WorkbenchGitDecoration, string> = {
 }
 
 /** Files that open in their in-app preview instead of the code editor */
-const PREVIEW_EXTENSIONS = new Set([
+const PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'heic', 'heif', 'tif', 'tiff', 'avif',
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
   'mp3', 'wav', 'ogg', 'flac', 'm4a', 'mp4', 'mov', 'webm', 'mkv', 'avi',
   'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'dmg', 'exe', 'dll', 'so', 'dylib',
+  ...MODEL_FORMATS,
 ])
 
 export function opensInPreview(name: string): boolean {

@@ -37,6 +37,8 @@ import { NavigationProvider } from '@/contexts/NavigationContext'
 import { navigate, routes } from './lib/navigate'
 
 // The onboarding wizard is only needed before setup, so it loads on demand.
+/** The code that draws in 3D comes with the first model that is opened. */
+const ModelPreviewOverlay = lazyPart(() => import('@/components/files/model/ModelPreviewOverlay').then(m => ({ default: m.ModelPreviewOverlay })))
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { draftsOverReload } from './lib/drafts-over-reload'
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
@@ -2744,6 +2746,7 @@ function scrollToDocAnchor(anchor: string, attemptsLeft = 20): void {
  * Handles all preview types from the link interceptor:
  * - image → ImagePreviewOverlay (binary, loaded via data URL)
  * - pdf → PDFPreviewOverlay (binary, embedded via Chromium viewer)
+ * - model → ModelPreviewOverlay (binary, drawn by the graphics card)
  * - code/text → CodePreviewOverlay (syntax highlighted)
  * - markdown → DocumentFormattedMarkdownOverlay
  * - json → JSONPreviewOverlay
@@ -2831,6 +2834,19 @@ function FilePreviewRenderer({
           loadPdfData={loadPdfData}
           theme={theme}
         />
+      )
+
+    case 'model':
+      return (
+        <React.Suspense fallback={null}>
+          <ModelPreviewOverlay
+            filePath={state.filePath}
+            onClose={onClose}
+            readFile={loadPdfData}
+            hasChat={reviewSendTarget === 'current'}
+            theme={theme}
+          />
+        </React.Suspense>
       )
 
     case 'code':

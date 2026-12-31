@@ -185,6 +185,7 @@ export function getToolDisplayName(name: string): string {
     'database_answer': 'Put the Answer Together',
     'failed_checks': 'Read Failed Checks',
     'fetch_large_file': 'Fetch Large File',
+    'look_at_3d_model': 'Look at 3D Model',
     'ask_helpers': 'Ask Helpers',
     'send_agent_message': 'Send Agent Message',
     'spawn_session': 'Spawn Session',

@@ -33,6 +33,7 @@ import { handleCodeHistory } from './handlers/code-history.ts';
 import { handleRepositoryWiki } from './handlers/repository-wiki.ts';
 import { handleDatabases } from './handlers/databases.ts';
 import { handleFetchLargeFile } from './handlers/large-files.ts';
+import { handleLookAt3dModel } from './handlers/look-at-3d-model.ts';
 import { handleAskHelpers } from './handlers/helpers.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
@@ -355,6 +356,12 @@ export const DatabaseAnswerSchema = z.object({
 
 export const FetchLargeFileSchema = z.object({
   path: z.string().describe('The file whose content you need: its absolute path, or its path from the working folder.'),
+});
+
+export const LookAt3dModelSchema = z.object({
+  path: z.string().describe('The .gltf, .glb, .stl or .obj file: its absolute path, or its path from the working folder.'),
+  sides: z.array(z.enum(['corner', 'front', 'back', 'left', 'right', 'above', 'below'])).max(7).optional()
+    .describe('From where to look. Leave it out for a corner, the front, above and the right.'),
 });
 
 /** LIV-3: offered to the Specs agent while its answer may have helpers. */
@@ -1318,6 +1325,8 @@ In your answer to the person, say the number, how it was counted, and when the d
 
   fetch_large_file: `Fetch the content of a file kept in Git LFS. In the checkout such a file is only a pointer: a few lines that begin with "version https://git-lfs.github.com/spec/v1". A pointer says nothing about the file, so call this when you need what is in it, then read the file at the same path. It works for source and documents up to 50 MB.`,
 
+  look_at_3d_model: `See a 3D model (glTF, GLB, STL or OBJ) from the sides you choose, with its size and its number of triangles. Use it to check a model that you made or changed, and before you say how one looks: its file does not show you that. To show a model to the person, link its file.`,
+
   ask_helpers: `Ask helpers to look into parts of your work at the same time. Give 1 to 4 tasks; each goes to a helper with a fresh memory that can only read: the project's documents, items, tests and knowledge files, and the code. The call ends when all of them have ended, and gives you what each one found, at most 2,000 words each.
 
 Use it when you have 6 or more documents to look through, or two or more questions that have nothing to do with each other: it is faster, and your own memory stays free. For less, read yourself. Split the work so that each part can be answered alone, and write into each task all that the helper has to know: the ids of the documents, what to look for, and what to tell you. When documents have to be compared with each other, give every pair to one helper, or have each helper tell you the statements to compare and compare them yourself.
@@ -1969,6 +1978,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'database_answer', description: TOOL_DESCRIPTIONS.database_answer, inputSchema: DatabaseAnswerSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_answer') },
   // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
   { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
+  // SHW-8: it only reads the file
+  { name: 'look_at_3d_model', description: TOOL_DESCRIPTIONS.look_at_3d_model, inputSchema: LookAt3dModelSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleLookAt3dModel },
   // LIV-3: offered to the Specs agent while its answer may have helpers (includeHelpers); they only read
   { name: 'ask_helpers', description: TOOL_DESCRIPTIONS.ask_helpers, inputSchema: AskHelpersSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskHelpers },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
@@ -2132,6 +2143,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   database_propose_note: 'always',
   database_answer: 'always',
   fetch_large_file: 'always',
+  look_at_3d_model: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
