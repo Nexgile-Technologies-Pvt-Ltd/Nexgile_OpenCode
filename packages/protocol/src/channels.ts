@@ -1782,6 +1782,9 @@ const MODEL_ANSWER_TIMEOUT_MS = 130_000
 /** How long a request may wait for a worktree of a large repository. */
 const WORKTREE_TIMEOUT_MS = 390_000
 
+/** What a workspace and the machine of a thread ask each other (MCH-2): longer than the longest wait that the platform lets them name. */
+const THREAD_LINE_TIMEOUT_MS = 6 * 60_000
+
 /**
  * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
  * the server's handler timeout: network git commands and commit hooks run up to their own
@@ -1789,6 +1792,9 @@ const WORKTREE_TIMEOUT_MS = 390_000
  * the person ({@link USER_DIALOG_TIMEOUT_MS}).
  */
 export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  // MCH-2: whoever asks says how long they wait for the answer
+  [RPC_CHANNELS.machine.THREAD]: THREAD_LINE_TIMEOUT_MS,
+  [RPC_CHANNELS.machine.HOME]: THREAD_LINE_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.OPEN_FOLDER]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.SAVE_TEXT_FILE]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.SAVE_PDF_FILE]: USER_DIALOG_TIMEOUT_MS,

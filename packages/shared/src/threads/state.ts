@@ -6,6 +6,7 @@
  * Browser-safe.
  */
 
+import { waitsForMachine } from './machines.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 
 export const THREAD_STATES = [
@@ -80,8 +81,10 @@ export function waitsForBudget(thread: Partial<Pick<ThreadRecord, 'retry' | 'run
 }
 
 /** Whether a thread takes one of the project's places (Threads at once): working, not waiting on the person nor for money. */
-export function takesPlace(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'retry'>>): boolean {
-  return threadState(thread) === 'working' && !waitsForBudget(thread)
+export function takesPlace(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'retry' | 'machine'>>): boolean {
+  const state = threadState(thread)
+  // MCH-2: one that was given a machine of its own has its place, although the machine has not started
+  return (state === 'working' && !waitsForBudget(thread)) || (state === 'queued' && waitsForMachine(thread))
 }
 
 /** How many threads are in each state. */

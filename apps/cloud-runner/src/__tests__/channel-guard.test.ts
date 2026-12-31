@@ -276,3 +276,42 @@ describe('channel guard: cost', () => {
     console.log(`guard: ${(perCallMs * 1000).toFixed(2)} µs per call over ${n} calls`)
   })
 })
+
+describe('threads on machines of their own (MCH-2)', () => {
+  const raw = fakeServer()
+  const pushed: unknown[][] = []
+  const routed: string[] = []
+  const guard = createChannelGuard(TABLE, {
+    route: (channel, here) => (c, ...args) => {
+      if (args[0] !== 'elsewhere') return here(c, ...args) as unknown
+      routed.push(channel)
+      return 'from there'
+    },
+    onPush: (...args) => { pushed.push(args) },
+  })
+  const server = guard.wrap(raw, { 'sessions:get': fn => (c, ...args) => ['overridden', fn(c, ...args)] })
+  server.handle('sessions:get', () => 'here')
+  server.handle('sessions:cancel', () => 'here')
+
+  it('a call goes elsewhere only after its rights were checked here', async () => {
+    expect(await codeOf(raw.call('sessions:cancel', ctx(person('viewer')), 'elsewhere'))).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(raw.call('sessions:cancel', ctx(), 'elsewhere'))).toBe('AUTH_FAILED')
+    expect(routed).toEqual([])
+    expect(await raw.call('sessions:cancel', ctx(person('editor')), 'elsewhere')).toBe('from there')
+    expect(await raw.call('sessions:get', ctx(person('viewer')))).toEqual(['overridden', 'here'])
+  })
+
+  it('a call that comes over the line has the same checks and the same handler', async () => {
+    expect(await guard.call(ctx(person('viewer')), 'sessions:get', [])).toEqual(['overridden', 'here'])
+    expect(await codeOf(guard.call(ctx(person('viewer')), 'sessions:cancel', ['x']))).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(guard.call(ctx(), 'sessions:cancel', ['x']))).toBe('AUTH_FAILED')
+    expect(await codeOf(guard.call(ctx(person('owner')), 'not:here', []))).toBe('CHANNEL_NOT_FOUND')
+    expect(guard.handlerOf('sessions:cancel')!(ctx(), 'elsewhere')).toBe('here')
+    expect(guard.handlerOf('not:here')).toBeUndefined()
+  })
+
+  it('what is sent to the pages is heard beside them', () => {
+    server.push('session:event', { to: 'client', clientId: 'c1' }, { a: 1 })
+    expect(pushed).toEqual([['session:event', { to: 'client', clientId: 'c1' }, [{ a: 1 }]]])
+  })
+})

@@ -21,6 +21,7 @@
 
 import { z } from 'zod'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '../agent/thinking-levels.ts'
+import { threadWorksOnSchema, type ThreadWorksOn } from './machines.ts'
 import { THREADS_SETTING_LIMITS } from './settings.ts'
 
 // ─── Choices and limits ─────────────────────────────────────────────────────
@@ -175,6 +176,8 @@ export const projectThreadSettingsSchema = z.object({
   notifications: projectNotificationsSchema.partial().strict().optional(),
   /** **New issues start threads**. Absent: off. */
   issueThreads: issueThreadsSettingSchema.optional(),
+  /** MCH-2: **Threads work on**: the machine of the workspace (the default), or one of their own. */
+  worksOn: threadWorksOnSchema.optional(),
   /**
    * THR-05: **Base branch** (Folders): the branch new thread worktrees start from, by its name
    * (`develop`; `origin/develop` is used when the remote has it). Absent: the default branch.
@@ -204,6 +207,8 @@ export interface ProjectThreadSettings {
   approvals: ThreadApprovals
   notifications: ProjectNotifications
   issueThreads: IssueThreadsSetting
+  /** MCH-2: the machine that new threads work on. */
+  worksOn: ThreadWorksOn
   /** THR-05: the branch new thread worktrees start from; null: the repository's default branch. */
   baseBranch: string | null
 }
@@ -274,6 +279,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     approvals: { ...stored.approvals },
     notifications: { ...DEFAULT_PROJECT_NOTIFICATIONS, ...stored.notifications },
     issueThreads: stored.issueThreads ?? { on: false },
+    worksOn: stored.worksOn ?? { own: false },
     baseBranch: stored.baseBranch ?? null,
   }
 }

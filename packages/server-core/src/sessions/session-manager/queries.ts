@@ -147,11 +147,13 @@ export async function getSession(this: SessionManager, sessionId: string): Promi
     sessionLog.warn(`Could not recover connection for ${sessionId}:`, error)
   }
 
-  return { ...managedToSession(m, { messages: m.messages }), ...pendingSessionInputs.call(this, m.id) }
+  return { ...managedToSession(m, { messages: m.farWaiting ? [...m.messages, ...m.farWaiting] : m.messages }), ...pendingSessionInputs.call(this, m.id) }
 }
 
 /** Live requests, not transcript guesses: an answered or stopped request cannot be restored. */
 export function pendingSessionInputs(this: SessionManager, sessionId: string): Pick<Session, 'pendingPermissions' | 'pendingUserQuestions' | 'pendingElicitations'> {
+  const far = this.sessions.get(sessionId)?.far
+  if (far) return far.asks ?? {}
   const pendingPermissions = [...this.pendingPermissionRequests.values()]
     .filter(p => p.sessionId === sessionId && p.request)
     .map(p => p.request!)

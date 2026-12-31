@@ -119,6 +119,7 @@ import type { PendingPermissionAsk } from '../handlers/session-manager-interface
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { NewChat } from '../chat-moves/take'
+import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
@@ -1956,6 +1957,41 @@ export class SessionManager implements ISessionManager {
 
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {
     return transfer.exportSession.call(this, sessionId, workspaceId)
+  }
+
+  sessionIdsOf(workspaceId: string): string[] {
+    return farSessions.sessionIdsOf.call(this, workspaceId)
+  }
+
+  sessionPicture(sessionId: string): ReturnType<typeof farSessions.sessionPicture> {
+    return farSessions.sessionPicture.call(this, sessionId)
+  }
+
+  takeFarSession(workspaceId: string, news: farSessions.FarSessionNews): boolean {
+    return farSessions.takeFarSession.call(this, workspaceId, news)
+  }
+
+  /** MCH-2: who hands on what is sent to a chat on the machine of its thread. */
+  farSender: farSessions.FarSender | null = null
+
+  showWaitingInFarSession(sessionId: string, messages: readonly Message[]): void {
+    farSessions.showWaitingInFarSession.call(this, sessionId, messages)
+  }
+
+  restFarSession(sessionId: string): void {
+    return farSessions.restFarSession.call(this, sessionId)
+  }
+
+  keepFarSession(sessionId: string): Promise<void> {
+    return farSessions.keepFarSession.call(this, sessionId)
+  }
+
+  farThreadOf(sessionId: string): string | undefined {
+    return farSessions.farThreadOf.call(this, sessionId)
+  }
+
+  pendingSessionInputs(sessionId: string): ReturnType<typeof queries.pendingSessionInputs> {
+    return queries.pendingSessionInputs.call(this, sessionId)
   }
 
   importSession(

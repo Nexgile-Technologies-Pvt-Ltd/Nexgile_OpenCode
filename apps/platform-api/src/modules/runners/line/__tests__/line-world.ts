@@ -117,6 +117,7 @@ export async function lineWorld(): Promise<LineWorld> {
     runningMax: (tx, o) => settings().runningMax(tx, o),
     beforeLine: (tx, ws) => settings().beforeLine(tx, ws),
     beforeResize: (tx, c) => settings().beforeResize(tx, c),
+    classes: (tx) => settings().classes(tx),
   }
   const flag = { on: true }
   const said: LineWorld['said'] = { busy: new Map(), open: new Map() }

@@ -62,7 +62,7 @@ describe('the workspace starts and ends the machines of its threads', () => {
     expect(alone.body.machine).toMatchObject({ threadId: 'thr_2', resourceClass: 'small', startedBy: { userId: members().owner.userId } })
 
     const list = await x.asRunner(home, 'GET', 'thread-machines')
-    expect(RunnerThreadMachines.parse(list.body)).toMatchObject({ isOn: true, max: 1_000 })
+    expect(RunnerThreadMachines.parse(list.body)).toMatchObject({ isOn: true, max: 1_000, sizes: ['small', 'medium', 'large'], ownSize: 'small' })
     expect(list.body.items.map((m: { threadId: string }) => m.threadId).sort()).toEqual(['thr_1', 'thr_2'])
 
     await x.running(home, first.body.machine.id)

@@ -76,6 +76,7 @@ import { beginTurnGit, turnGitNote } from './person-git'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
+import { FAR_SESSION_TAKES_NOTHING } from './far-sessions'
 
 /**
  * A person's reply to an earlier message: the checked reference stored on their message (never on
@@ -254,6 +255,14 @@ export async function sendAdmittedMessage(
   if (!managed) {
     throw new Error(`Session ${sessionId} not found`)
   }
+  // MCH-2: the chat is on the machine of its thread, which gets the message
+  if (managed.farThread) {
+    if (!this.farSender) throw new Error(FAR_SESSION_TAKES_NOTHING)
+    const name = this.farSender(managed.farThread, { sessionId, message, attachments, storedAttachments, options })
+    endAdmission()
+    onAck?.(name, 'queued')
+    return
+  }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
   await this.recoverMissingSessionConnection(sessionId)
   // ART-49: a message from the person other than an Ask to change ends the hold on a selected part
@@ -329,6 +338,13 @@ export async function sendAdmittedMessage(
 
   // Ensure messages are loaded before we try to add new ones
   await this.ensureMessagesLoaded(managed)
+  const already = options?.sentAs && !existingMessageId && !_isAuthRetry ? managed.messages.find(m => m.sentAs === options.sentAs) : undefined
+  if (already) {
+    sessionLog.info(`sendMessage: ${sessionId} has ${options!.sentAs} already`)
+    endAdmission()
+    onAck?.(already.id, already.isQueued ? 'queued' : 'steered')
+    return
+  }
 
   // If currently processing, behavior depends on the connection's
   // `midStreamBehavior` (resolved via {@link resolveMidStreamBehavior},
@@ -381,6 +397,7 @@ export async function sendAdmittedMessage(
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
+      ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
     }
     managed.messages.push(userMessage)
     noteMessagePersons(managed, userMessage, options)
@@ -479,6 +496,7 @@ export async function sendAdmittedMessage(
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
+      ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
     }
     managed.messages.push(userMessage)
     // With the message: the stop may come right after it is in the file

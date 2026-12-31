@@ -391,3 +391,44 @@ describe('Move to a thread', () => {
     expect(await review.inspectFolder(plain)).toEqual({ top: null, hasCommits: false, branch: null })
   })
 })
+
+describe('a thread on a machine of its own (MCH-2)', () => {
+  /** What its machine handed over: a commit, and what it had not committed as a commit on top. */
+  function handedOver(): ThreadRecord {
+    sh(repo, ['checkout', '-q', '--detach'])
+    const base = sh(repo, ['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, 'app.ts'), 'export const a = 10\nexport const b = 2\n')
+    sh(repo, ['commit', '-qam', 'a ten'])
+    const commit = sh(repo, ['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, 'new.ts'), 'hello\n')
+    sh(repo, ['add', '-A'])
+    sh(repo, ['commit', '-qm', 'not committed there'])
+    const changes = sh(repo, ['rev-parse', 'HEAD'])
+    sh(repo, ['checkout', '-q', 'main'])
+    const at = new Date().toISOString()
+    // Its folder is on that machine: here is none of that name
+    return thread({ worktree: join(dir, 'on-its-machine'), branch: 'nexgile/edit-app', base: 'origin/main', folder: repo, machine: { at, id: 'm', since: at, handedOver: { at, base, commit, changes } } })
+  }
+
+  it('its changes are read from what it handed over, without a folder of it here', async () => {
+    const t = handedOver()
+    const changes = await review.changes({ thread: t, folder: repo, show: 'all' })
+    expect([changes.kind, changes.comparedWith, changes.files.map(f => [f.path, f.status]).sort()]).toEqual(['worktree', 'origin/main', [['app.ts', 'modified'], ['new.ts', 'added']]])
+    const outside = await review.changedSinceBase(t, repo)
+    expect(outside).toMatchObject({ base: 'origin/main' })
+    expect((outside as { files: Array<{ path: string }> }).files.map(f => f.path).sort()).toEqual(['app.ts', 'new.ts'])
+  })
+
+  it('Apply to my folder brings them over as changes that nobody committed', async () => {
+    expect(await review.applyToFolder({ thread: handedOver(), folder: repo })).toMatchObject({ outcome: 'applied' })
+    expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toContain('a = 10')
+    expect(sh(repo, ['status', '--porcelain']).split('\n').sort()).toEqual(['?? new.ts', 'M app.ts'].sort())
+  })
+
+  it('before it handed anything over there is nothing to read', async () => {
+    const t = handedOver()
+    delete t.machine!.handedOver
+    expect(await review.changedSinceBase(t, repo)).toBeNull()
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'refused', reason: 'no_worktree' })
+  })
+})

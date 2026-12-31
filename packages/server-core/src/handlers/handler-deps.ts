@@ -84,5 +84,9 @@ export interface HandlerDeps<
     }
     /** CWK-4: the changes of cloud runs are tried out here, in the browser of `browserPaneManager`, which keeps such a session to its application. */
     triesOut?: boolean
+    /** MCH-2: threads of this workspace may work on machines of their own (`ThreadsServiceHost.far`). */
+    far?: import('../threads/far/home-runner').FarOptions
+    /** MCH-2: this is the machine of one thread (`ThreadsServiceHost.guest`). */
+    guest?: import('../threads/far/guest').ThreadGuest
   }
 }

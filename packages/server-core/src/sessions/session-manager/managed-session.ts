@@ -34,6 +34,7 @@ import type { SignInNotice } from './own-sign-ins'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
+import type { FarChatState } from './far-sessions'
 import type { SessionWork } from './turn-persons'
 import { sessionLog } from './runtime'
 
@@ -490,6 +491,12 @@ export interface ManagedSession {
   turnSpecsNote?: string | null
   /** Whether the agent was told the first page of its repository's wiki (repository-wiki.ts); not any more after a compaction, which may have dropped it. Kept in the session's file. */
   isWikiTold?: boolean
+  /** MCH-2: this chat is on the machine of this thread, and `messages` are what that machine told (far-sessions.ts). */
+  farThread?: string
+  /** What it does there now; absent while that machine is not heard from. */
+  far?: FarChatState
+  /** What was sent to it and is not in it yet: that machine gets it when it runs. */
+  farWaiting?: Message[]
   /** That page, when the current turn carries it, for a retry of the turn. */
   turnWikiNote?: string | null
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
@@ -647,7 +654,7 @@ export function managedToSession(m: ManagedSession, overrides?: Partial<Session>
     workspaceId: m.workspace.id,
     workspaceName: m.workspace.name,
     messages: [],
-    isProcessing: m.isProcessing,
+    isProcessing: m.isProcessing || !!m.far?.isProcessing,
     sessionFolderPath: getSessionStoragePath(m.workspace.rootPath, m.id),
     supportsBranching: resolveSupportsBranching(m),
     // The source's session folder is named by its id

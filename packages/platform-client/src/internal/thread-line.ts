@@ -37,6 +37,9 @@ export const RunnerThreadMachines = z.object({
   isOn: z.boolean(),
   /** How many machines of the organisation may work at once, this workspace included; null: no limit. */
   max: z.number().int().min(0).nullable(),
+  /** The sizes that the organisation's plan has, the smallest first, and the workspace's own, which a machine gets when nobody says one. A platform from before says neither. */
+  sizes: z.array(z.enum(RESOURCE_CLASS_NAMES)).optional(),
+  ownSize: z.enum(RESOURCE_CLASS_NAMES).optional(),
   items: z.array(ThreadMachine.loose()).max(100),
 })
 export type RunnerThreadMachines = z.infer<typeof RunnerThreadMachines>

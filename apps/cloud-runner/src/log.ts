@@ -122,6 +122,7 @@ export type RunnerLogEvent =
   | 'trust.record_mismatch'
   | 'trust.reconcile'
   | 'trust.threads'
+  | 'threads.far'
   // The agent's browser (browser.ts, RUN-06): never a URL path, a page's content or a secret
   | 'runner.browser'
   | 'runner.browser_no_gateway'

@@ -6,6 +6,7 @@
  * resource class checks that class then, not first at its next start.
  */
 import type { OrgTx } from '@nexgile/db'
+import { RESOURCE_CLASS_NAMES, type ResourceClassName } from '@nexgile/platform-client'
 import type { RunnersConfig } from '../../config.ts'
 import { quotaExceeded } from './errors.ts'
 import { countRunning, countWorkspaces, type WorkspaceRow } from './store.ts'
@@ -23,6 +24,8 @@ export interface RunnerQuota {
   beforeLine(tx: OrgTx, ws: Pick<WorkspaceRow, 'resourceClass'>): Promise<void>
   /** A workspace is given this resource class. */
   beforeResize(tx: OrgTx, resourceClass: string): Promise<void>
+  /** The resource classes that the plan has, only to show them. */
+  classes(tx: OrgTx): Promise<readonly ResourceClassName[]>
 }
 
 export function settingsRunnerQuota(config: Pick<RunnersConfig, 'maxWorkspaces' | 'maxRunning'>): RunnerQuota {
@@ -42,5 +45,6 @@ export function settingsRunnerQuota(config: Pick<RunnersConfig, 'maxWorkspaces' 
     },
     async beforeLine() {},
     async beforeResize() {},
+    classes: async () => RESOURCE_CLASS_NAMES,
   }
 }

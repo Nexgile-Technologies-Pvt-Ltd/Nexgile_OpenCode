@@ -283,6 +283,9 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     ...(deps.threads?.apps ? { apps: { ...deps.threads.apps } } : {}),
     // CWK-4: only a host whose browser keeps such a session to the application
     ...(deps.threads?.triesOut ? { tryOutBrowser: () => deps.browserPaneManager ?? null } : {}),
+    // MCH-2: threads on machines of their own, or the machine of one
+    ...(deps.threads?.far ? { far: deps.threads.far } : {}),
+    ...(deps.threads?.guest ? { guest: deps.threads.guest } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 

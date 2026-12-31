@@ -404,6 +404,43 @@ function addVersion(
   return { added: true };
 }
 
+/**
+ * MCH-2: every version of every file of the Library, with its file: what a thread's own machine compares, to find what the thread put there.
+ */
+export function libraryVersionFiles(workspaceRootPath: string, projectSlug: string): Array<{ item: LibraryItem; version: LibraryVersion; file: string }> {
+  if (!projectExists(workspaceRootPath, projectSlug)) return [];
+  const { dir, library } = settled(workspaceRootPath, projectSlug);
+  return library.items.flatMap((item) => {
+    const copy = join(dir, item.name);
+    const versions = versionsOf(item, copy);
+    return versions.map((version, index) => ({
+      item, version, file: index === versions.length - 1 ? copy : versionFile(workspaceRootPath, projectSlug, item, version.n),
+    }));
+  });
+}
+
+/**
+ * MCH-2: puts one version of a file that a thread saved on its own machine into this Library. An item that is not here comes with its id, so
+ * that the thread's report still names it, and gets a free name; one that is here gets the version as its next. The same content is there once.
+ */
+export function adoptLibraryVersion(workspaceRootPath: string, projectSlug: string, given: LibraryItem, version: LibraryVersion, file: string): LibraryItem {
+  const { dir, library } = settled(workspaceRootPath, projectSlug);
+  const known = library.items.find((item) => item.id === given.id);
+  if (known) {
+    const copy = join(dir, known.name);
+    if (!versionsOf(known, copy).some((v) => v.digest === version.digest)) {
+      addVersion(workspaceRootPath, projectSlug, dir, known, file, version);
+      writeLibrary(workspaceRootPath, projectSlug, library);
+    }
+    return known;
+  }
+  const item: LibraryItem = { ...given, name: freeName(dir, copyName(given.name)), versions: [version] };
+  copyOver(file, join(dir, item.name));
+  library.items.push(item);
+  writeLibrary(workspaceRootPath, projectSlug, library);
+  return item;
+}
+
 /** ART-03: an item's versions with the file of each, oldest first (empty for a folder). */
 function versionEntries(workspaceRootPath: string, projectSlug: string, item: LibraryItem, copy: string): ProjectLibraryVersionEntry[] {
   if (item.kind !== 'file') return [];

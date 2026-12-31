@@ -25,6 +25,7 @@ import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
+import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema } from './machines.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -662,6 +663,12 @@ export const threadRecordSchema = z.object({
   profile: projectModelChoiceSchema.optional().catch(undefined),
   /** THR-07: what **What went wrong?** found, kept so its pane shows it again. */
   insights: threadInsightsSchema.optional().catch(undefined),
+  /** MCH-2: where the person said that it works, before it started. Absent: as its workstream says. */
+  worksOn: threadWorksOnSchema.optional().catch(undefined),
+  /** MCH-2: it works on a machine of its own. What its record says of its work is what that machine told the workspace. */
+  machine: threadMachineSchema.optional().catch(undefined),
+  /** MCH-2: what it wrote into the workstream's memory on that machine, until a person decides. */
+  wantsToRemember: z.array(threadMemoryNoteSchema).optional().catch(undefined),
   /**
    * HND-02: the work item this thread works on, and the run that started it (**Run in cloud**, or HND-03 on the
    * desktop). Its PR body names the item; its state changes are sent to the platform as `work_item_thread.changed`.

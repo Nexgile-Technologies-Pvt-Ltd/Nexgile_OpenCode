@@ -81,6 +81,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'turnInFlight',
   // The agent was told the first page of its repository's wiki, and its memory still has it (stored only then)
   'isWikiTold',
+  // The thread whose own machine has this chat; this one shows what that machine told (session-manager/far-sessions.ts)
+  'farThread',
   // It waits for money: a budget was used up (session-manager/budget-end.ts)
   'budgetWait',
   // CLI-5: it went on elsewhere, or came from there (chat-moves)
@@ -247,6 +249,8 @@ export interface SessionConfig {
   turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  /** MCH-2: the thread whose own machine has this chat. */
+  farThread?: string;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
   /** CLI-5: its moves to another computer and from there, the oldest first. */
@@ -438,6 +442,7 @@ export interface SessionHeader {
   turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  farThread?: string;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
   /** CLI-5: its moves to another computer and from there, the oldest first. */
@@ -602,6 +607,7 @@ export interface SessionMetadata {
   turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  farThread?: string;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
   /** CLI-5: its moves to another computer and from there, the oldest first. */

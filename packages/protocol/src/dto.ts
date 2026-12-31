@@ -740,6 +740,8 @@ export interface SendMessageOptions {
    * the chat does not show at all.
    */
   sender?: 'github' | 'coordinator' | 'thread' | 'app'
+  /** Its name where it was sent (`Message.sentAs`): a second one of the same name is dropped. */
+  sentAs?: string
   /**
    * With `hidden`: what the chat shows in the message's place, as the person's bubble (stored as
    * `Message.shownAs`). A project's first thread shows the person's message it was started for.

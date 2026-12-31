@@ -96,6 +96,8 @@ export function threadLineHandlers(deps: AppDeps): {
             return {
               isOn: canCopy && deps.flags.isEnabled(THREAD_MACHINES_FLAG, { orgId: p.orgId }),
               max: await deps.runners.quota.runningMax(tx, { lock: false }),
+              sizes: [...(await deps.runners.quota.classes(tx))],
+              ownSize: ws.resourceClass,
               items: await deps.threadMachines.read(tx, ws.id, false),
             }
           },

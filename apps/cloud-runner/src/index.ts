@@ -31,6 +31,7 @@
  * Run it from apps/cloud-runner (`bun run dev` or `bun run start`): Bun reads `bunfig.toml` only from
  * the working folder, so the root one's network-interceptor preload does not patch the runner itself.
  */
+import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
@@ -558,7 +559,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
-  { getWorkspaceByNameOrId, getLlmConnection, getLlmConnections, getDefaultLlmConnection, isPiProvider },
+  { getWorkspaceByNameOrId, getWorkspaces, getLlmConnection, getLlmConnections, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
   threadsPreviews,
@@ -584,6 +585,7 @@ const [
   { MovedFolders, RunnerChatMoves },
   { generateSessionId },
   { isSourceUsable, loadWorkspaceSources },
+  { bringGuest, createHome },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -640,6 +642,7 @@ const [
   import('./chat-moves.ts'),
   import('@nexgile/shared/sessions'),
   import('@nexgile/shared/sources'),
+  import('./thread-machine.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
@@ -688,9 +691,9 @@ logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.
 const fileTransfers = platformApi && session
   ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
   : null
-// CLI-5: chats that people move here from their computers, and their folders that belong to no connected repository
+// CLI-5: chats that people move here from their computers, and their folders that belong to no connected repository. They come to the workspace, never to the machine of a thread
 const movedFolders = new MovedFolders(cfg.configDir)
-const chatMoves = platformApi && session && !building
+const chatMoves = platformApi && session && !building && !cfg.copyOf
   ? new RunnerChatMoves({
     baseUrl: platformApi.baseUrl,
     token: session.token,
@@ -711,7 +714,7 @@ const chatMoves = platformApi && session && !building
   })
   : null
 // AUT-1: the platform knows the workspace's tasks, so that something from outside can start one (none without a platform)
-const taskStarts = platformApi && session
+const taskStarts = platformApi && session && !cfg.copyOf
   ? createTaskStarts({
     api: platformApi,
     token: session.token,
@@ -849,6 +852,15 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
   }
   logEvent('runner.key_proxy', { result: 'listening' })
 }
+
+// MCH-2: on the machine of a thread, that thread and the settings of its workspace are here before the engine looks for either. The workspace
+// starts for it when it sleeps.
+let isOver = false
+const lineApi = platformApi && session ? { baseUrl: platformApi.baseUrl, token: session.token } : null
+const guestSide = lineApi && cfg.copyOf && !building
+  ? await bringGuest({ api: lineApi, cfg, run: randomUUID(), isOver: () => isOver })
+  : null
+await guestSide?.takeSignIns(getCredentialManager())
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
@@ -1193,7 +1205,8 @@ const activity = new ActivityTracker({
 })
 /** Scheduled runs wait while OPS-16 switched `cloud.tasks.start` off, while the runner drains and once it stops. */
 const tasksHeld = (): boolean => isFeatureDisabled(TASKS_START_FEATURE) || runnerState.draining === true || runnerState.stopping
-const holdSchedules = (): void => setSchedulerPaused(tasksHeld())
+// MCH-2: the schedules of a workspace are not those of the machines of its threads
+const holdSchedules = (): void => setSchedulerPaused(tasksHeld() || guestSide !== null)
 const reporter = new StatusReporter({
   activity,
   stopping: () => runnerState.stopping,
@@ -1234,7 +1247,30 @@ const scheduleWatch = new ScheduleWatch({
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
 // MCH-1: the workspace stands still for the moment in which its volume is copied for a thread
 const volumeHold = new VolumeHold({ dataDir: cfg.dataDir, workspaceRoot: cfg.workspaceRoot, ownsContainer: cfg.mode === 'platform' })
-const guard = createRunnerGuard(cfg.testHandlers, ctx => volumeHold.waitsFor(ctx))
+// MCH-2: what pages ask about a thread on a machine of its own goes there, and what pages of the workspace see of this machine's thread goes to them
+const homeSide = lineApi && !cfg.copyOf && !building
+  ? createHome({
+    api: lineApi,
+    cfg,
+    workspaces: () => getWorkspaces(),
+    credentials: getCredentialManager(),
+    farThreads: () => threadsBackground.farThreads(),
+    server: () => rpcServer,
+  })
+  : null
+const guard = createRunnerGuard(cfg.testHandlers, {
+  waitsFor: ctx => volumeHold.waitsFor(ctx),
+  ...(homeSide ? { route: homeSide.route } : {}),
+  ...(guestSide ? { onPush: guestSide.pushed } : {}),
+})
+/** How long the machine of a finished thread stays for somebody who used it. */
+const THREAD_USED_MS = 10 * 60_000
+/** When somebody last used the thread of this machine: a page of the workspace, or a visitor of its app. */
+let usedAt = 0
+const used = (): void => {
+  usedAt = Date.now()
+  activity.touch('person_active')
+}
 
 // RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
 // on the first browser call, not here. Each chat's browser uses the main profile of the member who
@@ -1375,7 +1411,7 @@ const previews = createRunnerPreviews({
   threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
   chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
   commandOf: owner => terminals.devServerCommand(owner),
-  used: () => activity.touch('person_active'),
+  used,
   chatsFile: join(cfg.configDir, PREVIEW_CHATS_FILE),
   emit: (events) => {
     enqueueRunnerEvents(events)
@@ -1460,7 +1496,8 @@ if (platformApi && session && orgPolicyFile) {
 }
 
 /** The engine's RPC server, once the bootstrap binds it (before the runner is ready, so before any client connects). */
-let rpcServer: { updateClientWorkspace?(clientId: string, workspaceId: string): void } | null = null
+let rpcServer: Pick<import('@nexgile/server-core/transport').RpcServer, 'push' | 'updateClientWorkspace'> | null = null
+const releaseClient = runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : []))
 const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   bundledAssetsRoot: cfg.bundledAssetsRoot,
   serverVersion: version,
@@ -1632,6 +1669,22 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         open: (port, owner) => portRouter.connect(port, { onlyOwner: owner }),
       },
       triesOut: true,
+      ...(homeSide ? { far: homeSide.far(sessionManager) } : {}),
+      ...(guestSide?.thread
+        ? {
+          guest: guestSide.create({
+            guard,
+            chats: sessionManager,
+            ...threadsBackground.guestThread(),
+            rename: (sessionId, title) => sessionManager.renameSession(sessionId, title),
+            isBusy: () => Date.now() - usedAt < THREAD_USED_MS * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
+            releaseClient: clientId => { releaseClient(clientId) },
+            browsers: () => browserHost.manager.listInstances(),
+            used,
+            orgId: session!.registration.workspace.orgId,
+          }),
+        }
+        : {}),
     },
   }),
   // RUN-14: the Browser panel and the live view on the same browser host the sessions use
@@ -1677,6 +1730,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     chatMoves,
     webReader,
     volumeHold,
+    threadLine: { home: homeSide ? ({ machineId, threadId, message }) => threadsBackground.takeFromThreadMachine(machineId, threadId, message) : null, guest: guestSide },
     environmentBuilds,
     machineLoad: new MachineLoadReader({ dataDir: cfg.dataDir }),
     providers: {
@@ -1721,6 +1775,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       }
       // AUT-1: a task was made, changed, switched or deleted
       if (channel === RPC_CHANNELS.automations.CHANGED) taskStarts?.changed()
+      guestSide?.pushed(channel, target, args)
       sink(channel, target, ...args)
     })
   },
@@ -1817,7 +1872,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     }
   },
   // RUN-14: a client that leaves is also taken off every browser's watch list, and the screen's
-  cleanupClientResources: runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : [])),
+  cleanupClientResources: (clientId) => {
+    releaseClient(clientId)
+    homeSide?.releaseClient(clientId)
+  },
 })
 
 // 8. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).
@@ -1826,6 +1884,7 @@ const shutdown = createShutdown({
   limitMs: cfg.shutdownMs,
   announce: line => console.log(line),
   beginStopping: () => {
+    isOver = true
     volumeHold.close()
     runnerState.stopping = true
     void health.refresh()
@@ -1852,6 +1911,8 @@ const shutdown = createShutdown({
         activity.stop()
       },
     },
+    // MCH-2: the last of this machine's thread is in its workspace, or the workspace stops waiting for the machines of its threads
+    { name: 'thread_line', run: async () => { await guestSide?.close(); threadsBackground.farThreads()?.close() } },
     {
       name: 'engine',
       run: async () => {
@@ -1952,7 +2013,7 @@ const instance = await boot.catch((error: unknown) => {
   reporter.setEngine({
     // CTL-1: also the first chat that waits for money
     watch: () => {
-      const watch = threadsBackground.threadsWatchSummary()
+      const watch = guestSide ? { ...threadsBackground.threadsWatchSummary(), pullRequests: [], githubTriggers: [] } : threadsBackground.threadsWatchSummary()
       const chat = chats?.nextBudgetWait() ?? null
       return chat !== null && chat > Date.now() && (watch.nextRetryAt === null || chat < watch.nextRetryAt) ? { ...watch, nextRetryAt: chat } : watch
     },
@@ -1977,7 +2038,8 @@ holdSchedules()
 // RUN-08 steps 4, 6 and 7: every project's background work starts without a browser, before /ready turns 200
 const background = await startBackgroundWork({
   threadsEnabled: () => !building && getThreadsSettings().enabled,
-  startProjects: () => threadsBackground.startProjectsInBackground(),
+  // MCH-2: on the machine of a thread that thread is taken up, and nothing else of its workspace
+  startProjects: () => (guestSide ? guestSide.start().then(() => ({ projects: [], failed: [] })) : threadsBackground.startProjectsInBackground()),
   readWatchedPullRequestsNow: () => threadsBackground.readWatchedPullRequestsNow(),
   scheduleWatch,
   autoResume,

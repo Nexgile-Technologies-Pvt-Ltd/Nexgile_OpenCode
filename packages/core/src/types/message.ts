@@ -561,6 +561,8 @@ export interface Message {
   author?: MessageAuthor;
   /** It came from outside the app. */
   outside?: MessageOutside;
+  /** Its name where it was sent. The same one again is not taken again, so that who does not know whether it arrived can send it twice. */
+  sentAs?: string;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -718,6 +720,8 @@ export interface StoredMessage {
   author?: MessageAuthor;
   /** Persisted copy of `Message.outside` */
   outside?: MessageOutside;
+  /** Persisted copy of `Message.sentAs` */
+  sentAs?: string;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;

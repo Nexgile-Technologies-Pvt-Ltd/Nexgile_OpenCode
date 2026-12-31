@@ -27,7 +27,7 @@
  * client cannot grow it without bound.
  */
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
-import { CodedError, type ErrorCode } from '@nexgile/shared/protocol'
+import { CodedError, type ErrorCode, type PushTarget } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS, cloudChannel, roleAtLeast, type CloudChannelEntry } from '@nexgile/shared/protocol/cloud-availability'
 import { callNeeds, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { PLATFORM_SERVICES, platformServiceEntry, type PlatformServiceEntry } from '@nexgile/platform-client/internal'
@@ -45,6 +45,10 @@ export interface ChannelGuardOptions {
   maxRefusalsLogged?: number
   /** MCH-1: what an allowed call waits for before its handler runs (`volume-hold.ts`); null when it runs at once. */
   waitsFor?: (ctx: RequestContext) => Promise<void> | null
+  /** MCH-2: puts the calls about a thread on a machine of its own on their way there. The checks here ran before. */
+  route?: (channel: string, here: HandlerFn) => HandlerFn
+  /** MCH-2: hears what a handler sends to the pages, besides them. */
+  onPush?: (channel: string, target: PushTarget, args: unknown[]) => void
 }
 
 export const MAX_REFUSALS_LOGGED = 10_000
@@ -68,6 +72,10 @@ export interface ChannelGuard {
   wrap(server: RpcServer, overrides?: Record<string, ChannelOverride>): GuardedRpcServer
   /** The checks of steps 1 to 6 for one call; throws a `CodedError`. */
   check(ctx: RequestContext, channel: string, args?: readonly unknown[]): void
+  /** MCH-2: one call that comes on another way than a connection, with the same checks and the same handler. */
+  call(ctx: RequestContext, channel: string, args: unknown[]): Promise<unknown>
+  /** MCH-2: the handler alone, for the workspace of a thread itself: nobody's rights are checked. */
+  handlerOf(channel: string): HandlerFn | undefined
   /** `WsRpcServerOptions.authorizeRequest`: runs before the handler lookup. */
   authorizeRequest(ctx: RequestContext, channel: string): void
   /** `WsRpcServerOptions.canReceivePush`. */
@@ -87,6 +95,8 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
   const services: Record<string, PlatformServiceEntry> = options.services ?? PLATFORM_SERVICES
   const maxLogged = options.maxRefusalsLogged ?? MAX_REFUSALS_LOGGED
   const registered = new Set<string>()
+  const checkedHandlers = new Map<string, HandlerFn>()
+  const ownHandlers = new Map<string, HandlerFn>()
   const usedOverrides = new Set<string>()
   const refusals = new Map<string, true>()
   let raw: RpcServer | undefined
@@ -150,15 +160,22 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
         handle(channel, fn) {
           const override = Object.prototype.hasOwnProperty.call(overrides, channel) ? overrides[channel] : undefined
           if (override) usedOverrides.add(channel)
-          const handler = override ? override(fn) : fn
+          const own = override ? override(fn) : fn
+          const handler = options.route?.(channel, own) ?? own
           registered.add(channel)
-          server.handle(channel, (ctx, ...args) => {
+          const checked: HandlerFn = (ctx, ...args) => {
             check(ctx, channel, args)
             const waits = options.waitsFor?.(ctx)
-            return waits ? waits.then(() => handler(ctx, ...args)) : handler(ctx, ...args)
-          })
+            return waits ? waits.then(() => handler(ctx, ...args) as unknown) : handler(ctx, ...args) as unknown
+          }
+          checkedHandlers.set(channel, checked)
+          ownHandlers.set(channel, own)
+          server.handle(channel, checked)
         },
-        push: (channel, target, ...args) => server.push(channel, target, ...args),
+        push: (channel, target, ...args) => {
+          options.onPush?.(channel, target, args)
+          server.push(channel, target, ...args)
+        },
         invokeClient: (clientId, channel, ...args) => server.invokeClient(clientId, channel, ...args),
         hasClientCapability: (clientId, capability) => server.hasClientCapability(clientId, capability),
         findClientsWithCapability: (capability, opts) => server.findClientsWithCapability(capability, opts),
@@ -167,6 +184,12 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
       return guarded
     },
     check,
+    async call(ctx, channel, args) {
+      const handler = checkedHandlers.get(channel)
+      if (!handler) throw new CodedError('CHANNEL_NOT_FOUND', `${forLog(channel)} is not here`)
+      return await handler(ctx, ...args) as unknown
+    },
+    handlerOf: channel => ownHandlers.get(channel),
     authorizeRequest(ctx, channel) {
       const principal = ctx.principal
       if (principal?.kind === 'platform') checkPlatform(ctx, principal, channel)
