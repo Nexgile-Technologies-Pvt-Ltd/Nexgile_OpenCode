@@ -41,6 +41,7 @@ import {
   runAgentsDev,
   RELEASE_KEY_FILE,
   RELEASES_FOLDER,
+  RUNTIME,
   RUNTIME_DATABASE,
   RUNTIME_DATABASE_OWNER_VARIABLE,
   RUNTIME_DATABASE_VARIABLE,
@@ -1057,6 +1058,24 @@ describe('the settings that the Runtime gets', () => {
     expect(finance.find(([role]) => role === 'finance-lead')?.[1].people).toEqual(['owner@acme.test'])
     // as nearly everybody in a company: she lands on the pages for employees
     expect(finance.flatMap(([role, { people }]) => (people.includes('member@acme.test') ? [role] : []))).toEqual(['employee'])
+  })
+})
+
+describe('the program of the Runtime', () => {
+  // The settings that the repository has for Bun load a part of the desktop program, which writes fields of its own into the tools of a question
+  // to a model and sends the question past `network.otherProxies`. The image of the Runtime starts without them, and so does this stack
+  test('starts without the settings of the repository for Bun, so a question to a model arrives as the Runtime wrote it', async () => {
+    const maker = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async (request) => new Response(await request.text()) })
+    try {
+      const program = join(temp(), 'ask.ts')
+      const question = { model: 'one', messages: [], tools: [{ type: 'function', function: { name: 'book', parameters: { type: 'object', properties: {} } } }] }
+      writeFileSync(program, `const answer = await fetch('http://127.0.0.1:${maker.port}/v1/chat/completions', { method: 'POST', body: ${JSON.stringify(JSON.stringify(question))} })\nconsole.log(await answer.text())\n`)
+      expect(RUNTIME.at(-1)).toBe('apps/agent-runtime/src/main.ts')
+      const child = Bun.spawn([...RUNTIME.slice(0, -1), program], { cwd: ROOT, env: { PATH: process.env.PATH, HOME: temp() }, stdout: 'pipe', stderr: 'pipe' })
+      expect(JSON.parse(await new Response(child.stdout).text())).toEqual(question)
+    } finally {
+      await maker.stop(true)
+    }
   })
 })
 

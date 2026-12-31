@@ -689,6 +689,8 @@ export interface AgentsDevOptions {
 }
 
 const BUN = process.execPath
+/** The Runtime as its image starts it: without the settings that the repository has for Bun. */
+export const RUNTIME = [BUN, '--no-env-file', '--config=infra/dev/agents-program.toml', 'apps/agent-runtime/src/main.ts']
 const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
 
 export function portFree(port: number): Promise<boolean> {
@@ -879,7 +881,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       port: 'boxes' as const,
       where: `${local(ports.boxes)}   (runs programs in boxes that Docker makes; the page Sealed box of the area Finance says how they are)`,
       health: local(ports.boxes, '/health/live'),
-      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'boxes', 'serve', '--settings', join(dataDir, BOXES_SETTINGS_FILE)],
+      cmd: [...RUNTIME, 'boxes', 'serve', '--settings', join(dataDir, BOXES_SETTINGS_FILE)],
       cwd: repoRoot,
       env: {},
       // it takes its boxes away
@@ -891,7 +893,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       port: 'runtime',
       where: `${local(ports.runtime)}   (its API: /api/v1; people sign in at the console)`,
       health: local(ports.runtime, '/health/ready'),
-      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
+      cmd: [...RUNTIME, 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
       // The two addresses that the settings file takes from the environment, and nothing else
       env: database === null ? {} : { ...CONNECTION_SECRETS, ...BOT_SECRETS, ...testDatabases(ports.postgres), [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
@@ -1075,7 +1077,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     if (!readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8').includes('\nstudio:')) return fail('the Runtime was started without --studio. Stop it, and start it again: bun run agents:dev --studio --detach')
     const own = parts(repoRoot, dataDir, recorded!.ports, runtimeDatabase(env, recorded!.ports.postgres), NO_MORE_PARTS).find(({ name }) => name === 'runtime')!
     const child = Bun.spawnSync({
-      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'studio', 'pair', '--code', args.code!, '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)], cwd: repoRoot,
+      cmd: [...RUNTIME, 'studio', 'pair', '--code', args.code!, '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)], cwd: repoRoot,
       env: { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }), ...own.env, [SIGN_IN_SECRET_VARIABLE]: client.secret }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe',
     })
     for (const line of child.stdout.toString().trim().split('\n').filter(Boolean)) io.out(line)

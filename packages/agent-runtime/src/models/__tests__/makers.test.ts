@@ -276,4 +276,23 @@ describe('what is different from maker to maker', () => {
     const { maxOutputTokens } = makers.seen[0]!.body.generationConfig as { maxOutputTokens: number }
     expect(maxOutputTokens).toBeGreaterThan(1_000)
   })
+
+  test('xAI counts what a model may write for the words of its answer alone, so nothing is put on top for the thinking', async () => {
+    answered(await clientOf('xai', 'grok-4.3', { role: { thinking: 'high' } }).call(request({ maxOutputTokens: 1_000 })))
+    answered(await clientOf('openai', undefined, { role: { thinking: 'high' } }).call(request({ maxOutputTokens: 1_000 })))
+    const [atXai, atOpenAi] = makers.seen.map(({ body }) => body.max_output_tokens as number)
+    expect(atXai).toBe(1_000)
+    expect(atOpenAi).toBeGreaterThan(1_000)
+  })
+
+  test('nobody asks how likely the words were where the maker does not say it, and the answer comes all the same', async () => {
+    for (const maker of ['groq', 'xai', 'cohere'] as const) {
+      makers.plan(maker, { text: '{"class": "A"}' })
+      const answer = answered(await clientOf(maker).call(request({ chances: { field: 'class', of: ['A', 'B'] } })))
+      expect([maker, answer.chances, JSON.stringify(makers.seen.at(-1)!.body).includes('logprobs'), makers.refused]).toEqual([maker, undefined, false, []])
+    }
+    makers.plan('deepseek', { text: '{"class": "A"}' })
+    await clientOf('deepseek').call(request({ chances: { field: 'class', of: ['A', 'B'] } }))
+    expect(makers.seen.at(-1)!.body.logprobs).toBe(true)
+  })
 })
