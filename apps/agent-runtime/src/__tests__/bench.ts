@@ -18,7 +18,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { createDocumentReader, serveOffice, type WholeType } from '@nexgile/agent-runtime/documents'
-import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_CLOUD_MEMORIES, MADE_UP_KEY, madeUpMem0, madeUpOwnMemory, type MadeUpOwnOptions, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
+import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_CLOUD_MEMORIES, MADE_UP_KEY, madeUpMem0, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { fillMemory, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
@@ -644,7 +644,7 @@ const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook', 'gleanings', 'hayloft', 
 const MOVING_AREAS = ['orangery', 'dovecote', 'icehouse', 'sacristy', 'refectory', 'catacomb', 'undercroft', 'gatehouse']
 const [TWO_AGREE, WITHOUT_SETTING_PAGES] = ['undercroft', 'gatehouse']
 // and those whose memory goes to a cloud, from one to another and back (REM-1): one for each test, and one that may use Mem0 alone
-const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside', 'yeoford', 'quoin', 'corbel', 'spandrel'], 'millrace']
+const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside', 'yeoford', 'quoin', 'corbel', 'spandrel', 'purlin'], 'millrace']
 // and those whose conversations stand there too: one for each test
 const SESSION_AREAS = ['sessions-one', 'sessions-two', 'sessions-pressed']
 // and those where programs write what agents remember (REM-4): for all tests, with a thousand entries, and where no program has written yet
@@ -668,7 +668,7 @@ const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'fir
 await memoryService.service.open()
 /** What the service of the company's own does wrong. The tests share it, so each says it anew. */
 const ownMemory: MadeUpOwnOptions = {}
-const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), own: madeUpOwnMemory(ownMemory) }
+const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory(), own: madeUpOwnMemory(ownMemory) }
 for (const one of Object.values(memoryClouds)) await one.service.open()
 MODEL_AREAS[WITHOUT_SORTER] = { roles: '{}' }
 for (const area of ['folklore', 'legends', 'asking-room', ...SORTED_AREAS, REPAIR_AREA, FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!

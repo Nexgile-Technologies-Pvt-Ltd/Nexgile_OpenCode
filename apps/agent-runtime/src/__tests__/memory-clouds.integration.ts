@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { fillMemory, type MemoryServiceName } from '@nexgile/agent-runtime/agent-memory'
-import { MADE_UP_CLOUD_MEMORIES } from '@nexgile/agent-runtime/testing'
+import { MADE_UP_CLOUD_MEMORIES, type MadeUpCloudMemory, madeUpSupermemory } from '@nexgile/agent-runtime/testing'
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import type { Program } from '../program.ts'
@@ -16,10 +16,11 @@ type Cloud = Exclude<MemoryServiceName, 'mem0' | 'own'>
 type Body = Record<string, unknown>
 const PATH = '/api/v1/areas/finance/memory-service'
 const DAY = 86_400_000
-const TITLES = { agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank' } as const
+const TITLES = { agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank', supermemory: 'Supermemory' } as const
+const FOUND_AFTER = { agentcore: 60, azurefoundry: null, vertex: null, supermemory: 60 } as const
 let t: TestInstallation
 let program: Program
-let clouds: { [Name in Cloud]: ReturnType<(typeof MADE_UP_CLOUD_MEMORIES)[Name]> }
+let clouds: { [Name in Cloud]: Name extends keyof typeof MADE_UP_CLOUD_MEMORIES ? ReturnType<(typeof MADE_UP_CLOUD_MEMORIES)[Name]> : MadeUpCloudMemory }
 let env: Record<string, string>
 let ann: TestCaller
 let adam: TestCaller
@@ -29,7 +30,7 @@ const inFinance = (text: string): string => withFeatures('memory', 'settings')(t
 const PARTS: NonNullable<Parameters<TestInstallation['start']>[0]>['parts'] = ({ memoryServices, areaSettingsPart }) => [areaSettingsPart, memoryServices]
 const start = (more = '') => t.start({ parts: PARTS, fetch: undefined, env }, t.settings((text) => text.replace(/^( {2}finance:\n)/m, `$1${more}`)))
 beforeAll(async () => {
-  clouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
+  clouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory() }
   for (const one of Object.values(clouds)) await one.service.open()
   t = await createInstallation(inFinance)
   env = Object.assign({}, t.env, ...Object.values(clouds).map((one) => one.env)) as Record<string, string>
@@ -83,20 +84,20 @@ async function clean(running = program): Promise<void> {
   await t.owner`delete from agent_memories where area_id = 'finance'`
 }
 
-describe.each(['agentcore', 'azurefoundry', 'vertex'] as const)('%s', (kind) => {
+describe.each(['agentcore', 'azurefoundry', 'vertex', 'supermemory'] as const)('%s', (kind) => {
   beforeEach(() => clean(), 60_000)
 
   test('is offered with what it asks for and what it promises, connected, used and brought back', async () => {
     await keep(['Has a dog.', 'Pays with an invoice.'])
     const offer = (await at()).offers.find(({ id }: { id: string }) => id === kind)
-    expect(offer).toMatchObject({ title: TITLES[kind], whyNot: null, promises: { foundAfter: kind === 'agentcore' ? 60 : null } })
-    expect(offer.fields.length).toBeGreaterThan(0)
+    expect(offer).toMatchObject({ title: TITLES[kind], whyNot: null, promises: { foundAfter: FOUND_AFTER[kind] } })
+    expect(offer.fields.length > 0).toBe(kind !== 'supermemory')
     const answer = await connect(kind)
     expect([answer.status, answer.body]).toEqual([200, { state: 'connected', foundAfterMs: expect.any(Number) }])
     const now = await become(`${kind} used`)
     expect(now.service).toMatchObject({
       title: TITLES[kind], key: kind === 'vertex' ? 'none' : 'kept', signIn: kind === 'vertex' ? 'machine' : 'key', isBroken: false, away: null, counts: { there: 2, waiting: 0 },
-      place: (clouds[kind].setting() as { place: Body }).place, change: { by: { id: adam.id, name: 'Adam' }, reason: 'The group keeps the memory of all its agents there.' },
+      place: (clouds[kind].setting() as { place?: Body }).place ?? {}, change: { by: { id: adam.id, name: 'Adam' }, reason: 'The group keeps the memory of all its agents there.' },
     })
     expect(shown(kind)).toEqual(['Has a dog.', 'Pays with an invoice.'])
     const found = (await call(program, ann, 'GET', '/api/v1/areas/finance/memory-found?search=invoice')).body
@@ -110,12 +111,11 @@ describe.each(['agentcore', 'azurefoundry', 'vertex'] as const)('%s', (kind) => 
 
   test('is refused with the field that is wrong, and nothing leaves', async () => {
     await keep(['Has a dog.'])
-    const given = body(kind) as { place: Record<string, string> } & Body
-    const [name] = Object.keys(given.place)
+    const given = body(kind) as { place?: Record<string, string> } & Body
+    const [name] = Object.keys(given.place ?? {})
     for (const [more, field] of [
-      [{ place: {} }, `value.place.${name}`],
-      [{ place: { ...given.place, [name!]: 'not a place!' } }, `value.place.${name}`],
-      [{ place: { ...given.place, other: 'x' } }, 'value.place.other'],
+      ...(name === undefined ? [] : ([[{ place: {} }, `value.place.${name}`], [{ place: { ...given.place, [name]: 'not a place!' } }, `value.place.${name}`]] as const)),
+      [{ place: { ...given.place, other: 'x' } }, name === undefined ? 'value.place' : 'value.place.other'],
       [{ address: 'https://10.0.0.7' }, 'value.address'],
       [{ textsLeaveTheNetwork: false }, 'textsLeaveTheNetwork'],
       [{ reason: ' ' }, 'reason'],

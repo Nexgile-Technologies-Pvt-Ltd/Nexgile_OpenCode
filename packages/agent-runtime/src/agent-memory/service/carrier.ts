@@ -237,16 +237,20 @@ export class MemoryCarrier {
       return there?.still ? later() : this.shown(one, there, one.version)
     }
 
+    let { there } = one
     /** It stays in this database, and what the service has of it goes. */
     const stays = async (): Promise<Carried> => {
-      if (one.there !== null) await service.delete(space, [one.there])
+      if (there !== null) {
+        await service.delete(space, [there])
+        // it may still be reading the text, and does not delete it before: then it is asked again
+        if ((await service.read(space, there)) !== null) return later()
+      }
       return { state: 'stays', of: one.newest, there: null, version: null, sent: null }
     }
     // the rules can have changed since it was written
     if (!(await this.mayLeave(areaId, one))) return stays()
 
     const entry: OutsideEntry = { key: keyOfEntry(one), version: one.newest, text: one.text, about: one.about, memory: one.memory, package: one.package, agent: one.agent, at: one.at, until: one.until }
-    let { there } = one
     if (there === null && one.triedAt !== null) {
       // somebody has begun to send it, and the answer was lost
       there = await this.idOf(open, entry)

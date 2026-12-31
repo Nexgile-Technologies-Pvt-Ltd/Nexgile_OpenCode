@@ -10,6 +10,8 @@ import { talkId, type TalkService, USER } from './talks.ts'
 
 /** So long the service has time to show what it was told. One that needs longer until something is found says so (`foundAfter` of its kind). */
 const SHOWS_WITHIN_MS = 15_000
+/** The same for one that is not at once: it may read a text first, before it shows it. */
+const SHOWS_SLOWLY_WITHIN_MS = 25_000
 const LOOK_EVERY_MS = 500
 
 /** `changes`: it makes another text out of ours. `late`: it does not show an entry, or its new text, in time. `keeps`: it shows what it has deleted. `other_account`: the key is of another one. Of a service of a company's own (`own-service.ts`): `wrong`: it does not do what its description says, `lacks`: it does not have a call that the Runtime can do without. */
@@ -39,8 +41,8 @@ export async function hasOurEntries(service: MemoryService, space: string, known
 }
 
 /** Waits until it holds. False: it did not in time. */
-async function holdsSoon(clock: Clock, signal: AbortSignal, is: () => Promise<boolean>): Promise<boolean> {
-  for (const until = clock.now().getTime() + SHOWS_WITHIN_MS; ; await pause(clock, LOOK_EVERY_MS, signal)) {
+async function holdsSoon(clock: Clock, signal: AbortSignal, is: () => Promise<boolean>, withinMs = SHOWS_WITHIN_MS): Promise<boolean> {
+  for (const until = clock.now().getTime() + withinMs; ; await pause(clock, LOOK_EVERY_MS, signal)) {
     if (await is()) return true
     if (clock.now().getTime() >= until) return false
   }
@@ -84,7 +86,9 @@ export async function tryService(service: MemoryService, clock: Clock, signal: A
   const entry: OutsideEntry = { key: `${memory}/1`, version: 1, text: FIRST, about: 'customer:made-up', memory, package: 'trial', agent: 'trial', at: now, until: new Date(now.getTime() + 86_400_000) }
   let id: string | null = null
 
-  const holds = (is: () => Promise<boolean>): Promise<boolean> => holdsSoon(clock, signal, is)
+  const isSlow = foundAfter !== null
+  const withinMs = isSlow ? SHOWS_SLOWLY_WITHIN_MS : SHOWS_WITHIN_MS
+  const holds = (is: () => Promise<boolean>): Promise<boolean> => holdsSoon(clock, signal, is, withinMs)
   const within = { space, about: entry.about, memory }
   const isListed = async (): Promise<boolean> => !service.list || (await service.list(within, null, signal)).entries.some((one) => one.id === id && one.key === entry.key)
   const isFound = async (): Promise<boolean> => !service.find || (await service.find(within, 'In which language does the customer want letters?', 5, signal)).some((one) => one.id === id)
@@ -94,7 +98,7 @@ export async function tryService(service: MemoryService, clock: Clock, signal: A
     if (one?.still === 'failed') throw new ServiceProblem('refused', 'It cannot read a text that it was given.')
     return one !== null && one.still === undefined
   }
-  const late = (what: string): Trial => bad('late', `It does not show ${what} within ${SHOWS_WITHIN_MS / 1000} seconds.`)
+  const late = (what: string): Trial => bad('late', `It does not show ${what} within ${withinMs / 1000} seconds.`)
   try {
     await service.check(signal)
     const began = clock.now().getTime()
@@ -105,13 +109,12 @@ export async function tryService(service: MemoryService, clock: Clock, signal: A
     if (!(await service.correct(space, id, { ...entry, version: 2, text: SECOND }, signal))) return bad('refused', 'It does not know its own entry when it is to be corrected.')
     if (!(await holds(async () => (await isRead(written)) && (await service.read(space, written, signal))?.text !== FIRST))) return late('a corrected text')
     if ((await service.read(space, id, signal))?.text !== SECOND) return bad('changes', 'It makes another text out of what it is given.')
-    const isSlow = foundAfter !== null
     if (!isSlow && !(await holds(isListed))) return late('a new entry in its list')
     const wasFound = isSlow ? await holds(async () => (await isListed()) && (await isFound())) : await isFound()
     if (!wasFound && !isSlow) return bad('refused', 'It does not find an entry by a question about it.')
     const foundAfterMs = wasFound ? clock.now().getTime() - began : null
     await service.delete(space, [id], signal)
-    if (!(await holds(async () => (await service.read(space, written, signal)) === null && (!service.list || !(await isListed()))))) return bad('keeps', `It still shows an entry ${SHOWS_WITHIN_MS / 1000} seconds after it was told to delete it.`)
+    if (!(await holds(async () => (await service.read(space, written, signal)) === null && (!service.list || !(await isListed()))))) return bad('keeps', `It still shows an entry ${withinMs / 1000} seconds after it was told to delete it.`)
     id = null
     return { ok: true, foundAfterMs }
   } catch (error) {

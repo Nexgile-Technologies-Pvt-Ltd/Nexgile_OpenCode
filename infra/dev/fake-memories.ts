@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Made-up memory services of three clouds, Mem0, and the own one of a company, as the Runtime reaches them (REM-1, #2165, and REM-2, #2166; port 4173,
- * docs/agents/memory.md): Amazon Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank with its Sessions, Mem0, and a service that does what
- * docs/agents/own-memory-service.md describes. They are those of the tests (`packages/agent-runtime/src/testing`), as strict as the real ones, under
+ * Made-up memory services of three clouds, Mem0, Supermemory, and the own one of a company, as the Runtime reaches them (REM-1, #2165, and REM-2, #2166;
+ * port 4173, docs/agents/memory.md): Amazon Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank with its Sessions, Mem0, Supermemory, and a service
+ * that does what docs/agents/own-memory-service.md describes. They are those of the tests (`packages/agent-runtime/src/testing`), as strict as the real ones, under
  * their real names behind a proxy and with a certificate of an authority that this program made itself. The Runtime goes its real way there. Any other
  * host is refused, so nothing leaves this machine.
  *
@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank, madeUpOwnMemory, type MadeUpOwnOptions } from '../../packages/agent-runtime/src/testing/index.ts'
+import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory } from '../../packages/agent-runtime/src/testing/index.ts'
 import { authorityIn, certificateFor } from './authority.ts'
 import { MEMORY_HOSTS, MEMORY_SIGN_IN_HOSTS } from './fake-memories/hosts.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -35,10 +35,11 @@ const GOOGLE_KEY = 'google.json'
 const STATE = 'kept.json'
 const MEM0_KEY = 'm0-made-up-key'
 
-export const KINDS = ['agentcore', 'azurefoundry', 'vertex', 'mem0', 'own'] as const
+export const KINDS = ['agentcore', 'azurefoundry', 'vertex', 'mem0', 'supermemory', 'own'] as const
 type Kind = (typeof KINDS)[number]
 const OF_HOST: Record<(typeof MEMORY_HOSTS)[number] | (typeof MEMORY_SIGN_IN_HOSTS)[number], Kind> = {
-  'bedrock-agentcore.eu-central-1.amazonaws.com': 'agentcore', 'acme.services.ai.azure.com': 'azurefoundry', 'europe-west4-aiplatform.googleapis.com': 'vertex', 'api.mem0.ai': 'mem0', 'memory.acme.example': 'own',
+  'bedrock-agentcore.eu-central-1.amazonaws.com': 'agentcore', 'acme.services.ai.azure.com': 'azurefoundry', 'europe-west4-aiplatform.googleapis.com': 'vertex', 'api.mem0.ai': 'mem0',
+  'api.supermemory.ai': 'supermemory', 'memory.acme.example': 'own',
   'login.microsoftonline.com': 'azurefoundry', 'oauth2.googleapis.com': 'vertex',
 }
 
@@ -70,10 +71,10 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
   const google = madeUpMemoryBank(existsSync(keyFile) ? { privateKey: (JSON.parse(readFileSync(keyFile, 'utf8')) as { private_key: string }).private_key } : {})
   writeFileSync(keyFile, google.key, { mode: 0o600 })
   const ofOwn: MadeUpOwnOptions = {}
-  const services = { agentcore: madeUpAgentCore(), azurefoundry: madeUpFoundry(), vertex: google, mem0: madeUpMem0({ keys: { [MEM0_KEY]: 'made-up' } }), own: madeUpOwnMemory(ofOwn) }
+  const services = { agentcore: madeUpAgentCore(), azurefoundry: madeUpFoundry(), vertex: google, mem0: madeUpMem0({ keys: { [MEM0_KEY]: 'made-up' } }), supermemory: madeUpSupermemory(), own: madeUpOwnMemory(ofOwn) }
 
   // what stands there is there again after a new start, as at a real service
-  const kept: Record<Kind | 'talks', Map<string, unknown>> = { agentcore: services.agentcore.kept, azurefoundry: services.azurefoundry.kept, vertex: google.kept, mem0: services.mem0.memories, own: services.own.kept, talks: google.talks.all }
+  const kept: Record<Kind | 'talks', Map<string, unknown>> = { agentcore: services.agentcore.kept, azurefoundry: services.azurefoundry.kept, vertex: google.kept, mem0: services.mem0.memories, supermemory: services.supermemory.kept, own: services.own.kept, talks: google.talks.all }
   const stateFile = join(folder, STATE)
   if (existsSync(stateFile)) for (const [name, all] of Object.entries(JSON.parse(readFileSync(stateFile, 'utf8')) as Record<string, Array<[string, unknown]>>)) for (const [id, one] of all) kept[name as Kind]?.set(id, one)
   const save = (): void => {
@@ -110,6 +111,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
       azurefoundry: { title: 'Azure AI Foundry', address: services.azurefoundry.setting().address, ...services.azurefoundry.setting().place, key: MADE_UP_FOUNDRY_CLIENT.secret },
       vertex: { title: 'Vertex AI Memory Bank', ...google.setting().place, key: `the file ${origin}/_dev/${GOOGLE_KEY}` },
       mem0: { title: 'Mem0', key: MEM0_KEY },
+      supermemory: { title: 'Supermemory', key: services.supermemory.key },
       own: { title: 'Own service', address: services.own.setting().address, key: services.own.key },
     },
     commands: COMMANDS,
@@ -161,7 +163,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     if (method === 'GET' && pathname === '/_dev') return Response.json(page(url()))
     if (method === 'GET' && pathname === `/_dev/${GOOGLE_KEY}`) return new Response(google.key, { headers: { 'content-type': 'application/json' } })
     if (method === 'GET' && pathname === '/_dev/kept') {
-      const entries = { ...Object.fromEntries((['agentcore', 'azurefoundry', 'vertex', 'own'] as const).map((kind) => [kind, services[kind].shown().map(({ id, text, place }) => ({ id, text, place }))])), mem0: services.mem0.shown().map(({ id, memory, user_id, agent_id, app_id }) => ({ id, text: memory, place: user_id ?? agent_id ?? app_id })) }
+      const entries = { ...Object.fromEntries((['agentcore', 'azurefoundry', 'vertex', 'supermemory', 'own'] as const).map((kind) => [kind, services[kind].shown().map(({ id, text, place }) => ({ id, text, place }))])), mem0: services.mem0.shown().map(({ id, memory, user_id, agent_id, app_id }) => ({ id, text: memory, place: user_id ?? agent_id ?? app_id })) }
       return Response.json({ entries, conversations: google.talks.shown().map(({ id, userId, labels }) => ({ id, person: userId, labels, messages: google.talks.read(id) })) })
     }
     if (method === 'GET' && pathname === '/_dev/requests') return Response.json({ asked: Object.fromEntries(KINDS.map((kind) => [kind, services[kind].service.asked.length])), refused: way.refused })
@@ -234,7 +236,7 @@ if (import.meta.main) {
   refuseOutsideDevelopment('fake-memories')
   const { port, keep } = parseArgs(process.argv.slice(2))
   const memories = await startMemories({ port, folder: keep })
-  console.log(`[fake-memories] listening on ${memories.url}: Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, reached through it as a proxy. ${memories.url}/_dev says what to type.`)
+  console.log(`[fake-memories] listening on ${memories.url}: Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory and the own service of a company, reached through it as a proxy. ${memories.url}/_dev says what to type.`)
   const stop = (): void => void memories.close().finally(() => process.exit(0))
   // (the cast: the type settings that check this file know no signal names)
   const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }

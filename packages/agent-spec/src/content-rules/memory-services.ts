@@ -7,5 +7,6 @@ export const KNOWN_MEMORY_SERVICES: Readonly<Record<string, string>> = {
   azurefoundry: 'Azure AI Foundry',
   mem0: 'Mem0',
   own: 'Own service',
+  supermemory: 'Supermemory',
   vertex: 'Vertex AI Memory Bank',
 }

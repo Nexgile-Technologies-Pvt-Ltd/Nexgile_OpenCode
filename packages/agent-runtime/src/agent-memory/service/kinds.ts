@@ -11,6 +11,7 @@ import { mem0 } from './mem0.ts'
 import { ownService, tryOwnService } from './own-service.ts'
 import type { MemoryService } from './service.ts'
 import type { MemoryServiceSettings } from './settings.ts'
+import { supermemory } from './supermemory.ts'
 import type { TalkService } from './talks.ts'
 import type { Trial } from './trial.ts'
 import type { VertexOptions } from './vertex-api.ts'
@@ -87,6 +88,7 @@ export interface OpenOptions {
 }
 
 const ofMem0 = ({ address }: MemoryServiceSettings): string => address ?? 'https://api.mem0.ai'
+const ofSupermemory = ({ address }: MemoryServiceSettings): string => address?.replace(/\/$/, '') ?? 'https://api.supermemory.ai'
 const ofAgentCore = ({ address, place = {} }: MemoryServiceSettings): string => address ?? `https://bedrock-agentcore.${place.region}.amazonaws.com${place.region?.startsWith('cn-') ? '.cn' : ''}`
 const ofVertex = ({ address, place = {} }: MemoryServiceSettings): string => address ?? `https://${place.region}-aiplatform.googleapis.com`
 
@@ -147,6 +149,13 @@ export const MEMORY_SERVICES = {
     addressOf: ofVertex,
     open: (options) => vertexMemoryBank(engineIn(options)),
     talks: { title: 'Vertex AI Sessions', open: (options) => vertexSessions(engineIn(options)) },
+  },
+  supermemory: {
+    title: 'Supermemory', vendor: 'Supermemory', address: 'https://api.supermemory.ai', addressExample: 'https://api.supermemory.ai', fields: [], signIn: ['key'], keyAt: 'https://console.supermemory.ai',
+    // it reads a text after it has taken it: https://supermemory.ai/docs/ingestion/document-operations
+    promises: { owner: 'there', ends: 'here', area: 'there', foundAfter: 60, ownFacts: 'taskType: memory' },
+    addressOf: ofSupermemory,
+    open: ({ settings, key, fetch }) => supermemory({ address: ofSupermemory(settings), key, fetch }),
   },
   own: {
     title: 'Own service', vendor: null, address: null, addressExample: 'https://memory.acme.example', needsAddress: true, fields: [], signIn: ['key'], keyAt: null,

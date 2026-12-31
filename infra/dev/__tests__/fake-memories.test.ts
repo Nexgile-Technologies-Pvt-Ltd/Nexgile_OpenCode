@@ -1,4 +1,4 @@
-/** The memory services of three clouds, Mem0 and the own one of a company behind a proxy and with TLS, as the Runtime reaches them (REM-1, #2165; REM-2, #2166). */
+/** The memory services of three clouds, Mem0, Supermemory and the own one of a company behind a proxy and with TLS, as the Runtime reaches them (REM-1, #2165; REM-2, #2166). */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,7 +89,7 @@ test('the own service of a company mixes two people and takes any key when it is
 
 test('a command that it does not know is refused with the reason, and one from another page is not taken', async () => {
   expect((await own('POST', '/_dev/does', { service: 'mem0', isFull: true })).body.error).toContain('"isFull" is not something that this service can do')
-  expect((await own('POST', '/_dev/does', { service: 'nowhere' })).body.error).toContain('"service" is one of agentcore, azurefoundry, vertex, mem0, own')
+  expect((await own('POST', '/_dev/does', { service: 'nowhere' })).body.error).toContain('"service" is one of agentcore, azurefoundry, vertex, mem0, supermemory, own')
   expect((await own('POST', '/_dev/say', { conversation: 'talk-1', author: 'bot', text: 'Hello' })).body.error).toContain('no such conversation')
   expect((await own('POST', '/_dev/nothing', {})).status).toBe(400)
   expect((await own('POST', '/_dev/does', { service: 'vertex' }, 'text/plain')).status).toBe(415)

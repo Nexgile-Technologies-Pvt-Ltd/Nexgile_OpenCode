@@ -111,7 +111,7 @@ export interface MadeUpCloudMemory {
   /** What it shows to whoever has the right, as an administrator sees it in the pages of the cloud. */
   shown(space?: string): KeptThere[]
   /** The setting with which an area uses it: with the key, and with the role of the machine. `isDirect`: with the address of this machine, for a program that reaches no cloud. */
-  setting(options?: { isMachine?: boolean; isDirect?: boolean }): Json & { place: Json }
+  setting(options?: { isMachine?: boolean; isDirect?: boolean }): Json & { place?: Json }
   /** The key that belongs to `setting()`. */
   key: string
   /** As the Runtime reaches the outside: every address of the cloud leads here, and every other one is refused. */
