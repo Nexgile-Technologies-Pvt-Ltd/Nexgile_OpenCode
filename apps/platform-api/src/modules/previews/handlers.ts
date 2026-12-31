@@ -44,6 +44,8 @@ function actorOf(ctx: RequestContext) {
   if (principal.kind !== 'user' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
   return {
     userId: principal.userId,
+    /** A service token never does more than its own role, whatever the person who made it may do. */
+    looksOnly: principal.kind === 'api_token' && principal.tokenKind === 'service' && (principal.serviceRole ?? 'viewer') === 'viewer',
     actor: principal.kind === 'api_token' ? { type: 'api_token' as const, id: principal.tokenId } : { type: 'user' as const, id: principal.userId },
     requestId: ctx.requestId,
     ip: ctx.clientIp,
@@ -55,9 +57,9 @@ function actorOf(ctx: RequestContext) {
 const member = { action: 'workspace.list', orgFrom: 'params.orgId' } as const
 
 /** Refuses whoever is not on the workspace's access list, and with `share` whoever may only look. */
-async function mayIn(tx: OrgTx, workspaceId: string, userId: string, need: 'look' | 'share'): Promise<void> {
-  const role = await workspaceRoleFor(tx, workspaceId, userId)
-  if (role === 'owner' || role === 'editor' || (role === 'viewer' && need === 'look')) return
+async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof actorOf>, 'userId' | 'looksOnly'>, need: 'look' | 'share'): Promise<void> {
+  const role = await workspaceRoleFor(tx, workspaceId, by.userId)
+  if (role !== null && (need === 'look' || (role !== 'viewer' && !by.looksOnly))) return
   const ws = await getWorkspace(tx, workspaceId)
   if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
   const target = { workspace_id: workspaceId }
@@ -106,13 +108,13 @@ export function previewHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const by = actorOf(ctx)
         const { orgId, workspaceId } = params
-        await deps.db.withOrg(orgId, (tx) => mayIn(tx, workspaceId, by.userId, 'share'), { userId: by.userId, name: 'previews.create_check' })
+        await deps.db.withOrg(orgId, (tx) => mayIn(tx, workspaceId, by, 'share'), { userId: by.userId, name: 'previews.create_check' })
         const config = configured()
         const app = await describe({ orgId, workspaceId }, by.userId, body.port, body.sessionId, ctx)
         const preview = await deps.db.withOrg(orgId, async (tx) => {
           // One after another, so that two who share at once count each other
           await tx.named('previews.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`previews:${workspaceId}`}, 0))`
-          await mayIn(tx, workspaceId, by.userId, 'share')
+          await mayIn(tx, workspaceId, by, 'share')
           const at = new Date(deps.now())
           const there = await openPreviewOfApp(tx, workspaceId, body.port, app.owner)
           if (there && there.expiresAt > at) return there
@@ -145,7 +147,7 @@ export function previewHandlers(deps: AppDeps): {
       async handle(ctx, { params }) {
         const config = deps.config.previews
         const { tx } = orgScope(ctx)
-        await mayIn(tx, params.workspaceId, actorOf(ctx).userId, 'look')
+        await mayIn(tx, params.workspaceId, actorOf(ctx), 'look')
         if (!config) return { previews: [] }
         const rows = await openPreviews(tx, params.workspaceId, new Date(deps.now()))
         return { previews: rows.slice(0, PREVIEWS_PER_WORKSPACE).map((row) => previewJson(config, row)) }
@@ -159,7 +161,7 @@ export function previewHandlers(deps: AppDeps): {
       async handle(ctx, { params }) {
         const by = actorOf(ctx)
         const { tx } = orgScope(ctx)
-        await mayIn(tx, params.workspaceId, by.userId, 'share')
+        await mayIn(tx, params.workspaceId, by, 'share')
         const config = configured()
         const found = await findPreview(tx, params.workspaceId, params.previewId)
         if (!found) throw new ApiError('not_found')

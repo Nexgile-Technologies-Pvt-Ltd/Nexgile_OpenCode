@@ -70,6 +70,30 @@ describe('an address', () => {
     expect(list.body.previews).toHaveLength(1)
   })
 
+  test('is made with a token by who may make it, and by no token whose role only looks', async () => {
+    const { owner } = people()
+    const orgPath = `/api/v1/orgs/${all.ctx.orgA.id}`
+    const path = `${orgPath}/workspaces/${workspaceId}/previews`
+    const token = async (more: string, body: Record<string, unknown>): Promise<string> => {
+      const made = await all.app.call(owner, 'POST', `${orgPath}${more}`, { name: Bun.randomUUIDv7(), expiresInDays: 1, ...body })
+      expect(made.status).toBe(201)
+      return made.body.token as string
+    }
+    const both = ['workspaces:read', 'workspaces:write']
+    const [personal, reads, editor, viewer] = [await token('/me/api-tokens', { scopes: both }), await token('/me/api-tokens', { scopes: ['workspaces:read'] }), await token('/api-tokens', { scopes: both, role: 'editor' }), await token('/api-tokens', { scopes: both, role: 'viewer' })]
+    const as = (key: string, method: string, more = '', body?: unknown) => all.app.call(null, method, path + more, body, { authorization: `Bearer ${key}` })
+    for (const key of [personal, editor]) expect((await as(key, 'POST', '', { port: PORT })).body.preview.id).toBe(shared.id)
+    for (const key of [personal, reads, editor, viewer]) expect((await as(key, 'GET')).status).toBe(200)
+    const noScope = await as(reads, 'POST', '', { port: PORT })
+    expect([noScope.status, noScope.body.error.details]).toEqual([403, { requiredScopes: ['workspaces:write'] }])
+    // Made by the owner of the workspace, but its own role only looks
+    expect((await as(viewer, 'POST', '', { port: PORT })).status).toBe(403)
+    expect((await as(viewer, 'DELETE', `/${shared.id}`)).status).toBe(403)
+    // A token opens no preview
+    expect((await all.app.call(null, 'POST', '/api/v1/me/previews/open', { name: shared.name }, { authorization: `Bearer ${personal}` })).status).toBe(401)
+    expect((await all.go(shared, '/', { headers: { authorization: `Bearer ${personal}` } })).status).toBe(401)
+  })
+
   test('two people who share the same app at once get one address', async () => {
     const other = await all.workspace({ access: [[people().editor, 'editor']] })
     const names = await Promise.all([people().owner, people().editor, people().owner, people().editor].map(async (who) => (await all.share(other, {}, who)).name))
