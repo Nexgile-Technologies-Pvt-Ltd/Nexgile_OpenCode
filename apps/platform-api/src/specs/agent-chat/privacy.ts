@@ -23,6 +23,8 @@ import { registerDeletionStep } from '../../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../../privacy/export-job.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { safeAssetName } from '../attachment-names.ts'
+import { shownLists } from '../taken/lists.ts'
+import { takenOf } from '../taken/store.ts'
 import { deleteFilesOfChats } from './attachments.ts'
 import { shownProposals } from './store.ts'
 import { pagesJson, pagesOf } from './written-pages.ts'
@@ -187,6 +189,7 @@ interface MessageExportRow {
   context: unknown
   refs: unknown
   questions: unknown
+  taken: unknown
   answers: unknown
   attachments: unknown
   skill_ids: string[] | null
@@ -279,7 +282,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.answer_model, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
+                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.answer_model, m.context, m.refs, m.questions, m.taken, m.answers, m.attachments, m.skill_ids,
                  m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.written_pages, m.step_count, m.is_summary, m.edited_at, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
@@ -356,6 +359,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           references: m.refs ?? null,
           // GRN-2: an answer's Questions card, and the answers a person gave to one (null on every other message)
           questions: m.questions ?? null,
+          // DPH-8: what the answer took from pictures and notes
+          taken: takenOf(m.taken).length > 0 ? shownLists(takenOf(m.taken)) : null,
           answers: m.answers ?? null,
           // AGT-4.2: the files a question sent (their chips: id, name, type, size, pixels; null: none)
           attachments: m.attachments ?? null,

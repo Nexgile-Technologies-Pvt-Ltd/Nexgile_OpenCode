@@ -443,6 +443,7 @@
     "./specs/past-approvals": "./src/specs/past-approvals.ts",
     "./specs/feedback-grouping": "./src/specs/feedback-grouping.ts",
     "./specs/agent-chat-prompt": "./src/specs/agent-chat-prompt.ts",
+    "./specs/taken-prompt": "./src/specs/taken-prompt.ts",
     "./specs/quoted-code": "./src/specs/quoted-code.ts",
     "./specs/agent-chat-runner": "./src/specs/agent-chat-runner.ts",
     "./specs/agent-chat-summary": "./src/specs/agent-chat-summary.ts",

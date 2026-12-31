@@ -2907,11 +2907,11 @@ async function anAgentChatAttachment(ctx: TwoOrgContext): Promise<{ chatId: stri
 }
 
 /** A fixture of a route that names a file of A's chat in its path. */
-function agentChatAttachmentFixture(): IsolationFixture {
+function agentChatAttachmentFixture(more: Record<string, unknown> = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const a = await anAgentChatAttachment(ctx)
-      const input = { params: { orgId: A(ctx), chatId: a.chatId, attachmentId: a.attachmentId } }
+      const input = { params: { orgId: A(ctx), chatId: a.chatId, attachmentId: a.attachmentId, ...more } }
       return { input, ids: a.ids, mixed: underB(ctx, input) }
     },
   }
@@ -7826,6 +7826,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.attachment': agentChatAttachmentFixture(),
   'specs.agentChats.deleteAttachment': agentChatAttachmentFixture(),
   'specs.agentChats.readAttachment': agentChatAttachmentFixture(),
+  // DPH-8: a page of A's attached PDF, as a picture
+  'specs.agentChats.attachmentPage': agentChatAttachmentFixture({ page: 1 }),
   'specs.statusProposals.list': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
   'specs.statusProposals.accept': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
   'specs.statusProposals.reject': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),

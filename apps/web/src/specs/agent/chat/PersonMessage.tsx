@@ -2,7 +2,7 @@
  * A person's message in a chat with the agent: what they wrote, the items, files and skill that went with it, and for one that
  * waits for the answer being written, or could not start, **Remove** (AGT-4.3, AGT-9).
  */
-import type { AgentChatMessage } from '@nexgile/platform-client'
+import type { AgentChatAnswers, AgentChatMessage } from '@nexgile/platform-client'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatBytes } from '../../../format'
@@ -76,6 +76,12 @@ function oneLineOf(text: string): string {
 export const FOLDED_FROM = { chars: 500, lines: 8 }
 export const isLongMessage = (text: string): boolean => text.length > FOLDED_FROM.chars || text.split('\n').length > FOLDED_FROM.lines
 
+/** DPH-8: what the person said to the lists of what was taken: how many lines the criteria are for. */
+function takenSent(messages: readonly AgentChatMessage[], { messageId, taken }: AgentChatAnswers, t: ReturnType<typeof useTranslation>['t']): string {
+  const lines = (messages.find((m) => m.id === messageId)?.taken ?? []).reduce((n, list) => n + list.lines.length, 0)
+  return t('specs.taken.sent.write', { count: Math.max(0, lines - taken!.struck.length) + taken!.added.length })
+}
+
 /** What was asked; of a long one the beginning, with the way to all of it. */
 function SentText({ text }: { text: string }) {
   const { t } = useTranslation()
@@ -129,7 +135,9 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
       ) : (
         <p className="whitespace-pre-wrap break-words text-label-sm">
           {answers.skipped
-            ? t('specs.agent.chat.questions.sentSkip')
+            ? t(props.state.messages.some((m) => m.id === answers.messageId && m.taken) ? 'specs.taken.sent.skip' : 'specs.agent.chat.questions.sentSkip')
+            : answers.taken
+              ? takenSent(props.state.messages, answers, t)
             : answers.answers.length > 0
               ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
               : t('specs.agent.chat.questions.sentNote')}

@@ -466,6 +466,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   depth: 'specs',
   // DPH-5: a second agent looks whether a page is complete.
   depthCheck: 'specs',
+  // DPH-8: what the agent took from a picture or from notes, before it writes.
+  taken: 'specs',
   // SOU-3: a value, a name or a rule that changed, and every other place that still has the old one.
   valueChange: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.

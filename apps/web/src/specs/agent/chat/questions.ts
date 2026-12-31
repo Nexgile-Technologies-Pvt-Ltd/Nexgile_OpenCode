@@ -7,7 +7,7 @@
 import { AGENT_CHAT_LIMITS, type AgentChatAnswer, type AgentChatAnswers, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
 
 /** The answers the person sends: the server's body without its defaults. */
-export type CardAnswers = Pick<AgentChatAnswers, 'messageId'> & Partial<Pick<AgentChatAnswers, 'skipped' | 'answers' | 'note'>>
+export type CardAnswers = Pick<AgentChatAnswers, 'messageId'> & Partial<Pick<AgentChatAnswers, 'skipped' | 'answers' | 'note' | 'taken'>>
 
 /**
  * Where a card stands: `open` (the chat's last message, done: it takes answers), `answered` (the next message is the

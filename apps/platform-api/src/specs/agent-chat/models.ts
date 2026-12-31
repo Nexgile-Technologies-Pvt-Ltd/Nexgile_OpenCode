@@ -40,6 +40,7 @@ import { agentReadiness, agentWorkspaceOf } from '../agent-jobs/readiness.ts'
 import { pricesOfAnswers, pricesOfRuns } from '../agent-jobs/work-price.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import type { LongRun } from './workflow-caps.ts'
+import { seesPictures, type ModelAddress } from './sees-pictures.ts'
 
 /** The message key of a model a chat may not name (the web app's sentence). */
 export const MODEL_NOT_ALLOWED = 'specs.agent.chat.model.notAllowed'
@@ -49,6 +50,9 @@ interface ConnectionRow {
   name: string
   models: unknown
   default_model: string | null
+  preset_id: string
+  base_url: string | null
+  model_details: ModelAddress['details']
   reaches: boolean
 }
 
@@ -57,7 +61,7 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
   const workspaceId = await agentWorkspaceOf(tx, projectId)
   const policy = await readAiPolicy(tx)
   const rows = await tx.named('specs.agent_models.connections')<ConnectionRow>`
-    select c.slug, c.name, c.models, c.default_model,
+    select c.slug, c.name, c.models, c.default_model, c.preset_id, c.base_url, c.model_details,
       (c.workspace_scope = 'all' or (${workspaceId}::uuid is not null and exists (
         select 1 from org_ai_connection_workspaces w
         where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${workspaceId}::uuid))) as reaches
@@ -71,10 +75,15 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
     if (!r.reaches) continue
     const listed = Array.isArray(r.models) ? r.models.filter((m): m is string => typeof m === 'string' && m.length > 0) : []
     const usable = [...new Set(listed)].filter(allowed)
-    for (const model of usable) models.push({ connection: r.slug, connectionName: r.name, model })
+    // DPH-8: which of them can look at a picture, where that is known
+    const sight = (model: string | null) => {
+      const sees = model === null ? undefined : seesPictures({ presetId: r.preset_id, baseUrl: r.base_url, details: r.model_details }, model)
+      return sees === undefined ? {} : { seesPictures: sees }
+    }
+    for (const model of usable) models.push({ connection: r.slug, connectionName: r.name, model, ...sight(model) })
     if (r.slug === policy.defaultConnectionSlug) {
       const model = r.default_model && allowed(r.default_model) ? r.default_model : (usable[0] ?? null)
-      fallback = { connection: r.slug, connectionName: r.name, model }
+      fallback = { connection: r.slug, connectionName: r.name, model, ...sight(model) }
     }
   }
   return { default: fallback, models }

@@ -257,6 +257,7 @@ describe('the specs module sources', () => {
         'specs.pagesToTake.ofRun specs.project.view spec_project',
         'specs.agentChats.attachment specs.project.view spec_agent_chat',
         'specs.agentChats.attachments specs.project.view spec_agent_chat',
+        'specs.agentChats.attachmentPage specs.project.view spec_agent_chat',
         'specs.agentChats.cancel specs.project.view spec_agent_chat',
         'specs.agentChats.changeWaiting specs.project.view spec_agent_chat',
         'specs.agentChats.changes specs.project.view spec_agent_chat',

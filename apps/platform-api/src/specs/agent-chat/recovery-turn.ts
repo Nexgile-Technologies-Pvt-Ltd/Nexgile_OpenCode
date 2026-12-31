@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { agentChatFeatureTemplateLines, agentChatLanguageLines, agentChatRulesLines, renderAgentChatQuestions, type AgentChatPromptRuleSkill, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatFeatureTemplateLines, agentChatLanguageLines, agentChatRulesLines, type AgentChatPromptRuleSkill, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { designPageScope, designPageTemplateLines, type SystemPageKind } from '@nexgile/spec-model/design-pages'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
@@ -46,6 +46,7 @@ import { readDocuments, readJobs, type RecoveryTurn } from '../recovery/work-sto
 import { featureTemplateOf, projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { askedText } from './asked.ts'
 import type { AgentChatEnv } from './service.ts'
 import { ruleForPrompt, rulesWithText } from './rules-with-text.ts'
 import { ruleSkillsOf, type SkillRead } from './skill-rules.ts'
@@ -367,7 +368,7 @@ async function designPagePrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPro
 /** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
 export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
   const { work, messages } = input
-  const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
+  const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: askedText(m, messages) }))
   const { language } = await projectWritingStandard(tx, work.projectId)
   const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
   const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; rules?: readonly AgentChatPromptRuleSkill[]; lines: (continued: boolean) => string[] }) =>

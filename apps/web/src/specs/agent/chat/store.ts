@@ -77,6 +77,7 @@ import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/la
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'
+import { shrunkPicture } from '../../taken/shrink'
 import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
@@ -249,6 +250,8 @@ export interface ChatStoreOptions {
   wordsOn?: () => boolean
   /** GRN-7: Plan first may be used (the kill switch's answer; absent: yes): a question is sent with `planOnly` only then. */
   planOn?: () => boolean
+  /** DPH-8: makes a picture small enough for a model to look at it; absent: files go as they are. */
+  shrink?: (file: PickedFile) => Promise<PickedFile>
   /** AGT-4.3: the upload's steps (tests). */
   hash?: (file: UploadFile) => Promise<string>
   put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
@@ -754,7 +757,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       endedAnswer(message)
       if (!streamingAnswer(state.messages)) {
         // GRN-2: an answer that ends with a card waits for the person
-        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && (message.questions?.length ?? 0) > 0, ...(message.finishedAt ? { updatedAt: message.finishedAt } : {}) })
+        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && ((message.questions?.length ?? 0) > 0 || message.taken !== undefined), ...(message.finishedAt ? { updatedAt: message.finishedAt } : {}) })
         // AGT-5: an answer that ended (not canceled) is read when a view shows it, and unread otherwise
         if (message.role === 'agent' && message.status !== 'canceled') {
           if (viewing()) void markRead(chatId)
@@ -1603,8 +1606,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ references: state.references.filter((r) => r.key !== key) })
     },
 
-    async addFiles(files, opts = {}) {
-      if (stopped || files.length === 0) return
+    async addFiles(picked, opts = {}) {
+      if (stopped || picked.length === 0) return
+      // DPH-8: a photo that is too large for a model to look at is made smaller first
+      const files = o.shrink ? await Promise.all(picked.map(o.shrink)) : picked
+      if (stopped) return
       const notices: AgentProblem[] = []
       const accepted: PickedFile[] = []
       let count = countedFiles(state.files)
@@ -1891,7 +1897,7 @@ export function isDraftedInChat(orgId: string, projectId: string, documentId: st
   const about = messages.findLast((one) => one.role === 'person')?.context
   if (!(about?.kind === 'document' && about.documentId === documentId) && !messages.some((one) => one.proposals.some((proposal) => proposal.applied?.created?.id === documentId))) return false
   const last = messages.at(-1)
-  return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && last.questions !== undefined)
+  return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && (last.questions !== undefined || last.taken !== undefined))
 }
 
 /** TIM-1: the page of the answer being written in one of the project's open chats that is this document; the same object until something of it changed. Makes no store. */
@@ -1930,6 +1936,7 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       wordsOn: () => flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && flagsStore.isOn(scope.orgId, 'specs.model_words'),
       // GRN-7: a question is Plan first only while the kill switch is on
       planOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_plan_first'),
+      shrink: (file) => (flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && file instanceof File ? shrunkPicture(file, knowledgeContentTypeOf(file)) : Promise.resolve(file)),
     })
     stores.set(key, store)
     store.subscribe(tellStores)

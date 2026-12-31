@@ -46,7 +46,7 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type MouseEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, AtSign, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
-import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, externalUrlHost, isKnowledgeImageType, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -125,6 +125,7 @@ import { ModelDetails } from './ModelDetails'
 import { MODEL_WORD_NAMES } from '../../model-words/model-words'
 import { useModelWordsRead } from '../../model-words/use-model-words'
 import { workOfQuestion } from '@nexgile/spec-model/question-work'
+import { BlindModel, blindModel } from '../../taken/BlindModel'
 import { NothingWritten } from './NothingWritten'
 import { WorkEnd } from './WorkCard'
 import { LookLine } from '../../depth-check/LookLine'
@@ -140,6 +141,8 @@ export interface AskAgentViewProps {
   state: ChatState
   /** SGN-7: the person asks about a part of the project, without its code. */
   part?: boolean
+  /** DPH-8: the person may add files to the project's Knowledge. */
+  mayKeep?: boolean
   place: ChatPlace | null
   locale: string
   /** The chat's id waiting for the person to confirm Delete chat. */
@@ -1073,10 +1076,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       ))}
       {createAll}
       {!streaming && props.answerCard?.messageId === message.id && props.answerCard.card}
-      {message.questions && message.questions.length > 0 && !streaming && (
+      {((message.questions?.length ?? 0) > 0 || message.taken) && !streaming && (
         <QuestionsCard
           message={message}
-          questions={message.questions}
+          questions={message.questions ?? []}
+          {...(message.taken ? { taken: { lists: message.taken, orgId: props.orgId ?? null, chatId: message.chatId, mayKeep: props.mayKeep === true } } : {})}
           standing={cardStanding(props.state.messages, message)}
           busy={props.state.busy}
           locale={props.locale}
@@ -1156,6 +1160,9 @@ export function liveWords(messages: readonly AgentChatMessage[], t: (key: string
   if (problem) return t(problem)
   // GRN-2: an answer that asked says how many questions wait
   const asked = last.status === 'done' && messages.at(-1)?.id === last.id ? (last.questions?.length ?? 0) : 0
+  // DPH-8: and one that showed what it took says so first
+  const took = last.status === 'done' && messages.at(-1)?.id === last.id ? (last.taken ?? []).reduce((sum, list) => sum + list.lines.length, 0) : 0
+  if (took > 0) return `${t('specs.taken.card.asked', { count: took })}${asked > 0 ? ` ${t('specs.agent.chat.questions.asked', { count: asked })}` : ''}`
   if (asked > 0) return t('specs.agent.chat.questions.asked', { count: asked })
   return last.status === 'done' ? t('specs.agent.chat.answered') : t('specs.agent.chat.canceled')
 }
@@ -1349,6 +1356,10 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
     if (skill) document.getElementById(questionId)?.focus()
   }
   const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onSuggested} />
+  // DPH-8: a picture that the model cannot look at
+  const work = state.skill ? 'build' : workOfQuestion(state.draft)
+  const holdsPicture = state.files.some((f) => isKnowledgeImageType(f.contentType) && f.status !== 'failed' && f.status !== 'refused')
+  const blind = props.withText && props.onChooseModel && holdsPicture ? blindModel(props.models ?? null, work) : null
   return (
     <>
       {props.setup}
@@ -1483,6 +1494,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {t('specs.agent.chat.questionLabel')}
           </label>
           <BoxChips state={state} locale={props.locale} {...(props.onRemoveReference ? { onRemoveReference: props.onRemoveReference } : {})} {...(props.onRemoveFile ? { onRemoveFile: props.onRemoveFile } : {})} />
+          {blind && <BlindModel blind={blind} disabled={state.busy || state.opening || props.models?.changing === true} onChoose={(model) => props.onChooseModel?.({ model })} />}
           <QuestionBox
             id={questionId}
             hintId={hintId}
@@ -1598,7 +1610,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               <div className="ml-auto min-w-0 max-w-full" data-chat-model-wrap="">
                 <ChatModelChoice
                   offer={props.models}
-                  work={state.skill ? 'build' : workOfQuestion(state.draft)}
+                  work={work}
                   disabled={state.busy || state.opening || props.models.changing}
                   onChoose={props.onChooseModel}
                 />
@@ -1621,6 +1633,8 @@ export interface AskAgentProps {
   store: ChatStore
   /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
   part?: boolean
+  /** DPH-8: the person may add files to the project's Knowledge: a picture that criteria rest on is kept there. */
+  mayKeep?: boolean
   /** DOC-7: a new chat offers to write, order or update the specification (`SpecStarters.tsx`). */
   starters?: AskAgentViewProps['starters']
   place: ChatPlace | null
@@ -1771,7 +1785,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false, starters = false }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false, mayKeep = false, starters = false }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-5: answers that end while this view shows the chat are read
@@ -2073,6 +2087,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       <AskAgentView
         state={shown}
         part={part}
+        mayKeep={mayKeep}
         place={place}
         locale={i18n.language}
         confirmingDelete={confirmingDelete}

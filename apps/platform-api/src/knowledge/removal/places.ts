@@ -47,7 +47,7 @@ export const SCANS: readonly Scan[] = [
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
-        (select jsonb_agg(jsonb_build_array(r.quote, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
+        (select jsonb_agg(jsonb_build_array(r.quote, r.part, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
           where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null),
         (select jsonb_agg(jsonb_build_array(u.named, u.different_reason)) from requirement_sources r join requirement_source_shared u on u.org_id = r.org_id and u.source_id = r.id where r.org_id = d.org_id and r.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(p.quote, p.meaning)) from spec_past_versions p where p.org_id = d.org_id and p.document_id = d.id),
@@ -67,7 +67,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_build_array(h.lives, h.not_here) from feature_map_places h where h.org_id = d.org_id and h.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(l.anchor_text, l.reason, l.goal_words)) from requirement_goals l where l.org_id = d.org_id and l.document_id = d.id),
         (select jsonb_agg(m.reason) from document_mark_removals m where m.org_id = d.org_id and m.document_id = d.id)) as text,
-        jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
+        jsonb_build_array((select jsonb_agg(jsonb_build_array(r.quote, r.part)) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
           (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.read_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id),
           (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason)) from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state in ('refused', 'withdrawn', 'brought_back')),
           (select jsonb_agg(jsonb_build_array(g.words, (select jsonb_agg(jsonb_build_array(c.was, c.now, c.reason)) from goal_changes c where c.org_id = g.org_id and c.goal_id = g.id)))

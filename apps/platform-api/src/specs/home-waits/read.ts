@@ -676,20 +676,20 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
   },
 
   /**
-   * A chat of the person's own whose last answer ended with questions to them, as `needsInput` of the chat says it (agent-chat/store.ts).
+   * A chat of the person's own whose last answer ended with questions to them, or with what it took from a picture (DPH-8), as `needsInput` of the chat says it (agent-chat/store.ts).
    * An answer that goes through this very list with them asks too (`read_what_waits`): what it asks about is here already.
    */
   async chat_question(q) {
     const { tx, project, reader } = q
     const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.chatQuestionDays * DAY_MS)
     const rows = await tx.named('specs.home.waits.chat_questions')<Counted & { id: string; title: string; waiting: number; since: Date }>`
-      select c.id, c.title, jsonb_array_length(m.questions) as waiting, coalesce(m.finished_at, m.created_at) as since, count(*) over ()::int as total
+      select c.id, c.title, greatest(coalesce(jsonb_array_length(m.questions), 0), 1) as waiting, coalesce(m.finished_at, m.created_at) as since, count(*) over ()::int as total
       from spec_agent_chats c
       cross join lateral (
         select l.* from spec_agent_chat_messages l
         where l.org_id = c.org_id and l.chat_id = c.id and l.status not in ('queued', 'steering') order by l.created_at desc, l.id desc limit 1) m
       where c.org_id = ${tx.orgId} and c.project_id = ${project.id} and c.user_id = ${reader.userId} and c.deleted_at is null and c.archived_at is null and c.updated_at >= ${from}
-        and m.role = 'agent' and m.status = 'done' and jsonb_array_length(m.questions) > 0
+        and m.role = 'agent' and m.status = 'done' and (jsonb_array_length(m.questions) > 0 or m.taken is not null)
         and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
         and not exists (select 1 from spec_agent_chat_steps t where t.org_id = c.org_id and t.message_id = m.id and t.tool = 'read_what_waits')
         and ${asked(q, tx.fragment`c.id`)}

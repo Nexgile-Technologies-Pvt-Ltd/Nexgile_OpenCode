@@ -56,7 +56,6 @@ import {
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
-  renderAgentChatAnswers,
   resolveAgentChatProposalLinks,
   withoutProposalIds,
   type AgentChatRawProposal,
@@ -164,6 +163,7 @@ import {
 import { criteriaNow, featureCriteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
+import { answersText, asksPerson } from './asked.ts'
 import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
@@ -737,10 +737,10 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       let carriesOutPlan = false
       if (opts.answers) {
         const card = await lastMessage(tx, chatId)
-        if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !card.questions) throw new ApiError('questions_closed')
-        answers = checkedAnswers(card.questions, opts.answers)
+        if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !asksPerson(card)) throw new ApiError('questions_closed')
+        answers = checkedAnswers(card.questions ?? [], opts.answers, card.taken)
         carriesOutPlan = card.planOnly && !answers.skipped
-        question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
+        question = fitText(answersText(card, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
       const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, planOnly, task, text: opts.answers ? null : question, answers: opts.answers !== undefined && opts.answers.skipped !== true })
@@ -1203,7 +1203,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       steps_seq = case when ${stepsEnded > 0} then seq + ${stepsEnded} else steps_seq end,
       helpers_seq = case when ${helpersEnded > 0} then seq + ${stepsEnded + helpersEnded} else helpers_seq end,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
-      questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
+      questions = case when ${input.status}::text = 'done' then questions end, taken = case when ${input.status}::text = 'done' then taken end, code_read = ${codeRead}::text::jsonb,
       knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at},
       work = ${work ? JSON.stringify(work) : null}::text::jsonb, work_beat_at = null
@@ -1317,9 +1317,9 @@ function partEnded(env: AgentChatEnv, now: { chat: AgentChatRow; message: AgentC
 }
 
 /** What came of a request to write: `written`, `asked` (it ended with questions to the person), `stopped` (the person did), or `nothing`. */
-export function writingOutcome(answer: Pick<AgentChatMessageRow, 'proposals' | 'questions' | 'pages' | 'writes'>, status: FinishTurnInput['status']): 'written' | 'asked' | 'stopped' | 'nothing' {
+export function writingOutcome(answer: Pick<AgentChatMessageRow, 'proposals' | 'questions' | 'taken' | 'pages' | 'writes'>, status: FinishTurnInput['status']): 'written' | 'asked' | 'stopped' | 'nothing' {
   if (answer.proposals.length > 0 || answer.writes > 0 || answer.pages.some((p) => p.written.length > 0)) return 'written'
-  return answer.questions !== null ? 'asked' : status === 'canceled' ? 'stopped' : 'nothing'
+  return asksPerson(answer) ? 'asked' : status === 'canceled' ? 'stopped' : 'nothing'
 }
 
 /** AGT-9: hands the turn of a message that waited to the runner, once its transaction committed (never throws). */

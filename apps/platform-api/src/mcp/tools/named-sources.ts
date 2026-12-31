@@ -33,16 +33,19 @@ import { parseFeatureRules, statementsOf, type FeatureRule } from '@nexgile/spec
 import { formatStableRequirementId, parseStableCriterionId, parseStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { NO_SOURCE_NAMED } from '@nexgile/spec-model/rule-certainty'
 import { fullDepthOn } from '../../specs/full-depth.ts'
-import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources } from '../../specs/requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources, type TakenLineRef } from '../../specs/requirement-sources.ts'
 import { checkCodeSources } from '../../specs/rule-evidence/check.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import { projectWritingStandard } from '../../specs/templates.ts'
+import { takenLinesOf, noteWritten } from '../../specs/taken/store.ts'
+import { agentTurnOf } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
 import { requireScope } from './lookup.ts'
 
 /** Refused sources the message names; `details.sources` has them all. */
 const NAMED_IN_TEXT = 5
+const NO_CHAT = '00000000-0000-0000-0000-000000000000'
 /** Characters of a refused quote the message repeats, to say which one it is. */
 const QUOTE_CHARS = 60
 
@@ -70,7 +73,7 @@ export type NamedRuleState = NonNullable<SpecsMcpToolInput<'suggest_spec_change'
 
 /** What a call names for its text: sources first, then evidence, then conclusions, in the order `SuggestedSources.items` has them. */
 export interface NamedForText {
-  sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote' | 'cell'>>
+  sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote' | 'cell'> & { taken?: string | TakenLineRef | undefined }>
   evidence: readonly NamedEvidence[]
   concluded: readonly NamedConclusion[]
 }
@@ -133,7 +136,8 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
       return `evidence[${r.index - firstPiece}] (${one(piece.rule, 40)}, ${at}): ${problemText(r)}`
     }
     const source = named.sources[r.index]
-    const words = source?.cell ? `${source.cell.table}, ${source.cell.column}: ${source.cell.value}` : source?.quote
+    const line = typeof source?.taken === 'object' ? source.taken.line : source?.taken
+    const words = line ?? (source?.cell ? `${source.cell.table}, ${source.cell.column}: ${source.cell.value}` : source?.quote)
     const quote = words ? `, “${one(words, QUOTE_CHARS)}”` : ''
     return `sources[${r.index}] (${one(source?.anchor ?? '', 40)}${quote}): ${problemText(r)}`
   })
@@ -168,11 +172,24 @@ export function sourcesRefused(named: NamedForText, refused: readonly RefusedSou
 }
 
 /** The files and words of a call's sources, checked as the person; refuses the call when one is not what it says. */
-export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projectId: string, named: readonly NamedSource[]): Promise<CheckedSource[]> {
+export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projectId: string, named: ReadonlyArray<Omit<NamedSource, 'taken'> & { taken?: string | undefined }>): Promise<CheckedSource[]> {
   requireScope(ctx, 'document.read')
-  const { checked, refused } = await checkNamedSources(tx, { userId: ctx.principal.userId }, projectId, named)
+  const reader = { userId: ctx.principal.userId }
+  const chatId = agentTurnOf(ctx)?.chatId
+  // DPH-8: a line is one of the lists of this chat; elsewhere there are none
+  const all = named.map(({ taken, ...s }): NamedSource => (taken === undefined ? s : { ...s, taken: { chatId: chatId ?? NO_CHAT, line: taken } }))
+  const { checked, refused } = await checkNamedSources(tx, reader, projectId, all, takenLinesOf(tx, reader, projectId))
   if (refused.length > 0) throw sourcesRefused({ sources: named, evidence: [], concluded: [] }, refused)
   return checked as CheckedSource[]
+}
+
+/** DPH-8: notes at the lines of the chat's lists that text is written on them now, and says which of the agreed ones nothing rests on yet. */
+export async function noteLinesWritten(tx: OrgTx, chatId: string | undefined, written: ReadonlyArray<{ line: string; anchor: string }>, page: { title: string; documentId: string | null }): Promise<string> {
+  if (!chatId || written.length === 0) return ''
+  const open = await noteWritten(tx, chatId, written.map((w) => ({ ...w, ...page })))
+  if (open.length === 0) return ' Each line that the person agreed to has a criterion now.'
+  const names = open.slice(0, WITHOUT_NAMED).map((l) => `${l.id} (${l.name})`).join(', ')
+  return ` ${open.length} of the lines that the person agreed to ${open.length === 1 ? 'has' : 'have'} no criterion yet: ${names}${open.length > WITHOUT_NAMED ? ` and ${open.length - WITHOUT_NAMED} more` : ''}. Write ${open.length === 1 ? 'it' : 'them'} too, or say why not.`
 }
 
 /**

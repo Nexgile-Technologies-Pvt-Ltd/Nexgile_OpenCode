@@ -101,18 +101,19 @@ export async function ask(w: World, chatId: string, body: SendAgentChatMessageBo
   return untilOver(w, chatId, sent.messageId, what)
 }
 
-/** Answers the card at the end of an answer. */
-export async function answerQuestions(w: World, chatId: string, answer: AgentChatMessage, card: CardAnswer = answerCard(answer.questions!)): Promise<AgentChatMessage> {
-  const key = cardKey(answer.questions!)
+/** Answers the card at the end of an answer. What it took from a picture or from notes (DPH-8) stays as it is. */
+export async function answerQuestions(w: World, chatId: string, answer: AgentChatMessage, card: CardAnswer = answerCard(answer.questions ?? [])): Promise<AgentChatMessage> {
+  const lines = answer.taken?.flatMap((l) => l.lines) ?? []
+  const key = answer.questions ? cardKey(answer.questions) : `taken: ${lines.map((l) => l.name || l.says).join(' | ')}`.slice(0, 500)
   const times = (w.part.cards[key] ?? 0) + 1
-  if (times > SAME_CARD_MAX) throw new Failed(`The agent asked the same for the third time: "${answer.questions![0]!.text}"`)
+  if (times > SAME_CARD_MAX) throw new Failed(`The agent asked the same for the third time: "${answer.questions?.[0]?.text ?? key}"`)
   w.part.cards[key] = times
   card.said.forEach((s, i) => {
     if (!s.isWork) w.part.questions.push({ id: `${answer.id}:${i + 1}`, page: null, text: `${s.question} (told: ${s.answer})` })
   })
   w.save()
   for (const s of card.said) w.say(`? ${s.question} -> ${s.answer}`)
-  return ask(w, chatId, { answers: { messageId: answer.id, skipped: false, answers: card.answers } } as SendAgentChatMessageBody, `Answers: ${card.said.map((s) => s.answer).join('; ')}`)
+  return ask(w, chatId, { answers: { messageId: answer.id, skipped: false, answers: card.answers, ...(lines.length > 0 ? { taken: { struck: [], added: [] } } : {}) } } as SendAgentChatMessageBody, [...(lines.length > 0 ? [`${lines.length} lines were taken, all are right`] : []), `Answers: ${card.said.map((s) => s.answer).join('; ')}`].join('. '))
 }
 
 /** The newest answer of a chat that somebody left in the middle, once it is over; null for a chat without one. */

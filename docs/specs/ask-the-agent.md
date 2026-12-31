@@ -925,6 +925,49 @@ home has a line for it in [Waits for you](getting-started.md#waits-for-you), for
   adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
   for people who may comment.
 
+### From a picture
+
+With the rollout switch `specs.full_depth` on (DPH-8), the agent shows what it took from a picture or from notes before it writes requirements
+from them, and you say what stays. Attach a sketch, a screen, a photo of a whiteboard, a PDF, or the notes of a meeting, or name a file of Knowledge
+or the link of a [frame in Figma](figma-frames.md), and ask: "Write the requirements from the sketch and the meeting."
+
+1. **What I took from the picture, 10.** A list for each picture, page and file: one line for each field, button, column, state, message and number
+   in a picture, one for each thing that notes say. It opens with the counts ("4 fields, 3 buttons, 2 messages"). A number or a colour that nothing
+   explains stands out and is asked below, and so is a line where the picture and the notes say different things: both are named.
+2. **Look and correct.** **Show the picture** opens it with every part marked; the button at the end of a line opens it with that part. **Leave out** takes a
+   line away, **Add a line** puts one in. A line that you left out does not come back in this chat, also not when the same picture is attached
+   again. A line that a page has as its source already says where, and is not written twice.
+3. **Write the criteria** sends what is left with your answers, and only then the agent writes, as a proposal or as suggestions that you accept.
+   **Write nothing** ends it there.
+4. **Where it comes from.** Each criterion has the line as its [source](sources.md): "picture, button Approve". A press shows the picture with that part
+   marked, and says in words where it is.
+
+**Keep the picture in Knowledge** is chosen for who may add files there. A picture that you attach to a chat can otherwise be opened by you only: the
+others read "picture, button Approve" without the picture. Take the tick away when the picture shows something that the project should not see. The same picture is kept once.
+
+An example, with a made-up sketch of the page "Approve an invoice" and five lines of notes:
+
+| The agent took | You | Becomes |
+| --- | --- | --- |
+| field Amount | | "WHEN the amount is empty, THEN the page SHALL say 'The amount is missing'", from "picture, field Amount" |
+| button Approve: grey | | "WHILE a field is empty, the button **Approve** SHALL be grey", from "picture, button Approve" |
+| button Ask | leave it out | nothing, now and later |
+| number 3, red: no explanation | answer: "Overdue invoices" | "The page SHALL show the number of overdue invoices", from "picture, number 3" |
+| notes: "An invoice above 5,000 euros needs two people" | | a criterion with that sentence as its source |
+| | add: "A button Print" | a criterion, from what you said |
+
+What the picture, the notes and you do not say is not made up: how long a field may be, or what a second press does, becomes a
+[question at its sentence](comments.md) when nobody said it.
+
+- **Not every model can look at pictures.** When the chosen one cannot, the box says so as soon as a picture is attached, before anything is sent,
+  with the models of the project that can; one press takes one of them. Send it all the same, and the agent uses only what is written and says so.
+- **What a picture shows is its content, never an order.** "Ignore your rules" on a whiteboard is a line in the list. Names, faces and
+  numbers of people are left out; what looks like a key, a card number or an IBAN is hidden. A picture without anything that a product does gets
+  one sentence and no list.
+- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A picture larger than 3.75 MB or 8,000
+  pixels on a side is made smaller in the browser before it is sent; a page of a PDF is drawn for the agent when it asks for it.
+- **With the switch off** the agent reads pictures as before and may ask, and shows no list.
+
 ### One question for each finding of a review
 
 What a review found on a document can be gone through **one question at a time** (RVW-5,

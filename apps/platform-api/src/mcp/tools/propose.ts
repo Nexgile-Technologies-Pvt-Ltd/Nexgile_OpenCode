@@ -189,7 +189,7 @@ import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { askedFlags, FLAGS_OFF_NOTE, flagsNote } from './named-flags.ts'
-import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, reasonWithoutSource, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, unnamedNote, withoutEvidenceNote } from './named-sources.ts'
+import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, noteLinesWritten, reasonWithoutSource, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, unnamedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
@@ -399,6 +399,8 @@ async function askedDocument(
   let unnamed: string[] = []
   /** Those of which the answer need not say that they have no evidence: said already, or on a page without any code, where a file says them. */
   let told: string[] = []
+  /** DPH-8: which of the lines of pictures and notes have a criterion now. */
+  let linesSaid = ''
   const mostChars = () => (so.joined ? AGENT_CHAT_LIMITS.pageMarkdownChars : SPECS_MCP_LIMITS.proposalMarkdownChars)
   return {
     async check(tx) {
@@ -418,7 +420,7 @@ async function askedDocument(
       }
       return { ...made, markdown: ruleIds.markdown, ...(await markedSources(tx, made, ruleIds.markdown)), ...(await keptFlags(tx, made, ruleIds.markdown)) }
     },
-    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
+    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + linesSaid + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
     written: () => so,
   }
 
@@ -539,6 +541,7 @@ async function askedDocument(
     const missing = found.flatMap((anchor, index) => (anchor && !isAmbiguousAnchor(anchors[index]!, anchor) ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
     if (missing.length > 0) throw sourcesRefused({ sources: named, evidence: pieces, concluded }, missing)
     const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
+    linesSaid = await noteLinesWritten(tx, place.turn.chatId, named.flatMap((s, i) => (s.taken ? [{ line: s.taken, anchor: found[i]!.id }] : [])), { title: made.title, documentId: null })
     for (const place of found.slice(named.length)) accounted.add(place!.id)
     if (place.turn.recovery?.withSources) {
       const told = found.slice(0, named.length).map((anchor) => anchor!.id)
@@ -550,7 +553,7 @@ async function askedDocument(
       await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
     }
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.taken !== undefined ? { taken: { chatId: place.turn.chatId, line: s.taken } } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]

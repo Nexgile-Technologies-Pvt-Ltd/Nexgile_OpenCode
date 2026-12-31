@@ -9,6 +9,7 @@ import { createFakeFigma, draw, FIGMA_HOSTS, payFrame, wordsIn, type FakeFigma, 
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { FlagService } from '../../../flags/flags.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import type { ConnectionDeps } from '../../../knowledge/connections/service.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
@@ -46,6 +47,9 @@ export const jobs = { on: true, publicUrl: 'http://127.0.0.1:4100' }
 const registry = new MetricsRegistry()
 const counter = (name: string) => registry.counter(name, name, ['result'])
 export const metrics = { reads: counter('figma_reads_total'), frames: counter('figma_frames_total') }
+
+/** The app with these switches: the same Figma behind it. */
+export const appWith = (flags: FlagService): WorldApp => w.app({ config: { port: 0, internalPort: 0 }, deps: { knowledgeConnections: connections, rateLimitStore, flags } })
 
 export async function openWorld(name: string): Promise<void> {
   w = await orgsWorld()

@@ -43,7 +43,8 @@ import { moveFeature } from '../feature-tree.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
 import { placeAtPath, specNamed } from '../folders/for-agent.ts'
-import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText, type TakenLineRef } from '../requirement-sources.ts'
+import { takenLinesOf } from '../taken/store.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, startOfProjectDoc, updateProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
@@ -82,8 +83,9 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  * DBR-2: a value of a configuration table is kept as it was named, with its table, row and column. WHL-7: words of the project itself are
  * kept with who said them, for the answers of a chat are read by nobody but the person of the chat.
+ * DPH-8: a line of a picture or of notes by its number in the chat.
  */
-export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string } | { taken: TakenLineRef })
 
 interface ProposalPlace {
   anchor: string
@@ -683,8 +685,8 @@ export type SourceInUse = (source: ProposalSource) => boolean
  */
 export async function sourcesOfProposals(tx: OrgTx, userId: string, projectId: string, proposals: ReadonlyArray<Pick<DocumentProposal, 'sources'>>, isInUse: SourceInUse = () => true): Promise<Array<{ sources: SourceOfText[]; lost: ProposalSource[] }>> {
   const named = proposals.map((p) => (p.sources ?? []).filter(isInUse))
-  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
-  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files) : { checked: [] }
+  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'taken' in s ? [{ anchor: s.anchor, taken: s.taken }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files, takenLinesOf(tx, { userId }, projectId)) : { checked: [] }
   const connected = named.some((list) => list.some((s) => 'code' in s)) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0
   return named.map((list) => {

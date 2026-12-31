@@ -2313,6 +2313,30 @@ describe('AGT-4.2: the files a question sends', () => {
     expect(req.promptWithoutTools).not.toContain('Look at it with read_chat_attachment.')
   })
 
+  test('DPH-8: an answer that may write is told to show first what it took, from the first file on and for the rest of the chat; not without a file, and not while the switch is off', async () => {
+    flags.writes = true
+    const HEAD = '## Requirements from a picture or from notes'
+    const chatId = await newChat(P.editor)
+    const plain = await asked(chatId, 'Which pages are there?')
+    expect(plain.prompt).not.toContain(HEAD)
+    flags.fullDepth = true
+    expect((await asked(chatId, 'And now?')).prompt).not.toContain(HEAD)
+    const img = await attach(chatId, { name: 'sketch.png', contentType: 'image/png', text: null, width: 640, height: 480 })
+    const first = await asked(chatId, 'Write the requirements of this', { attachmentIds: [img] })
+    for (const prompt of [first.prompt, first.followUp]) {
+      expect(prompt.split(HEAD)).toHaveLength(2)
+      expect(prompt).toContain('call ask_questions once with `taken`')
+    }
+    expect(first.promptWithoutTools).not.toContain(HEAD)
+    expect((await asked(chatId, 'Go on')).prompt).toContain(HEAD)
+    flags.fullDepth = false
+    expect((await asked(chatId, 'Go on')).prompt).not.toContain(HEAD)
+    const linked = await newChat(P.editor)
+    flags.fullDepth = true
+    expect((await asked(linked, 'Write it from https://www.figma.com/design/abc/Pay?node-id=1-2')).prompt).toContain(HEAD)
+    flags.fullDepth = false
+  })
+
   test("a new session gets an earlier question's files by name; with the kill switch off, a turn leaves them out", async () => {
     const chatId = await newChat(P.editor)
     const doc = await attach(chatId, { name: 'notes.md', contentType: 'text/markdown', text: kept(`Secret notes ${Bun.randomUUIDv7()}`) })

@@ -57,7 +57,7 @@ const TURNS_MAX = 24
 /** The answer of Get started that leads to the page of a long run (get-started.md, step 3). */
 const IN_ONE_GO = /\bin one go\b/i
 
-const answersCard = (answer: AgentChatMessage): boolean => answer.status === 'done' && (answer.questions?.length ?? 0) > 0
+const answersCard = (answer: AgentChatMessage): boolean => answer.status === 'done' && ((answer.questions?.length ?? 0) > 0 || answer.taken !== undefined)
 
 async function takeOver(w: World, chatId: string, answer: AgentChatMessage): Promise<number> {
   const taken = await takeProposals(w, chatId, answer)
