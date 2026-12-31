@@ -174,9 +174,16 @@ export function newlyCritical({ versions }: Pick<ScoreDays, 'versions'>): { vers
 export const isLowResult = ({ result, goodFrom }: Pick<Judgement, 'result' | 'goodFrom'>): boolean => result !== null && result < goodFrom
 
 /** Why nothing stands where a judge or a person has said why. Null: it stands there, or there is nothing to say. */
-export function hiddenText({ t }: Pick<Texts, 't'>, words: JudgedRun['words']): string | null {
-  return words === 'shown' ? null : t(words === 'hidden' ? 'quality.words.hidden' : 'quality.words.others')
+export function hiddenText({ t }: Pick<Texts, 't'>, { words, message }: Pick<JudgedRun, 'words'> & Partial<Pick<JudgedRun, 'message'>>): string | null {
+  if (words === 'shown') return null
+  // in a conversation nothing has to be read with anybody's access: what was said in it is theirs, and no role reads it
+  const isOfTalk = message != null
+  if (words === 'hidden') return t(isOfTalk ? 'quality.words.hidden.ofTalk' : 'quality.words.hidden')
+  return t(isOfTalk ? 'quality.words.ofTalk' : 'quality.words.others')
 }
+
+/** Who does not read the words is told so once above a list, and not at each run. */
+export const hiddenAbove = (texts: Pick<Texts, 't'>, runs: ReadonlyArray<Pick<JudgedRun, 'words' | 'message'>>): string[] => [...new Set(runs.flatMap((run) => (run.words === 'hidden' ? [hiddenText(texts, run)!] : [])))]
 
 export interface Gap {
   from: string
