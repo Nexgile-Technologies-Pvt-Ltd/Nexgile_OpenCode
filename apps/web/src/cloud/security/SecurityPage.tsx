@@ -136,6 +136,8 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const rows = asked.by ? undefined : list?.items
   const shownId = openId ?? (isWide ? rows?.[0]?.id ?? null : null)
   const detail = useFinding(client, orgId, shownId)
+  const detailNow = useRef(detail)
+  detailNow.current = detail
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [said, setSaid] = useState('')
@@ -158,7 +160,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const [numbersAgain, detailAgain, groupsAgain] = [numbers.again, detail.again, groups.again]
   const refresh = useCallback(() => { listAgain(); numbersAgain(); detailAgain(); groupsAgain() }, [listAgain, numbersAgain, detailAgain, groupsAgain])
   const works = detail.value?.repair
-  usePeriodicRefresh(refresh, works?.ended === null && works.thread && !isEndedCoworkThread(works.thread.state) ? REFRESH_WORKS_MS : REFRESH_MS)
+  usePeriodicRefresh(refresh, works?.ended === null && works.thread && (!works.pullRequest || !isEndedCoworkThread(works.thread.state)) ? REFRESH_WORKS_MS : REFRESH_MS)
   // what is chosen belongs to what is searched
   useEffect(() => setChosen(new Set()), [search])
   const chosenRows = (rows ?? []).filter((row) => chosen.has(row.id))
@@ -174,6 +176,10 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const hrefOf = (id: string) => securityPath(slug, asked, id)
   const after = (answer: readonly CodeFindingRow[], words: string) => {
     put(answer)
+    // the next press is about what the platform answered now, not about what is read again a moment later
+    const { value: shown, put: putDetail } = detailNow.current
+    const row = answer.find(({ id }) => id === shown?.id)
+    if (shown && row && row.version >= shown.version) putDetail({ ...shown, ...row })
     numbersAgain()
     detailAgain()
     setSaid(words)

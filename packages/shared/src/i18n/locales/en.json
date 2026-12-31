@@ -64037,6 +64037,7 @@
   "web.security.repair.stands.asks": "The agent that repairs it has a question.",
   "web.security.repair.stands.begins": "An agent begins with the repair.",
   "web.security.repair.stands.closed": "The pull request of the last repair was closed without a merge.",
+  "web.security.repair.stands.done": "The agent is done. Its pull request comes in a moment, if it made one.",
   "web.security.repair.stands.failed": "The agent could not repair it.",
   "web.security.repair.stands.merged": "An agent repaired it in {{branch}}.",
   "web.security.repair.stands.noChange": "The last repair ended without a change. Its thread says why.",

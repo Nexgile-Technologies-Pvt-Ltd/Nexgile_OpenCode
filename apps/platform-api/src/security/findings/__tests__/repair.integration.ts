@@ -11,7 +11,9 @@ import { WORK_JOB } from '../../../cowork/threads/service.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { followGit } from '../follow.ts'
 import { watchRepairs } from '../index.ts'
-import { endLostRepairs } from '../repair.ts'
+import { JobRegistry } from '../../../jobs/registry.ts'
+import { endLostRepairs, PULL_REQUEST_LATE_MS, REPAIR_OVER_JOB } from '../repair.ts'
+import { registerSecurityFindingJobs } from '../tell.ts'
 import type { IncomingFinding } from '../types.ts'
 import { DAY, findingsWorld, type FindingsWorld, SONAR } from './world.ts'
 
@@ -56,6 +58,14 @@ async function begun(findings: readonly Named[], who = P().editor): Promise<Star
   const threadId = answer.body.repair.thread.id as string
   expect((await threads.jobs(WORK_JOB, threadId)).filter(Boolean)).toEqual([])
   return { ...answer.body, threadId }
+}
+/** Runs what waits for this moment: a thread that is done gets a minute for its pull request. Answers how many looks there were. */
+async function looks(): Promise<number> {
+  const registry = new JobRegistry()
+  registerSecurityFindingJobs(registry, f.w.deps, f.env)
+  const due = (await f.w.t.admin`delete from jobs where kind = ${REPAIR_OVER_JOB} and org_id = ${f.org} and run_at <= ${new Date(f.env.now())} returning payload`) as Array<{ payload: unknown }>
+  for (const { payload } of due) await registry.get(REPAIR_OVER_JOB)!.handler(payload as never, { orgId: f.org, jobId: 'x', attempt: 1, log: f.w.deps.logger } as never)
+  return due.length
 }
 let number = 40
 const opened = (state: 'open' | 'draft' | 'merged' | 'closed' = 'open', n = ++number) => ({ number: n, url: `https://git.example.test/pull/${n}`, state, checks: 'pending' as const }) as never
@@ -270,6 +280,11 @@ describe('the findings follow the thread', () => {
     expect((await history(one!.id)).at(-1)).toEqual(['state', 'in_repair', 'confirmed', 'repair_ended'])
     const b = await begun([two!])
     await threads.say(b.threadId, threads.report('finished', 'It does not hold: the text is escaped.'))
+    // the pull request may be told a moment later, so nothing is decided yet
+    now = await get(two!.id)
+    expect([now.state, now.repair!.ended, await looks()]).toEqual(['in_repair', null, 0])
+    f.after(PULL_REQUEST_LATE_MS)
+    expect(await looks()).toBe(1)
     now = await get(two!.id)
     expect([now.state, now.repair!.ended, now.repair!.pullRequest]).toEqual(['new', 'no_change', null])
     // a merge that comes after all, as when somebody opened the pull request again
@@ -291,11 +306,33 @@ describe('the findings follow the thread', () => {
     let now = await get(one!.id)
     expect([now.state, now.repair!.ended, now.repair!.thread!.state]).toEqual(['in_repair', null, 'working'])
     await threads.say(threadId, threads.report('finished', 'Done.'))
+    f.after(PULL_REQUEST_LATE_MS)
+    expect(await looks()).toBe(1)
     expect((await get(one!.id)).state).toBe('new')
     await threads.say(threadId, { pr: opened() })
     now = await get(one!.id)
     expect([now.state, now.pullRequest?.number]).toEqual(['in_repair', number])
     expect((await history(one!.id)).map((h) => h[3])).toEqual([null, 'repair_ended', 'repair_goes_on', 'repair_ended', 'repair_goes_on'])
+  })
+
+  test('done, and its pull request a moment after it: in repair all the time', async () => {
+    const [one] = await found()
+    const { threadId } = await begun([one!])
+    await threads.say(threadId, threads.report('finished', 'Done.'))
+    expect((await get(one!.id)).state).toBe('in_repair')
+    await threads.say(threadId, { pr: opened() })
+    f.after(PULL_REQUEST_LATE_MS)
+    expect(await looks()).toBe(1)
+    expect((await get(one!.id)).pullRequest?.number).toBe(number)
+    expect((await history(one!.id)).map((h) => h[2])).toEqual(['in_repair'])
+    // it works again when the look comes: nothing ends
+    const [other] = await found()
+    const again = await begun([other!])
+    await threads.say(again.threadId, threads.report('finished', 'Done.'))
+    await threads.say(again.threadId, { running: true, lastReport: undefined })
+    f.after(PULL_REQUEST_LATE_MS)
+    expect(await looks()).toBe(1)
+    expect((await get(other!.id)).state).toBe('in_repair')
   })
 
   test('a person says something else in the middle: that stays, whatever the thread does', async () => {

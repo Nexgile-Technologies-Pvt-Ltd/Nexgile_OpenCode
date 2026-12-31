@@ -149,7 +149,7 @@ export function SayAssignee({ client, orgId, finding, onClose, onSay }: { client
   const nameOf = ({ displayName, email }: Pick<Member, 'displayName' | 'email'>) => displayName || email || t('web.security.somebody')
   const known = people?.some((one) => one.userId === userId) ?? false
   return (
-    <Frame name="finding-assignee" title={t('web.security.say.assignee.title')} about={t('web.security.say.assignee.about')} save={t('web.security.say.save')} busy={busy || people === null} error={error ?? notRead} onClose={onClose} onSave={() => run(() => onSay(userId || null))}>
+    <Frame name="finding-assignee" title={t('web.security.say.assignee.title')} about={t('web.security.say.assignee.about')} save={t('web.security.say.save')} busy={busy} isOff={people === null} error={error ?? notRead} onClose={onClose} onSave={() => run(() => onSay(userId || null))}>
       <Labelled id={`${id}-who`} label={t('web.security.say.assignee.label')} hint={people === null && !notRead ? t('web.security.say.assignee.reading') : undefined}>
         <select id={`${id}-who`} value={userId} disabled={busy || people === null} onChange={({ target }) => setUserId(target.value)} className={`${FIELD} h-9 w-full`} data-assignee-choice="">
           <option value="">{t('web.security.say.assignee.nobody')}</option>

@@ -53,7 +53,8 @@ A finding is known again by its code, not by its line:
   it, and to put all into one pull request into that branch. What was found comes along as text that asks for nothing, because a scanner or a stranger
   may have written it. What the person writes under "What should the agent know?" is part of the task.
 - **The finding follows the thread:** in repair while it works, and after that while its pull request is open. Merged, it is repaired. Closed, or ended
-  without a pull request, it is open again, and the page says why. An agent never merges.
+  without a pull request, it is open again, and the page says why. A thread that says it is done gets a minute for its pull request, because the
+  platform hears of it a moment later. An agent never merges.
 - **One repair at a time.** Whoever asks while one works gets that one.
 - A person can still say something else in the middle ("Not a problem"). That stays, whatever the thread does; the thread goes on until somebody stops it.
 

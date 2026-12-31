@@ -40,7 +40,7 @@ export function repairWords(t: TFunction, { thread, pullRequest, ended, branch }
   if (thread?.state === 'needs_you') return t('web.security.repair.stands.asks')
   if (thread?.state === 'working') return t('web.security.repair.stands.works')
   if (thread?.state === 'queued' || thread?.state === 'starting') return t('web.security.repair.stands.begins')
-  return t(pullRequest ? 'web.security.repair.stands.waits' : 'web.security.repair.stands.over')
+  return t(pullRequest ? 'web.security.repair.stands.waits' : thread ? 'web.security.repair.stands.done' : 'web.security.repair.stands.over')
 }
 
 /** "2 less than last week". */
