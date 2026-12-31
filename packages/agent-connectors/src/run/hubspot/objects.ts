@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isSameText, isText } from '../common.ts'
+import { isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { changedIn, namedBy, nameFrom, objectOf } from './kinds.ts'
 import { kindToWrite } from './many.ts'

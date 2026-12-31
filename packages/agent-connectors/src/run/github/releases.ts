@@ -41,7 +41,7 @@ const tagOf = (one: JsonObject): string => inAnswer(one.tag_name, 'the tag of th
 const isThere = ({ state }: JsonObject): boolean => state === undefined || state === 'uploaded'
 const fileFrom = (one: JsonObject): JsonObject => ({ file: textOrNull(one.id), name: one.name!, title: isText(one.label) ? one.label : null, bytes: one.size!, type: one.content_type ?? null, downloads: one.download_count ?? 0 })
 export const releaseFrom = (one: JsonObject): JsonObject => ({
-  release: String(one.id), tag: one.tag_name!, title: isText(one.name) ? one.name : null, isDraft: one.draft === true, isPreview: one.prerelease === true, from: one.target_commitish ?? null, by: loginOf(one.author), publishedAt: one.published_at ?? null, files: filesOf(one).filter(isThere).length, link: one.html_url!,
+  release: textOrNull(one.id), tag: one.tag_name!, title: isText(one.name) ? one.name : null, isDraft: one.draft === true, isPreview: one.prerelease === true, from: one.target_commitish ?? null, by: loginOf(one.author), publishedAt: one.published_at ?? null, files: filesOf(one).filter(isThere).length, link: one.html_url!,
 })
 
 // ── Reading ──────────────────────────────────────────────────────────────────

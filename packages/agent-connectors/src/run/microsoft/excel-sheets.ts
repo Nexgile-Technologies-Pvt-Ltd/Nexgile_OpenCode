@@ -7,7 +7,7 @@
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { each, textsIn } from '../asking.ts'
-import { isText, versionOf } from '../common.ts'
+import { inAnswer, isText, versionOf } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { listed } from './common.ts'
@@ -68,7 +68,7 @@ const listNamedRanges: AppFunction = async (parts) => {
   if (sheets.length > MOST_DETAILS) note(`Names that belong to one sheet alone were looked for in the first ${MOST_DETAILS} sheets.`)
   const all = [
     ...(await of('/names')).map((one) => ({ one, sheet: null as string | null })),
-    ...(await each(sheets.slice(0, MOST_DETAILS), async ({ name }) => (await of('/worksheets/{sheet}/names', { sheet: name })).map((one) => ({ one, sheet: name as string | null })), 4)).flat(),
+    ...(await each(sheets.slice(0, MOST_DETAILS), async ({ name }) => (await of('/worksheets/{sheet}/names', { sheet: inAnswer(name, 'the name of a sheet') })).map((one) => ({ one, sheet: name as string | null })), 4)).flat(),
   ]
   // names of Excel itself, for a filter or for what is printed
   return { names: all.filter(({ one }) => !/^_xl/i.test(one.name)).map(({ one, sheet }) => {

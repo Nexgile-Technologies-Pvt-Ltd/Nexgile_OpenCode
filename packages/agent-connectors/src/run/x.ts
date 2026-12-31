@@ -7,7 +7,7 @@
  */
 import { BadInput, NotAllowed, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import { attemptAt, CLOCKS_MS, isText, isTooEarly } from './common.ts'
+import { attemptAt, CLOCKS_MS, filled, isText, isTooEarly } from './common.ts'
 import { base64Of, inParts, wholeOf } from './files.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
@@ -533,11 +533,11 @@ export const RUN: AppFunctions[string] = {
       const list = listIn(input.list)
       const { name: listName, private: isPrivate = false } = await listThere(parts, list)
       const { all, more } = await listed<User>((token, count) => ask({ method: 'GET', path: '/lists/{list}/members', query: { 'user.fields': 'id,name,username', max_results: '${input.count}', ...(token !== undefined && { pagination_token: '${input.token}' }) } }, { list, count, ...(token !== undefined && { token }) }), limit)
-      return { found: all.map(({ id, name, username }) => ({ list, ...(isText(listName) && { listName }), isPrivate, person: id, name, handle: username, link: `https://x.com/${username}` })), more }
+      return { found: all.map(({ id, name, username }) => ({ list, ...(isText(listName) && { listName }), isPrivate, person: id, name, handle: username, link: filled`https://x.com/${username}` })), more }
     }
     const id = await me()
     const { all, more } = await listed<List>((token, count) => ask({ method: 'GET', path: '/users/{id}/owned_lists', query: { 'list.fields': LIST_FIELDS, max_results: '${input.count}', ...(token !== undefined && { pagination_token: '${input.token}' }) } }, { id, count, ...(token !== undefined && { token }) }), limit)
-    return { found: all.map(({ id: list, name, private: isPrivate = false, member_count: members = 0, follower_count: followers = 0 }) => ({ list, ...(isText(name) && { listName: name }), isPrivate, members, followers, link: linkOfList(list) })), more }
+    return { found: all.map(({ id: list, name, private: isPrivate = false, member_count: members = 0, follower_count: followers = 0 }) => ({ list, ...(isText(name) && { listName: name }), isPrivate, members, followers, link: isText(list) ? linkOfList(list) : null })), more }
   },
   async 'add-to-list'(parts) {
     const { ask, agreed } = parts

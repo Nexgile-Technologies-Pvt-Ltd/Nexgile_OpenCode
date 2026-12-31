@@ -17,7 +17,7 @@
 import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import { type Json, type JsonObject, isObject } from '../json.ts'
 import { got, instant, type Query, refusalIn, timeIn } from './asking.ts'
-import { isText, textOrNull, versionOf } from './common.ts'
+import { filled, inAnswer, isText, textOrNull, versionOf } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountFrom, amountOf, currencyOf, fromCoins, inCoins, quantityFrom } from './money.ts'
 
@@ -62,7 +62,7 @@ async function pages(parts: Pick<FunctionParts, 'ask'>, path: string, query: Que
     after = next(answer, rows as JsonObject[])
   }
 }
-const listed = (parts: Pick<FunctionParts, 'ask'>, path: string, query: Query, most: number, isWanted?: Wanted): Promise<JsonObject[]> => pages(parts, path, query, most, isWanted, (_, rows) => ({ starting_after: String(rows.at(-1)!.id) }))
+const listed = (parts: Pick<FunctionParts, 'ask'>, path: string, query: Query, most: number, isWanted?: Wanted): Promise<JsonObject[]> => pages(parts, path, query, most, isWanted, (_, rows) => ({ starting_after: String(inAnswer(rows.at(-1)!.id, 'the number of a record')) }))
 const searched = (parts: Pick<FunctionParts, 'ask'>, path: string, clauses: readonly string[], most: number, isWanted?: Wanted): Promise<JsonObject[]> => pages(parts, `${path}/search`, { query: clauses.join(' AND ') }, most, isWanted, (answer) => ({ page: textOrNull(answer.next_page) }))
 
 /** https://docs.stripe.com/search#quotes says how a quotation mark is written, and nothing about the sign in front of it. */
@@ -222,7 +222,7 @@ const takenOf = (charge: JsonObject): bigint => (charge.status === 'succeeded' ?
  */
 const wentBack = (charge: JsonObject): bigint => { const [taken, back] = [takenOf(charge), coins(charge.amount_refunded)]; return back < taken ? back : taken }
 const leftOf = (charge: JsonObject): bigint => takenOf(charge) - wentBack(charge)
-const stateOf = (charge: JsonObject): string => (charge.status !== 'succeeded' ? String(charge.status) : takenOf(charge) > 0n ? 'done' : 'not_taken')
+const stateOf = (charge: JsonObject): string | null => (charge.status !== 'succeeded' ? textOrNull(charge.status) : takenOf(charge) > 0n ? 'done' : 'not_taken')
 
 function paymentFrom(charge: JsonObject): JsonObject {
   const currency = currencyIn(charge.currency)
@@ -313,7 +313,7 @@ const readRefund: AppFunction = async (parts) => refundFrom(await refundRow(part
 /** A refund that Stripe has made and that has failed at once gave nobody any money. */
 function madeRefund(row: JsonObject, payment: Json, left: bigint): JsonObject {
   const { refund, currency, amount, state, failedBecause } = refundFrom(row)
-  if (state === 'failed' || state === 'cancelled') throw new NotDone(`Stripe has made the refund ${String(refund)}, and it failed${failedBecause === null ? '' : `: ${String(failedBecause)}`}. The customer gets nothing from it.`)
+  if (state === 'failed' || state === 'cancelled') throw new NotDone(`Stripe has made the refund${filled` ${refund}` ?? ''}, and it failed${failedBecause === null ? '' : `: ${String(failedBecause)}`}. The customer gets nothing from it.`)
   return { refund: refund!, payment, currency: currency!, amount: amount!, state: state!, left: amountIn(left, String(currency)) }
 }
 const makeRefund: AppFunction = async (parts) => {
@@ -323,7 +323,7 @@ const makeRefund: AppFunction = async (parts) => {
   if (asked <= 0n) throw new BadInput('"amount" has to be above zero.')
   const metadata = asMetadata(input)
   const charge = await chargeOf(parts)
-  const payment = charge.id!
+  const payment = inAnswer(charge.id, 'the number of the payment')
   const left = leftOf(charge)
   // when the answer was lost, or the program ended behind it, the refund is there already
   const [made] = await listed(parts, '/refunds', { charge: String(payment) }, 1, madeWith(parts))
@@ -331,7 +331,7 @@ const makeRefund: AppFunction = async (parts) => {
   await held(parts, 'payment', seenOf(charge))
   const currency = currencyIn(charge.currency)
   const says = (amount: bigint | Json | undefined) => `${amountIn(amount, currency)} ${currency}`
-  const state = stateOf(charge)
+  const state = inAnswer(stateOf(charge), 'the state of the payment')
   if (state !== 'done') throw new BadInput(state === 'not_taken' ? 'This payment was allowed, and no money was taken, so there is nothing to refund.' : `Nothing was taken with this payment, so there is nothing to refund. Its state is "${state}".`)
   if (wanted !== currency) throw new BadInput(`This payment was made in ${currency}, and the refund is in ${wanted}. Nothing was refunded.`)
   if (asked > left) throw new BadInput(`${left === 0n ? 'Nothing' : `Only ${says(left)}`} can still be refunded of this payment, and ${says(asked)} are asked for: ${says(takenOf(charge))} were paid, and ${says(wentBack(charge))} went back. Nothing was refunded.`)
@@ -341,8 +341,9 @@ const makeRefund: AppFunction = async (parts) => {
 const cancelRefund: AppFunction = async (parts) => {
   const row = await refundRow(parts)
   if (row.status !== 'requires_action') throw new BadInput(`Only a refund that waits for the customer can be cancelled. The state of this one is "${String(refundFrom(row).state)}".`)
-  await changed(parts, '/refunds/{refund}/cancel', { refund: row.id! }, {})
-  return { refund: row.id! }
+  const refund = refundNumber(parts.input)
+  await changed(parts, '/refunds/{refund}/cancel', { refund }, {})
+  return { refund }
 }
 const refundCancelled: AppFunction = async (parts) => {
   const { id, status } = await refundRow(parts)

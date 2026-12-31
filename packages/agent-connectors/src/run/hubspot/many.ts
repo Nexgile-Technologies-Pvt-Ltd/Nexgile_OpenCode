@@ -11,7 +11,7 @@
  */
 import { BadInput, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
+import { inAnswer, isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
 import { type RecordKind, writtenFields } from '../fields.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'

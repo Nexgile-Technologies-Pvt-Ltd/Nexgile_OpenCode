@@ -15,7 +15,7 @@
 import { BadInput, NotDone } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type Asks, each, got, sent } from './asking.ts'
-import { isText, textOrNull } from './common.ts'
+import { inAnswer, isText, textOrNull } from './common.ts'
 import { type ChoicesOf, meant, nameOrNumber } from './choices.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { quantityFrom, quantityOf } from './money.ts'
@@ -88,7 +88,7 @@ const findPeople: AppFunction = async (parts) => {
   // the department in a profile is a text for people to read. Whose job is in it stands in the jobs
   const jobs = await allOf(parts, { set: 'EmpJob', select: ['userId'], filter: [`department eq ${quoted(input.unit.trim())}`] }, 'people')
   const found: JsonObject[] = []
-  for (const some of inParts([...new Set(jobs.map(({ userId }) => String(userId)))])) {
+  for (const some of inParts([...new Set(jobs.map(({ userId }) => String(inAnswer(userId, 'the number of a person'))))])) {
     const { people: next, more } = await people(parts, [oneOf('userId', some), ...filter], limit - found.length)
     found.push(...next)
     if (more) return { people: found, more }
@@ -171,7 +171,7 @@ const findBalances: AppFunction = async (parts) => {
   const types = [...new Set(open.map(({ timeAccountType }) => timeAccountType).filter(isText))]
   const named = types.length === 0 ? [] : await allOf(parts, { set: 'TimeAccountType', select: ['externalCode', 'externalName_localized', 'externalName_defaultValue'], filter: [oneOf('externalCode', types)] }, 'kinds of account')
   const names = new Map(named.map((row) => [row.externalCode, titleOf(row)]))
-  return { balances: open.map(({ timeAccount, timeAccountType, balance, timeUnit }) => ({ account: String(timeAccount), name: names.get(timeAccountType!) ?? String(timeAccountType), quantity: quantityFrom(balance), unit: unitIn(timeUnit), on })) }
+  return { balances: open.map(({ timeAccount, timeAccountType, balance, timeUnit }) => ({ account: textOrNull(timeAccount), name: names.get(timeAccountType!) ?? textOrNull(timeAccountType), quantity: quantityFrom(balance), unit: unitIn(timeUnit), on })) }
 }
 
 // ── Absences ──────────────────────────────────────────────────────────────────────────

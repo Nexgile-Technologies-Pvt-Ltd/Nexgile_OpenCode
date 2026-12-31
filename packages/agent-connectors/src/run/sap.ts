@@ -19,7 +19,7 @@
 import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { got, jsonIn, sent, textsIn, valuesFor } from './asking.ts'
-import { isText, textOrNull } from './common.ts'
+import { inAnswer, isText, textOrNull } from './common.ts'
 import { bytesOfBase64 } from './files.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountOf, compared, currencyOf, quantityOf } from './money.ts'
@@ -80,7 +80,7 @@ const findPartners: AppFunction = async (parts) => {
   if (isText(input.taxNumber)) {
     // people write it with spaces and points, and SAP keeps it without
     const rows = await rowsOf(parts, { set: 'A_BusinessPartnerTaxNumber', select: ['BusinessPartner'], filter: [`BPTaxNumber eq ${quoted(input.taxNumber.replace(/[\s.-]/g, ''))}`] }, AT_ONCE)
-    const numbers = [...new Set(rows.map((one) => String(one.BusinessPartner)))].slice(0, AT_ONCE)
+    const numbers = [...new Set(rows.map((one) => String(inAnswer(one.BusinessPartner, 'the number of a partner'))))].slice(0, AT_ONCE)
     if (numbers.length === 0) return { partners: [] }
     filter.push(some('BusinessPartner', numbers))
   }

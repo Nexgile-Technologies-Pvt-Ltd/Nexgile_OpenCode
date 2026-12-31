@@ -1,7 +1,7 @@
 /** What all parts of HubSpot need: the kinds of records, a search page by page, and the values of properties as HubSpot takes them. */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import { writtenFields } from '../fields.ts'
 import type { PrepareParts } from '../index.ts'
 

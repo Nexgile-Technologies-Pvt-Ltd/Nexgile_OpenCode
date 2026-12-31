@@ -7,7 +7,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, sent, textsIn, timeIn } from '../asking.ts'
-import { isText, withId } from '../common.ts'
+import { inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { boxOf, listed, quoted, timeOf } from './common.ts'

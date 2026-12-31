@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, PrepareParts } from '../index.ts'
 import { namedBy, nameFrom, objectOf } from './kinds.ts'
 import { sharedQuotes } from './offers.ts'

@@ -12,7 +12,7 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isSameText, isText, squeezed } from './common.ts'
+import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, squeezed } from './common.ts'
 import type { AppFunction, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import * as around from './hubspot/around.ts'
@@ -135,7 +135,7 @@ const SAID = ['MESSAGE', 'COMMENT']
 
 const readConversation: AppFunction = async (parts) => {
   const all: Message[] = []
-  for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, id)))
+  for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
   return {
     messages: all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', direction, senders = [] }) => ({
       id, conversationsThreadId, createdAt, text, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',

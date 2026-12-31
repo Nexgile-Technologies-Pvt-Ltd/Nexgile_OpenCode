@@ -8,7 +8,7 @@
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { got, isSameJson, refusalIn, sent, textsIn, type Asks, type Query } from './asking.ts'
-import { CLOCKS_MS, isText, stillComing, textOrNull } from './common.ts'
+import { CLOCKS_MS, inAnswer, isText, stillComing } from './common.ts'
 import { inParts, wholeOf } from './files.ts'
 import { listed } from './google/common.ts'
 import { describedBytes } from './google/mime.ts'
@@ -549,7 +549,7 @@ export const RUN: AppFunctions[string] = {
     const said = [input.language, video.snippet.defaultAudioLanguage, video.snippet.defaultLanguage].find(isText)
     const one = bestOf(all, said) ?? (isText(input.language) ? undefined : bestOf(all, undefined))
     if (one === undefined) throw new BadInput(`This video has no captions in "${String(input.language).slice(0, 20)}". There is: ${languages.join(', ')}.`)
-    const { file } = await ask({ method: 'GET', path: '/captions/{caption}', query: { tfmt: 'vtt' }, headers: { Accept: '*/*' } }, { caption: one.id }, { asFile: MOST_CAPTIONS })
+    const { file } = await ask({ method: 'GET', path: '/captions/{caption}', query: { tfmt: 'vtt' }, headers: { Accept: '*/*' } }, { caption: inAnswer(one.id, 'the number of the captions') }, { asFile: MOST_CAPTIONS })
     const lines = linesIn(new TextDecoder().decode(file!.bytes), isHeard(one))
     return { video: video.id, language: one.snippet.language, byMachine: isHeard(one), languages, lines: lines as unknown as Json[] }
   },
@@ -593,7 +593,7 @@ export const RUN: AppFunctions[string] = {
     const at = (comment: string): JsonObject => ({ comment, link: linkOfComment(video, comment) })
     if (begunAt !== null) {
       const there = (await answersTo(parts, parent)).find((one) => isOwn(one, own) && oneLine(one.snippet.textDisplay!) === oneLine(text) && Date.parse(timeOf(one.snippet.publishedAt)) >= Date.parse(begunAt) - CLOCKS_MS)
-      if (there) return at(there.id)
+      if (there) return at(inAnswer(there.id, 'the number of the comment'))
       const left = stillComing(now(), begunAt)
       if (left > 0) throw new NotYet('No answer came from YouTube, and its list may not know a new comment yet.', left)
     }
@@ -639,8 +639,8 @@ export const RUN: AppFunctions[string] = {
       ...(by === 'day' && { dimensions: 'day', sort: 'day' }), ...(by === 'video' && { dimensions: 'video', sort: '-views', maxResults: most }),
     } })
     if (!isObject(answer) || !Array.isArray(answer.columnHeaders)) throw half()
-    const names = (answer.columnHeaders as Array<{ name?: string }>).map(({ name }) => name)
-    const rows = ((answer.rows ?? []) as Json[][]).map((row) => Object.fromEntries(names.map((name, index) => [String(name), row[index]!])))
+    const names = (answer.columnHeaders as Array<{ name?: string }>).map(({ name }) => inAnswer(name, 'the name of a column'))
+    const rows = ((answer.rows ?? []) as Json[][]).map((row) => Object.fromEntries(names.map((name, index) => [name, row[index]!])))
     if (rows.length === 0) note('YouTube has no numbers for this time. It counts the last two or three days later.')
     const titles = by === 'video' ? new Map((await videosOf({ ask }, rows.map(({ video }) => String(video)), 'snippet')).map(({ id, snippet }) => [id, snippet.title])) : null
     return { found: rows.slice(0, most).map((row) => ({

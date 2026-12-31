@@ -12,7 +12,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isText, squeezed, textOrNull } from '../common.ts'
+import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isText, squeezed, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { namedBy, nameFrom, objectOf } from './kinds.ts'

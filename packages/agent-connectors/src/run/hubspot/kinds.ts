@@ -8,6 +8,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
+import { isText } from '../common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind } from '../fields.ts'
 import type { AppFunction, FieldReader, PrepareParts } from '../index.ts'
 import { type Asks, HUBSPOT_MARK, type Kind } from './shared.ts'

@@ -91,7 +91,8 @@ const DECIMAL = /^-?\d{1,18}(?:\.\d{1,6})?$/
  * The values of the company's fields as the system takes them, by the names over there. `isNew`: also whether a field is missing that a new record needs. `BadInput` names
  * the field and what is wrong with it, and never the value.
  */
-export function writtenFields(kind: RecordKind, values: JsonObject, { isNew, given = [] }: { isNew: boolean; /** Fields that the action fills by itself. */ given?: readonly string[] }): JsonObject {
+export function writtenFields(read: RecordKind, values: JsonObject, { isNew, given = [] }: { isNew: boolean; /** Fields that the action fills by itself. */ given?: readonly string[] }): JsonObject {
+  const kind = wholeKind(read.kind, read)!
   const there = new Map(kind.fields.map((one) => [one.name, one]))
   const written = Object.entries(values).map(([name, value]): [string, Json] => {
     const field = there.get(name)

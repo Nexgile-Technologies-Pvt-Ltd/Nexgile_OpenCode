@@ -9,7 +9,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { wholeOf } from '../files.ts'
 import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import { listed } from './common.ts'
 
 const TYPE = 'application/vnd.google-apps.'
@@ -55,7 +55,7 @@ const shown = ({ id, name, mimeType, size, parents = [], driveId, webViewLink, m
 /** Null: it is not there, or this account may not see it. */
 export async function fileWith({ ask }: Asks, file: string, fields = FIELDS): Promise<DriveFile | null> {
   const { status, value } = await ask({ method: 'GET', at: 'drive', path: '/files/{file}', query: { ...EVERYWHERE, fields } }, { file }, { takes: [404] })
-  return status === 404 ? null : (value as unknown as DriveFile)
+  return status === 404 ? null : { ...(value as unknown as DriveFile), id: (value as unknown as DriveFile).id ?? file }
 }
 /** What a shortcut leads to, and else the file itself. */
 export async function realFile(parts: Asks, file: string, fields = FIELDS): Promise<DriveFile> {
@@ -123,6 +123,7 @@ const MAY: Readonly<Record<string, string>> = { reader: 'read', commenter: 'comm
 
 const readFile: AppFunction = async (parts) => {
   const file = await realFile(parts, String(parts.input.file))
+  inAnswer(file.name, 'the name of the file')
   const office = EXPORTS[file.mimeType]
   if (file.mimeType === FOLDER) throw new BadInput(`"${file.name}" is a folder. Find the files in it, and read those.`)
   if (office === undefined && file.mimeType.startsWith(TYPE)) throw new BadInput(`"${file.name}" is a ${kindOf(file.mimeType) === 'form' ? 'form' : 'page'} of Google that cannot be read as a file.`)
@@ -222,7 +223,7 @@ async function share(parts: FunctionParts, what: { type: string; emailAddress?: 
     if (isEnough) parts.note('They had this right before, so nothing was changed.')
     // taking it back would take away what they had before too, so it names no permission
     if (isEnough) return { file }
-    throw new BadInput(`They may only ${MAY[before.role] ?? before.role} it so far. Take that right away first, so somebody can see later what was given here.`)
+    throw new BadInput(`They may only ${MAY[before.role] ?? inAnswer(before.role, 'what they may do so far')} it so far. Take that right away first, so somebody can see later what was given here.`)
   }
   if (known === null) await writeDown({ begun: true })
   const give = (type: string, takes: readonly number[]) => sent(parts, 'POST', '/files/{file}/permissions', { at: 'drive', values: { file }, query: { ...EVERYWHERE, ...query, fields: 'id' }, body: { ...what, type, role }, how: { takes } })
@@ -258,7 +259,7 @@ const unshareFile: AppFunction = async (parts) => {
     if (!isText(input.mail)) throw new BadInput('Say from whom: with "permission" or with "mail".')
     const found = (await permissionsOf(parts, file))?.find(({ emailAddress }) => emailAddress?.toLowerCase() === (input.mail as string).trim().toLowerCase())
     if (!found) throw new BadInput('This person has no right of their own on this file. They may see it through a folder, a group or the company.')
-    permission = found.id
+    permission = inAnswer(found.id, 'the number of this right')
   }
   if (known === null) await writeDown({ permission })
   const { status } = await sent(parts, 'DELETE', '/files/{file}/permissions/{permission}', { at: 'drive', values: { file, permission }, query: EVERYWHERE, how: { mayRepeat: true, takes: [404] } })

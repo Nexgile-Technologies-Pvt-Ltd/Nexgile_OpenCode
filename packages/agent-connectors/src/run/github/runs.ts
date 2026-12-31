@@ -44,7 +44,7 @@ export function workflowIn(input: JsonObject): string {
 
 const resultOf = ({ status, conclusion }: JsonObject): string => (status === 'completed' ? (RESULTS[String(conclusion)] ?? 'failed') : status === 'waiting' ? 'waits' : 'runs')
 export const runFrom = (one: JsonObject): JsonObject => ({
-  run: String(one.id), workflow: workflowOf({ id: one.workflow_id!, path: one.path ?? '' }), name: one.name ?? null, title: one.display_title ?? null, number: one.run_number!, attempt: one.run_attempt ?? 1, because: one.event!, by: loginOf(one.triggering_actor) ?? loginOf(one.actor),
+  run: textOrNull(one.id), workflow: workflowOf({ id: one.workflow_id!, path: one.path ?? '' }), name: one.name ?? null, title: one.display_title ?? null, number: one.run_number!, attempt: one.run_attempt ?? 1, because: one.event!, by: loginOf(one.triggering_actor) ?? loginOf(one.actor),
   result: resultOf(one), branch: one.head_branch ?? null, commit: one.head_sha!, pulls: list<JsonObject>(one.pull_requests).map(({ number }) => number!), startedAt: one.run_started_at ?? one.created_at!, changedAt: one.updated_at!, link: one.html_url!,
 })
 /** GitHub takes one word for each question, and has several for what is the same to a person. */
@@ -76,7 +76,7 @@ const runAt = async ({ ask }: Asks, input: JsonObject): Promise<JsonObject> => (
 
 const FAILED: ReadonlySet<Json> = new Set(['failure', 'timed_out', 'startup_failure', 'cancelled'])
 const jobFrom = (one: JsonObject): JsonObject => ({
-  job: String(one.id), name: one.name!, result: resultOf(one), startedAt: one.started_at ?? null, endedAt: one.completed_at ?? null, failedAt: list<JsonObject>(one.steps).filter(({ conclusion }) => FAILED.has(conclusion ?? null)).map(({ name }) => name!), link: one.html_url ?? null,
+  job: textOrNull(one.id), name: one.name!, result: resultOf(one), startedAt: one.started_at ?? null, endedAt: one.completed_at ?? null, failedAt: list<JsonObject>(one.steps).filter(({ conclusion }) => FAILED.has(conclusion ?? null)).map(({ name }) => name!), link: one.html_url ?? null,
 })
 /** The logs of so many jobs stand in one answer, and of each its last lines. */
 const MOST_LOGS = 3
