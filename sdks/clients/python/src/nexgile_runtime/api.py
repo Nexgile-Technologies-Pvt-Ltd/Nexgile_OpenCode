@@ -327,6 +327,9 @@ worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
 worker.hand_over POST /api/v1/worker/calls/{ticket}/files
 workers.list GET /api/v1/areas/{area}/workers
 door.mcp POST /api/v1/door/mcp
+ready_code.get GET /api/v1/areas/{area}/ready-code
+ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
 """
 """Each route that a program may call: its name, its method and its address."""
 
@@ -1274,6 +1277,13 @@ class RunInfoRepeatedBy(TypedDict):
     by: str | None
 
 
+class RunInfoThroughKey(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    name: str | None
+
+
 class RunInfoNamesStepsPlanMoney(TypedDict):
     """Of `runs.get`."""
 
@@ -1415,6 +1425,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
     hasTries: bool
+    throughKey: RunInfoThroughKey
     searches: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None

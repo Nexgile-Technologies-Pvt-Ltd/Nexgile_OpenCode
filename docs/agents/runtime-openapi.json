@@ -30844,7 +30844,8 @@
                 "caller",
                 "costs",
                 "memory",
-                "guard"
+                "guard",
+                "program"
               ]
             }
           },
@@ -30907,7 +30908,8 @@
                               "caller",
                               "costs",
                               "memory",
-                              "guard"
+                              "guard",
+                              "program"
                             ]
                           },
                           "worker": {
@@ -31051,6 +31053,56 @@
                               }
                             ]
                           },
+                          "program": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "package": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "workflow",
+                                      "agent"
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                                  },
+                                  "may": {
+                                    "minItems": 1,
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "start",
+                                        "files",
+                                        "ask",
+                                        "answer",
+                                        "talk",
+                                        "tool"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "package",
+                                  "kind",
+                                  "name",
+                                  "may"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "clientId": {
                             "type": [
                               "string",
@@ -31113,6 +31165,7 @@
                           "agent",
                           "memory",
                           "guard",
+                          "program",
                           "clientId",
                           "createdBy",
                           "createdByName",
@@ -31230,7 +31283,7 @@
       },
       "post": {
         "operationId": "access_keys.create",
-        "summary": "Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else.",
+        "summary": "Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. A key of the role `program` does what one example needs, with one workflow or one agent, and does nothing else (docs/agents/ready-code.md); its rights `answer` and `talk`, and `tool` with an agent, are used in the name of the person who makes it.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -31267,7 +31320,8 @@
                       "caller",
                       "costs",
                       "memory",
-                      "guard"
+                      "guard",
+                      "program"
                     ]
                   },
                   "worker": {
@@ -31382,6 +31436,49 @@
                     "required": [
                       "policies",
                       "perMinute"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "program": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "workflow",
+                          "agent"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                      },
+                      "may": {
+                        "minItems": 1,
+                        "maxItems": 6,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "start",
+                            "files",
+                            "ask",
+                            "answer",
+                            "talk",
+                            "tool"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "package",
+                      "kind",
+                      "name",
+                      "may"
                     ],
                     "additionalProperties": false
                   },
@@ -164929,7 +165026,7 @@
       "post": {
         "operationId": "runs.start",
         "summary": "Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again.",
-        "description": "Needs a role in the area, also one that only a package names.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
             "name": "area",
@@ -165482,7 +165579,7 @@
       "post": {
         "operationId": "runs.start_with_files",
         "summary": "The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -172558,7 +172655,7 @@
       "post": {
         "operationId": "files.begin",
         "summary": "Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -177991,7 +178088,7 @@
       "patch": {
         "operationId": "files.go_on",
         "summary": "Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -178570,7 +178667,7 @@
       "delete": {
         "operationId": "files.drop",
         "summary": "Deletes a file that the caller has handed in and that no run has begun with.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -178693,7 +178790,7 @@
       "get": {
         "operationId": "files.get",
         "summary": "What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in.",
-        "description": "Needs a role in the area, also one that only a package names.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files or start, for its own workflow or agent.",
         "parameters": [
           {
             "name": "area",
@@ -179226,7 +179323,7 @@
       "get": {
         "operationId": "files.content",
         "summary": "The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses.",
-        "description": "Needs a role in the area, also one that only a package names.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files or start, for its own workflow or agent.",
         "parameters": [
           {
             "name": "area",
@@ -179421,7 +179518,7 @@
       "get": {
         "operationId": "runs.files",
         "summary": "The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" or \"workbench\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent. Only where the area has the part \"files\" or \"sealed_box\" or \"workbench\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -200317,7 +200414,7 @@
       "get": {
         "operationId": "runs.get",
         "summary": "One run: its state, its release, the names of what is in it, and how many events it has.",
-        "description": "Needs a role in the area, also one that only a package names.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
             "name": "area",
@@ -200884,6 +200981,28 @@
                     },
                     "hasTries": {
                       "type": "boolean"
+                    },
+                    "throughKey": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
                     },
                     "isSettled": {
                       "type": "boolean"
@@ -201596,7 +201715,7 @@
       "get": {
         "operationId": "runs.events",
         "summary": "What happened in a run, in its order, after the event with the number `after`. With \"Accept: text/event-stream\" the answer stays open and says what happens from then on, until the run is over.",
-        "description": "Needs a role in the area, also one that only a package names.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
             "name": "area",
@@ -245502,6 +245621,686 @@
             "accessKey": []
           }
         ]
+      }
+    },
+    "/api/v1/areas/{area}/ready-code": {
+      "get": {
+        "operationId": "ready_code.get",
+        "summary": "What an example has to know that calls one workflow or one agent: its fields, its starts, the first question that it asks, where it is over A2A and over MCP, and what the caller may do with it. As the active release has it now, and never a value of a case.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"programs\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workflow",
+                "agent"
+              ]
+            }
+          },
+          {
+            "name": "package",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "workflow",
+                        "agent"
+                      ]
+                    },
+                    "package": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "packageTitle": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "output": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "isNameTwice": {
+                      "type": "boolean"
+                    },
+                    "starts": {
+                      "type": "object",
+                      "properties": {
+                        "api": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "manual": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "api",
+                        "manual"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "needsPerson": {
+                      "type": "boolean"
+                    },
+                    "question": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string"
+                            },
+                            "to": {
+                              "type": "string"
+                            },
+                            "form": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "to",
+                            "form"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "workflows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "a2a": {
+                      "type": "object",
+                      "properties": {
+                        "isPartOn": {
+                          "type": "boolean"
+                        },
+                        "isOpen": {
+                          "type": "boolean"
+                        },
+                        "address": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "card": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "areaVersion": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "isAreaOpen": {
+                          "type": "boolean"
+                        },
+                        "callers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "isPartOn",
+                        "isOpen",
+                        "address",
+                        "card",
+                        "version",
+                        "areaVersion",
+                        "isAreaOpen",
+                        "callers"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "webhookHosts": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hasFiles": {
+                      "type": "boolean"
+                    },
+                    "hasChat": {
+                      "type": "boolean"
+                    },
+                    "may": {
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "type": "boolean"
+                        },
+                        "talk": {
+                          "type": "boolean"
+                        },
+                        "makeKey": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "talk",
+                        "makeKey"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "administrators": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "package",
+                    "name",
+                    "title",
+                    "description",
+                    "packageTitle",
+                    "version",
+                    "address",
+                    "input",
+                    "output",
+                    "isNameTwice",
+                    "starts",
+                    "needsPerson",
+                    "question",
+                    "workflows",
+                    "a2a",
+                    "tool",
+                    "webhookHosts",
+                    "hasFiles",
+                    "hasChat",
+                    "may",
+                    "administrators"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "programs"
+      }
+    },
+    "/api/v1/areas/{area}/workflows/{package}/{name}/mcp": {
+      "post": {
+        "operationId": "ready_tool.workflow",
+        "summary": "The workflow as a tool, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. A call begins a run by the rules of `runs.start` and gives its result, or says after 20 seconds how it stands; a second tool says it later.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right tool, for its own workflow or agent. Only where the area has the part \"programs\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "One message of the Model Context Protocol, an object of JSON-RPC 2.0.",
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once."
+          },
+          "202": {
+            "description": "Nothing: the message was a notification, and a notification gets no answer"
+          },
+          "400": {
+            "description": "An error of JSON-RPC: no message, or a version of the protocol that nobody knows"
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "An error of JSON-RPC: the client does not take the form of the answer"
+          },
+          "413": {
+            "description": "An error of JSON-RPC: the message has more than 1048576 bytes"
+          },
+          "415": {
+            "description": "An error of JSON-RPC: the message is not JSON"
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "programs"
+      }
+    },
+    "/api/v1/areas/{area}/agents/{package}/{name}/mcp": {
+      "post": {
+        "operationId": "ready_tool.agent",
+        "summary": "The agent as a tool, in the same way: a call says something to it in the name of the person who asks, or who has made the access key for it, and gives its answer. The conversation is one of this person in the Console too.",
+        "description": "Needs a role in the area, also one that only a package names. Not with any other access key. Also with an access key of the role program that has the right tool, for its own workflow or agent. Only where the area has the part \"programs\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "One message of the Model Context Protocol, an object of JSON-RPC 2.0.",
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once."
+          },
+          "202": {
+            "description": "Nothing: the message was a notification, and a notification gets no answer"
+          },
+          "400": {
+            "description": "An error of JSON-RPC: no message, or a version of the protocol that nobody knows"
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "An error of JSON-RPC: the client does not take the form of the answer"
+          },
+          "413": {
+            "description": "An error of JSON-RPC: the message has more than 1048576 bytes"
+          },
+          "415": {
+            "description": "An error of JSON-RPC: the message is not JSON"
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "programs"
       }
     }
   },

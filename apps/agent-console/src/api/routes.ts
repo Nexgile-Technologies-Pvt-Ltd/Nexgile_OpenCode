@@ -3595,7 +3595,7 @@ export interface ApiRoutes {
     query: {
       search?: string
       only?: "working"
-      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
       before?: string
       limit?: number
     }
@@ -3605,7 +3605,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
         worker: {
           connection: string
           functions: Array<string>
@@ -3624,6 +3624,12 @@ export interface ApiRoutes {
           policies: Array<string> | null
           perMinute: number | null
         } | null
+        program: {
+          package: string
+          kind: "workflow" | "agent"
+          name: string
+          may: Array<"start" | "files" | "ask" | "answer" | "talk" | "tool">
+        } | null
         clientId: string | null
         createdBy: string
         createdByName: string | null
@@ -3636,7 +3642,7 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. A key of the role `program` does what one example needs, with one workflow or one agent, and does nothing else (docs/agents/ready-code.md); its rights `answer` and `talk`, and `tool` with an agent, are used in the name of the person who makes it. */
   'access_keys.create': {
     params: {
       area: string
@@ -3644,7 +3650,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
       worker?: {
         connection: string
         functions: Array<string>
@@ -3661,6 +3667,12 @@ export interface ApiRoutes {
       guard?: {
         policies: Array<string> | null
         perMinute: number | null
+      }
+      program?: {
+        package: string
+        kind: "workflow" | "agent"
+        name: string
+        may: Array<"start" | "files" | "ask" | "answer" | "talk" | "tool">
       }
       client?: {
         id: string
@@ -25073,6 +25085,10 @@ export interface ApiRoutes {
         by: string | null
       }>
       hasTries?: boolean
+      throughKey?: {
+        id: string
+        name: string | null
+      }
       isSettled: boolean
       events: number
       lastEventAt: string | null
@@ -30741,6 +30757,87 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** What an example has to know that calls one workflow or one agent: its fields, its starts, the first question that it asks, where it is over A2A and over MCP, and what the caller may do with it. As the active release has it now, and never a value of a case. */
+  'ready_code.get': {
+    params: {
+      area: string
+    }
+    query: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+    }
+    body: undefined
+    answer: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+      title: string
+      description: string | null
+      packageTitle: string
+      version: string
+      address: string
+      input: Record<string, unknown> | null
+      output: Record<string, unknown> | null
+      isNameTwice: boolean
+      starts: {
+        api: Array<string>
+        manual: Array<string>
+      }
+      needsPerson: boolean
+      question: {
+        title: string
+        to: string
+        form: Record<string, unknown>
+      } | null
+      workflows: Array<{
+        name: string
+        title: string
+      }>
+      a2a: {
+        isPartOn: boolean
+        isOpen: boolean
+        address: string | null
+        card: string | null
+        version: number
+        areaVersion: number
+        isAreaOpen: boolean
+        callers: Array<string>
+      }
+      tool: string
+      webhookHosts: Array<string> | null
+      hasFiles: boolean
+      hasChat: boolean
+      may: {
+        start: boolean
+        talk: boolean
+        makeKey: boolean
+      }
+      administrators: Array<string>
+    }
+  }
+  /** The workflow as a tool, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. A call begins a run by the rules of `runs.start` and gives its result, or says after 20 seconds how it stands; a second tool says it later. */
+  'ready_tool.workflow': {
+    params: {
+      area: string
+      package: string
+      name: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
+  /** The agent as a tool, in the same way: a call says something to it in the name of the person who asks, or who has made the access key for it, and gives its answer. The conversation is one of this person in the Console too. */
+  'ready_tool.agent': {
+    params: {
+      area: string
+      package: string
+      name: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
 }
 
 export type RouteId = keyof ApiRoutes
@@ -31364,4 +31461,7 @@ worker.next +/api/v1/worker/next -
 .hand_over +/api/v1/worker/calls/{ticket}/files - application/octet-stream
 workers.list ~/workers oaub
 door.mcp +/api/v1/door/mcp -
+ready_code.get ~/ready-code
+ready_tool.workflow +~/workflows/{package}/{name}/mcp * application/json
+.agent +~/agents/{package}/{name}/mcp * application/json
 `)

@@ -92,7 +92,8 @@
       "searches": [32,"map string"],
       "knowledge": [33,"list .Run.Knowledge"],
       "facts": [34,".RunFacts"],
-      "budget": [35,".LimitWait"]
+      "budget": [35,".LimitWait"],
+      "through_key": [36,".Run.ThroughKey"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -1371,6 +1372,10 @@
       "sets": [3,"list string"],
       "sentence": [4,"string"],
       "words": [5,"string"]
+    },
+    "Run.ThroughKey": {
+      "id": [1,"string"],
+      "name": [2,"string"]
     }
   },
   "calls": {

@@ -20,6 +20,7 @@ import type { Stop } from '../contracts/stops.ts'
 import type { DoorGrant } from './door.ts'
 import type { GuardGrant } from './guard.ts'
 import type { KeyUseRow } from './encrypted.ts'
+import type { ProgramGrant } from './program-grant.ts'
 import type { KeyMemory } from './program-memory.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
@@ -373,6 +374,8 @@ export interface FoundKey {
   agent: DoorGrant | null
   /** Only for the role `guard`. */
   guard: GuardGrant | null
+  /** Only for the role `program`. */
+  program: ProgramGrant | null
   /** Only for a program that comes with a token of the sign-in service. */
   clientId: string | null
   createdBy: string
@@ -383,11 +386,11 @@ export interface FoundKey {
 /** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
-    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard' | 'program'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null; program: string | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.program::text as program, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
-  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
+  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), program: row.program === null ? null : (JSON.parse(row.program) as ProgramGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
 }
 
 /** By their hashes, the keys of an area with this name that hold now. A name can stand there twice. */

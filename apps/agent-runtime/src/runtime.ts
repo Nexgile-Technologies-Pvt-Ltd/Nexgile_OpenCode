@@ -31,6 +31,7 @@ import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, Knowl
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
+import type { ToolHandler } from '@nexgile/agent-runtime/ready-tool'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
@@ -259,6 +260,8 @@ export interface Runtime {
   readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
+  /** One workflow or one agent as a tool over MCP, for whoever may use it (TLK-3). */
+  readonly readyTool: ToolHandler
   readonly budgets: BudgetDesk
   /** What agents cost, by the month and kept for years. */
   readonly usage: UsageDesk

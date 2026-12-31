@@ -29,7 +29,7 @@ export const filePageRoutes = [
     id: 'runs.files',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/files',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['start'] },
     feature: ['files', 'sealed_box', 'workbench'],
     summary: 'The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open.',
     params: z.object({ area: z.string(), run: Id }),

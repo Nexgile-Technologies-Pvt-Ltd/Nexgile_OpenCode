@@ -3,7 +3,7 @@
  * Console (`src/console.ts`), and the OpenAPI file is made from it. To add one: write it with `route` in a file of `src/routes`, add that to
  * `src/routes/index.ts`, and give it a line in `src/__tests__/route-fixtures.ts`, which says who may call it a second time.
  */
-import { ROLES, type Role } from '@nexgile/agent-runtime/store'
+import { type ProgramMay, ROLES, type Role } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
@@ -20,11 +20,12 @@ export type Who =
   | { kind: 'signed_in'; people?: true }
   /**
    * One of these roles in the area that the path names as `:area`. `people`: an access key may not. `costsKey`: so may the access key that can read
-   * what agents cost, which can do nothing else (OBS-3), and `guardKey` the one that can only ask for checks (GRD-6).
+   * what agents cost, which can do nothing else (OBS-3), and `guardKey` the one that can only ask for checks (GRD-6). `programKey`: so
+   * may the key that was made for one example, when it has one of these rights (TLK-3). The route itself looks whether it is for this workflow or agent.
    */
-  | { kind: 'roles'; roles: readonly Role[]; people?: true; costsKey?: true; guardKey?: true }
+  | { kind: 'roles'; roles: readonly Role[]; people?: true; costsKey?: true; guardKey?: true; programKey?: readonly ProgramMay[] }
   /** Any role in the area, also one that only a package names, such as `finance-lead`. The route itself looks who of them may do what. `people`: an access key may not. */
-  | { kind: 'any_role'; people?: true; costsKey?: true; guardKey?: true }
+  | { kind: 'any_role'; people?: true; costsKey?: true; guardKey?: true; programKey?: readonly ProgramMay[] }
   /**
    * Whoever is signed in, also without a role in the area any more, and only for what is theirs, such as a conversation: the route itself answers
    * 404 for everything else, as if it were not there. Never an access key.
@@ -91,6 +92,8 @@ export interface Route {
   anyText?: string
   /** The largest body in bytes (1 MB). */
   maxBody?: number
+  /** In place of `body`: the route reads the JSON itself, because it is that of another protocol. These words say what it is. */
+  reads?: string
   /** In place of `body`: the route takes the bytes of a file, of this type, or one of these, and no more than `max`. */
   file?: { type: string | readonly string[]; max: number; /** Where less than `max` is taken, such as in an area with a part switched off. */ maxHere?(runtime: Runtime, params: Record<string, string>): number; /** Where any other type is taken too, and the route reads what it is. */ anyTypeHere?(runtime: Runtime, params: Record<string, string>): boolean }
   /** In place of `file`: the route reads the bytes while they come in, so that a large file is never whole in the memory. */

@@ -237,6 +237,7 @@ message Run {
   repeated Knowledge knowledge = 33;
   RunFacts facts = 34;
   LimitWait budget = 35;
+  ThroughKey through_key = 36;
 
   message Release {
     string version = 1;
@@ -301,6 +302,11 @@ message Run {
     string state = 2;
     string created_at = 3;
     optional string by = 4;
+  }
+
+  message ThroughKey {
+    string id = 1;
+    optional string name = 2;
   }
 
   message Knowledge {

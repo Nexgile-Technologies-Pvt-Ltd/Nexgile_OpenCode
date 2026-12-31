@@ -28,6 +28,7 @@ import { conversationRoutes } from './conversations.ts'
 import { sheetRoutes } from './sheets.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
+import { readyCodeRoutes } from './ready-code.ts'
 import { filePageRoutes } from './file-pages.ts'
 import { fileVersionRoutes } from './file-versions.ts'
 import { areaFileRoutes } from './area-files.ts'
@@ -213,4 +214,5 @@ export const ROUTES: readonly Route[] = [
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,
+  ...readyCodeRoutes,
 ]
