@@ -262,6 +262,22 @@ describe('the full screen', () => {
     expect([await at(60), await at(34), await at(26), await at(18), await at(8)]).toEqual(['/work/shop · main · Pro, medium · Manual', 'shop · main · Pro, medium · Manual', 'shop · main · Pro · Manual', 'Pro · Manual', 'Manual'])
   })
 
+  it('puts the choices right under the question, also in a high window with a short chat', async () => {
+    const engine = new MadeUpEngine()
+    engine.answers = { isFolderTrusted: async () => false }
+    for (const rows of [24, 40, 80]) {
+      const shown = show({ engine, rows })
+      void shown.talk.start()
+      await shown.settle(20)
+      const lines = shown.rows()
+      const last = lines.findIndex((row) => row.includes('Trust only what you or your team wrote'))
+      expect(lines[last + 1]).toBe('')
+      expect(lines[last + 2]).toContain('❯ Yes, I trust this folder')
+      // The box stays where it is
+      expect(lines.at(-2)).toContain('> Write a message')
+    }
+  })
+
   it('says the title of a failure once', async () => {
     const shown = show()
     await shown.talk.start()

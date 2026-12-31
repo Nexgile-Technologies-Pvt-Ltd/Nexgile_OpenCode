@@ -125,13 +125,14 @@ export class App implements Face {
     this.scroll = Math.min(this.scroll, Math.max(0, lines.length - view))
     const end = lines.length - this.scroll
     const shown = lines.slice(Math.max(0, end - view), end)
-    // A short chat begins at the top, and the box stands under it at the bottom
-    while (shown.length < view) shown.push([])
+    // A short chat begins at the top, and the box stands at the bottom. What can be answered stands right under its question
+    const free = Array.from({ length: view - shown.length }, (): Line => [])
+    if (!dialog) shown.push(...free.splice(0))
     if (dialog && view > 0 && this.dialogRows(dialog, columns).length + this.scroll > view) {
       const above = Math.max(0, end - view)
       if (above > 0) shown[0] = fitLine([{ text: '… more above, Page Up shows it', style: { tone: 'warn' } }], columns)
     }
-    const middle = [...shown, ...(gap ? [[]] : []), ...between, ...(between.length ? [[]] : [])].slice(0, Math.max(0, room))
+    const middle = [...shown, ...(gap ? [[]] : []), ...between, ...(between.length ? [[]] : []), ...free].slice(0, Math.max(0, room))
     while (middle.length < room) middle.push([])
     const top = head.length + middle.length + 1
     return { lines: [...head, ...middle, ...below].slice(0, rows), cursor: box.cursor && top + box.cursor.row < rows ? { row: top + box.cursor.row, column: Math.min(columns - 1, box.cursor.column) } : null }
