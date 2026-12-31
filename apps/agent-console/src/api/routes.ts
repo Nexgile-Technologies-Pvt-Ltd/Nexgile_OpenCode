@@ -12630,6 +12630,398 @@ export interface ApiRoutes {
       settled: number
     }
   }
+  /** The knowledge bases that are searched as one: all that carry a label, and those that a package names together. Only with the bases in which the caller searches or whose documents they change. */
+  'knowledge_groups.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      bases: Array<{
+        id: string
+        title: string
+        maySearch: boolean
+        mayChange: boolean
+        maySet: boolean
+      }>
+      groups: Array<{
+        label: string | null
+        bases: Array<string>
+        packages: Array<{
+          name: string
+          title: string
+        }>
+      }>
+    }
+  }
+  /** What an agent would find in several knowledge bases that it searches as one: which of them were chosen for the question and why, what each of them gave, and the parts of all in one order. A base in which the caller may not search is not asked and not named. */
+  'knowledge_groups.search': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      in: {
+        label: string
+      } | {
+        bases: Array<string>
+      }
+      question: string
+      by?: "words" | "meaning" | "both"
+      limit?: number
+      versions?: Record<string, number>
+      as?: "nobody" | {
+        person: string
+      }
+      where?: Array<{
+        field: string
+        is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+        values?: Array<string>
+        today?: boolean
+        orEmpty?: boolean
+      }>
+      isForDecision?: boolean
+    }
+    answer: {
+      chosen: {
+        by: "all" | "meaning" | "model"
+        why: string | null
+        model: string | null
+        ms: number
+      }
+      bases: Array<{
+        id: string
+        title: string
+        version: number
+        was: "asked" | "left" | "empty" | "closed"
+        score: number | null
+        found: number
+        more: boolean
+        by: "words" | "meaning" | "both" | null
+        withoutMeaning: string | null
+        trouble: "late" | "failed" | null
+        isHeld: boolean
+        said: Array<string>
+        notAsked: Array<string>
+        ms: number
+      }>
+      parts: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+          at: string | null
+        }
+        number: number
+        place: string
+        address: string | null
+        text: string
+        by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
+        alsoIn: Array<string>
+        words: Array<string>
+        is: "right" | "wrong" | null
+        base: string
+        alsoInBases: Array<{
+          base: string
+          name: string
+          title: string
+        }>
+      }>
+      found: number
+      more: boolean
+      alike: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+          at: string | null
+        }
+        number: number
+        place: string
+        address: string | null
+        text: string
+        by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
+        alsoIn: Array<string>
+        words: Array<string>
+        is: "right" | "wrong" | null
+        base: string
+        alsoInBases: Array<{
+          base: string
+          name: string
+          title: string
+        }>
+      }>
+      sortedBy: string | null
+      notSorted: string | null
+      onlyOwn: Array<string>
+      ms: number
+    }
+  }
+  /** How the knowledge bases of this area are chosen when more than four are searched as one, and what that costs. */
+  'knowledge_groups.choosing': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      by: "meaning" | "model"
+      mostUsd: string
+      changed: {
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      today: {
+        day: string
+        usd: string
+        choices: number
+      } | null
+      models: {
+        meaning: boolean
+        model: boolean
+      }
+      mayChange: boolean
+      seen: string
+    }
+  }
+  /** Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, up to eight bases are asked, and each answer says why. */
+  'knowledge_groups.set_choosing': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      by: "meaning" | "model"
+      mostUsd?: number
+      seen?: string
+    }
+    answer: {
+      by: "meaning" | "model"
+      mostUsd: string
+      changed: {
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      today: {
+        day: string
+        usd: string
+        choices: number
+      } | null
+      models: {
+        meaning: boolean
+        model: boolean
+      }
+      mayChange: boolean
+      seen: string
+    }
+  }
+  /** How often the known questions of these knowledge bases reach the right one: the newest measurement. For whoever changes the documents of all of them; for others `may` is false. */
+  'knowledge_groups.measured': {
+    params: {
+      area: string
+    }
+    query: {
+      label?: string
+      bases?: string
+    }
+    body: undefined
+    answer: {
+      may: boolean
+      questions: number
+      newest: {
+        id: string
+        bases: Array<string>
+        by: "meaning" | "model"
+        state: "open" | "done" | "stopped" | "failed"
+        madeBy: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        total: number
+        numbers: {
+          asked: number
+          right: number
+          first: number
+          among: number
+          alone: number
+          lacking: number
+          p95: number | null
+          aloneP95: number | null
+        }
+      } | null
+      complete: {
+        id: string
+        bases: Array<string>
+        by: "meaning" | "model"
+        state: "open" | "done" | "stopped" | "failed"
+        madeBy: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        total: number
+        numbers: {
+          asked: number
+          right: number
+          first: number
+          among: number
+          alone: number
+          lacking: number
+          p95: number | null
+          aloneP95: number | null
+        }
+      } | null
+    }
+  }
+  /** Asks the known questions of these knowledge bases in all of them as one, and each in its own base alone, in the background. While a measurement of the group is open, that one goes on. */
+  'knowledge_groups.measure': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      in: {
+        label: string
+      } | {
+        bases: Array<string>
+      }
+    }
+    answer: {
+      id: string
+      bases: Array<string>
+      by: "meaning" | "model"
+      state: "open" | "done" | "stopped" | "failed"
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      total: number
+      numbers: {
+        asked: number
+        right: number
+        first: number
+        among: number
+        alone: number
+        lacking: number
+        p95: number | null
+        aloneP95: number | null
+      }
+    }
+  }
+  /** One measurement of several knowledge bases, and what became of each question: which bases were chosen, and at which place the right part was. */
+  'knowledge_groups.measurement': {
+    params: {
+      area: string
+      id: string
+    }
+    query: {
+      only?: "all" | "not_asked" | "missed"
+      from?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      measurement: {
+        id: string
+        bases: Array<string>
+        by: "meaning" | "model"
+        state: "open" | "done" | "stopped" | "failed"
+        madeBy: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        total: number
+        numbers: {
+          asked: number
+          right: number
+          first: number
+          among: number
+          alone: number
+          lacking: number
+          p95: number | null
+          aloneP95: number | null
+        }
+      }
+      questions: Array<{
+        id: string
+        question: string
+        base: string
+        found: {
+          asked: Array<string>
+          place: number | null
+          alone: number | null
+          lacks: string | null
+          ms: number
+          aloneMs: number
+        } | null
+      }>
+      count: number
+    }
+  }
+  /** Ends a measurement of several knowledge bases. What was measured by then stays, and says that it is not complete. */
+  'knowledge_groups.stop_measuring': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      bases: Array<string>
+      by: "meaning" | "model"
+      state: "open" | "done" | "stopped" | "failed"
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      total: number
+      numbers: {
+        asked: number
+        right: number
+        first: number
+        among: number
+        alone: number
+        lacking: number
+        p95: number | null
+        aloneP95: number | null
+      }
+    }
+  }
   /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
   'knowledge_bases.questions': {
     params: {
@@ -13537,7 +13929,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** What a run has asked a knowledge base, so that somebody can ask the same once more: the question, the version of then, and for whom. For whoever may see what this search has answered. */
+  /** What a run has asked a knowledge base, or several as one, so that somebody can ask the same once more: the question, the version of then, and for whom. For whoever may see what this search has answered. */
   'knowledge_bases.search_of_run': {
     params: {
       area: string
@@ -13547,8 +13939,13 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
-      base: string
+      base: string | null
       version: number | null
+      group: {
+        label: string | null
+        bases: Array<string>
+        versions: Record<string, number>
+      } | null
       inIndex: boolean
       question: string
       by: "words" | "meaning" | "both" | null
@@ -28391,6 +28788,14 @@ knowledge_facts.look_at_graph POST ~/knowledge-bases/{base}/graph/there administ
 knowledge_facts.take_graph_away POST ~/knowledge-bases/{base}/graph/take-away administrator
 knowledge_facts.differences GET ~/knowledge-bases/{base}/graph/differences *
 knowledge_facts.settle_differences POST ~/knowledge-bases/{base}/graph/differences/decisions *
+knowledge_groups.list GET ~/knowledge-groups *
+knowledge_groups.search POST ~/knowledge-groups/search *
+knowledge_groups.choosing GET ~/knowledge-groups/choosing *
+knowledge_groups.set_choosing PUT ~/knowledge-groups/choosing administrator
+knowledge_groups.measured GET ~/knowledge-groups/measured *
+knowledge_groups.measure POST ~/knowledge-groups/measurements *
+knowledge_groups.measurement GET ~/knowledge-groups/measurements/{id} *
+knowledge_groups.stop_measuring POST ~/knowledge-groups/measurements/{id}/stop *
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
 knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *

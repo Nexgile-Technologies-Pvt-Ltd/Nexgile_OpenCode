@@ -27,7 +27,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
@@ -289,6 +289,8 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
+  readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
   readonly facts: KnowledgeFacts
   /** What somebody has changed in a Neo4j where facts lie, for whoever takes it over or puts it back. */
   readonly factsChangedThere: FactGraphDesk

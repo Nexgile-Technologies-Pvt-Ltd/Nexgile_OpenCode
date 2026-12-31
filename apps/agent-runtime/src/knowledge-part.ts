@@ -9,7 +9,7 @@ import type { Clock, DurableEngine, ModelClient, PageReaders, ServiceState, Stop
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
-import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, type GroupParts, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
+import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, GroupDesk, GroupMeasurements, GroupMeasurer, type GroupParts, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FactGraphDesk, FactGraphSearch, FactGraphWriter, type FactGraphWriterParts, FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
@@ -74,6 +74,8 @@ export interface KnowledgeInProgram {
   /** The questions whose answer is known, and how many of them find it (KBS-5). */
   questions: KnownQuestions
   measurements: Measurements
+  /** Several bases that are searched as one (KNW-8): which there are, the search in them for people, and how well it finds the right base. */
+  asOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
   /** The facts out of the documents (KBS-9), in the areas that have the part `knowledge_facts`. */
   facts: KnowledgeFacts
   /** The websites (KBS-6) and the places in document systems (KBS-8) that are read again by themselves. */
@@ -135,7 +137,9 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId), withLabelOf(await store.inArea(areaId, basesByLabel, 'bases.labels'))), indexOf: indexes.whereIs, hasGraph: (area, base) => graphs.of(area, base) !== null, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
-  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting })
+  const asGroup = { search: asks, drafts, ...group }
+  const groups = new GroupMeasurer({ store, clock, log, group: asGroup, outside: indexes, isStopped })
+  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting, groups })
   const ring = () => measurer.ring()
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [], isOverProxy: network.isOverProxy })
@@ -171,6 +175,11 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     changedThere: facts.changedThere({ places: graphs, ring: () => factGraphs.ring() }),
     searching,
     questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
+    asOne: {
+      desk: new GroupDesk({ store, clock, packagesOf: releases.inUse.bind(releases), modelsOf: (area) => ({ meaning: modelOf(area) !== null, model: roleOf(area) !== null }) }),
+      searching: new GroupSearching({ store, clock, group: asGroup, outside: indexes, there }),
+      measurements: new GroupMeasurements({ store, clock, ring }),
+    },
     measurements: new Measurements({ store, clock, outside: indexes, there, modelOf, ring }),
     facts,
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),

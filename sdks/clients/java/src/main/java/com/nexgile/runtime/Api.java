@@ -151,6 +151,14 @@ public final class Api {
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
+        knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
+        knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
+        knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
+        knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
+        knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
+        knowledge_groups.stop_measuring POST /api/v1/areas/{area}/knowledge-groups/measurements/{id}/stop
         knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
         knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
         knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark

@@ -61,6 +61,7 @@ const Agents = z
   .transform((all) => (all.includes(EVERY_AGENT) ? [EVERY_AGENT] : [...new Set(all)]))
 /** Each by its name: who writes into a base is known, and never "every package". */
 const Writers = z.array(z.string().max(200).regex(/^[a-z][a-z0-9-]*$/, 'is not the name of a package. Each package that may bring documents has to be named')).max(200).transform((all) => [...new Set(all)])
+export const BaseId = z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning')
 const About = z.string().trim().max(2000)
 const once = (all: readonly string[]): string[] => [...new Set(all)]
 /** As a package names it: `label: service`. */
@@ -69,7 +70,7 @@ const Labels = z.array(Label).max(MOST_LABELS).transform((all) => once(all).sort
 const Examples = z.array(z.string().trim().min(1).max(LONGEST_EXAMPLE)).max(MOST_EXAMPLES).transform(once)
 const NewBase = z.strictObject({
   /** The name under which packages know it: `base: refund-rules`. It stays. */
-  id: z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning'),
+  id: BaseId,
   title: Name,
   about: About.default(''),
   /** Packages search all bases with a label as one: `label: service`. */
@@ -196,7 +197,7 @@ const HowSearched = z.object({
   /** Send it along with a change: when somebody else was faster, nothing is changed. */
   seen: z.string(),
 })
-const Found = z.object({
+export const Found = z.object({
   document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int(), /** When this version came. Null: the base does not keep it any more. */ at: Time.nullable() }),
   /** Of the part in its document, from 1. */
   number: z.int(),
@@ -307,7 +308,7 @@ const Document = z.object({
 })
 
 /** The titles of sources whose system did not say now who may read some of their documents. Those are left out. */
-const NotAsked = z.array(z.string())
+export const NotAsked = z.array(z.string())
 /** "Rückgabe" from a Mac has other bytes than from Windows, and is the same document. */
 export const DocumentName = z.string().normalize('NFC').trim().min(1).max(500).regex(/^[^\p{Cc}\p{Cs}]*$/u, 'has signs in it that nobody can see')
 const Title = Name
@@ -368,7 +369,7 @@ const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: re
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, SourceOfDocument>, came: ReadonlyMap<string, z.input<typeof CameFrom>>): z.input<typeof Document> => ({
   name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, kind: isWebPage({ name, about }) ? 'web' : wordOfType(about.type), bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? about.kept?.marks ?? [], source: sources.get(name) ?? null, cameFrom: came.get(name) ?? null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
 })
-const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
+export const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
 export const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
 async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {

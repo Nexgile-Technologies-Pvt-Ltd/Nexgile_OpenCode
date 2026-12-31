@@ -1644,7 +1644,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteDocumentCompared: { call: (tx) => store.noteDocumentCompared(tx, 'rules', { document: RULE, before: RULE }, { still: 1, gone: 0 }, at), answer: 'refused' },
   // knowledge-groups.ts
   basesByLabel: { call: (tx) => store.basesByLabel(tx), answer: new Map() },
-  getChoosing: { call: (tx) => store.getChoosing(tx), answer: store.USUAL_CHOOSING },
+  getChoosing: { call: (tx) => store.getChoosing(tx, { holds: true }), answer: store.USUAL_CHOOSING },
   setChoosing: { call: (tx) => store.setChoosing(tx, { by: 'model', mostUsd: '3' }, 'p', at), answer: undefined },
   choosingCostOf: { call: (tx) => store.choosingCostOf(tx, '2026-12-05'), answer: { usd: '0', choices: 0 } },
   holdChoosingMoney: { call: (tx) => store.holdChoosingMoney(tx, '2026-12-05', '1', '1'), answer: true },

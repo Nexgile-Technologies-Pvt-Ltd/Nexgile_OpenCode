@@ -25,7 +25,9 @@ export interface Choosing {
 }
 export const USUAL_CHOOSING: Choosing = { by: 'meaning', mostUsd: '1', changed: null }
 
-export async function getChoosing(tx: AreaTx): Promise<Choosing> {
+/** `holds`: nobody else changes it until the transaction ends, also when nobody has said anything yet. */
+export async function getChoosing(tx: AreaTx, { holds = false }: { holds?: boolean } = {}): Promise<Choosing> {
+  if (holds) await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`choosing ${tx.area}`}, 0))`
   const row = one(await sqlOf(tx)<{ by: ChoosingWay; mostUsd: Decimal; changedBy: string; changedAt: Date }>`
     select by, trim_scale(most_usd)::text as "mostUsd", changed_by as "changedBy", changed_at as "changedAt" from knowledge_choosing where area_id = ${tx.area}`)
   return row ? { by: row.by, mostUsd: row.mostUsd, changed: { by: row.changedBy, at: row.changedAt } } : USUAL_CHOOSING

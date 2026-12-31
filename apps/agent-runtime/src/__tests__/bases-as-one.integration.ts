@@ -44,12 +44,12 @@ async function newBase(texts: Readonly<Record<string, string>>, more: object = {
 }
 const install = async (options: HandbookOptions) => good(as('olga', 'POST', `${AREA}/releases`, await newRelease({ files: handbookFiles(options) })), 201)
 const activate = (id: string) => as('olga', 'POST', `${AREA}/releases/${id}/activate`, { reason: 'It is tested' })
-async function ask(question: string, workflow = 'ask'): Promise<{ found: Array<[base: string, text: string]>; notes: string[] }> {
+async function ask(question: string, workflow = 'ask'): Promise<{ found: Array<[base: string, text: string]>; notes: string[]; runId: string; receipt: string }> {
   const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/${workflow}/runs`, { input: { number: `q-${++count}`, question } }), 201)
   await until('the case is over', async () => ((run) => run.endedAt !== null && run.isSettled)((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body))
   const { events } = await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))
   const done = events.map(({ event }: any) => event).find(({ type }: any) => type === 'action.done')
-  return { found: (done?.output ?? []).map(({ base, text }: any) => [base, text]), notes: done?.notes ?? [] }
+  return { found: (done?.output ?? []).map(({ base, text }: any) => [base, text]), notes: done?.notes ?? [], runId, receipt: done?.receipt }
 }
 
 describe('a package that names a label', () => {
@@ -115,5 +115,65 @@ describe('labels and examples of questions', () => {
     for (const body of [{ labels: some(11, (at) => `l-${at}`) }, { examples: some(11, (at) => `${at}`) }, { examples: ['x'.repeat(301)] }, { examples: [' '] }, { labels: ['Two words'] }, { labels: ['l'.repeat(64)] }, { labels: [''] }]) {
       expect([body, (await as('olga', 'PATCH', `${BASES}/${base}`, body)).status]).toEqual([body, 400])
     }
+  })
+})
+
+describe('the page "Test a search" for several bases', () => {
+  const GROUPS = `${AREA}/knowledge-groups`
+  test('says which bases a label has, what each gives, and how often the known questions reach the right one', async () => {
+    const label = 'house'
+    const TEXTS = { doors: 'The doors close at nine.', lamps: 'The lamps are of tin.', pets: 'Pets sleep on the ground floor.', cars: 'A car costs 18 euros each night.', meals: 'Breakfast is at seven.' }
+    const ids: Record<string, string> = {}
+    for (const [name, text] of Object.entries(TEXTS)) ids[name] = await newBase({ rule: text }, { labels: [label], title: `About ${name}`, about: `What we say about ${name}.`, ...(name === 'meals' && { searchers: ['finance-head'] }) })
+    for (const id of Object.values(ids)) await until('its document answers', async () => (await as('olga', 'GET', `${BASES}/${id}`)).body.documents === 1)
+    await until('the meaning of all is there', async () => (await good(as('olga', 'POST', `${GROUPS}/search`, { in: { label }, question: 'lamps' }))).bases.every((base: any) => base.withoutMeaning === null))
+
+    const { groups, bases, timeZone } = await good(as('sven', 'GET', GROUPS))
+    expect(groups.find((group: any) => group.label === label)).toEqual({ label, packages: [], bases: ['cars', 'doors', 'lamps', 'pets'].map((name) => ids[name]) })
+    expect([bases.find((base: any) => base.id === ids.lamps), bases.some((base: any) => base.id === ids.meals), typeof timeZone]).toEqual([{ id: ids.lamps, title: 'About lamps', maySearch: true, mayChange: false, maySet: false }, false, 'string'])
+    const found = await good(as('olga', 'POST', `${GROUPS}/search`, { in: { label }, question: 'What about lamps?' }))
+    expect([found.chosen.by, found.bases.map(({ was }: any) => was), found.bases[0].id, found.parts[0].base]).toEqual(['meaning', ['asked', 'asked', 'asked', 'asked', 'left'], ids.lamps, ids.lamps])
+    expect(JSON.stringify(await good(as('sven', 'POST', `${GROUPS}/search`, { in: { label }, question: 'What about meals?' })))).not.toMatch(new RegExp(`${ids.meals}|Breakfast`))
+
+    for (const name of ['lamps', 'pets']) await good(as('eddie', 'POST', `${BASES}/${ids[name]}/questions`, { question: `What about ${name}?`, right: [{ document: 'rule', text: null }] }), 201)
+    expect(await good(as('eddie', 'GET', `${GROUPS}/measured?label=${label}`))).toEqual({ may: true, questions: 2, newest: null, complete: null })
+    const { id } = await good(as('eddie', 'POST', `${GROUPS}/measurements`, { in: { label } }), 201)
+    await until('it is measured', async () => (await as('eddie', 'GET', `${GROUPS}/measurements/${id}`)).body.measurement.state === 'done')
+    const { newest } = await good(as('eddie', 'GET', `${GROUPS}/measured?label=${label}`))
+    expect(newest).toMatchObject({ id, by: 'meaning', madeBy: { name: 'Eddie' }, total: 2, numbers: { asked: 2, right: 2, first: 2, among: 2, alone: 2 } })
+    expect((await as('sven', 'GET', `${GROUPS}/measured?label=${label}`)).body).toEqual({ may: false, questions: 0, newest: null, complete: null })
+    expect((await as('sven', 'GET', `${GROUPS}/measurements/${id}`)).status).toBe(404)
+  })
+
+  test('a run says what it has asked, with the versions of then and only the bases that are for whoever looks', async () => {
+    const [open, board] = [await newBase({ rule: 'The windows close at nine.' }, { labels: ['windows'] }), await newBase({ rule: 'The windows of the board are of gold.' }, { labels: ['windows'], owner: 'operator', searchers: ['finance-head'], editors: ['editors'] })]
+    for (const id of [open, board]) await until('its document answers', async () => (await as('ada', 'GET', `${BASES}/${id}`)).body.documents === 1)
+    const { release } = await install({ group: { label: 'windows' } })
+    expect((await activate(release.id)).status).toBe(200)
+    const { runId, receipt, found } = await ask('windows')
+    expect(found).toHaveLength(2)
+    // it is over when somebody brings another document, so the versions of then are not those of today
+    await good(as('eddie', 'PUT', `${BASES}/${open}/documents?name=more&file=more.md`, new Blob(['Every window has two handles.'], { type: 'application/octet-stream' })))
+    expect(Object.values((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body.searches)).toEqual(['#windows'])
+    expect(await good(as('olga', 'GET', `${AREA}/runs/${runId}/searches/${receipt}`))).toMatchObject({ base: null, version: null, inIndex: false, question: 'windows', group: { label: 'windows', bases: [open, board].toSorted(), versions: { [open]: 1, [board]: 1 } } })
+    const otto = await addPerson(program, 'Otto', { finance: ['operator'] })
+    const seen = await call(program, otto, 'GET', `${AREA}/runs/${runId}/searches/${receipt}`)
+    expect([seen.status, seen.body.group ?? seen.body.error.code]).toEqual([200, { label: 'windows', bases: [board], versions: { [board]: 1 } }])
+    const nora = await addPerson(program, 'Nora', { finance: ['auditor'] })
+    expect((await call(program, nora, 'GET', `${AREA}/runs/${runId}`)).body.searches).toEqual({})
+  })
+
+  test('refuses a group that is none, and says how one is written', async () => {
+    for (const wrong of [{}, { label: 'Not A Label' }, { bases: [] }, { label: 'house', bases: ['doors'] }, { bases: Array.from({ length: 51 }, (_, at) => `base-${at}`) }]) expect((await as('olga', 'POST', `${GROUPS}/search`, { in: wrong, question: 'lamps' })).status).toBe(400)
+    for (const wrong of ['', '?label=', '?bases=', '?bases=a,,b', '?label=house&bases=doors']) expect((await as('olga', 'GET', `${GROUPS}/measured${wrong}`)).status).toBe(400)
+  })
+
+  test('an administrator says how bases are chosen, and whoever has seen something older changes nothing', async () => {
+    const before = await good(as('ada', 'GET', `${GROUPS}/choosing`))
+    expect(before).toMatchObject({ by: 'meaning', mostUsd: '1', mayChange: true, models: { meaning: true, model: false } })
+    expect((await as('olga', 'PUT', `${GROUPS}/choosing`, { by: 'model', mostUsd: 3 })).status).toBe(403)
+    expect(await good(as('ada', 'PUT', `${GROUPS}/choosing`, { by: 'model', mostUsd: 0.1, seen: before.seen }))).toMatchObject({ by: 'model', mostUsd: '0.1', changed: { by: { name: 'Ada' } } })
+    expect((await as('ada', 'PUT', `${GROUPS}/choosing`, { by: 'model', mostUsd: 5, seen: before.seen })).status).toBe(409)
+    for (const mostUsd of [0, -1, 1_001, '2']) expect((await as('ada', 'PUT', `${GROUPS}/choosing`, { by: 'model', mostUsd })).status).toBe(400)
   })
 })

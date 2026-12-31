@@ -10,7 +10,11 @@ export { type AskedBase, askGroup, type BaseToAsk, type BaseTrouble, type GroupA
 export { ChoosesByModel } from './group/by-model.ts'
 export { CardVectors } from './group/cards.ts'
 export { BaseChooser, type ChosenBases, type NotChosen } from './group/chooser.ts'
+export { type ChoosingView, GroupDesk, type GroupOfBases, type GroupsView } from './group/desk.ts'
+export { type GroupMeasured, type GroupMeasuredFilter, type GroupMeasuredQuestion, GroupMeasurements, type GroupMeasurementView, type GroupNumbers } from './group/measurements.ts'
+export { GroupMeasurer } from './group/measurer.ts'
 export { isInGroup, placeFrom, placeText } from './group/place.ts'
+export { type BaseForQuestion, type FoundInGroup, GroupSearching, type SearchedGroup } from './group/searching.ts'
 export {
   type BaseDesk, type BaseOfStep, baseSignal, type DeedInBase, type DoneInBase, fieldsOfStep, type KeptDocument, type LookedUp, madeByWorkflow, NotKept, type PlaceOfStep, StepsInBases, type StepsInBasesParts, tellSteps, workflowIn,
 } from './from-runs.ts'

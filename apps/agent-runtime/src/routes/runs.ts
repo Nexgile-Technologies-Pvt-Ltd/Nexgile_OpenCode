@@ -283,7 +283,7 @@ export const runRoutes = [
       /** It decided about a person, is over, and the caller may read its decision record. */
       hasDecisionRecord: z.boolean(),
       names: PackageNames,
-      /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base. `knowledge_bases.search_of_run` says what one of them has asked. */
+      /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base, or with `#service` or `+shops+travel` for several that are searched as one. `knowledge_bases.search_of_run` says what one of them has asked. */
       searches: z.record(z.string(), z.string()).optional(),
       /** Only in an area with the part `knowledge`: what its steps have put into knowledge bases and taken out of them, the first one first. */
       knowledge: z.array(KeptInBase).optional(),

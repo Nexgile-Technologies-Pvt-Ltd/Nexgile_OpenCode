@@ -67,6 +67,8 @@ export interface GroupAnswer {
   parts: JoinedPart[]
   /** They made room for others, because a better part says nearly the same. */
   alike: JoinedPart[]
+  /** So many parts of all bases fit, each text once: `parts` are the best of them. */
+  found: number
   /** Others fit, too. */
   more: boolean
   limit: number
@@ -116,7 +118,7 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
   // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
   const once = !isForDecision && answers.length > 0 && answers.every(({ base }) => settingsOf.get(base)!.alike === 'once')
   const { shown, alike } = isForDecision ? { shown: joined, alike: [] } : once ? withoutTwins(joined, answers, limit) : { shown: joined.slice(0, limit), alike: [] }
-  return { chosen, asked, parts: shown, alike, more: joined.length > shown.length || answers.some(({ answer }) => answer.more), limit, sortedBy, notSorted, ms: performance.now() - begun }
+  return { chosen, asked, parts: shown, alike, found: joined.length, more: joined.length > shown.length || answers.some(({ answer }) => answer.more), limit, sortedBy, notSorted, ms: performance.now() - begun }
 }
 
 /** Asks all of them at the same time. One that is slow or away holds up nobody: as soon as another one has answered it has a little time left. */
