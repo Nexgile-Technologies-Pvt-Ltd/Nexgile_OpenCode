@@ -61,6 +61,8 @@ import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { guestRows } from '../../../../test/helpers/guests.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
+import { setFullDepth } from '../../../../test/helpers/full-depth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
@@ -850,6 +852,7 @@ describe('AGT-2: with specs.agent_writes on', () => {
     const chatId = await newChat(P.editor, { context: { documentId: docId } })
     const s = await sent(P.editor, chatId, 'Tighten every requirement of the sign-in spec.')
     await until(() => token, Boolean, 5000, 'the token')
+    await readAllRules(w.t.db, A, projectId, { chatId, messageId: s.messageId })
     const req = requests.find((r) => r.messageId === s.messageId)!
     expect(req.prompt).toContain('One answer makes at most 200 suggestions, in at most 30 documents, 20 comments and 30 proposals.')
     expect(req.prompt).toContain('when the request would change more than 5 documents, first answer with your plan')
@@ -1047,6 +1050,7 @@ describe('AGT-2: with specs.agent_writes on', () => {
     const s = await sent(P.editor, chatId, 'Tighten sign-in, and ask who wrote the imported notes.')
     const stream = await openStream(P.editor, chatId)
     await until(() => token, Boolean, 5000, 'the token')
+    await readAllRules(w.t.db, A, projectId, { chatId, messageId: s.messageId })
     const collab = await startCollab({
       db: w.t.db,
       config: { ...api.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },
@@ -3779,6 +3783,8 @@ describe('SSK-2.2: the writing rules in a turn', () => {
   })
 
   test('criterion 4 through a turn: with the write tools, a suggestion on the requirements document asked about needs no read; one on the design document answers rules_not_read until the model reads the design rules', async () => {
+    // where features have one page each, the rules are read before any change (DPH-4, skill-rules.integration.ts)
+    await setFullDepth(w, false, A)
     flags.writes = true
     let token = ''
     let release: () => void = () => {}
@@ -3822,6 +3828,7 @@ describe('SSK-2.2: the writing rules in a turn', () => {
       expect(await readsOf(s.messageId)).toEqual({ [R.requirementsId]: await revisionOf(R.requirementsId), [R.designId]: await revisionOf(R.designId) })
       expect(Number(((await w.t.admin`select count(*)::int as n from spec_suggestions where source_ref->>'agentChatMessageId' = ${s.messageId}`) as Array<{ n: number }>)[0]!.n)).toBe(2)
     } finally {
+      await setFullDepth(w, true, A)
       await collab.close()
     }
   })

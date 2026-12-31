@@ -69,6 +69,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpe
 import { newCodeFolder } from '../../../test/helpers/new-code.ts'
 import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
@@ -1135,11 +1136,7 @@ const reject = (runId: string, callId: string, who: Person = P.editor, body: Rec
  * the first test of pending calls and in test/skill-rules.integration.ts).
  */
 async function readRules(messageId: string): Promise<void> {
-  await w.t.admin`
-    update spec_agent_chat_messages m set skill_reads = (
-      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d join spec_agent_chats c on c.project_id = d.project_id
-      where c.id = m.chat_id and d.kind = 'skill' and d.deleted_at is null)
-    where m.id = ${messageId}`
+  await readRulesOf(w.t, messageId)
 }
 
 /** The agent's calls of Confirm tools, then its answer ends: the run waits. */
@@ -2488,7 +2485,8 @@ describe('Triage feedback (FB-3)', () => {
       return started((await runsOf(a.id)).at(-1)!.id)
     }
     const plain = await next()
-    expect([await modelOf(plain.chatId), plain.turn.req.model]).toEqual([{ connection: null, model: null }, undefined])
+    // the default is named in the answer's request where a word stands for a model (TIM-2), and left to the runtime elsewhere
+    expect([await modelOf(plain.chatId), plain.turn.req.model ?? 'deepseek-chat']).toEqual([{ connection: null, model: null }, 'deepseek-chat'])
     await shareAiConnection(w.app(), P.owner, A, { slug: 'fdb-quick', asDefault: false })
     await w.t.admin`update org_ai_connections set models = ${{ m: ['big-model', 'big-model-mini'] }}::jsonb -> 'm', default_model = 'big-model' where org_id = ${A} and slug = 'fdb-quick'`
     const [before] = (await w.t.admin`select slug from org_ai_connections c where org_id = ${A} and slug = (select default_connection_slug from org_ai_policies where org_id = ${A})`) as Array<{ slug: string }>

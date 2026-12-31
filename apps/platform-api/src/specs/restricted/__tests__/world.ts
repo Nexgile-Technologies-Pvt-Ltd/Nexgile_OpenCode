@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { DocumentRestricted, HeldText, HeldTextDecideBody, HeldTextDecision } from '@nexgile/platform-client'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { BASE, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { doc, m, newSourceSystem, only, says, them, copied } from '../../../knowledge/__tests__/source-readers-world.ts'
@@ -109,7 +110,7 @@ export async function turnOf(who: Person, opts: { chatId?: string; automation?: 
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, created_at) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5, ${at})`
   const issued = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: at, turn: { chatId, messageId } })
   // SSK-2.2: as if the prompt had carried the skills, so that no write waits for reading them
-  await w.t.admin`update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
   return { chatId, messageId, token: issued.accessToken }
 }
 /** The answer ends, as it does after its last word. */

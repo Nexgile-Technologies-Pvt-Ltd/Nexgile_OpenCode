@@ -29,6 +29,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fa
 import { importExport, ONE_PROCEDURE, runnersGit as git, workspaceWith } from '../../../../test/helpers/code-imports.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
@@ -688,9 +689,8 @@ describe("a runner's Git", () => {
     // ── what it proposes, over the server its tools talk to ──
     const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
     await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${P.editor.userId})`
-    await w.t.admin`
-      insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-        (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null))`
+    await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+    await readAllRules(w.t.db, A, projectId, { chatId, messageId })
     const issued = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
     const agent = new Client({ name: 'nexgile-specs-agent', version: '1' })
     await agent.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${issued.accessToken}` } } }))
@@ -718,7 +718,8 @@ describe("a runner's Git", () => {
     await w.t.admin`update spec_agent_chat_messages set status = 'done', text = 'Here it is.' where id = ${messageId}`
     const applied = await w.call(P.editor, 'POST', `${org()}/agent-chats/${chatId}/messages/${messageId}/apply`, { proposalId: answer!.proposals[0]!.id })
     expect([applied.status, applied.body?.error ?? null]).toEqual([200, null])
-    const { created, suggestionIds } = applied.body.proposal.applied as { created: { id: string }; suggestionIds: string[] }
+    // a page that is new is taken with its text; one that was there gets suggestions
+    const { created, suggestionIds = [] } = applied.body.proposal.applied as { created: { id: string }; suggestionIds?: string[] }
     for (const id of suggestionIds) expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${id}/accept`, {})).status).toBe(200)
     const kept = await w.call(P.viewer, 'GET', `${org()}/documents/${created.id}/sources?state=active`)
     expect(kept.body.items).toMatchObject([
