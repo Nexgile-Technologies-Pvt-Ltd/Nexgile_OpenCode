@@ -18,3 +18,8 @@ export interface MadeUpUse {
 export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[]): Promise<void> {
   await platformScript(['scripts/seed-spend.ts', '--org', org.id, '--uses', JSON.stringify(uses)])
 }
+
+/** Made-up members of the organisation (platform-api's script `seed-people.ts`), each with a budget of their own of `dayBudget` US dollars and more. */
+export async function seedPeople(org: { id: string }, people: number, dayBudget?: number): Promise<void> {
+  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)])])
+}

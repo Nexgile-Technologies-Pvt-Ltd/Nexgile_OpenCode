@@ -29,7 +29,6 @@ let changes: number
 let events: RunnerEventEntry[]
 let meter: UsageMeter
 let spending: Spending
-let isUp: boolean
 
 function open(): Spending {
   const made = createSpending({
@@ -49,11 +48,11 @@ function open(): Spending {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'spending-'))
   platform = new FakePlatform(25_000_000)
-  payer = MIA; working = new Set(); stopped = []; changes = 0; events = []; isUp = true
+  payer = MIA; working = new Set(); stopped = []; changes = 0; events = []
   spending = open()
 })
 afterEach(async () => {
-  if (isUp) await spending.stop()
+  await spending.stop()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -239,5 +238,18 @@ describe('a runner that stops', () => {
     on()
     spending.settled()
     expect(counted()).toHaveLength(1)
+  })
+
+  it('one that was killed: the next one waits for the turns that were saved, which count what they used, before it reports the rest', async () => {
+    on()
+    await use(1_000)
+    const killed = spending
+    spending = open()
+    on()
+    expect(counted()).toEqual([])
+    turn(1_000, 0.01)
+    spending.settled()
+    expect(counted().map(({ costUsd }) => costUsd)).toEqual([0.01])
+    await killed.stop()
   })
 })
