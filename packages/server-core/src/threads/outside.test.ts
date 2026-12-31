@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MessageRole, StoredMessage } from '@nexgile/core/types'
-import { forgetThreadSessions, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { forgetThreadSessions, getThreadBranches, getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { mayHaveSecret, readCommandsOf } from '@nexgile/shared/agent/session-limits'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -697,6 +697,8 @@ describe('a thread whose commits go onto the branch of an open pull request (DOR
     expect(first!.text).toContain(`\`git push origin ${thread.branch}:next\``)
     expect(first!.text).toContain('beyond it only as the rules under Pull requests say')
     expect(first!.text).not.toContain('Push to your own branch only')
+    // auto mode asks nobody about that one push, as the session's own check hears it
+    expect(getThreadBranches(thread.sessionId!)).toEqual({ branches: [thread.branch!], worktrees: [thread.worktree!], onto: { own: thread.branch!, branch: 'next' } })
   })
 
   it('tells the commit that the branch has, together with that it finished', async () => {

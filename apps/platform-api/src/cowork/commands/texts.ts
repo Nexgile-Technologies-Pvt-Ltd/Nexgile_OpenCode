@@ -69,7 +69,8 @@ export function threadAnswer(to: AnswerTo, thread: ThreadOfCommand, link: string
         }
         const { url, number } = pullRequest ?? {}
         if (url && number && /^https?:\/\/[^\s()<>]+$/.test(url)) return `**Finished.** The work is in [${requestNumber(url, number)}](${url}), a pull request into this branch${then(report)} Look at it before you merge it.`
-        return thread.isSettled ? `**Finished,** without a change to the code${then(report)}` : `**Finished.** ${report}`.trim()
+        // its report can say that the work is done all the same: whoever reads it here looks for it on the branch
+        return thread.isSettled ? `**Finished,** without a change to the code${then(report)}` : `**Finished,** but no commit of it is on this branch yet${then(report)}`
       }
       case 'failed':
         return `**It did not work.** ${isOpen ? '' : plainText(withEnd(thread.errorMessage || 'The agent could not do it'))}`.trim()

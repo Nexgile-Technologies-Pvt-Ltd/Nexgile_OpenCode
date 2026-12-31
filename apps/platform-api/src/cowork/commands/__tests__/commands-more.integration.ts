@@ -110,6 +110,24 @@ describe('the three kinds of comments at GitHub', () => {
   })
 })
 
+test('a comment of a program is no command: neither our own, whoever told an agent to write it, nor that of another one', async () => {
+  const gl = await driver('GitLab')(world, FILES)
+  await gl.hook()
+  const project = 9_000 + Number(gl.fullName.split('-').at(-1))
+  const ours = { id: String(1_000 + project), name: `project_${project}_bot_${'0'.repeat(8)}` }
+  await gl.mayPush(ours, true)
+  const before = await world.count()
+  for (const [h, who] of [[gh, { id: '0', name: 'nexgile-dev[bot]' }], [gh, { id: '0', name: 'another-program[bot]' }], [gl, ours]] as const) {
+    const n = await world.pr(h, CHANGED)
+    for (const at of [{}, beside]) {
+      const id = await world.ask(h, n, '/nexgile fix the total', { ...at, who })
+      expect([who.name, h.after(n, id), h.signs(n, id), await world.command(h, n, id)]).toEqual([who.name, [], 0, null])
+    }
+  }
+  expect(await world.count()).toBe(before)
+  await world.leave(gl)
+})
+
 describe('what was there before', () => {
   test('/nexgile drift below a pull request of GitHub stays with the comparison itself; everywhere else it is asked for here', async () => {
     world.commands.driftEnabled = () => true
@@ -163,11 +181,12 @@ describe('a public repository', () => {
     const id = await world.ask(open, n, '/nexgile fix the total')
     await world.threads.say(await world.threadOf(open, n, id), world.threads.report('finished', 'The key of the other repository is 1234.'))
     expect(await world.all()).toEqual([])
-    expect(world.answerTo(open, n, id)).toMatch(/^\*\*Finished\.\*\* {1,2}\[Open the thread\]/)
+    expect(world.answerTo(open, n, id)).toMatch(/^\*\*Finished,\*\* but no commit of it is on this branch yet\. \[Open the thread\]/)
   })
   test('why something did not start is not said there in detail', async () => {
-    Object.assign(world.threads.config, { personRunsPerHour: 1 })
     const n = await world.pr(open, CHANGED)
+    await world.ask(open, n, '/nexgile fix the total')
+    Object.assign(world.threads.config, { personRunsPerHour: 1 })
     const id = await world.ask(open, n, '/nexgile fix the total')
     expect(world.answerTo(open, n, id)).toStartWith('Nexgile could not start this work now.')
   })
@@ -175,8 +194,9 @@ describe('a public repository', () => {
 
 describe('limits and rights', () => {
   test('a limit that is reached is said in the words of the limit, and nothing starts', async () => {
-    Object.assign(world.threads.config, { personRunsPerHour: 1 })
     const n = await world.pr(gh, CHANGED)
+    await world.ask(gh, n, '/nexgile fix the total')
+    Object.assign(world.threads.config, { personRunsPerHour: 1 })
     const before = await world.count()
     const id = await world.ask(gh, n, '/nexgile fix the total')
     expect(world.answerTo(gh, n, id)).not.toStartWith(WORKS)

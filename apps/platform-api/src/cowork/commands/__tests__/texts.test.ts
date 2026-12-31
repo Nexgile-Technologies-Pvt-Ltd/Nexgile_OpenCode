@@ -26,8 +26,8 @@ describe('threadAnswer', () => {
     const trust = { state: 'needs_you', question: { needs: 'trust', text: 'The workspace “Shop” has not worked with a/shop yet. Then this thread starts by itself.', choices: [] } } as Partial<ThreadOfCommand>
     expect(first(trust)).toBe(`**Nexgile needs a person.** The workspace “Shop” has not worked with a/shop yet. Then this thread starts by itself.${open}`)
     expect(first(trust, { isPrivate: false })).toBe(`**Nexgile needs a person.** The owner of its workspace has to trust this repository once. Then it starts by itself.${open}`)
-    // the pull request follows a moment later
-    expect(first({ state: 'finished', report: 'Repaired.' })).toBe(`**Finished.** Repaired.${open}`)
+    // its commit or pull request follows a moment later, or never
+    expect(first({ state: 'finished', report: 'Repaired.' })).toBe(`**Finished,** but no commit of it is on this branch yet: Repaired.${open}`)
     expect(first({ state: 'failed', errorMessage: 'The budget is spent' })).toBe(`**It did not work.** The budget is spent.${open}`)
     expect(first({ state: 'stopped', errorCode: 'stopped_by_person', errorMessage: 'Somebody stopped it.' })).toBe(`**Stopped.** Nexgile works on it no more.${open}`)
     expect(first({ state: 'stopped', errorCode: 'person_left' as never, errorMessage: 'The person left' })).toBe(`**Stopped.** The person left.${open}`)

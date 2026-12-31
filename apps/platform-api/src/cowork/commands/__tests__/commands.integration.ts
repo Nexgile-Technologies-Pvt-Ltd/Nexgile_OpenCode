@@ -9,6 +9,7 @@ import type { StartOutsideThreadRequest } from '@nexgile/shared/threads/outside'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { REVIEWED_HOSTS, type ReviewHostDriver } from '../../../review/__tests__/host-review-world.ts'
 import { wordsOfHost } from '../../../review/hosts/words.ts'
+import { showCommand } from '../job.ts'
 import { CommandsWorld, LEA, OTTO, RON } from './commands-world.ts'
 
 setDefaultTimeout(60_000)
@@ -40,6 +41,8 @@ describe.each(REVIEWED_HOSTS)('%s', (_name, connect) => {
   /** Everything that came along, as one text. */
   const along = () => (lastStart().context as unknown as Array<{ title: string; text: string }>).map((c) => `${c.title}\n${c.text}`).join('\n\n')
   const branchOf = (n: number) => h.branch(n)
+  /** What was asked of the host, without the made-up GitHub's own door and the whole name of a commit, which the webhook of Bitbucket Cloud asks for whatever it tells. */
+  const toHost = () => h.asked().filter((call) => !call.includes('/_dev/') && !call.includes('/commit/'))
   const theirs = () => wordsOfHost(h.product)
 
   beforeAll(async () => {
@@ -108,7 +111,7 @@ describe.each(REVIEWED_HOSTS)('%s', (_name, connect) => {
   test('nothing but the first line of a new comment of a person is a command', async () => {
     const n = await pr()
     const [before, calls] = [await world.count(), startsNow()]
-    for (const body of ['> /nexgile fix the total\n\nI would not do that', 'please\n/nexgile fix the total', '```\n/nexgile fix the total\n```', '    /nexgile fix the total', '`/nexgile fix the total`', '/nexgilefix the total', '👍 /nexgile fix the total', 'as nexgile said']) {
+    for (const body of ['> /nexgile fix the total\n\nI would not do that', 'please\n/nexgile fix the total', '```\n/nexgile fix the total\n```', '    /nexgile fix the total', '`/nexgile fix the total`', '/nexgilefix the total', '👍 /nexgile fix the total', '/nexgile fix the total\n\nnexgile-command:line:1', '/nexgile fix the total\n\nnexgile-review:summary', 'as nexgile said']) {
       const id = await world.ask(h, n, body, beside)
       expect([body, h.after(n, id).length, h.signs(n, id)]).toEqual([body, 0, 0])
     }
@@ -232,6 +235,21 @@ describe.each(REVIEWED_HOSTS)('%s', (_name, connect) => {
     for (const c of three) expect(world.answerTo(h, n, c)).toStartWith('**Nexgile works on it.**')
   })
 
+  test('a change of the thread that says nothing new asks the host nothing', async () => {
+    const n = await pr()
+    const id = await world.ask(h, n, '/nexgile fix the total')
+    const said = world.answerTo(h, n, id)
+    const [row] = await world.w.t.admin<{ id: string }[]>`select id from comment_commands where org_id = ${world.A} and comment_id = ${String(id)} order by created_at desc limit 1`
+    toHost()
+    await showCommand(world.commands, world.A, row!.id)
+    expect(toHost()).toEqual([])
+    // the same call writes once there is something to say
+    await world.w.t.admin`update cowork_threads set waits_for = 'active_runs', state = 'queued' where id = ${await world.threadOf(h, n, id)}`
+    await showCommand(world.commands, world.A, row!.id)
+    expect([toHost().length > 0, world.answerTo(h, n, id) === said, world.answerTo(h, n, id)]).toEqual([true, false, expect.stringContaining('**Nexgile waits for its turn.**')])
+    expect(world.answers(h, n, id)).toHaveLength(1)
+  })
+
   test('off for the repository, or with the switch off: not one call, not one word', async () => {
     const n = await pr()
     const before = await world.count()
@@ -243,10 +261,20 @@ describe.each(REVIEWED_HOSTS)('%s', (_name, connect) => {
       }
       h.asked()
       const id = await world.ask(h, n, '/nexgile fix the total', beside)
-      // the made-up GitHub's own door, and the whole name of a commit, which the webhook of Bitbucket Cloud asks for whatever it tells
-      const calls = h.asked().filter((call) => !call.includes('/_dev/') && !call.includes('/commit/'))
+      const calls = toHost()
       expect([off, calls, h.after(n, id), h.signs(n, id)]).toEqual([off, [], [], 0])
       if (off !== 'repository') await world.flag(off, true)
+    }
+    // switched off after the event came, and before its turn
+    const { enabled } = world.commands
+    let asked = 0
+    world.commands.enabled = () => asked++ === 0
+    try {
+      h.asked()
+      const id = await world.ask(h, n, '/nexgile fix the total', beside)
+      expect([asked > 1, toHost(), h.after(n, id)]).toEqual([true, [], []])
+    } finally {
+      world.commands.enabled = enabled
     }
     expect(await world.count()).toBe(before)
   })

@@ -67,6 +67,7 @@ test('Settings, Git: each repository takes commands or not, with a budget and a 
     await save.click()
     await expect(budget).toHaveAttribute('aria-invalid', 'true')
 
+    consoleGuard.allow(/status of 409/)
     // somebody else saves meanwhile: theirs comes into the form, the own change stays, and the next press saves both
     await asOwner(org, (client) => client.call('commentCommands.repositories.update', { params: { orgId: org.id, repositoryId: first!.id }, body: { budgetUsd: 9 } }))
     await budget.fill('')
@@ -128,7 +129,9 @@ test('@slow a comment beside a line of a colleague\'s pull request: a mark, one 
       works.open()
       return { ...bash(body, note('rounded')), holdUntil: goesOn.promise }
     }
-    if (done === 1) return report(body, 'The invoice rounds as the total does now.')
+    // onto the branch of the pull request, as its rules name the command
+    if (done === 1) return bash(body, /`(git push origin nexgile\/thread-[0-9a-z]{8}\/[0-9a-z-]+:round-once)`/.exec(text)![1]!)
+    if (done === 2) return report(body, 'The invoice rounds as the total does now.')
     return undefined
   }))
   await turnDoors(org, true)
