@@ -957,7 +957,7 @@ export function SessionList({
           'data-focus-zone': 'navigator',
           'data-list-role': 'sessions',
           role: 'listbox',
-          'aria-label': 'Sessions',
+          'aria-label': t('sessionList.label'),
         }}
         scrollAreaClassName="select-none"
         collapsedGroups={collapsedGroups}

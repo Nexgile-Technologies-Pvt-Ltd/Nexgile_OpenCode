@@ -377,7 +377,7 @@ export function InlineLabelMenu({
               <>
                 {showSectionHeaders && (
                   <div className={INLINE_MENU_SECTION_LABEL}>
-                    States
+                    {t('labelMenu.states')}
                   </div>
                 )}
                 {filteredStates_.map((state, stateIndex) => {
@@ -427,7 +427,7 @@ export function InlineLabelMenu({
               <>
                 {showSectionHeaders && (
                   <div className={INLINE_MENU_SECTION_LABEL}>
-                    Labels
+                    {t('labelMenu.labels')}
                   </div>
                 )}
                 {filteredItems.map((item, index) => {

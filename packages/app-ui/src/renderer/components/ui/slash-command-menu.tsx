@@ -26,6 +26,7 @@ import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCann
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
@@ -514,7 +515,7 @@ export function SlashCommandMenu({
       <CommandPrimitive.List className={showDescriptions ? MENU_DESCRIBED_LIST_STYLE : MENU_LIST_STYLE}>
         {allFilteredCommands.length === 0 ? (
           <CommandPrimitive.Empty className="py-4 text-center text-label text-tertiary">
-            No commands found
+            {t('slash.noCommandsFound')}
           </CommandPrimitive.Empty>
         ) : filteredGroups ? (
           // Group-based rendering with smart separators
@@ -701,7 +702,7 @@ export function InlineSlashCommand({
         <span className="flex shrink-0 items-center gap-2" aria-hidden="true">
           <KbdGroup><Kbd>↑</Kbd><Kbd>↓</Kbd></KbdGroup>
           <Kbd>↵</Kbd>
-          <Kbd>esc</Kbd>
+          <Kbd>{t('slash.esc')}</Kbd>
         </span>
       </div>
     </div>
@@ -940,7 +941,7 @@ export function buildSlashSections(
   const invocationItem = (item: SlashInvocation, icon: React.ReactNode, idPrefix: 'skill' | 'command'): SlashCommand => ({
     id: `${idPrefix}:${item.name}`,
     label: `/${item.name}`,
-    description: item.description || (item.label !== item.name ? item.label : ''),
+    description: builtIn(item.description) || (item.label !== item.name ? item.label : ''),
     ...(item.argumentHint ? { hint: item.argumentHint } : {}),
     match: item.name,
     icon,

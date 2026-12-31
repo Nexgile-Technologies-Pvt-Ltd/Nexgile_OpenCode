@@ -56,6 +56,14 @@ describe('translating', () => {
     expect(files.messages['a.hint']).toBeUndefined()
     expect(madeFrom.get('de', 'a.hint')).toBeNull()
     expect(checkLanguage('de', ENGLISH, files.messages, madeFrom, Object.keys(ENGLISH))).toMatchObject({ mistakes: [], missing: 1 })
+
+    // a person writes it, and it stays as they wrote it
+    files.messages['a.hint'] = 'Sichern behält {{name}}.'
+    files.asked.length = 0
+    expect(checkLanguage('de', ENGLISH, files.messages, madeFrom, Object.keys(ENGLISH))).toEqual({ mistakes: [], missing: 0, changed: 0, texts: 3 })
+    expect(checkLanguage('de', ENGLISH, { ...files.messages, 'a.hint': 'Sichern behält alles.' }, madeFrom, Object.keys(ENGLISH)).mistakes.length).toBe(1)
+    expect(await translate('de', items(ENGLISH), madeFrom, OPTIONS, around)).toBe(0)
+    expect([files.asked, files.messages['a.hint']]).toEqual([[], 'Sichern behält {{name}}.'])
   })
 
   it('translates a changed text again with the old one as a help, keeps what somebody wrote by hand, and removes what English no longer has', async () => {

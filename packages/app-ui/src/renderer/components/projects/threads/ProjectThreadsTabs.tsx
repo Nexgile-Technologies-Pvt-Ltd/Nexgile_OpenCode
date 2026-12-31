@@ -65,6 +65,7 @@ import { ProcessingIndicator } from '@/components/app-shell/chat-display/Process
 import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
 import { GoalNewsLine } from '@/components/projects/goal/GoalLines'
+import { builtInLine } from '@nexgile/shared/i18n/built-in'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -673,7 +674,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: entry.detail ?? '' })}</span>
+          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: builtInLine(entry.detail ?? '') })}</span>
           {/* THR-09: Retry sends what the failed turn carried again. */}
           {retryable && (
             <Button size="sm" variant="secondary" onClick={onRetry} data-testid="coordinator-retry">

@@ -219,7 +219,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
 
   // Get field labels
   const credentialLabel = authLabels?.credential ||
-    (authCredentialMode === 'bearer' ? 'Bearer Token' : 'API Key')
+    (authCredentialMode === 'bearer' ? t('credentialRequest.bearerToken') : t('credentialRequest.apiKey'))
   const usernameLabel = authLabels?.username || 'Username'
   const basePasswordLabel = authLabels?.password || 'Password'
   const passwordLabel = getPasswordLabel(basePasswordLabel, passwordRequired)
@@ -439,7 +439,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                     enterKeyHint="done"
                     onKeyDown={handleKeyDown}
                     className="pl-9 pr-9"
-                    placeholder={`Enter ${headerName}`}
+                    placeholder={t('credentialRequest.enter', { headerName })}
                     autoFocus={index === 0}
                     disabled={isSubmitting}
                   />

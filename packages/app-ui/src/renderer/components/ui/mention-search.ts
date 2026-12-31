@@ -5,6 +5,7 @@ import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { CoworkSpecsFound } from '@nexgile/shared/specs/cowork-specs'
 import type { FileSearchResult } from '../../../shared/types'
 import type { MentionItem, MentionSection } from './mention-menu'
+import i18n from 'i18next'
 
 /** One answer of the runner's file search, kept while the person goes on typing. */
 export interface FileAnswer {
@@ -66,5 +67,5 @@ export function filterSections(sections: MentionSection[], filter: string): Ment
 
   // Return as flat list in a single virtual section (headers hidden when filtering)
   if (matchingItems.length === 0) return []
-  return [{ id: 'results', label: 'Results', items: matchingItems }]
+  return [{ id: 'results', label: i18n.t('mentions.group.results'), items: matchingItems }]
 }

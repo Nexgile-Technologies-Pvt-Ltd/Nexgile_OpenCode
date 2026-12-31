@@ -110,6 +110,7 @@
     "sort-locales": "bun scripts/sort-locales.ts",
     "lint:i18n:translations": "bun run scripts/check-translations.ts",
     "i18n:translate": "bun run scripts/i18n/translate.ts",
+    "i18n:words": "bun run scripts/i18n/built-in-words.ts",
     "lint:i18n:sorted": "bun scripts/sort-locales.ts --check",
     "lint": "bun run lint:electron && bun run lint:app-ui && bun run lint:shared && bun run lint:protocol && bun run lint:ui && bun run lint:platform",
     "licenses:desktop": "bun scripts/licenses/collect.ts --entry apps/electron --check",

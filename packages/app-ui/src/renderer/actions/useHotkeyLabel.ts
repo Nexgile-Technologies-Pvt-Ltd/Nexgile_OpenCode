@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
+import { ACTION_LABEL_KEYS } from './labels'
 import { useActionRegistry } from './registry'
 import type { ActionId } from './definitions'
 
@@ -24,10 +27,12 @@ export function useHotkeyLabel(actionId: ActionId): string | null {
  * // label: "New Chat", hotkey: "⌘N"
  */
 export function useActionLabel(actionId: ActionId) {
+  const { t } = useTranslation()
   const { getAction, getHotkeyDisplay } = useActionRegistry()
   const action = getAction(actionId)
   return {
-    label: action.label,
+    // The registry's own label is the English one; another language has the label of Settings > Shortcuts
+    label: shownLocale() ? t(ACTION_LABEL_KEYS[actionId]) : action.label,
     description: 'description' in action ? action.description : undefined,
     hotkey: getHotkeyDisplay(actionId),
   }

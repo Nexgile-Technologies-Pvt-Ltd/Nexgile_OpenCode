@@ -8,6 +8,7 @@ import { AnimatedCollapsibleContent } from "@/components/ui/collapsible"
 import type { Message } from "../../../../shared/types"
 import { handleErrorMessageAction } from "../error-message-actions"
 import { stripRepeatedTitle } from "./strip-repeated-title"
+import { builtIn, builtInLine } from "@nexgile/shared/i18n/built-in"
 
 interface ErrorMessageProps {
   message: Message
@@ -40,8 +41,8 @@ export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry, followedU
     <div className="flex min-w-0 gap-2.5 rounded-lg bg-destructive-tint inset-ring inset-ring-[var(--destructive-border)] px-3.5 py-3">
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 break-words">
-        <div className="text-label font-semibold text-destructive">{title}</div>
-        {body && <p className="mt-0.5 text-label leading-5 text-foreground">{body}</p>}
+        <div className="text-label font-semibold text-destructive">{builtIn(title)}</div>
+        {body && <p className="mt-0.5 text-label leading-5 text-foreground">{builtInLine(body)}</p>}
 
         {/* Action buttons: one primary, the rest quiet */}
         {actions && actions.length > 0 && (
@@ -60,7 +61,7 @@ export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry, followedU
                   })
                 }}
               >
-                {action.label}{action.action === 'open_url' ? ' ↗' : ''}
+                {builtIn(action.label)}{action.action === 'open_url' ? ' ↗' : ''}
               </Button>
             ))}
           </div>
@@ -92,7 +93,7 @@ export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry, followedU
                   <div key={i}>{detail}</div>
                 ))}
                 {message.errorOriginal && !message.errorDetails?.some(d => d.includes('Raw error:')) && (
-                  <div className="mt-1">Raw: {message.errorOriginal.slice(0, 200)}{message.errorOriginal.length > 200 ? '...' : ''}</div>
+                  <div className="mt-1">{t('chatView.raw')} {message.errorOriginal.slice(0, 200)}{message.errorOriginal.length > 200 ? '...' : ''}</div>
                 )}
               </div>
             </AnimatedCollapsibleContent>

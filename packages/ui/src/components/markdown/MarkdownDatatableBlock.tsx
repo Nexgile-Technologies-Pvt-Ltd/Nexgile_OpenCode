@@ -57,6 +57,7 @@ import {
 } from '../ui/StyledDropdown'
 import { useTranslation } from 'react-i18next'
 import { currencyPrefix, formatMoney } from '@nexgile/shared/utils/currency'
+import i18n from 'i18next'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -157,11 +158,11 @@ interface GranularityOption {
   value: string
 }
 
-const DATE_GRANULARITIES: GranularityOption[] = [
-  { label: 'Hour', value: 'hour' },
-  { label: 'Day', value: 'day' },
-  { label: 'Month', value: 'month' },
-  { label: 'Year', value: 'year' },
+const dateGranularities = (): GranularityOption[] => [
+  { label: i18n.t('dataTable.step.hour'), value: 'hour' },
+  { label: i18n.t('dataTable.step.day'), value: 'day' },
+  { label: i18n.t('dataTable.step.month'), value: 'month' },
+  { label: i18n.t('dataTable.step.year'), value: 'year' },
 ]
 
 function formatCompact(n: number): string {
@@ -182,7 +183,7 @@ function computeNumericGranularities(values: number[], type: 'number' | 'currenc
 
   const tickCounts = [3, 5, 8, 15]
   const seen = new Set<number>()
-  const options: GranularityOption[] = [{ label: 'Exact', value: 'exact' }]
+  const options: GranularityOption[] = [{ label: i18n.t('dataTable.step.exact'), value: 'exact' }]
 
   for (const count of tickCounts) {
     const ticks = niceTicks(min, max, count)
@@ -206,7 +207,7 @@ function computeNumericGranularities(values: number[], type: 'number' | 'currenc
 }
 
 function computeDateGranularities(values: number[]): GranularityOption[] {
-  if (values.length < 2) return DATE_GRANULARITIES
+  if (values.length < 2) return dateGranularities()
   const min = Math.min(...values)
   const max = Math.max(...values)
   const spanMs = max - min
@@ -217,11 +218,11 @@ function computeDateGranularities(values: number[]): GranularityOption[] {
   const YEAR = 365 * DAY
 
   const opts: GranularityOption[] = []
-  if (spanMs < 2 * YEAR) opts.push({ label: 'Hour', value: 'hour' })
-  if (spanMs >= 2 * DAY || spanMs < 2 * YEAR) opts.push({ label: 'Day', value: 'day' })
-  if (spanMs >= 2 * MONTH) opts.push({ label: 'Month', value: 'month' })
-  if (spanMs >= 2 * YEAR) opts.push({ label: 'Year', value: 'year' })
-  return opts.length ? opts : DATE_GRANULARITIES
+  if (spanMs < 2 * YEAR) opts.push({ label: i18n.t('dataTable.step.hour'), value: 'hour' })
+  if (spanMs >= 2 * DAY || spanMs < 2 * YEAR) opts.push({ label: i18n.t('dataTable.step.day'), value: 'day' })
+  if (spanMs >= 2 * MONTH) opts.push({ label: i18n.t('dataTable.step.month'), value: 'month' })
+  if (spanMs >= 2 * YEAR) opts.push({ label: i18n.t('dataTable.step.year'), value: 'year' })
+  return opts.length ? opts : dateGranularities()
 }
 
 function computeGranularityOptions(data: DatatableData): Map<string, GranularityOption[]> {
@@ -350,14 +351,14 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
               rows: Array.isArray(raw.rows) ? raw.rows : [],
             })
           } else {
-            setFileError('File does not contain valid datatable data')
+            setFileError(t('markdownBlocks.fileDoesNotContainValidDatatable'))
           }
         } catch {
-          setFileError('Failed to parse data file as JSON')
+          setFileError(t('markdownBlocks.failedToParseDataFileAs'))
         }
       })
       .catch((err) => {
-        setFileError(err instanceof Error ? err.message : 'Failed to read data file')
+        setFileError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadDataFile'))
       })
       .finally(() => setFileLoading(false))
   }, [spec?.src, onReadFile])

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { TiptapHoverActionsHost, TiptapHoverActions, TiptapHoverActionButton } from './TiptapHoverActions'
+import { useTranslation } from 'react-i18next'
 
 interface RichBlockShellProps {
   children: React.ReactNode
@@ -10,7 +11,8 @@ interface RichBlockShellProps {
   className?: string
 }
 
-export function RichBlockShell({ children, onEdit, editTitle = 'Edit block', className }: RichBlockShellProps) {
+export function RichBlockShell({ children, onEdit, editTitle, className }: RichBlockShellProps) {
+  const { t } = useTranslation()
   return (
     <TiptapHoverActionsHost className={cn('group', className)}>
       {onEdit && (
@@ -27,8 +29,8 @@ export function RichBlockShell({ children, onEdit, editTitle = 'Edit block', cla
               onEdit()
             }}
             className="rich-block-edit-button"
-            title={editTitle}
-            aria-label={editTitle}
+            title={editTitle ?? t('markdownBlocks.editBlock')}
+            aria-label={editTitle ?? t('markdownBlocks.editBlock')}
           >
             <Pencil className="w-3.5 h-3.5" />
           </TiptapHoverActionButton>

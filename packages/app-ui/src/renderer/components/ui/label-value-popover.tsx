@@ -289,7 +289,7 @@ export function LabelValuePopover({
               enterKeyHint="done"
               onKeyDown={handleKeyDown}
               onBlur={commitValue}
-              placeholder={label.valueType === 'number' ? 'Enter number...' : label.valueType === 'link' ? 'Enter URL...' : 'Enter value...'}
+              placeholder={label.valueType === 'number' ? t('labelMenu.enterNumber') : label.valueType === 'link' ? t('labelMenu.enterUrl') : t('labelMenu.enterValue')}
               className={cn(
                 'field-surface w-full h-7 rounded-md px-2 text-label',
                 'placeholder:text-tertiary',

@@ -11,6 +11,7 @@ A machine made all of these languages. The page **Settings, Languages** says for
 - **What follows it:** the pages, dates, numbers, amounts, the order of lists, the emails and the messages on your phone.
 - **What does not:** what people wrote, code, names, Specs, Studio, legal texts, invoices and the log of actions. An agent answers in the language in which you write to it, whatever the pages say.
 - A text that is not translated yet stands there in English.
+- The desktop app is in English and has no choice of a language yet. It uses the same texts, so it can have one later.
 
 ## For an owner or an admin
 
@@ -39,6 +40,8 @@ Nothing more than before: put it in `en.json`. It is no mistake that the other l
 
 Write a date, a number and the order of a list with `shownLocale()` (`@nexgile/shared/i18n/shown-locale`), never with the locale of the browser: `date.toLocaleDateString(shownLocale(), …)`. A test refuses new ones without it.
 
+Some texts are not in the code of a page: an error of the AI service, which a workspace says in English because it cannot know who reads it, an entry of the directory, a recipe, a skill that comes with the app. Show such a text with `builtIn(text)` (`@nexgile/shared/i18n/built-in`), and name its place in `scripts/i18n/built-in-words.ts`. The translation is looked up by the text itself, so what a person wrote stays as it is, and a text that has changed is shown in English until somebody runs the tool.
+
 ## Translate what is new
 
 ```sh
@@ -56,7 +59,7 @@ The first run of all eight languages took about 40,000 calls and about 13 US dol
 
 ## Correct a translation
 
-Change the text in `locales/<language>.json`. It stays as you wrote it until its English text changes. To change a word everywhere, change it in `terms.json` first, then:
+Change the text in `locales/<language>.json`. It stays as you wrote it until its English text changes. The same holds for a text that the command left in English: write it by hand. To change a word everywhere, change it in `terms.json` first, then:
 
 ```sh
 bun run i18n:translate de --keys '^web\.data\.' --again

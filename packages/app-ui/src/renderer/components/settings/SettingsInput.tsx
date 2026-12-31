@@ -245,13 +245,15 @@ export function SettingsSecretInput({
   description,
   value,
   onChange,
-  placeholder = 'Enter value...',
+  placeholder: ownPlaceholder,
   disabled,
   error,
   className,
   inCard = false,
   onBlur,
 }: SettingsSecretInputProps) {
+  const { t } = useTranslation()
+  const placeholder = ownPlaceholder ?? t('settings.input.enterValue')
   const id = React.useId()
   const [showValue, setShowValue] = React.useState(false)
 

@@ -24,7 +24,8 @@ export function checkLanguage(language: TranslatedLanguage, english: Messages, m
     const forms = formsOf(item, language)
     const now = forms.filter((form) => messages[keyOf(item, form)] !== undefined)
     const from = madeFrom.get(language, item.key)
-    if (from !== hashOf(item)) {
+    // none: a person wrote it, because no translation was good enough
+    if (from !== hashOf(item) && !(from === null && now.length === forms.length)) {
       if (now.length === 0) answer.missing++
       else answer.changed++
       continue

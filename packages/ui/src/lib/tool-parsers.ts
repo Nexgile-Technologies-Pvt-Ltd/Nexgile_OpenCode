@@ -8,6 +8,7 @@
 import type { ActivityItem } from '../components/chat/TurnCard'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { ToolType } from '../components/terminal/TerminalOutput'
+import i18n from 'i18next'
 
 // ============================================================================
 // Individual Tool Parsers
@@ -89,19 +90,19 @@ export function parseGrepResult(
   outputMode: string
 ): GrepResult {
   let output = rawContent
-  let description = `Search for "${pattern}"`
+  let description = i18n.t('preview.step.searchFor', { pattern })
 
   try {
     const parsed = JSON.parse(rawContent)
     if (parsed.content !== undefined) {
       output = parsed.content || ''
       if (parsed.numFiles !== undefined) {
-        description = `Search for "${pattern}" (${parsed.numFiles} files, ${parsed.numLines || 0} lines)`
+        description = i18n.t('preview.step.searchForFilesLines', { pattern, files: i18n.t('preview.changes.files', { count: parsed.numFiles }), lines: i18n.t('preview.step.lines', { count: parsed.numLines || 0 }) })
       }
     } else if (parsed.filenames) {
       // files_with_matches mode returns filenames array
       output = parsed.filenames.join('\n')
-      description = `Search for "${pattern}" (${parsed.filenames.length} files)`
+      description = i18n.t('preview.step.searchForFiles', { pattern, count: parsed.filenames.length })
     }
   } catch {
     // Not JSON, use as plain text
@@ -126,19 +127,18 @@ export function parseGlobResult(
   searchPath: string
 ): GlobResult {
   let output = rawContent
-  let description = `Find files matching "${pattern}"`
+  let description = i18n.t('preview.step.findFilesMatching', { pattern })
 
   try {
     const parsed = JSON.parse(rawContent)
     if (parsed.filenames && Array.isArray(parsed.filenames)) {
       // Standard Glob result format: { filenames: [...], numFiles, durationMs, truncated }
       output = parsed.filenames.join('\n')
-      const truncated = parsed.truncated ? ' (truncated)' : ''
-      description = `Find files matching "${pattern}" (${parsed.numFiles || parsed.filenames.length} files${truncated})`
+      description = i18n.t(parsed.truncated ? 'preview.step.findFilesMatchingCut' : 'preview.step.findFilesMatchingFiles', { pattern, count: parsed.numFiles || parsed.filenames.length })
     } else if (Array.isArray(parsed)) {
       // Simple array format
       output = parsed.join('\n')
-      description = `Find files matching "${pattern}" (${parsed.length} matches)`
+      description = i18n.t('preview.step.findFilesMatchingMatches', { pattern, count: parsed.length })
     }
   } catch {
     // Not JSON, use as plain text
@@ -350,7 +350,7 @@ export function extractOverlayData(activity: ActivityItem): OverlayData | null {
     const formattedContent = parseWebSearchResult(rawContent)
     return {
       type: 'document',
-      filePath: 'Web Search Results',
+      filePath: i18n.t('preview.step.webSearchResults'),
       content: formattedContent,
       toolName: 'WebSearch',
       error: activity.error,
@@ -399,7 +399,7 @@ export function extractOverlayData(activity: ActivityItem): OverlayData | null {
     return {
       type: 'document',
       content: sections.join('\n\n'),
-      filePath: 'LLM Query',
+      filePath: i18n.t('preview.step.llmQuery'),
       toolName: 'call_llm',
       error: activity.error,
     }
@@ -427,7 +427,7 @@ export function extractOverlayData(activity: ActivityItem): OverlayData | null {
         type: 'json',
         data: parsed,
         rawContent: trimmedContent,
-        title: activity.displayName || activity.toolName || 'JSON Result',
+        title: activity.displayName || activity.toolName || i18n.t('preview.step.jsonResult'),
         error: activity.error,
       }
     } catch {
@@ -641,24 +641,24 @@ export function extractOverlayCards(activity: ActivityItem): OverlayCard[] {
       inputJson = JSON.stringify(input, null, 2)
       cards.push({
         id: 'input',
-        label: 'Input',
+        label: i18n.t('preview.step.input'),
         commandPreview,
         data: {
           type: 'json',
           data: input,
           rawContent: inputJson,
-          title: `${activity.displayName || activity.toolName || 'Tool'} Input`,
+          title: `${activity.displayName || activity.toolName || i18n.t('preview.step.tool')} Input`,
         },
       })
     } catch {
       cards.push({
         id: 'input',
-        label: 'Input',
+        label: i18n.t('preview.step.input'),
         commandPreview,
         data: {
           type: 'generic',
           content: String(input),
-          title: `${activity.displayName || activity.toolName || 'Tool'} Input`,
+          title: i18n.t('preview.step.inputOf', { tool: activity.displayName || activity.toolName || i18n.t('preview.step.tool') }),
         },
       })
     }
@@ -677,20 +677,20 @@ export function extractOverlayCards(activity: ActivityItem): OverlayCard[] {
   const outputData: OverlayData = isInputMirrorFallback
     ? {
         type: 'generic',
-        content: 'No output captured for this tool call.',
-        title: `${activity.displayName || activity.toolName || 'Tool'} Output`,
+        content: i18n.t('preview.step.noOutputCapturedForThisTool'),
+        title: i18n.t('preview.step.outputOf', { tool: activity.displayName || activity.toolName || i18n.t('preview.step.tool') }),
         error: activity.error,
       }
     : (output || {
       type: 'generic',
-      content: rawContent || 'No output captured for this tool call.',
-      title: `${activity.displayName || activity.toolName || 'Tool'} Output`,
+      content: rawContent || i18n.t('preview.step.noOutputCapturedForThisTool'),
+      title: i18n.t('preview.step.outputOf', { tool: activity.displayName || activity.toolName || i18n.t('preview.step.tool') }),
       error: activity.error,
     })
 
   cards.push({
     id: 'output',
-    label: 'Output',
+    label: i18n.t('preview.step.output'),
     data: outputData,
   })
 
@@ -698,10 +698,10 @@ export function extractOverlayCards(activity: ActivityItem): OverlayCard[] {
   if (cards.length === 0) {
     cards.push({
       id: 'output',
-      label: 'Output',
+      label: i18n.t('preview.step.output'),
       data: {
         type: 'generic',
-        content: 'No output captured for this tool call.',
+        content: i18n.t('preview.step.noOutputCapturedForThisTool'),
         title: activity.displayName || activity.toolName || 'Activity',
         error: activity.error,
       },

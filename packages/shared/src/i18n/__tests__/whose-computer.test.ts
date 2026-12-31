@@ -19,7 +19,9 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   // Only the desktop app shows them: it runs on the computer they speak of
   "allWork.about": "the desktop app's page All work; the web app says allWork.aboutCloud",
   "allWork.side.computer": "the filter of the desktop app's page All work, which the web app does not show",
+  "adminApproval.": "the desktop app asks before it installs a program with an administrator's password",
   "apiSetup.provider.lmStudioDescription": "LM Studio is a program of the person's computer",
+  "appShell.schedulingRequiresYourMachineToBe": "a schedule of the desktop app; the web app shows its _cloudWorkspace text",
   "browser.pageCard.browseTitle": "the system's file dialog",
   "browser.popOutHint": "a window of the desktop app",
   "chat.toCloud.": "the panel of the desktop app that sends a chat, and the card of a chat that came back",

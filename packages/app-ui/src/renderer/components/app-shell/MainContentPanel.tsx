@@ -189,9 +189,9 @@ export function MainContentPanel({
     const count = ids.size
     setSendResourceType(type)
     setSendResourceIds([...ids])
-    setSendResourceLabel(`${count} ${type}${count !== 1 ? 's' : ''}`)
+    setSendResourceLabel(`${count} ${t(`sendResource.what.${type}`, { count })}`)
     setSendDialogOpen(true)
-  }, [])
+  }, [t])
 
   const selectedMetas = useMemo(() => {
     const metas: SessionMeta[] = []
