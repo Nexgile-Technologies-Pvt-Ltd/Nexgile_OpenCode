@@ -11,6 +11,7 @@ import { BadInput } from '../../calls/fill.ts'
 import { type Json, type JsonObject, isObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { isText } from '../common.ts'
+import { isHeldAsNumber } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
 import { treeOf } from '../texts/there.ts'
 import { richFrom } from '../texts/notion.ts'
@@ -122,7 +123,8 @@ export async function heldBy({ from, to, everybody, choices }: Move, raw: Json, 
   }
   switch (to) {
     case 'rich_text': return from === 'title' || words === '' ? null : ((richFrom(treeOf(words), await namedBy(everybody, treeOf(words)))) as Json)
-    case 'number': return /^[+-]?\d+(?:\.\d+)?$/.test(words) && Number.isFinite(Number(words)) ? Number(words) : null
+    // as a text, for no digit of it may be lost on the way
+    case 'number': return isHeldAsNumber(words) ? words : null
     case 'select':
     case 'status': { const one = asChoice(words); return one === null ? null : { name: one } }
     case 'multi_select': {

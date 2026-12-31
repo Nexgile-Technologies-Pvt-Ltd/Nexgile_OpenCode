@@ -493,7 +493,7 @@ actions:
           joinedAt: { type: string, format: date-time, title: Came in at, nullable: true }
           roles: { type: array, title: "Roles, from the highest to the lowest", items: { type: object, properties: { role: { type: string, title: Number of the role }, name: { type: string, title: Name } }, required: [role, name] } }
         required: [person, name, userName, isBot, roles]
-    personal: { name: name, userName: name }
+    personal: { name: name, userName: user_name }
     code: list-members
 
   read-member:
@@ -521,7 +521,7 @@ actions:
         joinedAt: { type: string, format: date-time, title: Came in at, nullable: true }
         roles: { type: array, title: "Roles, from the highest to the lowest", items: { type: object, properties: { role: { type: string, title: Number of the role }, name: { type: string, title: Name } }, required: [role, name] } }
       required: [person, name, userName, isBot, roles]
-    personal: { name: name, userName: name }
+    personal: { name: name, userName: user_name }
     code: read-member
 
   give-role:

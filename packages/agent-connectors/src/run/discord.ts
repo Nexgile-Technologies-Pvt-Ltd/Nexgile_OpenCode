@@ -133,7 +133,7 @@ const sent: AppFunction = async ({ input, run, ask }) => {
 const oneMessage = ({ input, run }: Pick<PrepareParts, 'input' | 'run'>): JsonObject => ({ text: textOf(input), channel: channelIn(input), nonce: nonceOf(run), ...(isText(input.answerTo) && { reply: { message_id: messageIn(input.answerTo) } }) })
 const oneSent: AppFunction = async ({ input, run, ask }) => {
   const one = foundIn(await ours(ask, run, channelIn(input)), nonceOf(run), hasText(textOf(input)))
-  return { found: one === undefined ? [] : [as<Json>(one)] }
+  return { found: one === undefined ? [] : [one as unknown as Json] }
 }
 
 // ── Files ───────────────────────────────────────────────────────────────────────

@@ -391,7 +391,7 @@ export function createTelegram(around: Around): AppService {
     const chat = chatOf(args.chat_id)
     const given = args[field]
     if (given === undefined || given === '') throw bad(`there is no ${field} in the request`)
-    const caption = textOf(args.caption, args.parse_mode, 1024, 'message caption is too long')
+    const caption = textOf(args.caption, args.parse_mode, 1024, 'message caption is too long', args.caption_entities)
     let file: TgFile
     if (typeof given === 'string') {
       const known = files.get(given)

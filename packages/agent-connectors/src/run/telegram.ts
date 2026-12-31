@@ -10,7 +10,7 @@ import { numberIn } from '../messages/index.ts'
 import { isText } from './common.ts'
 import { wholeOf } from './files.ts'
 import type { AppFile, AppFunction, AppFunctions, AppPrepares, FunctionParts, PrepareParts } from './index.ts'
-import { sizeOfPicture } from './pictures.ts'
+import { isPicture, sizeOfPicture } from './pictures.ts'
 import { entitiesIn, inMessages, type Shown, telegramOf } from './texts/telegram.ts'
 
 type Ask = FunctionParts['ask']
@@ -56,7 +56,7 @@ const send: AppFunction = async ({ input, ask }) => {
   for (const part of shown.text.length <= LONGEST ? [shown] : inMessages(shown, LONGEST)) {
     // without "parse_mode" no sign of the text makes a link or a tag
     const body = { chat_id: '${input.chat}', text: '${input.text}', entities: '${input.entities}', link_preview_options: { is_disabled: true }, ...ASIDE }
-    const { value } = await ask({ method: 'POST', path: '/sendMessage', body }, { chat, text: part.text, entities: entitiesIn(part), ...more })
+    const { value } = await ask({ method: 'POST', path: '/sendMessage', body }, { chat, text: part.text, ...entitiesIn(part), ...more })
     all.push(resultOf<Message>(value))
   }
   return { ...sentAs(all[0]!), ...(all.length > 1 && { messages: all.map(({ message_id: id }) => String(id)) }) }
@@ -76,7 +76,9 @@ function fileIs(file: AppFile, most: number): void {
 async function pictureIs(file: AppFile): Promise<void> {
   if (!PICTURES.includes(file.type)) throw new BadInput(`"${file.name}" is no JPG, PNG or WebP picture. "send-file" sends any file.`)
   fileIs(file, MOST_PICTURE)
-  const size = sizeOfPicture(await wholeOf(file, MOST_PICTURE))
+  const bytes = await wholeOf(file, MOST_PICTURE)
+  if (!isPicture(bytes)) throw new BadInput(`"${file.name}" says that it is a picture, and it is none. "send-file" sends any file.`)
+  const size = sizeOfPicture(bytes)
   if (size === null) return
   const { width, height } = size
   if (width + height > MOST_AROUND) throw new BadInput(`"${file.name}" is ${width} by ${height}. In Telegram, the width and the height of a picture are at most ${signs(MOST_AROUND)} together. "send-file" sends it as it is.`)
@@ -152,7 +154,7 @@ const choices: AppFunction = async ({ input, ask }) => {
   const { url } = resultOf<{ url?: string }>((await ask({ method: 'GET', path: '/getWebhookInfo' })).value)
   if (isText(url)) throw new BadInput(TAKEN)
   const body = { chat_id: '${input.chat}', text: '${input.text}', entities: '${input.entities}', link_preview_options: { is_disabled: true }, reply_markup: '${input.buttons}', ...ASIDE }
-  return sentAs(resultOf<Message>((await ask({ method: 'POST', path: '/sendMessage', body }, { chat, text: shown.text, entities: entitiesIn(shown), buttons, ...more })).value))
+  return sentAs(resultOf<Message>((await ask({ method: 'POST', path: '/sendMessage', body }, { chat, text: shown.text, ...entitiesIn(shown), buttons, ...more })).value))
 }
 
 // ── What people answered ────────────────────────────────────────────────────────
@@ -181,7 +183,7 @@ async function heard(ask: Ask): Promise<Update[]> {
   return [...first, ...(await page(String(-PAGE))).filter(({ update_id: id }) => !seen.has(id))]
 }
 
-const readPoll: AppFunction = async ({ input, ask }) => {
+const readPoll: AppFunction = async ({ input, ask }): Promise<JsonObject> => {
   const id = numberIn(input.poll, /^\d{1,25}$/, 'The poll is not named by its number. "send-poll" gives it as "poll".')
   const all = await heard(ask)
   const last = all.findLast((one) => one.poll?.id === id)?.poll
@@ -225,8 +227,7 @@ async function once(ask: Ask, request: Parameters<Ask>[0], values: JsonObject, i
 const change: AppFunction = async ({ input, ask }) => {
   const [chat, message] = [chatIn(input.chat), messageIn(input.message)]
   const shown = shortOf(input, LONGEST, 'A message that is changed')
-  const buttons = Array.isArray(input.choices) ? buttonsOf(input.choices as unknown as Choice[]) : undefined
-  const values = { chat, message, text: shown.text, entities: entitiesIn(shown), buttons }
+  const values = { chat, message, text: shown.text, ...entitiesIn(shown), ...(Array.isArray(input.choices) && { buttons: buttonsOf(input.choices as unknown as Choice[]) }) }
   const at = { chat_id: '${input.chat}', message_id: '${input.message}', reply_markup: '${input.buttons}' }
   const words = { method: 'POST', path: '/editMessageText', body: { ...at, text: '${input.text}', entities: '${input.entities}', link_preview_options: { is_disabled: true } } } as const
   const { status, value } = await ask(words, values, { takes: [400], mayRepeat: true })
@@ -243,8 +244,12 @@ const remove: AppFunction = async ({ input, known, writeDown, ask }) => {
   const [chat, message] = [chatIn(input.chat), messageIn(input.message)]
   if (!known) await writeDown({ begun: true })
   const request = { method: 'POST', path: '/deleteMessage', body: { chat_id: '${input.chat}', message_id: '${input.message}' } } as const
+  const { status, value } = await ask(request, { chat, message }, { takes: [400], mayRepeat: true })
   // only when it was asked for before, "not there" is what we want
-  await once(ask, request, { chat, message }, known ? /not found/i : /^$/)
+  if (status !== 400 || (known && /not found/i.test(said(value)))) return {}
+  // "A message can only be deleted if it was sent less than 48 hours ago", https://core.telegram.org/bots/api#deletemessage
+  if (/can't be deleted/i.test(said(value))) throw new BadInput('Telegram does not delete this message. It deletes the messages of the last 48 hours, and those of others only when the bot is an administrator of the group.')
+  await ask(request, { chat, message }, { mayRepeat: true })
   return {}
 }
 
@@ -303,7 +308,7 @@ const invitation: AppFunction = async ({ input, now, ask }) => {
   if (input.isAsked === true && input.most !== undefined) throw new BadInput('Telegram takes either "most" or "isAsked": when an administrator lets each person in, nobody counts them.')
   const end = endOf(input.endsAt, now(), 60, YEAR_S, 'An invitation ends in a minute at the earliest and in a year at the latest.')
   const body = { chat_id: '${input.chat}', name: '${input.name}', expire_date: '${input.end}', member_limit: '${input.most}', creates_join_request: '${input.isAsked}' }
-  const made = resultOf<{ invite_link: string; name?: string; expire_date?: number; member_limit?: number }>((await ask({ method: 'POST', path: '/createChatInviteLink', body }, { ...input, chat, end })).value)
+  const made = resultOf<{ invite_link: string; name?: string; expire_date?: number; member_limit?: number }>((await ask({ method: 'POST', path: '/createChatInviteLink', body }, { ...input, chat, ...(end !== undefined && { end }) })).value)
   return { link: made.invite_link, chat, endsAt: made.expire_date === undefined ? null : new Date(made.expire_date * 1000).toISOString(), most: made.member_limit ?? null }
 }
 const invitationEnded: AppFunction = async ({ input, ask }) => {

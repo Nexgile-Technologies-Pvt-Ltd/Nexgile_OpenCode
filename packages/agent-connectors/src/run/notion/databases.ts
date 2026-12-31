@@ -13,7 +13,7 @@ import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { asOptions, checkColumn, choicesFor, choicesIn, type ColumnParts, columnAt, columnsIn, configOf, described, FILLED, heldBy, type Kind, kindOf, KINDS, nameIn, optionsThere, type Wanted } from './columns.ts'
 import {
-  type Asks, asTitle, beforeIn, checkChoices, checkedMore, databaseIn, databaseOf, Everybody, foundBy, get, hasChoice, idOf, idsIn, inDatabase, isAs, isLike, isNothing, linked, list, maybe, named, newOnes, numberIn, one, ourselves, pageIn, pagesOf, partOf, patch, peopleBy, post,
+  type Asks, asTitle, beforeIn, checkChoices, checkedMore, databaseIn, databaseOf, Everybody, get, hasChoice, idOf, idsIn, inDatabase, isAs, isLike, isNothing, linked, list, named, newOnes, numberIn, one, ourselves, pageIn, pagesOf, partOf, peopleBy, post,
   propertiesFor, propOf, rowsOf, sinceAttempt, sourceAt, msOf, titleIn, titleOf, valueOf, wholeOf,
 } from './shared.ts'
 
@@ -189,7 +189,7 @@ async function putBack(parts: ColumnParts, source: JsonObject, prop: JsonObject,
     // in a later try, whatever stands there is by somebody else, or by us
     if (type === 'checkbox' ? now === asked : isAgain ? !isNothing(now) : isSameAs(type, now, asked)) continue
     if (written++ === AT_ONCE) return true
-    await parts.ask({ method: 'PATCH', path: '/pages/{page}', body: '${input.data}' }, { page, data: { properties: { [id]: { [type]: asked } } } }, { mayRepeat: true })
+    await parts.ask({ method: 'PATCH', path: '/pages/{page}', body: '${input.data}' }, { page, data: { properties: { [id]: { [type]: type === 'number' ? Number(asked) : asked } } } }, { mayRepeat: true })
   }
   return false
 }

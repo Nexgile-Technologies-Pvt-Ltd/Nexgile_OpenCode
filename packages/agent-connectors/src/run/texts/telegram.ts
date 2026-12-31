@@ -3,7 +3,7 @@
  * so no "*", "<" or "_" of a case can break a message. https://core.telegram.org/bots/api#messageentity
  */
 import { type Block, type Inline, joined, type Look, partText, treeOf } from '@nexgile/agent-spec/text-tree'
-import type { Json } from '../../json.ts'
+import type { Json, JsonObject } from '../../json.ts'
 import { type Piece, piecesOf } from './cut.ts'
 
 /** Counted in units of UTF-16, as JavaScript does. */
@@ -28,8 +28,8 @@ class Writer {
   }
 
   inlines(inside: readonly Inline[], isBold = false): void {
-    for (const piece of joined(inside)) {
-      if (piece.kind === 'text') this.words(isBold && !piece.code ? { ...piece, strong: true } : piece)
+    for (const piece of joined(isBold ? inside.map((one) => (one.kind === 'text' && !one.code ? { ...one, strong: true } : one)) : inside)) {
+      if (piece.kind === 'text') this.words(piece)
       else this.text += piece.kind === 'break' ? '\n' : piece.kind === 'mention' ? `@${piece.name}` : partText(piece)
     }
   }
@@ -121,4 +121,4 @@ function partOf({ text, entities }: Shown, { from, to }: Piece): Shown {
 export const inMessages = (shown: Shown, most: number): Shown[] => piecesOf(shown.text, most).map((piece) => partOf(shown, piece))
 
 /** As the field of a request. Undefined: the text has no look, and the field stays away. */
-export const entitiesIn = ({ entities }: Shown): Json | undefined => (entities.length === 0 ? undefined : (entities as unknown as Json))
+export const entitiesIn = ({ entities }: Shown): JsonObject => (entities.length === 0 ? {} : { entities: entities as unknown as Json })

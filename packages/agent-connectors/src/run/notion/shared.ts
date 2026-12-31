@@ -6,12 +6,11 @@ import { inlineOf, partOf as markOf, plainOf, type Block } from '@nexgile/agent-
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { type ChoicesOf, eachOnce, withinOne } from '../choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText } from '../common.ts'
-import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from '../fields.ts'
-import type { AppFunction, AskedAnswer, AskHow, FieldReader, FunctionParts } from '../index.ts'
+import { type FieldType, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
+import type { AskedAnswer, AskHow, FieldReader, FunctionParts } from '../index.ts'
 import { fileNameIn, inlineFrom, type NotionThere, plainFrom, readNotion, richFrom, whoIn, withoutSignature, writeNotion } from '../texts/notion.ts'
-import { losesNothing, markdownOf, treeOf } from '../texts/there.ts'
+import { markdownOf, treeOf } from '../texts/there.ts'
 
 export type Asks = Pick<FunctionParts, 'ask'>
 
@@ -216,7 +215,7 @@ export function kindFrom(source: JsonObject): RecordKind {
   })
   return { kind: idOf(source), title: titleOf(source), called: String(props.find(({ type }) => type === 'title')?.name ?? 'title'), fields }
 }
-const DATABASES = { filter: { property: 'object', value: 'data_source' } } as const
+export const DATABASES = { filter: { property: 'object', value: 'data_source' } } as const
 /** Notion takes a number with and without dashes. */
 const bare = (id: string): string => id.replaceAll('-', '')
 /** Every database has fields of its own, so each is a kind of record. */
