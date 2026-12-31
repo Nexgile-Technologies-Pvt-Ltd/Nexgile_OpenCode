@@ -29,7 +29,7 @@ Press **Take over what is ticked**. It is written into our own files: for you, o
 - **Your old files stay as they are.** The other tool goes on working.
 - **Doing it again makes no doubles.** If a file changes there later, only that one is offered again. If you changed our copy, it stays yours.
 - **What exists here is kept.** A command with the same name is not ticked. A tick puts the other one beside yours.
-- **What works here keeps its name.** A command that this app reads where it is, such as one in `.claude/commands`, stays as it is. Another tool's command of the same name gets the tool behind its name: `/bake-gemini`. So does a command that has the name of one of our own, such as `/review`.
+- **What works here keeps its name.** A command, a skill or a source that this app reads where it is, such as a command in `.claude/commands` or a source in `.mcp.json`, stays as it is and stays switched on. Another tool's command of the same name gets the tool behind its name: `/bake-gemini`. So does a command with the name of one of ours, such as `/review`.
 - What belongs to the repository is in its folder `.nexgile`. Commit it, and everybody who has the repository has it.
 
 ## What you have to look at

@@ -651,8 +651,10 @@ class Place {
 
   /** The other tools' commands of this repository that this app lists as they are (`slash-commands/commands.ts` says which: a name that can be typed, and the first one of that name) */
   private readonly commandsHere = new Set<string>();
+  /** Name of a server → the file of this repository that this app takes it from (`mcp-config/project-files.ts`: the first one of that name) */
+  private readonly serversHere = new Map<string, string>();
 
-  /** Names of commands and skills that work here as they are, before anything of another tool asks for one */
+  /** Names of commands, skills and servers that work here as they are, before anything of another tool asks for one */
   private claimInPlace(): void {
     const names = new Set(this.isHome ? [] : this.files.walk('.nexgile/commands').files.filter(file => file.endsWith('.md')).map(file => basename(file, '.md').toLowerCase()));
     for (const source of this.isHome ? [] : PROJECT_SOURCES.commands.filter(row => row.isHere)) {
@@ -667,6 +669,21 @@ class Place {
         names.add(name.toLowerCase());
         this.commandsHere.add(path);
         try { this.look.claim({ kind: 'file', path: join(this.look.folder(this.scope), FOLDERS.command, `${name}.md`), text: convertCommand(source.tool, read.text).text }, this.shown(path)); } catch { /* an empty one */ }
+      }
+    }
+    const ownFile = join(this.look.folder(this.scope), 'mcp.json');
+    for (const { tool, path, format } of this.isHome ? [] : PROJECT_SOURCES.mcp.filter(row => row.isHere)) {
+      const read = this.files.kind(path) === 'file' ? this.files.text(path) : null;
+      if (!read || !('text' in read)) continue;
+      let data: unknown;
+      try { data = JSON.parse(stripJsonComments(read.text)); } catch { continue; }
+      for (const [name, value] of isRecord(data) ? Object.entries(serversIn(format, data)) : []) {
+        const source = convertSource(tool, name, value);
+        if (!source.entry || this.serversHere.has(source.name)) continue;
+        const plan: Plan = { kind: 'source', path: ownFile, name: source.short!, entry: source.entry, secrets: source.secrets };
+        if (this.look.current(plan) !== null) continue;
+        this.serversHere.set(source.name, path);
+        this.look.claim(plan, this.shown(path));
       }
     }
     for (const folder of this.isUsedHere ? READ_IN_PLACE_AT_HOME.skills : []) {
@@ -698,7 +715,7 @@ class Place {
   private server(tool: SetupTool, path: string, name: string, value: unknown, isHere = false): void {
     const source = convertSource(tool, name, value);
     const found: Found = { tool, kind: 'source', name: source.name || '-', path, part: name, text: source.text, notes: source.notes, ...(source.rights ? { rights: source.rights } : {}) };
-    if (isHere) { const { rights: _rights, ...here } = found; return this.look.name(this.scope, { ...here, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path)); }
+    if (isHere && this.serversHere.get(source.name) === path) { const { rights: _rights, ...here } = found; return this.look.name(this.scope, { ...here, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path)); }
     if (!source.entry) return this.look.name(this.scope, found, 'cannot', this.shown(path));
     const file = join(this.look.folder(this.scope), 'mcp.json');
     this.look.plan(this.scope, { ...found, isOff: true, ...(source.secrets.length ? { secrets: source.secrets } : {}) }, this.shown(path), target => ({ kind: 'source', path: file, name: target, entry: source.entry!, secrets: source.secrets }), source.short!);

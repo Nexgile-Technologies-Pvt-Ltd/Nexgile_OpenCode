@@ -9,6 +9,7 @@ import { parseHooksJsonDocument, parseHooksJsonText, type HooksJsonFileResult, t
 import { stripJsonComments } from '../../keybindings/format.ts';
 import { loadKeybindingsState } from '../../keybindings/storage.ts';
 import { parseMcpConfig } from '../../mcp-config/parse.ts';
+import { readProjectMcpState } from '../../mcp-config/project-files.ts';
 import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/marketplace.ts';
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
 import { checkSkillFileContent } from '../../skills/problems.ts';
@@ -358,6 +359,26 @@ describe('corner cases', () => {
     expect(keys('cannot')).toEqual(['tooBig', 'tooBig', 'tooManyCommands', 'tooManyCommands']);
     await taking(context);
     expect(discoverCommandFiles({ projectRoot: shop, projectTrusted: true, globalDir: join(shop, 'none') }).filter(file => !file.unused)).toHaveLength(500);
+    expect(ticked(look(context).items)).toEqual([]);
+  });
+
+  test('a source that works here as it is stays switched on: another tool\'s entry of that name does not stand before it', async () => {
+    const remote = (url: string) => ({ mcpServers: { tickets: { url } } });
+    const { context, shop } = computer({ repository: {
+      '.mcp.json': JSON.stringify(remote('https://tickets.example.com/mcp')),
+      '.cursor/mcp.json': JSON.stringify({ mcpServers: { ...remote('https://other.example.com/mcp').mcpServers, own: { command: 'bun', args: ['own.ts'] } } }),
+      'opencode.json': JSON.stringify({ mcp: { tickets: { type: 'remote', url: 'https://tickets.example.com/mcp' }, own: { type: 'local', command: ['bun', 'another.ts'] } } }),
+    } });
+    const lines = (): string[] => look(context).items.map(item => `${item.from} ${item.name}: ${item.state}${item.notes.filter(note => note.key === 'worksHere' || note.key === 'sameAs').map(note => ` ${note.key}`).join('')}`).sort();
+    const { items } = look(context);
+    expect(lines()).toEqual([
+      '.cursor/mcp.json own: here worksHere', '.cursor/mcp.json tickets: new',
+      '.mcp.json tickets: here worksHere', 'opencode.json own: new', 'opencode.json tickets: same sameAs',
+    ]);
+    await taking(context, items);
+    expect(Object.keys((JSON.parse(readFileSync(join(shop, '.nexgile', 'mcp.json'), 'utf-8')) as { mcpServers: object }).mcpServers).sort()).toEqual(['own-opencode', 'tickets-cursor']);
+    // The app takes both from the files that had them
+    expect(readProjectMcpState(shop).servers.filter(server => server.readOnly).map(server => `${server.name} ${server.file}`).sort()).toEqual(['own .cursor/mcp.json', 'tickets .mcp.json']);
     expect(ticked(look(context).items)).toEqual([]);
   });
 
