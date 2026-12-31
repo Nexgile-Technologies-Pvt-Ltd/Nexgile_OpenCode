@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, CircleSlash, History, LoaderCircle, Package, Pin, X, type LucideIcon } from 'lucide-react'
 import { isActiveBuild, type EnvironmentBuildDetails, type EnvironmentBuildView, type EnvironmentReading, type EnvironmentView } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { zoneName } from '../../format'
 import { sizeOptions } from '../../cloud/agents/workspace-settings'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
@@ -64,7 +65,7 @@ export function EnvironmentBuild({ environment, version, mayManage, supported, o
     if (busy || !pressed.current) return
     const { button, next } = pressed.current
     pressed.current = null
-    if (document.activeElement !== null && document.activeElement !== document.body) return
+    if (!isFocusLost()) return
     const to = button?.isConnected ? button : card.current?.querySelector(next)
     if (to instanceof HTMLElement) to.focus()
   }, [busy])
