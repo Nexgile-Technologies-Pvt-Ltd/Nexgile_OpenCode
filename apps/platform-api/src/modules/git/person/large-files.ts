@@ -30,11 +30,10 @@ const WAYS = { upload: 'PUT', download: 'GET', verify: 'POST' } as const
 /** `<server>/<owner>/<name>.git/info/lfs`: Git LFS puts the `.git` there, also where the server's own addresses have none. */
 const lfsUrlOf = (repository: PersonRepository): string => gitUrlOf(repository).replace(/(?:\.git)?$/, '.git')
 
+/** An address as the runners of the deployment reach it: the local stack's own are others in a container. */
+const reachable = (deps: AppDeps, url: string): string => deps.runners.provider?.reachableFromRunner(url) ?? url
 /** Where the runners of the deployment find this service. */
-export const reachedAt = (deps: AppDeps): string => {
-  const base = personPushBase(deps.config)
-  return deps.runners.provider?.reachableFromRunner(base) ?? base
-}
+export const reachedAt = (deps: AppDeps): string => reachable(deps, personPushBase(deps.config))
 
 export interface LfsRequest {
   method: string
@@ -97,7 +96,10 @@ async function withOurAddresses(job: Job, userId: string | null, text: string, o
       const { header = {} } = action
       const key = Object.keys(header).find((k) => k.toLowerCase() === 'authorization')
       const hasOurs = key !== undefined && own.secrets.some((secret) => String(header[key]).includes(secret))
-      if (!hasOurs && (key !== undefined || href?.origin !== server.origin)) continue
+      if (!hasOurs && (key !== undefined || href?.origin !== server.origin)) {
+        action.href = reachable(deps, action.href)
+        continue
+      }
       // our access is for this server alone
       if (!href || href.origin !== server.origin || href.username || href.password || typeof object.oid !== 'string' || !/^[0-9a-f]{64}$/.test(object.oid)) throw new HostAway('The Git server wants its access at another address.')
       const { token, expiresAt } = await signAccess(deps.keys, deps.config.publicUrl, 'file', { orgId: who.orgId, workspaceId: who.workspaceId, repositoryId: repository.id, userId, at: href.href, way }, deps.now())

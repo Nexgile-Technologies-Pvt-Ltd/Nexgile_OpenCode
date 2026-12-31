@@ -113,7 +113,9 @@ before the agent's first command. While the feature is off, or the organisation 
   answer, the choice that it said last holds, also after a restart of the runner (`person-git-choice.json` in its config folder, which names nobody). Where the
   person's name is required, nothing is committed for somebody about whom the platform could not be asked.
 - **What waits for an account** says so to the agent, and the chat shows the person a card that leads to their Git accounts. The runner looks every 15 seconds
-  whether the account is there, for an hour, and the chat then goes on by itself.
+  whether the account is there, for an hour, and the chat then goes on by itself. When the Git server itself refuses a push, Git hears it from the platform;
+  the runner looks at the account three seconds after a push began and when its turn ends, so the card is there then as well.
+- **When the answer about a new pull request is lost**, nobody knows whether it was opened. The agent hears that, and to look for one of the branch first.
 
 ### A schedule, an event and a service token
 

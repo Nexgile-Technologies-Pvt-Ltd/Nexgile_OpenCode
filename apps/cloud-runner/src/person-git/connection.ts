@@ -29,6 +29,8 @@ export const CHOICE_FILE = 'person-git-choice.json'
 const MARGIN_MS = 60_000
 
 export const PLATFORM_AWAY = 'Nexgile does not answer just now, so nothing was done in the name of a person. Try again in a minute.'
+/** The platform, or the Git server behind it, may have opened it before the answer was lost. */
+export const PULL_UNKNOWN = 'The answer was lost, so the pull request may be open already. Look for one of this branch first, and open it again only if there is none.'
 
 /** A no in words for whoever reads the output of the command; `isAccount`: the person links their account to change it. */
 export class PersonGitRefusal extends Error {
@@ -99,8 +101,8 @@ export function createPersonGitConnection({ api, pullApi, token, now = Date.now,
     return have && !isOld(have) ? have : newest?.answer ?? null
   }
 
-  const inWords = (error: unknown): PersonGitRefusal => {
-    if (!(error instanceof PlatformApiError) || error.status === null || error.status >= 500) return new PersonGitRefusal(PLATFORM_AWAY)
+  const inWords = (error: unknown, away = PLATFORM_AWAY): PersonGitRefusal => {
+    if (!(error instanceof PlatformApiError) || error.status === null || error.status >= 500) return new PersonGitRefusal(away)
     if (error.status === 429) return new PersonGitRefusal('This workspace did this too often in the last hour. Try again later.')
     return new PersonGitRefusal(error.said ?? 'Nothing is done in the name of this person here now.', error.code === 'account_needed')
   }
@@ -164,7 +166,7 @@ export function createPersonGitConnection({ api, pullApi, token, now = Date.now,
       try {
         return await pullApi.call({ method: 'POST', route: `${PERSON_GIT_ROUTE}/pull`, token: token(), body: pull, schema: RunnerPersonPull })
       } catch (error) {
-        throw inWords(error)
+        throw inWords(error, PULL_UNKNOWN)
       }
     },
   }

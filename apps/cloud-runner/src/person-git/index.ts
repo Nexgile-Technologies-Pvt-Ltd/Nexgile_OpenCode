@@ -39,6 +39,8 @@ import { branchOf, startGitHubApiSocket, type GitHubApiSocket, type PullToOpen }
 /** What a turn started may still push this long after it. */
 export const GRACE_MS = 2 * 60_000
 export const LOOK_MS = 15_000
+/** Git asks the platform for the branches first: by then a server that took the access back has said so. */
+export const PUSH_LOOK_MS = 3_000
 /** Nobody links an account hours later without writing again, which asks anew. */
 export const LOOK_FOR_MS = 60 * 60_000
 /** The folders that were used longest ago go first; the next turn, shell or button makes them again. */
@@ -74,6 +76,7 @@ export interface PersonGitOptions {
   emit: (events: RunnerEventEntry[]) => void
   now?: () => number
   lookMs?: number
+  pushLookMs?: number
 }
 
 export interface PersonGitSessions extends PersonGitHost {
@@ -141,6 +144,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     if (opened.size > OPENED_KEPT) opened.delete(opened.keys().next().value!)
   }
   let looking: ReturnType<typeof setInterval> | undefined
+  /** Pushes of a session's turn in the person's name: a server that refuses one tells only Git, through the platform. */
+  const pushes = new Map<string, { id: string; who: Who; server: string; timer: ReturnType<typeof setTimeout> }>()
   /** What the organisation chose, as last heard. */
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'> = { identity: 'bot', required: false }
   let servers: readonly RunnerPersonGitServer[] = []
@@ -271,6 +276,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         if (acting.as === 'bot') return refused('Our bot pushes this straight to the Git server now. Push again.')
         try {
           const access = await connection.push(acting.personId, repositoryId)
+          pushBegins(id, worker, nameOf(server))
           return { username: access.username, password: access.token }
         } catch (error) {
           return refused(await wordsOf(id, worker, server, error))
@@ -306,6 +312,36 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       void refresh(id).catch(() => undefined)
     }
     return error.message
+  }
+
+  function pushBegins(id: string, who: Who, server: string): void {
+    if (!turns.has(id)) return
+    const key = `${id}\n${server}`
+    clearTimeout(pushes.get(key)?.timer)
+    const timer = setTimeout(() => void lookAfterPush(key), options.pushLookMs ?? PUSH_LOOK_MS)
+    timer.unref?.()
+    pushes.set(key, { id, who, server, timer })
+  }
+
+  /** Soon after a push began, and when its turn ends: the thread asks for the account that the server refused meanwhile. */
+  async function lookAfterPush(key: string): Promise<void> {
+    const push = pushes.get(key)
+    const personId = push && personIdOf(push.who)
+    if (!personId) return
+    connection.forget(personId)
+    const at = await actingAt(push.who, named(push.server)).catch(() => null)
+    if (at?.acting.as !== 'nobody' || (at.acting.why !== 'ended' && at.acting.why !== 'sso')) return
+    if (pushes.get(key) === push) pushes.delete(key)
+    askFor(push.id, push.who, at.server, at.answer.accountsPage, at.acting.why)
+    await refresh(push.id).catch(() => undefined)
+  }
+
+  function pushesEnd(id: string, look: boolean): void {
+    for (const [key, push] of [...pushes]) {
+      if (push.id !== id) continue
+      clearTimeout(push.timer)
+      void (look ? lookAfterPush(key) : Promise.resolve()).finally(() => pushes.get(key) === push && pushes.delete(key))
+    }
   }
 
   function gitHubApiOf(id: string, folder: string, who: () => Who): GitHubApiSocket {
@@ -503,12 +539,14 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       const turn = turns.get(sessionId)
       if (!turn) return
       turn.endedAt = now()
+      pushesEnd(sessionId, true)
       if (isActive()) commits.turnEnded(sessionId, turn.place())
     },
     forget(sessionId) {
       turns.delete(sessionId)
       shells.delete(sessionId)
       commits.forget(sessionId)
+      pushesEnd(sessionId, false)
       for (const [key, { ask }] of [...waiting]) if (ask.sessionId === sessionId) waiting.delete(key)
       void drop(sessionId)
       void drop(shellOf(sessionId))
@@ -557,6 +595,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     stop() {
       clearInterval(looking)
+      for (const { timer } of pushes.values()) clearTimeout(timer)
+      pushes.clear()
       commits.stop()
       for (const id of [...places.keys()]) void drop(id)
     },

@@ -45,6 +45,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
 
   let clock: number
   let isOn: boolean
+  let pushLookMs: number | undefined
   let away: boolean
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'>
   /** What the platform knows of each person at github.com. */
@@ -102,6 +103,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       emit: (events) => { told.push(...events) },
       now: () => clock,
       lookMs: 20,
+      pushLookMs,
     })
     asks = []
     git.onAsk((ask, state) => asks.push([state, ask]))
@@ -169,6 +171,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     restoreLog = setLogWriters({ info: add, warn: add, error: add })
     clock = Date.now()
     isOn = true
+    pushLookMs = undefined
     away = false
     choice = { identity: 'person', required: true }
     accounts = new Map([[OLIVIA, LINKED]])
@@ -293,6 +296,35 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(password).toBeUndefined()
     expect(err).toContain('Link your GitHub account again (Account, Git accounts).')
     expect(asks.map(([state, ask]) => [state, ask.needs])).toEqual([['needed', 'not_linked']])
+  })
+
+  test('the Git server refuses a push that the platform had let go: the thread asks while its turn still runs, or when it ends', async () => {
+    const until = async (count: number) => { for (let i = 0; asks.length < count && i < 100; i++) await Bun.sleep(10) }
+    pushLookMs = 20
+    await restart()
+    await session('s1', person(OLIVIA))
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBeDefined()
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    await Bun.sleep(60)
+    expect(asks).toEqual([])
+    // Git heard it from the platform, and nobody told the runner
+    accounts.set(OLIVIA, { ...LINKED, needs: 'sso' })
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    await until(1)
+    expect(asks.map(([state, ask]) => [state, ask.sessionId, ask.needs])).toEqual([['needed', 's1', 'sso']])
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).err).toContain('sign in through its own provider')
+    accounts.set(OLIVIA, LINKED)
+    await until(2)
+    expect(asks.map(([state]) => state)).toEqual(['needed', 'there'])
+
+    pushLookMs = undefined
+    await restart()
+    await session('s1', person(OLIVIA))
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    accounts.set(OLIVIA, { ...LINKED, needs: 'ended' })
+    git.turnEnded('s1')
+    await until(1)
+    expect(asks.map(([state, ask]) => [state, ask.needs])).toEqual([['needed', 'ended']])
   })
 
   test('where it is not required, somebody without an account has the bot, as before', async () => {
@@ -430,6 +462,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(err).toContain('Try again in a minute')
     // the bot does not step in
     expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(READ)
+    // the answer may have been lost after the pull request was there
+    await expect(git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', { head: 'fix', base: 'main', title: 'T', body: 'B', draft: false })).rejects.toThrow('may be open already')
   })
 
   test('the platform says nothing yet about somebody, or nothing since a restart: nobody\'s where the name is required, never the bot\'s', async () => {

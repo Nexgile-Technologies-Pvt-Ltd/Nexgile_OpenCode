@@ -18,6 +18,7 @@ import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolRe
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -132,6 +133,7 @@ test('an Owner chooses whose name it is, a person links an account and unlinks i
 
   // an Editor reads it in words, and links their own account
   await signInAs(page, 'editor@acme.test', gitPage(org))
+  await unlinkGithub(page)
   await expect(section(page).locator('[data-commit-names-read-only]')).toContainText(names('person'))
   await expect(section(page)).toContainText(names('requiredReadOnly'))
   await expect(section(page).getByRole('radio')).toHaveCount(0)
@@ -177,6 +179,7 @@ test('an Owner chooses whose name it is, a person links an account and unlinks i
   await signInAs(page, 'editor@acme.test', ACCOUNTS)
   await expect(page.getByRole('heading', { level: 2, name: en('web.account.gitAccounts.heading') })).toBeVisible()
   await expect(account(page, org)).toHaveCount(0)
+  await unlinkGithub(page)
 
   // with the switch off the page is as before
   await setFlag(FLAG, '--deny-org', org.slug)
@@ -234,6 +237,7 @@ test('@slow where the name is required a thread asks for the account, goes on by
   const { installed, route, workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard })
   const repo = installed.repositories[0]!.fullName
   await startThreadsWithoutAsking(page, route)
+  await unlinkGithub(page)
   await signedInAtGithub(page, 'acme-owner')
 
   // the Owner chooses it while the workspace runs: it holds from the next turn on
@@ -320,4 +324,5 @@ test('@slow where the name is required a thread asks for the account, goes on by
   await expect.poll(async () => (await fakeGithub.commits(repo, branch))[0]!.sha, { timeout: 120_000 }).not.toBe(pushed!.sha)
   expect((await fakeGithub.commits(repo, branch))[0]!.commit.author).toMatchObject({ name: 'Olivia Owner', email: 'owner@acme.test' })
   await unlink(accounts, org)
+  await unlinkGithub(accounts)
 })
