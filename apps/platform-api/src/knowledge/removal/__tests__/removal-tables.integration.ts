@@ -140,7 +140,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
-    `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs security_repair_findings`,
+    `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
   'numbers of tests, with their titles': `studio_test_numbers`,
