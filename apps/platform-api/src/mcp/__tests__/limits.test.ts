@@ -35,6 +35,12 @@ describe('chargeOf', () => {
   })
 })
 
+test('a write to a thread of Cowork (DOR-3) counts as one, for a sign-in that may write there', () => {
+  const both = [call('start_code_thread'), call('get_code_thread', 2), call('stop_code_thread', 3), call('add_comment', 4)]
+  expect(chargeOf(both, 'c', ['specs:write', 'cowork:read', 'cowork:write'])).toEqual({ calls: 4, writes: 3 })
+  expect(chargeOf(both, 'c', ['cowork:read'])).toEqual({ calls: 4, writes: chargeOf(call('add_comment'), 'c', ['cowork:read']).writes })
+})
+
 describe('chargeGrant', () => {
   test('the 61st write of an hour is refused with the seconds until the window frees one', async () => {
     let now = 1_000_000

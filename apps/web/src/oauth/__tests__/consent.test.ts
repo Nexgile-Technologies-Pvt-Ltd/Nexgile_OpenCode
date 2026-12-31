@@ -1,8 +1,8 @@
 /** HND-06 step 7: what the consent and error pages read from their address, Allow read only, and each refusal's message. */
 import { describe, expect, test } from 'bun:test'
-import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES } from '@nexgile/platform-client'
+import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthScope } from '@nexgile/platform-client'
 import en from '../../../../../packages/shared/src/i18n/locales/en.json'
-import { CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes } from '../consent'
+import { CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups } from '../consent'
 
 const ID = '0193a0a0-0000-7000-8000-000000000001'
 const strings = en as Record<string, string>
@@ -26,6 +26,13 @@ describe('scopes', () => {
     expect(readOnlyScopes(['specs:read', 'specs:write'])).toEqual(['specs:read'])
     expect(readOnlyScopes(['specs:read'])).toBeNull()
     expect(readOnlyScopes(['specs:write'])).toBeNull()
+    expect(readOnlyScopes(['specs:read', 'workspaces:connect', 'skills:write'])).toBeNull()
+    expect(readOnlyScopes(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'])).toEqual(['specs:read'])
+    // DOR-3: threads of Cowork
+    expect(readOnlyScopes(['cowork:read', 'cowork:write'])).toEqual(['cowork:read'])
+    expect(readOnlyScopes(['specs:read', 'specs:write', 'cowork:read', 'cowork:write'])).toEqual(['specs:read', 'cowork:read'])
+    expect(readOnlyScopes(['specs:read', 'cowork:read'])).toBeNull()
+    expect(readOnlyScopes(['cowork:write'])).toBeNull()
   })
 
   test('the list follows the registry order, whatever order the request gave', () => {
@@ -34,6 +41,13 @@ describe('scopes', () => {
       { scope: 'specs:write', granted: false },
     ])
   })
+})
+
+test('what a tool asks for in Cowork stands first, apart from what it asks for in Specs', () => {
+  const ask = (...scopes: OAuthScope[]) => scopeGroups(scopes.map((scope) => ({ scope }))).map(({ area, scopes: s }) => [area, ...s.map((x) => x.scope)])
+  expect(ask('specs:read', 'specs:write', 'cowork:read', 'cowork:write')).toEqual([['cowork', 'cowork:read', 'cowork:write'], ['specs', 'specs:read', 'specs:write']])
+  expect(ask('cowork:read')).toEqual([['cowork', 'cowork:read']])
+  expect(ask('specs:read')).toEqual([['specs', 'specs:read']])
 })
 
 describe('messages', () => {

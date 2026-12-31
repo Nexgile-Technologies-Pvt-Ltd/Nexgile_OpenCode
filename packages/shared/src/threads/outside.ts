@@ -41,6 +41,11 @@ export const OUTSIDE_CHOICE_MAX = 200
 /** Steps of a plan, and the characters of one. */
 export const OUTSIDE_PLAN_MAX_STEPS = 20
 export const OUTSIDE_PLAN_STEP_MAX = 200
+/**
+ * DOR-3: with this header a workspace says to the platform's own MCP server in which thread from outside a call was made (the id of
+ * the thread there), so that threads cannot start one another without end.
+ */
+export const OUTSIDE_THREAD_HEADER = 'x-nexgile-cowork-thread'
 /** Ids of messages a thread remembers having taken. */
 export const OUTSIDE_MESSAGES_KEPT = 200
 
@@ -327,6 +332,8 @@ export interface OutsideThreadChange {
   /** The steps of its plan, for a door that asked for them. */
   plan?: OutsidePlanStep[]
   spentUsd: number
+  /** Its model has no price: what it cost is not known, and its budget does not stop it. */
+  withoutPrice?: true
   /** What it may spend now, when a person approved more. */
   budgetUsd?: number
   at: string
@@ -411,6 +418,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     ...(thread.outside.tellsPlan && thread.outside.plan?.length ? { plan: thread.outside.plan } : {}),
     spentUsd: usd(thread.budget?.spentUsd ?? 0, 4),
+    ...(thread.budget?.withoutPrice ? { withoutPrice: true as const } : {}),
     ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: usd(thread.budget.usd, 2) } : {}),
     at: at.toISOString(),
   }
@@ -418,7 +426,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
 
 /** Two changes with the same key say the same, but for the cost. */
 export function outsideThreadChangeKey(change: OutsideThreadChange): string {
-  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.branch, change.budgetUsd, change.changedNothing, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : [])])
+  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.branch, change.budgetUsd, change.changedNothing, change.withoutPrice, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : [])])
 }
 
 /** The change as an event of at most `max` bytes of JSON: the steps of the plan are cut first, then the report, then the question. */

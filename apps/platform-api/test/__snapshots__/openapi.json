@@ -272668,6 +272668,9 @@
                           "costUsd": {
                             "type": "number"
                           },
+                          "costKnown": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -272730,6 +272733,7 @@
                           "pullRequest",
                           "budgetUsd",
                           "costUsd",
+                          "costKnown",
                           "createdAt",
                           "startedAt",
                           "endedAt",
@@ -273172,6 +273176,9 @@
                     "costUsd": {
                       "type": "number"
                     },
+                    "costKnown": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -273258,6 +273265,7 @@
                     "pullRequest",
                     "budgetUsd",
                     "costUsd",
+                    "costKnown",
                     "createdAt",
                     "startedAt",
                     "endedAt",
@@ -273809,6 +273817,9 @@
                     "costUsd": {
                       "type": "number"
                     },
+                    "costKnown": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -273871,6 +273882,7 @@
                     "pullRequest",
                     "budgetUsd",
                     "costUsd",
+                    "costKnown",
                     "createdAt",
                     "startedAt",
                     "endedAt",
@@ -274606,6 +274618,9 @@
                         "costUsd": {
                           "type": "number"
                         },
+                        "costKnown": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -274668,6 +274683,7 @@
                         "pullRequest",
                         "budgetUsd",
                         "costUsd",
+                        "costKnown",
                         "createdAt",
                         "startedAt",
                         "endedAt",
@@ -275225,6 +275241,9 @@
                         "costUsd": {
                           "type": "number"
                         },
+                        "costKnown": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -275287,6 +275306,7 @@
                         "pullRequest",
                         "budgetUsd",
                         "costUsd",
+                        "costKnown",
                         "createdAt",
                         "startedAt",
                         "endedAt",
@@ -275810,6 +275830,9 @@
                     "costUsd": {
                       "type": "number"
                     },
+                    "costKnown": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -275901,6 +275924,7 @@
                     "pullRequest",
                     "budgetUsd",
                     "costUsd",
+                    "costKnown",
                     "createdAt",
                     "startedAt",
                     "endedAt",
@@ -276360,6 +276384,9 @@
                     "costUsd": {
                       "type": "number"
                     },
+                    "costKnown": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -276425,6 +276452,7 @@
                     "pullRequest",
                     "budgetUsd",
                     "costUsd",
+                    "costKnown",
                     "createdAt",
                     "startedAt",
                     "endedAt",

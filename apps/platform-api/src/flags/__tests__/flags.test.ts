@@ -363,3 +363,27 @@ describe('the places of a connection (SWI-2)', () => {
     }
   })
 })
+
+describe('isOpenForAnybody: what the service names to everybody before it knows who asks (DOR-3)', () => {
+  const KEY = 'cloud.start_outside' as FlagKey
+  const open = async (rules: FlagRules | null, o: Parameters<typeof service>[1] = {}, more: Partial<FlagRulesSource> = {}) => {
+    const { flags } = service({ ...staticFlagSource(new Map(rules ? [[KEY, rules]] : [])), ...more }, o)
+    await flags.refresh()
+    return flags.isOpenForAnybody(KEY)
+  }
+
+  test('yes as soon as one organisation, one person, a share or everybody has it, whoever that is', async () => {
+    for (const rules of [{ enabled: true, allowOrgs: [ACME] }, { enabled: true, allowUsers: [ANA] }, { enabled: true, percent: 1 }, { enabled: true, percent: 100 }] satisfies FlagRules[]) expect([rules, await open(rules)]).toEqual([rules, true])
+  })
+
+  test('no without rules, switched off, in another environment, and when nobody was let in', async () => {
+    for (const rules of [null, { enabled: true }, { enabled: true, percent: 0, allowOrgs: [] }, { enabled: false, percent: 100, allowOrgs: [ACME] }, { enabled: true, environments: ['staging'], percent: 100 }] satisfies Array<FlagRules | null>) expect([rules, await open(rules)]).toEqual([rules, false])
+  })
+
+  test('a switch that is on by default is there until somebody turns it off, and an unknown one is a mistake', async () => {
+    const definitions: FlagDefinition[] = [{ ...flagDefinition(KEY)!, defaultOn: true }]
+    expect([await open(null, { definitions }), await open({ enabled: false }, { definitions })]).toEqual([true, false])
+    const { flags } = service(staticFlagSource())
+    expect(() => flags.isOpenForAnybody('no.such_switch' as FlagKey)).toThrow('Unknown feature flag')
+  })
+})

@@ -2562,6 +2562,9 @@ The base tables:
 - `0728_data_notes.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_notes` on the tenant convention with `guest_limit`: what people know about a database
   that a chat can ask, one sentence about a table or about a word. `state` is `proposed` as long as only an agent said it. A note names its table and does not point to it,
   because a check of the connection writes `data_tables` anew. It goes with its connection. Expand only: a new table.
+- `0729_cowork_thread_levels.sql` (DOR-3, [no chains](threads-from-other-tools.md#the-rules)) adds `cowork_threads.level`, how many threads from outside stand
+  above this one with itself, and `started_in`, the thread in which it was started. `without_price`: its model has no price, so what it cost is not known. Rows from
+  before have level 1 and known costs. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

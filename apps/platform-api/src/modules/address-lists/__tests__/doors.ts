@@ -82,6 +82,7 @@ export const SOCKETS: Record<string, string> = {
 export const DECISIONS: Record<string, string> = {
   'src/authz/authorize.ts': 'the authorizer itself',
   'src/mcp/tools/lookup.ts': 'gives the lists to it',
+  'src/mcp/cowork/access.ts': 'gives the lists to it',
   'src/specs/authz.ts': 'for a person whom the platform asks about, or after the gate of the organisation let the caller in',
   'src/drift/differences/routes.ts': 'what the caller, whom the route let in, may do besides',
   'src/feedback/routes.ts': 'whether the caller, whom the route let in, may do one thing more',

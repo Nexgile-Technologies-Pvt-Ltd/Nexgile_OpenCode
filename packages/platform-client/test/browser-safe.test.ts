@@ -1342,6 +1342,8 @@ describe('browser build', () => {
       // the files for a build server, which one page of Studio shows (OPN-1)
       './build-server': './src/build-server.generated.ts',
       './connect-snippets': './src/connect-snippets.ts',
+      // DOR-3: the tools for threads of Cowork, which only the server reads
+      './cowork-mcp-tools': './src/cowork-mcp-tools.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
       // a newer cloud's answers, read by the web app and the desktop app: it needs zod's types only

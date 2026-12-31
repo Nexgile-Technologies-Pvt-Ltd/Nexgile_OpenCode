@@ -19,6 +19,9 @@
  *    request waits for one of its caller's places (inflight.ts): a grant, token or Ask the agent answer has at most
  *    `MCP_CONCURRENT_REQUESTS_PER_GRANT` requests running on this instance, so that one caller's burst of tool calls
  *    cannot take every connection of the database pool; a request that cannot get a place in time answers 429.
+ *    DOR-3: the tools for threads of Cowork have scopes of their own (`cowork:read`, `cowork:write`; mcp/cowork/access.ts), asked for in the
+ *    same way, and only of somebody who has an organisation in which `cloud.start_outside` is on: for everybody else there are no such tools.
+ *    While `get_code_thread` waits, its caller's place among the requests at once is free for others.
  * 3. An `initialize` keeps its `clientInfo` `{ name, version }` on the grant or token (`last_client_info.mcpClient`);
  *    a `tools/call` reads it back, so the item history and the audit log name the client in a stateless server.
  * 4. A server and a transport for this request only (stateless, JSON answers): any platform-api instance answers any
@@ -29,7 +32,8 @@
  *    `denied` `mcp.tool_called` event.
  */
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import type { Routes } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, type Routes } from '@nexgile/platform-client'
+import { COWORK_MCP_TOOLS, isCoworkMcpToolName, type CoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { SPECS_MCP_PATH, SPECS_MCP_TOOLS, isSpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { coworkCall } from '../cowork/access.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
@@ -42,9 +46,11 @@ import { cut } from '../modules/identity/store.ts'
 import { COWORK_CLIENT_ID } from '../modules/oauth/cowork-client.ts'
 import { issuerOf } from '../modules/oauth/metadata.ts'
 import { toMcpAuthInfo } from '../modules/oauth/verify.ts'
-import { callerKeyOf, clientInfoOf, mcpTokenPrincipal, specsActorOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
+import { callerKeyOf, clientInfoOf, mcpTokenPrincipal, specsActorOf, tokenOrgOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
 import { newCallScope, toolCallRecorder } from './audit.ts'
 import { clientMayCall, SPECS_AGENT_CLIENT_ID } from './client-tools.ts'
+import { organisationsWithThreads, type CoworkCaller } from './cowork/access.ts'
+import { INSIDE_THREAD_HEADER, isOurs, mayRead, mayWrite, namesThreads, SCOPES_TO_WRITE } from './cowork/scopes.ts'
 import { jsonRpcErrorBody } from './errors.ts'
 import { InflightLimiter, InflightRefusal, MCP_INFLIGHT_RETRY_AFTER_SECONDS } from './inflight.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
@@ -95,14 +101,39 @@ export function writeToolsCalled(body: unknown, clientId: string, scopes?: reado
   return out
 }
 
-/** 403 for a write tool called with a token without `specs:write`, with the challenge a client follows to ask for it. */
-export function insufficientScope(publicUrl: string, tools: readonly string[], kind: McpPrincipal['kind'] = 'oauth'): ApiError {
-  const metadata = `${issuerOf(publicUrl)}/.well-known/oauth-protected-resource${SPECS_MCP_PATH}`
-  const fix = kind === 'api_token' ? 'Use an API token that has the specs:write scope.' : 'Sign in again and allow changes.'
-  return new ApiError('forbidden', `${tools.join(', ')} changes things: this needs the specs:write scope. ${fix}`, {
-    headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${WRITE_SCOPES.join(' ')}", resource_metadata="${metadata}"` },
-    details: { requiredScopes: [...WRITE_SCOPES], tools: [...tools] },
+/** The tools for threads of Cowork that `body` calls (DOR-3), of one kind or both. */
+export function coworkToolsCalled(body: unknown, access?: 'read' | 'write'): CoworkMcpToolName[] {
+  return messagesOf(body).flatMap((message) => {
+    const name = calledTool(message)
+    return name && isCoworkMcpToolName(name) && (access === undefined || COWORK_MCP_TOOLS[name].access === access) ? [name] : []
   })
+}
+
+/** The answer 403 with the scopes that a client asks for next: those that it needs, and what it has, so that it loses nothing. */
+function scopesNeeded(publicUrl: string, words: string, needed: readonly string[], held: readonly string[], tools: readonly string[]): ApiError {
+  const metadata = `${issuerOf(publicUrl)}/.well-known/oauth-protected-resource${SPECS_MCP_PATH}`
+  const scopes = [...needed, ...held.filter((scope) => !needed.includes(scope))]
+  return new ApiError('forbidden', words, {
+    headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${scopes.join(' ')}", resource_metadata="${metadata}"` },
+    details: { requiredScopes: scopes, tools: [...tools] },
+  })
+}
+
+/** 403 for a write tool called with a token without `specs:write`, with the challenge a client follows to ask for it. `held`: what the sign-in has. */
+export function insufficientScope(publicUrl: string, tools: readonly string[], kind: McpPrincipal['kind'] = 'oauth', held: readonly string[] = []): ApiError {
+  const fix = kind === 'api_token' ? 'Use an API token that has the specs:write scope.' : 'Sign in again and allow changes.'
+  return scopesNeeded(publicUrl, `${tools.join(', ')} changes things: this needs the specs:write scope. ${fix}`, WRITE_SCOPES, held.filter(isCoworkOAuthScope), tools)
+}
+
+/** DOR-3: the same for a tool for threads of Cowork. An API token has these rights under the names of the API for threads. */
+export function insufficientCoworkScope(publicUrl: string, tools: readonly CoworkMcpToolName[], principal: Pick<McpPrincipal, 'kind' | 'scopes'>): ApiError {
+  const writes = tools.some((name) => COWORK_MCP_TOOLS[name].access === 'write')
+  const what = `${tools.join(', ')} ${writes ? "starts or changes threads in the person's Cowork" : "reads the person's workspaces and threads in Cowork"}`
+  if (principal.kind === 'api_token') {
+    const needed = writes ? ['threads:read', 'threads:write'] : ['threads:read']
+    return scopesNeeded(publicUrl, `${what}: this needs the ${needed.at(-1)} scope. Use an API token that has it.`, needed, [], tools)
+  }
+  return scopesNeeded(publicUrl, `${what}: this needs the ${writes ? 'cowork:write' : 'cowork:read'} scope. Sign in again and allow it.`, writes ? SCOPES_TO_WRITE : ['cowork:read'], principal.scopes, tools)
 }
 
 /** The request headers the transport reads (the body was read already, so its length goes). */
@@ -195,20 +226,27 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
         : caller
     const limitTurn = agentTurn ?? (testTurn ? testTurnKeyOf(testTurn) : programTurn ? programTurnKeyOf(programTurn) : studioTurn ? studioTurnKeyOf(studioTurn) : null)
     const limitKey = limitKeyOf(principal, limitTurn, cowork?.workspaceId)
-    const release = await admit(ctx, limitKey, principal)
+    let release = await admit(ctx, limitKey, principal)
     try {
-      const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
-      if (writes.length > 0 && !principal.scopes.includes('specs:write')) {
-        ctx.log.info('MCP write tool refused: the token has no specs:write', { event: 'mcp_insufficient_scope', tool: writes[0], ...callerLogFields(principal) })
+      /** Refuses the calls of `tools`, each on the record as one of them. */
+      const refuseForScope = async (tools: readonly string[], answer: ApiError): Promise<never> => {
+        ctx.log.info('MCP tool refused: the token does not have its scope', { event: 'mcp_insufficient_scope', tool: tools[0], ...callerLogFields(principal) })
         const record = toolCallRecorder(deps, metrics, { principal, client: null, meta, log: ctx.log })
         for (const message of messagesOf(body)) {
           const tool = calledTool(message)
-          if (tool && writes.includes(tool)) {
+          if (tool && tools.includes(tool)) {
             await record({ tool, code: 'insufficient_scope', durationMs: 0, input: ((message as JsonRpcRequestLike).params as { arguments?: unknown } | undefined)?.arguments, scope: newCallScope() })
           }
         }
-        throw insufficientScope(deps.config.publicUrl, writes, principal.kind)
+        throw answer
       }
+      const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
+      if (writes.length > 0 && !principal.scopes.includes('specs:write')) await refuseForScope(writes, insufficientScope(deps.config.publicUrl, writes, principal.kind, principal.kind === 'oauth' ? principal.scopes : []))
+      // DOR-3: the tools for threads of Cowork, for a caller that asks for them or has a scope of theirs
+      const threadTools = isOurs(principal) ? [] : coworkToolsCalled(body)
+      const organisations = threadTools.length > 0 || mayRead(principal) ? await organisationsWithThreads(deps, store, principal.userId, tokenOrgOf(principal)) : []
+      const refusedTools = threadTools.filter((name) => !(COWORK_MCP_TOOLS[name].access === 'write' ? mayWrite(principal) : mayRead(principal)))
+      if (refusedTools.length > 0 && organisations.length > 0) await refuseForScope(refusedTools, insufficientCoworkScope(deps.config.publicUrl, refusedTools, principal))
       const messages = messagesOf(body)
       const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKey, chargeOf(body, principal.clientId, principal.scopes, limitTurn), deps.now())
       if (over) {
@@ -227,6 +265,24 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       } else if (messages.some((m) => calledTool(m) !== null)) {
         client = principal.kind === 'oauth' ? await store.clientInfo(principal) : tokenClient
       }
+      const insideThread = ctx.headers.get(INSIDE_THREAD_HEADER)
+      const codeThreads: CoworkCaller | null = namesThreads(principal)
+        ? {
+            organisations,
+            ...(insideThread === null ? {} : { insideThread }),
+            // of several calls in one request each could wait: they keep the place that they share
+            standAside: async (wait) => {
+              if (messages.length > 1) return wait()
+              release()
+              try {
+                return await wait()
+              } finally {
+                // whoever went away needs none any more
+                if (!ctx.signal.aborted) release = await admit(ctx, limitKey, principal)
+              }
+            },
+          }
+        : null
       const isThereWikis = await hasWikis(toolDeps, { principal, agentTurn, testTurn, programTurn, studioTurn, agentJob, cowork })
       const server = createSpecsMcpServer(toolDeps, {
         principal,
@@ -237,6 +293,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
         studioTurn,
         agentJob,
         cowork,
+        ...(codeThreads ? { codeThreads } : {}),
         hasWikis: isThereWikis,
         client,
         requestId: ctx.requestId,

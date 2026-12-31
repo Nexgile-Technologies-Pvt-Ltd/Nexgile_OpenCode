@@ -1584,6 +1584,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
       }),
       outsideThreadsOff: () => isFeatureDisabled(START_OUTSIDE_FEATURE),
+      // DOR-3: calls to the platform's own MCP server say which thread makes them
+      platformAddress: () => session?.registration.platform.issuer ?? null,
       // CWK-2: and so do the steps of its run
       workItemThreadStepsChanged: workItemStepsNotifier({
         emit: (events) => {

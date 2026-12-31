@@ -18,7 +18,7 @@ import { allowedSpecsActions, authorizeSpecs, effectiveRole, findAnyProject, fin
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
 import { getProject, getSpecRow, purgeDateOf } from '../../specs/store.ts'
 import { findItem, type ItemLocation } from '../../specs/work-items/records.ts'
-import { McpToolFailure } from '../errors.ts'
+import { addressRefusedWords, McpToolFailure } from '../errors.ts'
 import { projectDocumentsNamed } from '../project-documents.ts'
 import type { McpOrganisation } from '../store.ts'
 import { callOrgOf, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -68,8 +68,7 @@ async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: M
   }
 }
 
-const addressRefused = (org: McpOrganisation, { address, ask }: { address: string | null; ask: string }): OrgRefused =>
-  new OrgRefused('forbidden', `${org.slug} can only be reached from its own network addresses, and this call came from ${address ?? 'an address that is not known'}. Tell the person you work for: they connect to the network of their organisation first.${ask ? ` Whom to ask: ${ask}` : ''}`, { reason: 'address_refused', organisation: org.slug })
+const addressRefused = (org: McpOrganisation, refusal: { address: string | null; ask: string }): OrgRefused => new OrgRefused(...addressRefusedWords(org.slug, refusal))
 
 /** Whoever asks here is an agent: an organisation that uses no AI (Settings > AI, the flag `cloud.ai`) gives it nothing. */
 function usesAi(deps: McpToolDeps, org: McpOrganisation): void {;

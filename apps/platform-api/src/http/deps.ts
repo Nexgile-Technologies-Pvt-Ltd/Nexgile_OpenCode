@@ -33,6 +33,7 @@ import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
 import { createMcpMetrics } from '../mcp/metrics.ts'
+import { scopesOf } from '../modules/oauth/metadata.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
 import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
@@ -633,6 +634,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         now,
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
+        scopesToAskFor: () => (flags.isOpenForAnybody('cloud.start_outside') ? scopesOf(true) : null),
       }),
       apiTokens,
       {
@@ -641,6 +643,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
         metrics: createMcpMetrics(metrics.registry),
+        startsOutside: (orgId, userId) => flags.isEnabled('cloud.start_outside', { orgId, userId }),
         apiTokenMetrics: apiTokenDeps.metrics,
       },
     ), config.trustProxyHops),

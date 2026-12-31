@@ -66,10 +66,10 @@ describe('a call goes out as the person whom it serves', () => {
     await signIn(P.admin, id, 'mia')
     // the same address twice is one source: the second choice was for the first one's
     expect(keyed).toBe(id)
-    const res = await ask(ws.session, { source: id, for: person(P.admin), path: '/echo?a=1', headers: { authorization: 'Bearer mine', cookie: 'x=1', 'x-nexgile-person': 'x', 'x-forwarded-for': '1.2.3.4', 'X-Own': 'kept' } })
+    const res = await ask(ws.session, { source: id, for: person(P.admin), path: '/echo?a=1', headers: { authorization: 'Bearer mine', cookie: 'x=1', 'x-nexgile-person': 'x', 'x-nexgile-cowork-thread': 't', 'x-forwarded-for': '1.2.3.4', 'X-Own': 'kept' } })
     const text = await res.text()
     const { headers } = JSON.parse(text) as { headers: Record<string, string | undefined> }
-    expect<unknown>([headers.authorization, headers.cookie, headers['x-nexgile-person'], headers['x-forwarded-for'], headers['x-own']]).toEqual(['Bearer [hidden]', undefined, undefined, undefined, 'kept'])
+    expect<unknown>([headers.authorization, headers.cookie, headers['x-nexgile-person'], headers['x-nexgile-cowork-thread'], headers['x-forwarded-for'], headers['x-own']]).toEqual(['Bearer [hidden]', undefined, undefined, undefined, undefined, 'kept'])
     expect(res.headers.get('x-asked-with')).toBe('Bearer [hidden]')
     expect(text).not.toContain('made-up-access')
     const cookie = await ask(ws.session, { source: id, for: person(P.admin), path: '/me' })

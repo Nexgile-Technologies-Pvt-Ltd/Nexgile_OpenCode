@@ -144,7 +144,7 @@ test('no code asks for the name of a role where it means a right', async () => {
   expect([...found].filter(([file, hits]) => hits.length > (ALLOWED[file]?.count ?? 0)).flatMap(([, hits]) => hits)).toEqual([])
   // fewer than allowed: take the number back too, so that nobody uses up what is left
   expect(Object.entries(ALLOWED).filter(([file, { count }]) => (found.get(file)?.length ?? 0) < count).map(([file, { count }]) => `${file}: ${found.get(file)?.length ?? 0} of ${count}`)).toEqual([])
-})
+}, 60_000) // it reads every file: 4.5 seconds alone, and more beside other checks
 
 test('the rules find what they are for', () => {
   const finds = (line: string) => COMPARES.some((rule) => rule.test(line))

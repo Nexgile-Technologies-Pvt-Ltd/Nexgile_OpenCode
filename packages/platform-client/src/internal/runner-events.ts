@@ -246,6 +246,8 @@ export const OutsideThreadChangedData = z.strictObject({
   /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   spentUsd: z.number().min(0).finite(),
+  /** DOR-3: its model has no price, so what it cost is not known, and its budget does not stop it. */
+  withoutPrice: z.literal(true).optional(),
   /** Only once a person approved more than the budget it was started with. */
   budgetUsd: z.number().positive().finite().optional(),
   at: iso,
