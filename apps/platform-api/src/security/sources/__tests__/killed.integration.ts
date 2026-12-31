@@ -199,3 +199,20 @@ test('what a person said while its scanner was read stands, although the answer 
   expect((await list()).map(({ state }) => state)).toEqual(['not_a_problem'])
   expect((await db()`select state from security_source_entries where org_id = ${s.f.org}`).map((row) => ({ ...(row as object) }))).toEqual([{ state: 'not_a_problem' }])
 })
+
+test('somebody says something else while their first word is written there: the second one is written too', async () => {
+  const p = s.sonar.project('shop', { url: repository })
+  s.sonar.issue(p.key, { file: 'src/a.ts', line: 3 })
+  const id = await s.sonarSource({ writesBack: true })
+  const say = async (state: string, reason?: string) => {
+    const [one] = await list()
+    s.f.after(1_000)
+    expect((await s.ask(P().editor, 'POST', '/findings/state', { findings: [{ id: one!.id, version: one!.version }], state, ...(reason ? { reason } : {}) })).status).toBe(200)
+  }
+  await say('not_a_problem', 'It is a test.')
+  await writeThere(stuck('security.source_write_end', () => say('new')), s.f.org, id)
+  s.f.after(61_000)
+  expect(await s.jobs()).toEqual([])
+  expect([p.issues[0]!.resolution, (await list())[0]!.state]).toEqual([null, 'new'])
+  expect((await db()`select count(*)::int as n from security_source_entries where org_id = ${s.f.org} and wants is not null`)[0]).toEqual({ n: 0 })
+})

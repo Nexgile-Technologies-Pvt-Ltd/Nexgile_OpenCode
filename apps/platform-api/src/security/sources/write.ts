@@ -8,7 +8,7 @@ import type { CodeFindingState } from '@nexgile/platform-client'
 import { withoutSecrets } from '../findings/clean.ts'
 import { repositoryOf } from '../findings/take.ts'
 import type { SourcesEnv } from './env.ts'
-import { askForWriting } from './said.ts'
+import { askForWriting, noteSaid } from './said.ts'
 import { isLasting, SourceTrouble, type SourceProblem, type ThereState, type Wanted } from './scanner.ts'
 import { holdSource, isByRepository, type ProjectRow, readProject, readSource } from './store.ts'
 
@@ -122,7 +122,10 @@ async function endOf(env: SourcesEnv, tx: OrgTx, source: string, row: WantedRow,
     update security_source_entries set wants = null, wants_at = null, tries = 0, refused = ${refused ?? null}, written_at = case when ${state ?? null}::text is null then written_at else ${new Date(env.now())} end, state = coalesce(${state ?? null}, state), said = case when ${state ?? null}::text in ('not_a_problem', 'accepted') then ${wanted.reason?.slice(0, 2_000) ?? null} end
     where org_id = ${tx.orgId} and project_id = ${row.projectId} and key = ${row.key} and wants_at = ${row.wantsAt} returning key`
   if (done.length === 0) {
-    if (state) await tx.named('security.source_write_state')`update security_source_entries set state = ${state}, written_at = ${new Date(env.now())} where org_id = ${tx.orgId} and project_id = ${row.projectId} and key = ${row.key}`
+    if (!state) return
+    await tx.named('security.source_write_state')`update security_source_entries set state = ${state}, written_at = ${new Date(env.now())} where org_id = ${tx.orgId} and project_id = ${row.projectId} and key = ${row.key}`
+    // their word was held against what the scanner showed before: against this it may be something to write
+    await noteSaid(tx, { queue: env.queue, now: new Date(env.now()) }, [row.findingId])
     return
   }
   if (!isWritten && !refused) return
