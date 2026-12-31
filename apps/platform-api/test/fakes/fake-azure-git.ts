@@ -95,7 +95,8 @@ export interface FakePullRequest {
   iterations: Array<{ head: string; base: string }>
   statuses: FakeStatus[]
   threads: FakeThread[]
-  votes: Array<{ name: string; email: string; vote: 10 | 5 | 0 | -5 | -10 }>
+  /** `id`: who voted with a token; a person whom a test names has the id of the address. */
+  votes: Array<{ name: string; email: string; id?: string; vote: 10 | 5 | 0 | -5 | -10 }>
   /** Somebody pressed "Set auto-complete". */
   autoComplete?: boolean
   /** Azure DevOps still works at the merge for that many reads after it was completed. */
@@ -359,7 +360,7 @@ function pullRequestJson(c: GitContext, pr: FakePullRequest): Record<string, unk
     ...(pr.mergeCommit ? { lastMergeCommit: { commitId: pr.mergeCommit } } : {}),
     ...(pr.fork ? { forkSource: { name: `${HEADS}${pr.source}`, repository: { id: idOf('fork') } } } : {}),
     ...(pr.autoComplete ? { autoCompleteSetBy: { id: pr.author.id, displayName: pr.author.name } } : {}),
-    reviewers: pr.votes.map((v) => ({ id: idOf(v.email), displayName: v.name, uniqueName: v.email, vote: v.vote })), supportsIterations: true, url: `${c.url}/pullRequests/${pr.id}`,
+    reviewers: pr.votes.map((v) => ({ id: v.id ?? idOf(v.email), displayName: v.name, uniqueName: v.email, vote: v.vote })), supportsIterations: true, url: `${c.url}/pullRequests/${pr.id}`,
   }
 }
 
@@ -501,6 +502,22 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     const top = countOf(query.get('$top'), 100, 1_000)
     const part = all.slice(from, from + top)
     return { ...listOf(part.map((i) => ({ commitId: i.sha, author: { name: i.author.name, email: i.author.email, date: at(i.author.date) }, comment: i.message, url: `${c.url}/commits/${i.sha}` }))), ...(from + top < all.length ? { headers: { 'x-ms-continuationtoken': String(from + top) } } : {}) }
+  }
+  // PRQ-9 (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/create-pull-request-reviewer, read 2026-12-31): a vote, and only
+  // one's own. The words of the refusals are not documented
+  if (sub === 'reviewers') {
+    const shown = (v: FakePullRequest['votes'][number]) => ({ id: v.id ?? idOf(v.email), displayName: v.name, uniqueName: v.email, vote: v.vote, reviewerUrl: `${c.url}/pullRequests/${pr.id}/reviewers/${v.id ?? idOf(v.email)}` })
+    if (get && !item) return listOf(pr.votes.map(shown))
+    if (!item || request.method !== 'PUT') return failed(405, 'Not in the fake.', 'NotSupportedException')
+    if (!who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
+    const { vote = 0 } = input()
+    if (![10, 5, 0, -5, -10].includes(vote)) return failed(400, 'The vote is not one of 10, 5, 0, -5 and -10.', 'InvalidArgumentValueException')
+    if (item.toLowerCase() !== who.id.toLowerCase()) return failed(403, 'TF401186: You cannot record a vote for someone else.', 'GitPullRequestCannotVoteForOthersException')
+    if (pr.status !== 'active') return failed(409, 'TF401181: The pull request cannot be edited due to its state.', 'GitPullRequestNotEditableException')
+    const own = pr.votes.find((v) => (v.id ?? idOf(v.email)).toLowerCase() === who.id.toLowerCase())
+    if (own) own.vote = vote
+    else pr.votes.push({ id: who.id, name: who.name, email: who.email ?? who.id, vote })
+    return { status: 200, body: shown(own ?? pr.votes.at(-1)!) }
   }
   if (sub === 'labels' && get) return listOf(pr.labels.map((name) => ({ id: idOf(name), name, active: true })))
   if (sub === 'statuses') {

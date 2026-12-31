@@ -381,6 +381,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     return { type: 'commit', hash: sha, date: new Date(c.committer.date).toISOString().replace('.000Z', '+00:00'), message: c.message, author: { type: 'author', raw: 'A Person <person@example.test>' }, parents: c.parents.map((p) => ({ type: 'commit', hash: p })), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/commits/${sha}` } } }
   }
   const withStrategies = <T extends { branch: { name: string } }>(r: Repository, end: T, whole: boolean) => (whole ? { ...end, branch: { ...end.branch, merge_strategies: r.mergeStrategies, default_merge_strategy: r.mergeStrategies[0] } } : end)
+  /** The account of a token as it stands among the verdicts. */
+  const verdictOf = (p: FakeBitbucketPullRequest, who: FakeAccount) => [...p.verdicts.keys()].find((x) => x.uuid === who.uuid) ?? who
   const participantsOf = (p: FakeBitbucketPullRequest) => {
     const people = [...new Set([...p.reviewers, ...p.verdicts.keys(), ...p.comments.map((c) => c.user)])]
     return people.map((who) => ({ type: 'participant', user: accountJson(who), role: p.reviewers.includes(who) ? 'REVIEWER' : 'PARTICIPANT', approved: p.verdicts.get(who) === 'approved', state: p.verdicts.get(who) ?? null }))
@@ -786,6 +788,20 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         Object.assign(task, { ...(state ? { isDone: state === 'RESOLVED' } : {}), ...(content?.raw ? { body: content.raw } : {}) })
       } else if (method === 'DELETE') pr.tasks = pr.tasks.filter((t) => t !== task)
       return method === 'DELETE' ? { status: 204 } : { status: 200, body: taskJson(task) }
+    }
+    // PRQ-9 (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31). That a second approval is a 409 is not documented
+    if (at.sub === 'approve' && !at.third) {
+      const has = pr.verdicts.get(verdictOf(pr, token.account)) === 'approved'
+      if (method !== 'POST' && method !== 'DELETE') return error(405, 'Method not allowed')
+      if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
+      if (method === 'POST') {
+        if (has) return error(409, 'You already approved this pull request.')
+        pr.verdicts.set(verdictOf(pr, token.account), 'approved')
+        return { status: 200, body: participantsOf(pr).find((x) => x.user.uuid === token.account.uuid) }
+      }
+      if (!has) return error(404, 'You have not approved this pull request.')
+      pr.verdicts.delete(verdictOf(pr, token.account))
+      return { status: 204 }
     }
     if (at.sub === 'mergeability' && at.third === 'checks' && method === 'GET') return { status: 200, body: { values: mergeabilityOf(r, pr) } }
     if (at.sub === 'merge') return merge(request, r, pr, at, body)

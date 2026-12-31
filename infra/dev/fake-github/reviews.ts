@@ -4,6 +4,8 @@
  * - `GET` and `POST /repos/:owner/:repo/pulls/:n/reviews`, `GET …/reviews/:id/comments`
  *   (https://docs.github.com/en/rest/pulls/reviews): `body` is needed for `COMMENT` and `REQUEST_CHANGES`, nobody approves their own pull request, and one
  *   comment whose line is not in the difference refuses the whole review with 422.
+ * - `PUT …/pulls/:n/reviews/:id/dismissals` with a `message` (PRQ-9, https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request): an approval or a request
+ *   for changes no longer counts. On a protected branch only administrators and who the rule names may do it: `POST /_dev/repos/:owner/:repo/dismissals` `{ allowed: false }` is such a rule.
  * - `POST …/pulls/:n/comments` (a line, a range, a whole file with `subject_type: file`, an answer with `in_reply_to`), `PATCH` and `DELETE …/pulls/comments/:id`
  *   (https://docs.github.com/en/rest/pulls/comments). `POST …/pulls/:n/comments/:id/replies` answers under the first comment of a conversation only.
  * - `POST …/pulls/comments/:id/reactions` (https://docs.github.com/en/rest/reactions/reactions): one of eight, once for each account.
@@ -165,6 +167,18 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     if (rest.length === 5 && rest[4] === 'comments' && req.method === 'GET') {
       if (!p.reviews.some((r) => r.id === Number(rest[3]))) return notFound()
       return paged(p.reviewComments.filter((c) => c.reviewId === Number(rest[3])).map((c) => reviewCommentJson(s, p, c, b)))
+    }
+    if (rest.length === 5 && rest[4] === 'dismissals' && req.method === 'PUT') {
+      const review = p.reviews.find((r) => r.id === Number(rest[3]))
+      if (!review) return notFound()
+      if (!canWrite || s.dismissalsRefused.has(fullName.toLowerCase())) return forbidden()
+      const docs = `${DOCS}/pulls/reviews#dismiss-a-review-for-a-pull-request`
+      const { message } = (await req.json().catch(() => ({}))) as { message?: unknown }
+      if (typeof message !== 'string' || message.trim() === '') return refused(['Message cannot be blank'], docs)
+      if (review.state !== 'APPROVED' && review.state !== 'CHANGES_REQUESTED') return refused(['Can not dismiss a review that does not approve or request changes'], docs)
+      Object.assign(review, { state: 'DISMISSED', dismissal: { by: s.actorLogin(actor), message } })
+      p.updatedAt = s.iso()
+      return json(reviewJson(s, p, review, b))
     }
     if (rest.length !== 3) return null
     if (req.method === 'GET') return paged(p.reviews.map((r) => reviewJson(s, p, r, b)))

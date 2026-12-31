@@ -61,7 +61,7 @@ export interface Pull {
 export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; labels?: string[]; createdAt: string }
 
 export interface PullComment { id: number; author: string; body: string; createdAt: string }
-export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string; commitId?: string }
+export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'; body: string; submittedAt: string; commitId?: string; dismissal?: { by: string; message: string } }
 export interface ReviewComment {
   id: number
   author: string
@@ -143,6 +143,8 @@ export class FakeState {
   readonly collaboratorRoles = new Map<string, Map<string, string>>()
   /** SCP-9: accounts whose members may not create repositories, in lower case (`POST /_dev/accounts/:login/repository-creation`). */
   readonly creationRefused = new Set<string>()
+  /** PRQ-9: repositories, in lower case, whose branch protection names who may dismiss a review, and the App is not among them (`POST /_dev/repos/:owner/:repo/dismissals`). */
+  readonly dismissalsRefused = new Set<string>()
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
