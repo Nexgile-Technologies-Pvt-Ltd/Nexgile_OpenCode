@@ -75,6 +75,7 @@ function markOf(p: PlaceRow, w: Writing) {
   return { mark: { ...mark, nth: Math.max(0, mark.nth - written) }, right }
 }
 
+const DESIGNS: ReadonlySet<string> = new Set(['design', 'system_design'])
 const isPending = (p: PlaceRow, back: boolean): boolean => (back ? p.state === 'changed' || p.state === 'suggested' || p.state === 'flagged' : p.wanted !== null)
 
 export async function putChange(env: ValueChangesEnv, orgId: string, changeId: string): Promise<void> {
@@ -101,7 +102,8 @@ async function takeNext(env: ValueChangesEnv, tx: OrgTx, changeId: string): Prom
   const pending = all.filter((p) => isPending(p, back))
   // the account is gone, or the feature was turned off: the panel has the rest again
   const error = userId === null ? 'no_person' : !back && !env.flagEnabled({ orgId: tx.orgId, userId }) ? 'feature_disabled' : null
-  const [first] = pending
+  // what a design is made for is written before it, or the design would be older than its requirements
+  const first = pending.find((p) => p.foundOn !== 'page' || !DESIGNS.has(p.pageKind ?? '')) ?? pending[0]
   if (first === undefined || error !== null) {
     await endWriting(env, tx, change, all, error)
     return null
