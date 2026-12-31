@@ -9,6 +9,7 @@ import { dateInTimeZone } from '@nexgile/platform-client'
 import type { FindingKind, HomePageAlert, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { browserTimeZone, formatDateTime, formatNumber, startSentence } from '../../format'
+import { shortText } from '../../short-text'
 import { memberQuestionsPath } from '../../guest/paths'
 import { apart } from '../../shell/display'
 import { documentPath } from '../agent/chat/answer-changes'
@@ -217,6 +218,9 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return t('specs.project.waits.sentPages', { count: wait.waiting, n: formatNumber(wait.waiting) })
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
+    // a chat is called what somebody typed first, which can be a long order to the agent
+    case 'written_page':
+      return t('specs.project.waits.writtenPages', { count: wait.waiting, n: formatNumber(wait.waiting) })
     case 'rule_sample':
       return t(wait.size !== undefined && wait.size > wait.waiting ? 'specs.ruleSamples.waiting.rulesOf' : 'specs.ruleSamples.waiting.rules', { count: wait.waiting, number: formatNumber(wait.waiting), size: formatNumber(wait.size ?? 0) })
     case 'expert_question':
@@ -237,7 +241,6 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'question_set':
     case 'automation_call':
     case 'chat_question':
-    case 'written_page':
     case 'meeting':
     case 'old_system':
       return wait.title ?? t(CHIP_KEYS[wait.kind])
@@ -345,7 +348,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     case 'chat_question':
       return [{ text: t('specs.project.waits.agentAsks', { count: wait.waiting }) }, { text: when }]
     case 'written_page':
-      return [{ text: t('specs.project.waits.writtenPages', { count: wait.waiting, n: formatNumber(wait.waiting) }) }, { text: when }]
+      return [...(wait.title ? [{ text: t('specs.project.waits.inChat', { title: shortText(wait.title, 60) }) }] : []), { text: when }]
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':

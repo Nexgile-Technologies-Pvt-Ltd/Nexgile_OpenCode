@@ -65,7 +65,7 @@ describe('the words of a line', () => {
     automation_call: ['Automation', 'Read what people say', 'About FB-2 The list on the tablet is empty · Waits to: Triage feedback items · 3 hours ago', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
     sent_page: ['Pages', '4 pages of the agent wait for you', 'Eddie Editor sent them 3 hours ago', 'Read'],
-    written_page: ['Pages', 'The shelves of the shop', '14 pages that the agent wrote are not in the project yet · 3 hours ago', 'Read'],
+    written_page: ['Pages', '14 pages that the agent wrote are not in the project yet', 'In the chat “The shelves of the shop” · 3 hours ago', 'Read'],
     rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago · Are they right?', 'Answer'],
     rule_sample: ['Rules', '38 of the 61 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],

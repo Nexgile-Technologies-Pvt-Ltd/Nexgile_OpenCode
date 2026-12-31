@@ -32203,6 +32203,7 @@
   "specs.project.waits.found": "Found {{when}}",
   "specs.project.waits.foundInPullRequest": "Found in pull request {{number}} {{when}}",
   "specs.project.waits.heading": "Waits for you",
+  "specs.project.waits.inChat": "In the chat “{{title}}”",
   "specs.project.waits.intro": "Everything in this project that needs you: the most urgent first, then what others wait for, then what does not fit together, then what was proposed.",
   "specs.project.waits.intro_personalSpace": "Everything in this project that needs you: the most urgent first, then what an agent waits for, then what does not fit together, then what was proposed.",
   "specs.project.waits.kind.approval": "Approvals",
