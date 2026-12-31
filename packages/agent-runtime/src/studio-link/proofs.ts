@@ -39,6 +39,7 @@ const CHANGED_BY: Readonly<Partial<Record<DayFact, { how: FactChange; types: rea
   access_key_days: { how: 'keys', types: ['key.created', 'key.revoked'] },
   unused_keys: { how: 'keys', types: ['key.created', 'key.revoked'] },
   unused_people: { how: 'roles', types: ['role.given', 'role.taken'] },
+  people_away_days: { how: 'roles', types: ['role.given', 'role.taken'] },
   administrators: { how: 'roles', types: ['role.given', 'role.taken'] },
   mixed_duties: { how: 'roles', types: ['role.given', 'role.taken'] },
   record_copies: { how: 'file', types: [FILE] },

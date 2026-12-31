@@ -1,4 +1,4 @@
-/** GRD-1 and GRD-2: the sets for SOC 2, ISO 27001, PCI DSS, CCPA, FedRAMP, MAS and the PDPA of Singapore: every point is in a list, and how it stands with settings, people and answers that get old. */
+/** GRD-1, GRD-2 and GRD-3: the sets for SOC 2, ISO 27001, PCI DSS, CCPA, FedRAMP, MAS, the PDPA of Singapore, and those for Australia: every point is in a list, and how it stands with settings, people and answers that get old. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,10 +9,10 @@ import {
 
 const NOW = '2026-12-30T10:00:00.000Z'
 type Standard = 'soc2' | 'iso-27001' | 'pci-dss'
-type Law = 'ccpa' | 'fedramp' | 'mas' | 'pdpa-sg'
+type Law = 'ccpa' | 'fedramp' | 'mas' | 'pdpa-sg' | 'privacy-au' | 'ism' | 'pspf' | 'irap'
 const STANDARDS: Standard[] = ['soc2', 'iso-27001', 'pci-dss']
-/** GRD-2. */
-const LAWS: Law[] = ['ccpa', 'fedramp', 'mas', 'pdpa-sg']
+/** GRD-2 and GRD-3. */
+const LAWS: Law[] = ['ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap']
 const WITH_POINTS = [...STANDARDS, ...LAWS]
 const TEXTS = JSON.parse(readFileSync(join(import.meta.dir, '../../../../shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 const on = (...ids: LawSetId[]): WrittenRules => ids.reduce<WrittenRules>((rules, id) => switchedOn(rules, findLawSet(id)), {})
@@ -69,6 +69,65 @@ const REGULATIONS = [
 const STATUTE: Record<string, string> = {
   100: 'a b c d e', 105: 'b c', 106: 'b c', 110: 'b c', 115: 'b c d', 120: 'b c d', 121: 'a b', 125: 'a b', 130: 'a)(1 a)(2 a)(3 a)(4 a)(5 a)(6 a)(7', 135: 'a b c e f', 136: '', 140: 'm', 145: 'h', 148: '', 150: 'a',
 }
+/**
+ * How many controls and requirements each chapter of the ISM of December 2026 and each part of the PSPF of 2026 has, counted in the documents, and which of
+ * them stand in the set by their numbers. For the others the line of the chapter says how many there are.
+ */
+const ISM_CHAPTERS: Record<number, [count: number, listed: string]> = {
+  1: [42, '0027 1203 1526 1968 2021'],
+  2: [21, '0123 0125 0133 0140 0576 1880'],
+  3: [41, '0072 0141 1395 1529 1570 1571 1572 1573 1574 1575 1637 1793 2168'],
+  4: [11, '0041 0043 0912 1163 1563 1564'],
+  5: [19, ''],
+  6: [17, '0252 2074'],
+  7: [53, ''],
+  8: [33, ''],
+  9: [51, ''],
+  10: [5, ''],
+  11: [35, ''],
+  12: [56, ''],
+  13: [160, '1978 1979 2112 2113 2114 2169'],
+  14: [122, '0405 0407 0414 0415 0428 0430 0853 0974 1173 1402 1404 1504 1507 1508 1509 1546 1566 1590 1591 1647 1648 1650 1682 1852 2133 2134 2135 2141 2142 2143 2144 2145 2146'],
+  15: [75, '1511 1515 2151 2172 2183 2185 2187 2188 2190'],
+  16: [35, '0585 0988 1228 1405 1815 1907 1959 1983 1984 1985 1988'],
+  17: [135, '0400 0402 1240 1276 1419 1420 1817 1818 1910 1911 1924 2016 2027 2059 2084 2085 2086 2089 2090 2091 2092 2093 2094 2103 2123 2156 2157 2158 2159 2222 2224'],
+  18: [13, '1255 1268 1274'],
+  19: [26, ''],
+  20: [81, '1181 1182 1781'],
+  21: [71, '0507 1139 1553'],
+  22: [63, '0651 0659 1288'],
+  23: [14, '0657 0661 0664 1586'],
+}
+const PSPF_PARTS: Record<number, [count: number, listed: string]> = {
+  1: [5, ''],
+  2: [12, ''],
+  3: [14, '0026 0028'],
+  4: [5, ''],
+  5: [3, ''],
+  6: [10, '0040 0041 0042 0043 0046'],
+  7: [4, ''],
+  8: [6, ''],
+  9: [13, '0058 0059 0060 0061 0062 0063 0064 0065 0066 0067 0068 0069 0070'],
+  10: [2, '0071 0072'],
+  11: [2, '0073 0074'],
+  12: [9, '0075 0076 0077 0078 0079 0080 0081 0082 0083'],
+  13: [17, '0084 0085 0086 0088 0089 0090 0221'],
+  14: [11, '0099 0100 0101 0102 0103 0106'],
+  15: [11, '0109 0110 0111 0214'],
+  16: [5, ''],
+  17: [19, '0129 0130 0131'],
+  18: [14, ''],
+  19: [8, ''],
+  20: [20, ''],
+  21: [8, '0186'],
+  22: [7, ''],
+  23: [4, ''],
+  24: [11, ''],
+}
+const listedIn = (parts: Record<number, [number, string]>): Array<[part: string, count: number, listed: string[]]> => Object.entries(parts).map(([part, [count, listed]]) => [part, count, listed === '' ? [] : listed.split(' ')])
+/** The clauses of the principles that ask for something, and the sections about a loss of data (Part IIIC), tax file numbers, and what somebody abroad does. */
+const APPS: Record<number, string> = { 1: '2 3 5 7 8', 2: '1', 3: '1 3 5 6', 4: '1 3', 5: '1', 6: '1 5', 7: '1 6', 8: '1', 9: '1 2', 10: '1 2', 11: '1 2', 12: '1 4 9', 13: '1 2 4 5' }
+
 const ofChapters = (what: string, chapters: Record<string, number>) => Object.entries(chapters).flatMap(([chapter, last]) => upTo(`${what}-${chapter}`, last))
 const LISTED: Record<Law, () => string[]> = {
   ccpa: () => [
@@ -81,6 +140,10 @@ const LISTED: Record<Law, () => string[]> = {
     ...ofChapters('OUT', { 2: 2, 3: 12 }), 'OUT-A2', ...Array.from({ length: 14 }, (_, i) => `FEAT-${i + 1}`),
     'AI-1.7', 'AI-2.5', ...ofChapters('AI', { 3: 6, 4: 13, 5: 26, 6: 3 }),
   ],
+  'privacy-au': () => [...Object.entries(APPS).flatMap(([principle, clauses]) => clauses.split(' ').map((clause) => `APP-${principle}.${clause}`)), 's16C', 's17', 's26WH', 's26WK', 's26WL', 's26WR'],
+  ism: () => listedIn(ISM_CHAPTERS).flatMap(([chapter, , listed]) => [`Chapter-${chapter}`, ...listed.map((number) => `ISM-${number}`)]),
+  pspf: () => listedIn(PSPF_PARTS).flatMap(([part, count, listed]) => [...(count > listed.length ? [`Part-${part}`] : []), ...listed.map((number) => `PSPF-${number}`)]),
+  irap: () => Object.entries({ Plan: 6, Boundary: 8, Papers: 17, Controls: 20, Report: 7 }).flatMap(([part, last]) => upTo(part, last)),
   'pdpa-sg': () => '11 12 13 14 15 15A 16 17 18 19 20 21 22 22A 23 24 25 26 26C 26D 26E 43 43A 44 45 46 47 48B 48D 48E 48F'.split(' '),
 }
 
@@ -106,14 +169,30 @@ describe('each standard', () => {
     const set = findLawSet(id)
     const points = pointsOfSet(set)
     expect(points.map((point) => point.id).toSorted()).toEqual(LISTED[id]().toSorted())
-    expect(points.length).toBe({ ccpa: 92, fedramp: 322, mas: 143, 'pdpa-sg': 31 }[id])
+    expect(points.length).toBe({ ccpa: 92, fedramp: 322, mas: 143, 'pdpa-sg': 31, 'privacy-au': 37, ism: 161, pspf: 74, irap: 58 }[id])
     for (const { id: point } of points) expect(TEXTS[wordsOfPoint(id, point)] ?? `no words for ${point}`).toMatch(/^[A-Z].{8,140}$/)
     expect(Object.keys(TEXTS).filter((key) => key.startsWith(`studio.contentRules.sets.points.${id}.`)).length).toBe(points.length)
     expect(set.hasNote).toBeTrue()
     expect(TEXTS[`studio.contentRules.sets.of.${id}.note`]).toMatch(/^[A-Z].{40,}\.$/)
   })
-  test('FedRAMP: the note says first that Nexgile itself has no such approval', () => {
+  test.each([['ism', 'Chapter', ISM_CHAPTERS, 1179], ['pspf', 'Part', PSPF_PARTS, 220]] as const)('%s: the line of each %s says how many others it has, and together they are all of the document', (id, what, parts, all) => {
+    let sum = 0
+    for (const [part, count, listed] of listedIn(parts)) {
+      const words = TEXTS[wordsOfPoint(id, `${what}-${part}`)]
+      const others = words === undefined ? 0 : Number(/(\d+) (?:more )?(?:controls?|requirements?)$/.exec(words)?.[1])
+      expect({ part, others }).toEqual({ part, others: count - listed.length })
+      sum += others + listed.length
+    }
+    expect(sum).toBe(all)
+  })
+  test('ISM: a control that is not for every class says for which it is', () => {
+    const ofClass = Object.entries({ '0027': /all but TOP SECRET$/, 1968: /Only for TOP SECRET$/, 1529: /For SECRET and TOP SECRET$/, 1570: /all but TOP SECRET$/, 1793: /all but TOP SECRET$/, 2112: /From OFFICIAL: Sensitive on$/, '0664': /For SECRET and TOP SECRET$/ })
+    for (const [number, says] of ofClass) expect(TEXTS[wordsOfPoint('ism', `ISM-${number}`)]).toMatch(says)
+    expect(LISTED.ism().filter((point) => /SECRET|OFFICIAL/.test(TEXTS[wordsOfPoint('ism', point)]!)).length).toBe(ofClass.length)
+  })
+  test('FedRAMP and IRAP: the note says first that Nexgile itself has no such approval', () => {
     expect(TEXTS['studio.contentRules.sets.of.fedramp.note']).toStartWith('Nexgile itself has no such approval.')
+    expect(TEXTS['studio.contentRules.sets.of.irap.note']).toStartWith('Nexgile itself has no IRAP assessment.')
     expect(LAW_SETS.filter(({ hasNote }) => hasNote).map(({ id }) => id)).toEqual(LAWS)
   })
 
@@ -140,7 +219,7 @@ describe('each standard', () => {
   })
 
   // a law about people asks a company for more that no program can do for it than a standard about technology does
-  test.each([...STANDARDS.map((id) => [id, 0.8] as const), ['fedramp', 0.8], ['mas', 0.75], ['pdpa-sg', 0.7], ['ccpa', 0.65]] as const)('%s: at least %d of the rules have a proof in the record, and the rest ask a person', (id, least) => {
+  test.each([...STANDARDS.map((id) => [id, 0.8] as const), ['fedramp', 0.8], ['mas', 0.75], ['pdpa-sg', 0.7], ['ccpa', 0.65], ['privacy-au', 0.65], ['ism', 0.75], ['pspf', 0.55], ['irap', 0.75]] as const)('%s: at least %d of the rules have a proof in the record, and the rest ask a person', (id, least) => {
     const { rules } = findLawSet(id)
     const proven = rules.filter(({ held, proof }) => held.by !== 'person' && proof.length > 0)
     expect(proven.length / rules.length).toBeGreaterThanOrEqual(least)
@@ -165,12 +244,12 @@ describe('each standard', () => {
 
 /** What an area says when everything is as the rules want it. */
 const RIGHT: Record<AreaFactId, number | null> = {
-  record_days: 365, session_hours: 8, idle_minutes: 15, plain_lines: 0, key_age_days: 40, secret_age_days: 12, access_key_days: 90, unused_keys: 0, unused_people: 0, administrators: 2, mixed_duties: 0, record_copies: 1, record_stream: 1,
+  record_days: 365, session_hours: 8, idle_minutes: 15, plain_lines: 0, key_age_days: 40, secret_age_days: 12, access_key_days: 90, unused_keys: 0, unused_people: 0, people_away_days: 12, administrators: 2, mixed_duties: 0, record_copies: 1, record_stream: 1,
   alerts_on: 3, budgets_on: 1, files_unscanned: 0, network_limited: 1, clock_off_seconds: 0, requests_late: 0,
 }
 /** And a value for each of them that breaks a rule. */
 const WRONG: Record<AreaFactId, number | null> = {
-  record_days: 364, session_hours: 13, idle_minutes: null, plain_lines: 1, key_age_days: 366, secret_age_days: 366, access_key_days: null, unused_keys: 1, unused_people: 3, administrators: 1, mixed_duties: 1, record_copies: 0, record_stream: 0,
+  record_days: 364, session_hours: 13, idle_minutes: null, plain_lines: 1, key_age_days: 366, secret_age_days: 366, access_key_days: null, unused_keys: 1, unused_people: 3, people_away_days: 46, administrators: 1, mixed_duties: 1, record_copies: 0, record_stream: 0,
   alerts_on: 0, budgets_on: 0, files_unscanned: 1, network_limited: 0, clock_off_seconds: 3, requests_late: 1,
 }
 const area = (name: string, over: Partial<AreaSeen['facts'] & object> = {}, more: Partial<AreaSeen> = {}): AreaSeen => {

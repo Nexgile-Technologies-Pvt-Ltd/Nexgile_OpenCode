@@ -9920,7 +9920,7 @@ export interface ApiRoutes {
       requests: Array<{
         number: number
         what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
-        laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+        laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
         came: string
         by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
         who: {
@@ -9933,7 +9933,7 @@ export interface ApiRoutes {
         heard: string | null
         latest: string | null
         dues: Array<{
-          law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+          law: "gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa" | null
           place: string | null
           due: string
           more: string | null
@@ -9966,7 +9966,7 @@ export interface ApiRoutes {
         late: number
         over: number
       }
-      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       today: string
     }
   }
@@ -9979,7 +9979,7 @@ export interface ApiRoutes {
     body: {
       key: string
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
-      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       came: string
       by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
       name: string
@@ -10007,7 +10007,7 @@ export interface ApiRoutes {
       heard: string | null
       latest: string | null
       dues: Array<{
-        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa" | null
         place: string | null
         due: string
         more: string | null
@@ -10026,7 +10026,7 @@ export interface ApiRoutes {
     answer: {
       number: number
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
-      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       came: string
       by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
       who: {
@@ -10039,7 +10039,7 @@ export interface ApiRoutes {
       heard: string | null
       latest: string | null
       dues: Array<{
-        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa" | null
         place: string | null
         due: string
         more: string | null
