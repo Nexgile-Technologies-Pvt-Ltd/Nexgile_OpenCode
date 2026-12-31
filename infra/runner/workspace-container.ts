@@ -104,6 +104,8 @@ export interface WorkspaceOptions {
   files?: (folder: string) => void
   /** Hosts that the workspace reaches, for real; none, and it reaches nothing. */
   hosts?: string[]
+  /** Hosts that are servers of the test: their ports on this host. */
+  here?: Record<string, number>
   dockerArgs?: string[]
 }
 
@@ -121,7 +123,7 @@ export async function startWorkspace(options: WorkspaceOptions) {
   mkdirSync(join(work, 'files'))
   options.files?.(join(work, 'files'))
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy
-  const gateway = await startFixtureGateway(options.hosts ?? [], proxy ? new URL(proxy) : null)
+  const gateway = await startFixtureGateway(options.hosts ?? [], proxy ? new URL(proxy) : null, undefined, undefined, options.here)
   const platform = await startFakePlatform({
     heartbeatSeconds: 5,
     onBootstrapReissued: (token) => {
@@ -139,7 +141,7 @@ export async function startWorkspace(options: WorkspaceOptions) {
     NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'development', NEXGILE_RPC_HOST: '127.0.0.1', NEXGILE_RPC_PORT: String(rpc), NEXGILE_HEALTH_HOST: '127.0.0.1', NEXGILE_HEALTH_PORT: String(health),
     NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl, NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId,
     NEXGILE_RUNNER_CREDENTIAL_FILE: '/run/nexgile-cred/runner-credential', NO_PROXY: '127.0.0.1,localhost', HTTPS_PROXY: `http://127.0.0.1:${gateway.port}`,
-    NEXGILE_EGRESS_ALLOWED_DOMAINS: ['registry.npmjs.org', ...(options.hosts ?? [])].join(','),
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: ['registry.npmjs.org', ...(options.hosts ?? []), ...Object.keys(options.here ?? {})].join(','),
   }
   /** The container, new, on the disk that is there. */
   const run = (image = IMAGE, other: Partial<typeof env> = {}) => {

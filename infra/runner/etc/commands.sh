@@ -34,9 +34,9 @@ export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 if [ -S /tmp/.X11-unix/X0 ]; then
   export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XLOCALEDIR=/usr/share/X11/locale XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
 fi
-# Docker in the workspace (docs/cloud/docker-in-a-workspace.md), while there is one. The same as dockerCommandEnv in
-# sandbox/settings.ts, which commands without a bash get.
-if [ -S /tmp/.nexgile-docker/shared/docker.sock ]; then
+# Docker in the workspace (docs/cloud/docker-in-a-workspace.md). The same as dockerCommandEnv in sandbox/settings.ts, which
+# commands without a bash get. Also while it is turned off: a terminal that is open goes on when somebody turns it on.
+if [ -d /tmp/.nexgile-docker/shared ]; then
   export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.local/config/docker}"
   export TESTCONTAINERS_HOST_OVERRIDE=localhost TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED=false TESTCONTAINERS_RYUK_PRIVILEGED=false
 fi

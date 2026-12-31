@@ -62,7 +62,8 @@ Each connection stands in the network record of the workspace.
 
 - A program in a container does not have to know a proxy: names and connections just work, for ports that the list allows. What does not use TCP (ping, UDP) does not
   leave the workspace.
-- The certificates of the organisation's own proxy, where it has one, are not put into the containers.
+- On a machine with certificates of your company (the runner's `NODE_EXTRA_CA_CERTS`), `docker pull` and builds trust them too, for a registry of your own
+  or a proxy. They are not put into the containers.
 - Systems in your company's network that a workspace reaches [through the relay](inner-systems.md) are not reached from containers yet, only from commands.
 
 ### Images that need a sign-in

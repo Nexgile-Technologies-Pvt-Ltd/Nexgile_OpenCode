@@ -7,10 +7,11 @@
  *
  * It starts, on this host, RUN-01's fake platform and the image (`RUNNER_IMAGE`, default nexgile/cloud-runner:dev) with
  * RUN-09's security profile on the host network. The one container image that it uses comes out of this host's Docker as a
- * file, so nothing is fetched. Then, over the runner's WebSocket RPC, as a terminal and the settings do it:
+ * file, and a company's own registry is a server of the test, so nothing is fetched from outside. Then, over the runner's WebSocket RPC, as a terminal and the settings do it:
  *
  * 1. While the platform offers no Docker there is no `docker`; when an Admin turned it off, `docker` says so.
- * 2. The first command starts the engine. A PostgreSQL container answers in less than 5 seconds.
+ * 2. The first command starts the engine. A PostgreSQL container answers in less than 5 seconds. A company's own registry
+ *    with its own certificate and a sign-in: `docker pull` and a build take images from it.
  * 3. A Compose project with a web page and a database: the page is reached as `localhost` in another terminal and in the
  *    Browser panel; its files are the project's.
  * 4. Nobody gets out: privileged containers, the host's folders and processes, the runner's own files and ports, other
@@ -25,6 +26,7 @@
 import { chmodSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
 import type { WorkspaceMachineState } from '../../packages/protocol/src/index.ts'
+import { REGISTRY, startCompanyRegistry } from './smoke-registry.ts'
 import { Checks, docker, FILES, haveImages, IMAGE, now, option, sleep, startWorkspace, waitFor, type Workspace } from './workspace-container.ts'
 
 const POSTGRES = 'postgres:17-alpine'
@@ -76,10 +78,12 @@ async function main(): Promise<number> {
   const checks = new Checks()
   const { check, measured } = checks
   let workspace: Workspace | null = null
+  const registry = await startCompanyRegistry()
 
   try {
     workspace = await startWorkspace({
-      name: 'docker-smoke', ports: PORTS, offer: null, dockerArgs: process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [],
+      name: 'docker-smoke', ports: PORTS, offer: null, here: { [REGISTRY]: registry.port },
+      dockerArgs: ['-v', `${registry.authority}:/run/company-ca.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/run/company-ca.pem', ...(process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [])],
       files(folder) {
         if (docker('save', '-o', join(folder, 'postgres.tar'), POSTGRES).code !== 0) throw new Error('the image could not be saved')
         chmodSync(join(folder, 'postgres.tar'), 0o644)
@@ -130,6 +134,13 @@ async function main(): Promise<number> {
     measured.postgresMs = starts
     check(starts.toSorted((a, b) => a - b)[1]! < 5_000, 'a PostgreSQL container answers in less than 5 seconds', `${starts.join(', ')} ms`)
     await me.run(one, 'docker rm -fv first')
+    const stranger = await me.run(one, `docker pull -q ${registry.image} 2>&1`)
+    check(/no basic auth credentials/.test(stranger.text), 'a company\'s registry wants a sign-in', stranger.text)
+    const signIn = await me.run(one, `echo ${registry.password} | docker login -u ${registry.user} --password-stdin ${REGISTRY} 2>&1 | grep -c Succeeded`)
+    const built = await me.run(one, `printf 'FROM ${registry.image}\\nCOPY --from=${POSTGRES} /lib/ld-musl-* /lib/\\nCOPY --from=${POSTGRES} /bin/busybox /bin/busybox\\nRUN ["/bin/busybox", "cat", "/from-the-company"]\\n' | docker buildx build --progress plain -t from-the-company - 2>&1 | grep -E 'hello|ERROR' | head -n 2`)
+    check(signIn.text === '1' && /^#\d+ [\d.]+ hello$/.test(built.text), 'after it a build takes an image from there, whose certificate is the company\'s own', built.text)
+    const pulled = await me.run(one, `docker pull -q ${registry.image} 2>&1; docker logout ${REGISTRY} > /dev/null; docker image rm ${registry.image} from-the-company 2>&1 | grep -c Untagged`)
+    check(pulled.text.startsWith(`${registry.image}\n`), 'and so does `docker pull`', pulled.text)
 
     console.log('3. a project of two containers')
     await me.run(one, `mkdir -p smoke/site && cd smoke && echo ${Buffer.from(COMPOSE).toString('base64')} | base64 -d > compose.yaml && echo '<title>Tea shop</title><h1>Open</h1>' > site/page.html`)
@@ -234,6 +245,7 @@ async function main(): Promise<number> {
     if (workspace) console.log(workspace.tail(/containers\./))
   } finally {
     await workspace?.close(keep)
+    registry.close()
   }
   return checks.end('docker-smoke', option('--json'))
 }

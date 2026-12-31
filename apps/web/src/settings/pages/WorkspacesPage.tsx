@@ -24,7 +24,7 @@ import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { canWorkInroleAllows, type Member, type Workspace, type WorkspaceAccessEntry, type WorkspaceKind, type WorkspaceMemberRole } from '@nexgile/platform-client'
+import { canWorkIn, memberAllows, type Member, type Workspace, type WorkspaceAccessEntry, type WorkspaceKind, type WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
@@ -187,7 +187,7 @@ export default function WorkspacesPage() {
       >
         {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
-      <OrgContainersPanel canEdit={roleAllows(org.role, 'org.update')} />
+      <OrgContainersPanel canEdit={memberAllows(org, 'org.update')} />
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog
