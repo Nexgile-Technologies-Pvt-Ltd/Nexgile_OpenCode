@@ -60359,6 +60359,7 @@
   "studio.runtimes.trouble.rules.not_held_personalSpace": "Some of the content rules from Studio do not hold there",
   "studio.runtimes.trouble.rules.not_taken": "A new version of the organization's rules did not come in",
   "studio.runtimes.trouble.rules.not_taken_personalSpace": "A new version of the content rules did not come in",
+  "studio.runtimes.trouble.schedule.no_connection": "The connection of a schedule is gone, so it calls nothing",
   "studio.runtimes.trouble.schedule.same_case": "A schedule gave the same case twice",
   "studio.runtimes.trouble.schedule.workflow_gone": "The workflow of a schedule is gone, so it has stopped",
   "studio.runtimes.trouble.search.left_out": "Parts of documents that the search by meaning leaves out",
