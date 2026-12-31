@@ -5129,7 +5129,7 @@ function codeSearchFixture(request: (ids: { searchId: string; repositoryId: stri
     setup: async (ctx) => {
       const r = await aInstallation(ctx)
       const searchId = Bun.randomUUIDv7()
-      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-part-${n}`, `A secret note ${n}`]
+      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-corner-${n}`, `A secret note ${n}`]
       const at = new Date(ctx.world.clock.now)
       await ctx.world.t.admin`
         insert into code_searches (org_id, id, repository_id, search, scope, trigger, requested_by, branch, status, reason, limit_usd, notes, not_read, created_at, updated_at)
