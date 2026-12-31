@@ -76,6 +76,7 @@ import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 import { beginTurnGit, turnGitNote } from './person-git'
+import { beginTurnShell } from './shell-env'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
@@ -1376,6 +1377,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   }
 
   await beginTurnGit.call(this, managed)
+  await beginTurnShell.call(this, managed)
 
   // Get or create the agent (lazy loading). Its internal cold-session build
   // now sees fresh tokens (or correctly-needs_auth failed sources, since

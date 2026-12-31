@@ -105,6 +105,7 @@ import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
 import { agentGitEnv } from './person-git'
+import { agentShellEnv } from './shell-env'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -262,6 +263,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // with its `Nexgile-Thread:` trailer (the repository's own hooks still run first).
     const threadEnv = getThreadCommandEnv(managed.id) ?? {}
     const envOverrides: Record<string, string> = {
+      ...agentShellEnv(managed),
       ...projectEnv,
       ...threadEnv,
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
