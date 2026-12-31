@@ -574,15 +574,19 @@ The variables are in the configuration table of [platform-api.md](platform-api.m
 
 At startup platform-api reads the key `.nexgile-marker` in both buckets. A missing key is fine: it proves the bucket
 answers. A missing bucket, a refused key or no answer stops the process before it listens, with one `fatal` line naming
-each bucket that failed, and exit code 1:
+each bucket that failed, and exit code 1. That is for a setting that is wrong. A store that answers 5xx or 429 has trouble of
+its own and comes back by itself: the process then starts, logs `object_storage_away`, does its jobs, and is ready once the store answers
+(LST-4). The fatal line:
 
 ```json
 {"level":"fatal","event":"object_storage_unusable","msg":"Object storage is not usable: the objects bucket \"nexgile-dev-objects\" does not exist. Check the OBJECT_STORAGE_* settings (docs/cloud/object-storage.md).","problems":["the objects bucket \"nexgile-dev-objects\" does not exist"]}
 ```
 
 `GET /readyz` repeats the same read as the `object_storage` check: `ok` when both buckets answer, `failed` when one
-does not, `timeout` when the check runs past the readiness limit (2 seconds). A store that cannot be reached therefore
-takes the instance out of rotation without restarting it.
+does not, `timeout` when the check runs past the readiness limit (2 seconds). An instance that never reached the store gets no traffic. One
+that did stays in rotation while the store is away, and `/readyz` says `failed` with status 200: every instance has the same store, so
+the load balancer would have nobody left, and most of the platform works without it (LST-4). What needs a file answers 503
+`storage_unavailable`, and the alert `ObjectStorageErrors` pages.
 
 The `fs` and `memory` drivers always pass both checks.
 

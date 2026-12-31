@@ -15,7 +15,7 @@
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
-import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
+import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -566,8 +566,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   if (deps.embedder) deps.lifecycle.onShutdown('knowledge.embedder', () => deps.embedder!.close())
   // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
   if (options.storageCheck !== false) {
-    const problems = await storageProblems(deps.objectStore)
-    if (problems.length > 0) {
+    const { problems, isAway } = await storageState(deps.objectStore)
+    // LST-4: a store that has trouble of its own comes back by itself. Whoever ended here for that stayed away longer than the store did
+    if (isAway) logger.warn('Object storage is away; the instance starts and is ready once it answers', { event: 'object_storage_away', problems })
+    else if (problems.length > 0) {
       if (ownDb) await db.close()
       throw new ObjectStorageUnusableError(problems)
     }
