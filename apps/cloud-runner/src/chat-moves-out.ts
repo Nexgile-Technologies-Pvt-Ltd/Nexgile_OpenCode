@@ -88,6 +88,8 @@ export class RunnerChatMovesOut {
       await Promise.race([work.done, new Promise(resolve => setTimeout(resolve, 1_500))])
     } else if (stop === 'now') work.stop = 'now'
     if (work.failure) {
+      // Its file is taken away first: asked again at once, the new try would lose its own to that
+      await work.done
       // Told once: whoever asks after that wants it tried again
       this.giving.delete(moveId)
       return { state: 'failed', failure: work.failure }
