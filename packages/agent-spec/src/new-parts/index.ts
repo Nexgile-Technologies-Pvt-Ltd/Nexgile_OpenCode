@@ -49,9 +49,9 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
 }
 /** What a value can say of itself wherever one is described: in an input, a result, a field of an object. */
-const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', database: 'saf', from_person: 'cht' }
-/** A file that a step asks a person for had these two before. */
-const isAskedFile = (path: StepPath): boolean => path.at(-3) === 'form' && path[0] !== 'form'
+const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', reading: 'fil', database: 'saf', from_person: 'cht' }
+/** A file that a step asks a person for had its kinds and its size before. */
+const isAskedFile = (path: StepPath): boolean => path.at(-3) === 'form' && path[0] !== 'form' && path.at(-1) !== 'reading'
 
 /** `steps.2.then.steps.0.package` is `steps.*.package`, and the names between two words of the format are `*`. */
 function matches(place: string, path: StepPath, way: string | undefined): boolean {

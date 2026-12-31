@@ -116,6 +116,8 @@ const dataTypes: Record<string, Shape> = {
       sent_as: value(onTheWay(unclear), { ...optional, only: true }),
       types: choices,
       max_bytes: value(onTheWay(more(count)), optional),
+      // where the pages go and what they may cost, the area says
+      reading: value(neutral, optional),
       database: value(onTheWay(unclear), optional),
       // without it, whoever fills in the field says who the person is: a model, or a step
       from_person: value(guards(), { ...optional, inAction: true }),
@@ -743,7 +745,7 @@ const FORM_FIELD: Shape = {
       number: { name: 'form_field', fields: { kind: id, min: value(forOthers, { ...optional, ...sameAmount }), max: value(forOthers, { ...optional, ...sameAmount }) } },
       date: { name: 'form_field', fields: { kind: id, min: value(forOthers, optional), max: value(forOthers, optional) } },
       text: { name: 'form_field', fields: { kind: id, max_length: value(neutral, optional) } },
-      file: { name: 'form_field', fields: { kind: id, max_bytes: value(neutral, optional), types: { as: 'set', one: neutral, whole: neutral, optional: true } } },
+      file: { name: 'form_field', fields: { kind: id, max_bytes: value(neutral, optional), reading: value(neutral, optional), types: { as: 'set', one: neutral, whole: neutral, optional: true } } },
     },
   },
 }

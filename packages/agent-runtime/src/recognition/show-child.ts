@@ -24,6 +24,6 @@ const file = new Uint8Array(await Bun.stdin.arrayBuffer())
 if ('count' in order) await Bun.write(Bun.stdout, String(await pagesOf(order.count, file)))
 else {
   const { form, page, inside, ...options } = order
-  const { bytes, width, height } = await showPage(form, await opened(file, inside), page, options)
-  await Bun.write(Bun.stdout, JSON.stringify({ base64: Buffer.from(bytes).toString('base64'), width, height }))
+  const { bytes, ...shown } = await showPage(form, await opened(file, inside), page, options)
+  await Bun.write(Bun.stdout, JSON.stringify({ base64: Buffer.from(bytes).toString('base64'), ...shown }))
 }

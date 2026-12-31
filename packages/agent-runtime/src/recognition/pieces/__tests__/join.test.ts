@@ -34,6 +34,12 @@ describe('what stands on the page twice is said once', () => {
     expect(say(pageOf('Hall 4', '2? pleces? mlssing?', 'Meier'), hand(1, '2 pieces missing'), hand(2, 'Meier', { x: 45, w: 90 }))).toEqual(['Hall 4', '[written by hand] 2 pieces missing', '[written by hand] Meier'])
   })
 
+  test('what the first reading has guessed of a page of handwriting goes, also beside the note; of a page of print it stays, with its mark', () => {
+    const note = hand(1, 'Send it back within 14 days')
+    expect(say(pageOf('Hall', 'Sd? n? bk?', 'wi1n? l4?', 'dys?'), note)).toEqual(['Hall', '[written by hand] Send it back within 14 days'])
+    expect(say(pageOf('This order goes to hall four', 'Sd? n?', 'on the first day of dys?'), note)).toEqual(['This order goes to hall four', '[written by hand] Send it back within 14 days', 'on the first day of dys [not sure: dys]'])
+  })
+
   test('a printed line of the second reading helps where the first one was not sure, and only there', () => {
     const line = (text: string) => at(1, { kind: 'print', text })
     expect(say(pageOf('Order', 'To1al? 640.00'), line('Total 640.00'))).toEqual(['Order', 'Total 640.00'])

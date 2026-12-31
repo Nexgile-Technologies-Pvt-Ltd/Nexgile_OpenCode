@@ -26,4 +26,4 @@ export type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 export { LONGEST_OWN, whyNoPattern, type OwnRule } from './own-rules.ts'
 export { LONGEST_READABLE, READABLE_MOST } from './readable.ts'
 export { topicCheck, TOPIC_CHECK } from './topics.ts'
-export { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, keepsFromModels, NOTHING_ASKED, parseContentPolicy, rulesForFiles, SHAPES_FOR_PEOPLE, TOPIC_RULES, type ContentPolicy, type MarkRule, type RulesForFiles, type Topic, type TopicRule } from './policy.ts'
+export { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, keepsFrom, keepsFromModels, NOTHING_ASKED, parseContentPolicy, rulesForFiles, SHAPES_FOR_PEOPLE, TOPIC_RULES, type ContentPolicy, type MarkRule, type RulesForFiles, type Topic, type TopicRule } from './policy.ts'

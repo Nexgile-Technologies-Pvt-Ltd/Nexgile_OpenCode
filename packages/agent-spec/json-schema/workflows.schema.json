@@ -789,6 +789,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -5773,6 +5782,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [

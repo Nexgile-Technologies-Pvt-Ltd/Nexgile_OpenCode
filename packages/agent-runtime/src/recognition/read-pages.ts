@@ -85,7 +85,7 @@ export class ReadPages {
     const { areaId } = owner
     const { rows, found, key } = await store.inArea(areaId, async (tx) => ({ rows: await listReadPages(tx, fileId), found: await listPagePieces(tx, fileId), key: await keyToRead(keys, tx, owner) }), 'pages.kept')
     const read = rows.filter(({ state }) => state !== 'reading')
-    const plan = read.length === 0 ? null : ((await pieces?.planOf(owner)) ?? null)
+    const plan = read.length === 0 ? null : ((await pieces?.planOf(owner, { wanted: found.some(({ isWanted }) => isWanted) })) ?? null)
     const byPage = new Map(found.map((row) => [row.page, row]))
     return new Map(read.map((row) => [row.page, withPieces(openPage(areaId, row, key), { areaId, fileId, key, row: byPage.get(row.page) ?? null, plan, now: clock.now() })]))
   }

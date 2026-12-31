@@ -24,7 +24,7 @@ import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -633,7 +633,7 @@ const askerOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): AskerOfBud
 const giverOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): FileGiver => (by.kind === 'person' ? { kind: 'person', id: by.id } : accessKey !== null ? { kind: 'api', id: accessKey } : { kind: 'event', id: by.id })
 
 /** Each file once, with the first field that names it. */
-const ofRun = ({ places }: GivenFiles): Array<{ id: string; field: string }> => [...new Map(places.map((place) => [String(place.id), fieldOf(place)] as const).reverse())].map(([id, field]) => ({ id, field }))
+const ofRun = ({ places }: GivenFiles): FileOfField[] => [...new Map(places.map((place) => [String(place.id), place] as const).reverse())].map(([id, place]) => ({ id, field: fieldOf(place), ...(place.reading && { reading: place.reading }) }))
 
 /** The input with something else in the places of its files. */
 const withFiles = (shape: ObjectData, input: JsonObject, { places, found }: GivenFiles, change: (id: string, file: FileRow) => string): JsonObject =>

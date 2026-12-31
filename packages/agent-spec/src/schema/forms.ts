@@ -5,7 +5,7 @@
  * A number is given back as the text of a decimal number, like money, so that 0.1 stays 0.1.
  */
 import { z } from 'zod'
-import { compareDecimals, FILE_FIELDS, type DataSchema, type ObjectData } from './data.ts'
+import { compareDecimals, FILE_FIELDS, type DataSchema, type ObjectData, type ReadingLevel } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, text } from './text.ts'
 import { DateSchema, DecimalSchema, isRealDate } from './values.ts'
@@ -104,6 +104,8 @@ export interface FormFieldDetails {
   /** Which kinds of files are taken, such as "application/pdf" or "image/*", and how large one may be. */
   types?: string[]
   maxBytes?: number
+  /** How much is read on its pages that are pictures. For whoever keeps the file, and not for the person. */
+  reading?: ReadingLevel
 }
 
 /** By the id of the field, for those that have any. */
@@ -115,7 +117,7 @@ export function formDetails(fields: readonly FormField[]): Record<string, FormFi
       case 'date':
         return { ...(field.min !== undefined && { min: field.min }), ...(field.max !== undefined && { max: field.max }) }
       case 'file':
-        return { ...(field.types !== undefined && { types: field.types }), ...(field.max_bytes !== undefined && { maxBytes: field.max_bytes }) }
+        return { ...(field.types !== undefined && { types: field.types }), ...(field.max_bytes !== undefined && { maxBytes: field.max_bytes }), ...(field.reading !== undefined && { reading: field.reading }) }
       default:
         return {}
     }

@@ -1264,6 +1264,7 @@ Every field of a form has `kind` and these fields:
 | --- | --- | --- | --- |
 | `max_bytes` |  | whole number | The largest file, in bytes. |
 | `types` |  | list: text | The kinds of files that are possible. |
+| `reading` |  | `text`, `everything`, `itself` | How much is read on pages that are pictures: "text" is their words, "everything" also handwriting, tables, formulas, charts, stamps and signatures, and "itself" that only where the words are not sure. Without it, the area says so. |
 
 <!-- end -->
 

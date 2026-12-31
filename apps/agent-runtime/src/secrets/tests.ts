@@ -17,6 +17,7 @@ import type { SecretUse } from '../area-settings/secret-uses.ts'
 import type { ConnectionsNow } from '../connectors-part.ts'
 import { errorWords, type Log } from '../log.ts'
 import type { MemoryServicePages } from '../memory-services.ts'
+import type { PageReaders } from '../page-reading/readers.ts'
 
 /** What asks a model with other secrets. */
 export interface ModelsToTry {
@@ -34,6 +35,7 @@ export interface SecretTestsOptions {
   /** Null: the area has no such bot. */
   botWith(secrets: AreaSecrets, areaId: string, kind: string): { about(): Promise<{ bot: string }> } | null
   memory: Pick<MemoryServicePages, 'tryKey'>
+  pages: Pick<PageReaders, 'tryKey'>
   clock: Pick<Clock, 'now'>
   log: Log
 }
@@ -80,7 +82,7 @@ export class SecretTests {
   }
 
   private async one(areaId: string, { of, name, part }: SecretUse, value: string, { trying, connectors, signal }: { trying: AreaSecrets; connectors: Pick<Connectors, 'test'>; signal: AbortSignal }): Promise<Look> {
-    const { areaSettings, botWith, checksWith, memory, modelsWith } = this.options
+    const { areaSettings, botWith, checksWith, memory, modelsWith, pages } = this.options
     switch (of) {
       case 'connection': case 'mcp': case 'site': case 'other_agent': case 'worker': return this.connection(areaId, name, part, value, connectors, signal)
       case 'model': return this.model(areaId, name, modelsWith(trying), signal)
@@ -94,6 +96,12 @@ export class SecretTests {
       case 'memory': {
         const found = await memory.tryKey(areaId, name, value)
         return found === null ? cannotTry('The memory service signs in without a key now.') : found.ok ? works : said(found.isKey ? 'refused' : 'no_answer', found.message)
+      }
+      case 'page_service': {
+        const settings = areaSettings.of(areaId, 'pageServices')[name]
+        if (!settings) return cannotTry('The service that reads pages is not connected any more.')
+        const found = await pages.tryKey(name, settings, value, signal)
+        return found === null ? cannotTry('The service that reads pages signs in without a key now.') : found.ok ? works : said(found.isKey ? 'refused' : 'no_answer', found.message)
       }
       case 'check': {
         const test = await checksWith(trying).test(areaId, name, signal)

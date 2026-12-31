@@ -23,8 +23,8 @@ export interface ToolCall {
   tool: string
   input: JsonObject
 }
-/** `says`: an object is the answer to a schema, and a text that to a person who talks. */
-export type ScriptAnswer = ToolCall | { calls: ToolCall[] } | { says: JsonObject | string }
+/** `says`: an object is the answer to a schema, and a text that to a person who talks. `refuses`: it answers this one question with a status. */
+export type ScriptAnswer = ToolCall | { calls: ToolCall[] } | { says: JsonObject | string } | { refuses: number }
 /** One that promises its answer lets the caller wait. */
 export type Script = (asked: Asked) => ScriptAnswer | Promise<ScriptAnswer>
 
@@ -79,6 +79,7 @@ export function startScriptedModel(): ScriptedModelServer {
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
       const asked = messages.filter(({ role }) => role === 'user').map(textOf)
       const answer = await model.script({ model: name, system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
+      if ('refuses' in answer) return Response.json({ error: { message: 'Not now' } }, { status: answer.refuses })
       const calls = 'says' in answer ? [] : 'calls' in answer ? answer.calls : [answer]
       const delta = 'says' in answer ? { content: typeof answer.says === 'string' ? answer.says : JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
       const heard = Math.ceil(text.length / 4)

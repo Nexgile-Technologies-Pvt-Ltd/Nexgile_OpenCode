@@ -71,6 +71,8 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   observationDays: [[null, 77]],
   pageOwners: [[null, ['it']]],
+  pageReading: [[null, { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }]],
+  pageServices: [['azure-document-intelligence', { address: 'https://pages.cognitiveservices.azure.com', key: { named: 'shop-key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true }]],
   parts: [['hosted', true]],
   reports: [['one', { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } }]],
   quality: [['one', { package: 'helpdesk', agent: 'refunds', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' }]],

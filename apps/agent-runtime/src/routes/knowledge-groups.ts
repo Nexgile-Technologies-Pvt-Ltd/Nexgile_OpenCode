@@ -212,7 +212,11 @@ export const knowledgeGroupRoutes = [
     summary: 'How the knowledge bases of this area are chosen when more than four are searched as one, and what that costs.',
     params: AreaPath,
     answer: Choosing,
-    handle: async (ctx) => choosingOf(ctx, await asked(ctx.runtime.basesAsOne.desk.choosing(...inside(ctx)))),
+    async handle(ctx) {
+      // which models there are says a setting, and it can have been changed at another copy
+      await ctx.runtime.areaSettings.look()
+      return choosingOf(ctx, await asked(ctx.runtime.basesAsOne.desk.choosing(...inside(ctx))))
+    },
   }),
   route({
     id: 'knowledge_groups.set_choosing',
