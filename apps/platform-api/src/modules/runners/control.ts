@@ -34,6 +34,7 @@ import {
   type ProtectorKeyResponse,
   type RunnerEventsResponse,
   type RunnerContainers,
+  type RunnerPhones,
   type RunnerHeartbeatResponse,
   type RunnerRegisterRequest,
   type RunnerRegisterResponse,
@@ -169,6 +170,8 @@ export interface RunnerControlOptions {
   systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
   /** MCH-5: Docker and system packages (containers/index.ts); undefined while the organisation has none. */
   containers?: (tx: OrgTx) => Promise<RunnerContainers | undefined>
+  /** MCH-8: whether the organisation accepted the licence of the Android tools. Absent: no phones. */
+  phones?: (tx: OrgTx) => Promise<RunnerPhones | undefined>
   /** CTL-7: what holds for the sources that people sign in to themselves; nothing does when left out. */
   personSources?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string } | null> }
   /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
@@ -399,6 +402,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
           tx,
         )
         const containers = await o.containers?.(tx)
+        const phones = await o.phones?.(tx)
         const rules = await rulesVersion(tx, row.homeWorkspaceId)
         const cloudSignIns = await cloudSignInsVersion(tx, row.homeWorkspaceId)
         const personalSecrets = await personalSecretsVersion(tx, row.homeWorkspaceId, o.now())
@@ -412,6 +416,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             platform: { issuer: o.config.publicUrl, jwksUrl: `${platformUrl}/internal/v1/jwks.json`, audience: `nexgile-runner:${row.workspaceId}` },
             settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
             ...(containers ? { containers } : {}),
+            ...(phones ? { phones } : {}),
             ...(rules !== undefined ? { rulesVersion: rules } : {}),
             ...(cloudSignIns !== undefined ? { cloudSignInsVersion: cloudSignIns } : {}),
             ...(personalSecrets !== undefined ? { personalSecretsVersion: personalSecrets } : {}),
@@ -500,6 +505,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
+        const phones = await o.phones?.(tx)
         const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
         // CTL-6: the runner fetches the sets of rules again when it differs
         const rules = await rulesVersion(tx, p.homeWorkspaceId)
@@ -507,7 +513,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
         // CTL-8: the same for the own secrets of the people who work here
         const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, personalSecrets, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -534,6 +540,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.cloudSignIns !== undefined ? { cloudSignInsVersion: out.cloudSignIns } : {}),
       ...(out.personalSecrets !== undefined ? { personalSecretsVersion: out.personalSecrets } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
+      ...(out.phones ? { phones: out.phones } : {}),
       ...(out.people ? { people: out.people } : {}),
     }
   }

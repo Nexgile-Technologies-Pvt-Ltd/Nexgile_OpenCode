@@ -12,6 +12,7 @@ import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ProjectThreadsChangedEvent } from '@nexgile/shared/threads/types'
 import type { LoadedSkill } from '@nexgile/shared/skills/types'
 import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan'
+import type { PhonesState } from './phone'
 import type { ScreenState } from './screen'
 import type { WorkspaceMachineState } from './containers'
 import type { SideServicesState } from './side-services'
@@ -169,6 +170,9 @@ export interface BroadcastEventMap {
   // The cloud workspace's screen (MCH-7): its state to everybody, its picture to one watching client
   [RPC_CHANNELS.screen.STATE_CHANGED]: [state: ScreenState]
   [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame]
+  // The cloud workspace's phones (MCH-8): their state to everybody, the picture of one to one watching client
+  [RPC_CHANNELS.phone.STATE_CHANGED]: [state: PhonesState]
+  [RPC_CHANNELS.phone.FRAME]: [phoneId: string, frame: BrowserPanelFrame]
   // Docker and the system packages of the cloud workspace (MCH-5)
   [RPC_CHANNELS.containers.STATE_CHANGED]: [state: WorkspaceMachineState]
   [RPC_CHANNELS.sideServices.STATE_CHANGED]: [state: SideServicesState]

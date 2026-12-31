@@ -441,6 +441,7 @@ export async function onProcessingStopped(
 
     // The next chat that waits for the workspace's screen gets it (MCH-7); the film of a try is ended first
     if (!this.screenTries.has(sessionId)) this.computerUseHost?.release?.(sessionId)
+    this.phoneToolHost?.release(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.

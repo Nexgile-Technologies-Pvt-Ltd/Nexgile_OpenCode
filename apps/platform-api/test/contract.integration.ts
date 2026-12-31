@@ -414,6 +414,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'push.arrived': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.containers.get': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.containers.set': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'orgs.phones.get': 'src/phones/__tests__/phones.integration.ts (every answer parsed with its schema)',
+  'orgs.phones.setLicence': 'src/phones/__tests__/phones.integration.ts (every answer parsed with its schema)',
   'usage.containers': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.push.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',

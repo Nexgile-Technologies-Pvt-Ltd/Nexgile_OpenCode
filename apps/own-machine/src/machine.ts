@@ -20,6 +20,7 @@ import {
   type DockerEgress,
   type DockerExec,
 } from '../../platform-api/src/modules/runners/providers/docker.ts'
+import { kvmArgs } from '../../platform-api/src/modules/runners/providers/docker-kvm.ts'
 import { DockerVolumeSnapshots, type DockerVolumeSnapshotsOptions } from '../../platform-api/src/modules/runners/providers/docker-snapshots.ts'
 import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../../platform-api/src/modules/runners/provider.ts'
 import { SnapshotError, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
@@ -188,6 +189,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
     bootstrapDir: join(folder, 'runners'),
     devGhCaFile: '/nonexistent',
     exec,
+    ...(settings.phones && { kvm: kvmArgs }),
     onMachine: {
       egress,
       labels,

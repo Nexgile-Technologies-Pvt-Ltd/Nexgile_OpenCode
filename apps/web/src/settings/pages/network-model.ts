@@ -40,7 +40,7 @@ export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_
 
 export interface NetworkPreset {
   id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda' | 'browsers'
-    | 'docker-hub' | 'ghcr' | 'mcr' | 'debian' | 'editor'
+    | 'docker-hub' | 'ghcr' | 'mcr' | 'debian' | 'editor' | 'android'
   labelKey: string
   hosts: readonly string[]
 }
@@ -96,6 +96,13 @@ export const CONTAINER_PRESETS: readonly NetworkPreset[] = [
 
 /** Where VS Code in the browser takes its extensions from (SHW-6): Open VSX, and the place that it sends a download on to. */
 export const EDITOR_PRESET: NetworkPreset = { id: 'editor', labelKey: 'web.settings.network.presetEditor', hosts: ['open-vsx.org', 'openvsx.eclipsecontent.org'] }
+
+/** MCH-8: where Gradle fetches the platform, the build tools and the libraries of an Android app, and a workspace the tools for its phones (docs/cloud/phone-apps.md). */
+export const ANDROID_PRESET: NetworkPreset = { id: 'android', labelKey: 'web.settings.network.presetAndroid', hosts: ['dl.google.com', 'maven.google.com'] }
+
+/** Those of a preset that a list of allowed hosts does not let through. */
+export const missingHosts = ({ hosts }: Pick<NetworkPreset, 'hosts'>, allowed: readonly string[]): string[] =>
+  hosts.filter((host) => !allowed.some((one) => one === host || (one.startsWith('*.') && host.endsWith(one.slice(1)))))
 
 export type HostFault = 'scheme' | 'port' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
 

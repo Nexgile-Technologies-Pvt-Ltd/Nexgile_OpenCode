@@ -246,7 +246,7 @@ function workspaceScreenOf(host: ComputerUseHost, managed: ManagedSession, sid: 
 const FILMED_ALREADY = 'All that you do here is recorded already. Go on with the next line.'
 
 /** The folder of a chat's films of the screen, in the chat's own: it goes with the chat. */
-const SCREEN_FILMS_FOLDER = 'screen-films'
+export const SCREEN_FILMS_FOLDER = 'screen-films'
 
 /**
  * Register the session's `computerUseFns` (when the desktop app provides a host). The controller
@@ -286,6 +286,7 @@ export function disposeComputerUse(this: SessionManager, sessionId: string): voi
   this.cancelPendingUserQuestions(sessionId)
   this.computerUseControllers.delete(sessionId)
   this.computerUseHost?.release?.(sessionId)
+  this.phoneToolHost?.release(sessionId)
   if (this.computerUseClaim?.sessionId === sessionId) this.computerUseClaim = null
   void forgetComputerUseForSession(sessionId)
 }

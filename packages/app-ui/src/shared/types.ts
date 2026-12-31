@@ -1547,6 +1547,22 @@ export interface ElectronAPI {
     onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
+  /** The phones of a cloud workspace for the apps that it builds (MCH-8), by their id. The desktop's main process answers none of these. */
+  phone: {
+    state(): Promise<import('@nexgile/shared/protocol').PhonesState>
+    start(system: import('@nexgile/shared/protocol').PhoneSystem): Promise<import('@nexgile/shared/protocol').PhonesState>
+    stop(id: string): Promise<import('@nexgile/shared/protocol').PhonesState>
+    takeover(id: string, action: import('@nexgile/shared/protocol').PhoneTakeoverAction): Promise<void>
+    /** Turns it, goes back or home, or sets its network, theme, language or place */
+    do(id: string, action: import('@nexgile/shared/protocol').PhoneAction): Promise<import('@nexgile/shared/protocol').PhonesState>
+    watch(id: string, options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(id: string): Promise<void>
+    frameAck(id: string, seq: number): Promise<void>
+    input(id: string, events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').PhonesState) => void): () => void
+    onFrame(callback: (id: string, frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
+  }
+
   /** Docker and the system packages of a cloud workspace (MCH-5). The desktop's main process answers none of these. */
   containers: {
     state(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>

@@ -1,6 +1,6 @@
 /**
  * What the machine of a cloud workspace has beside its commands, for the agent's instructions (`prompts/environment-section.ts`): Docker and system
- * packages (MCH-5), and databases (MCH-6). The cloud runner says it (`setWorkspaceMachine`); nobody does so on the desktop. Read each time instructions
+ * packages (MCH-5), databases (MCH-6), and phones (MCH-8). The cloud runner says it (`setWorkspaceMachine`); nobody does so on the desktop. Read each time instructions
  * are written, because a person may turn each of them on and off while chats are open.
  */
 export interface WorkspaceDatabase {
@@ -17,6 +17,8 @@ export interface WorkspaceMachineFacts {
   packages: boolean
   /** Those that are on; null: this workspace cannot have any. */
   databases: readonly WorkspaceDatabase[] | null
+  /** Android phones for the apps that it builds (MCH-8): why none can start now, or null when one can. Null or absent: it has none. */
+  phones?: { reason: string | null } | null
 }
 
 let read: (() => WorkspaceMachineFacts) | null = null

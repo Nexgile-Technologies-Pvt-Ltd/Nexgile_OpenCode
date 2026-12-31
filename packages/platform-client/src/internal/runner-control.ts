@@ -100,6 +100,10 @@ export const RunnerContainers = z.object({
 })
 export type RunnerContainers = z.infer<typeof RunnerContainers>
 
+/** Phones for the apps that a workspace builds (MCH-8): whether a person of the organisation accepted the licence of the Android tools. */
+export const RunnerPhones = z.object({ licenceAccepted: z.boolean() })
+export type RunnerPhones = z.infer<typeof RunnerPhones>
+
 export const RunnerRegisterResponse = z.object({
   sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
   expiresAt: iso,
@@ -117,6 +121,7 @@ export const RunnerRegisterResponse = z.object({
   }),
   /** MCH-5: as in the heartbeat's answer, so that the first command already has it. */
   containers: RunnerContainers.optional(),
+  phones: RunnerPhones.optional(),
   /** CTL-6: as in the heartbeat's answer, so that nothing begins before the rules are known. */
   rulesVersion: z.string().min(1).max(64).optional(),
   /** MCH-13: as in the heartbeat's answer, so that the first command can sign in too. */
@@ -214,6 +219,7 @@ export const RunnerHeartbeatResponse = z.object({
   personalSecretsVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
+  phones: RunnerPhones.optional(),
   /**
    * CTL-3: whoever may work in the workspace, for what its agent does in somebody's name: a person who is not here has no right. `rights` stands beside
    * those who do not have all of them. Absent where nothing beside the list of the workspace counts: the organisation has no roles of its own, an

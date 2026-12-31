@@ -679,6 +679,8 @@ export interface RunnersConfig {
   otlpEndpoint: string | null
   /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
   layersUrl: string | null
+  /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
+  phonesOnTrial: string | null
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -847,6 +849,8 @@ export interface DockerRunnerConfig {
    * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
    */
   securityDir: string
+  /** RUNNER_DOCKER_KVM (MCH-8): containers of the larger sizes get this machine's `/dev/kvm`, for phones; default off. */
+  passesKvm: boolean
 }
 
 /** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
@@ -1707,6 +1711,7 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -1763,6 +1768,7 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
   RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
+  RUNNER_DOCKER_KVM: bool.default(false),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
@@ -1942,6 +1948,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+  if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -2005,6 +2012,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
     layersUrl,
+    phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,
@@ -2020,6 +2028,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       devGhCaFile,
       devGitLabCaFile,
       securityDir,
+      passesKvm: e.RUNNER_DOCKER_KVM,
     },
   }
 }

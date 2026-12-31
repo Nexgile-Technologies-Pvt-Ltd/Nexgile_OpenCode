@@ -126,6 +126,8 @@ export interface SessionScopedToolCallbacks {
   fetchLargeFileFn?: (path: string) => Promise<string>;
   /** Pictures of a 3D model (`look_at_3d_model`, SHW-8) */
   lookAt3dModelFn?: (args: import('@nexgile/session-tools-core').LookAt3dModelToolArgs) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
+  /** The phones of a cloud workspace (`phone_tool`, MCH-8) */
+  phoneToolFn?: (args: import('./phone-tool.ts').PhoneToolCall) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
   startBatchWorkersFn?: (input: { units: Array<{ title: string; brief: string; branch?: string }> }) => Promise<import('@nexgile/session-tools-core').BatchStartWorkersToolResult>;
   /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */

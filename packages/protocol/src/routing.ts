@@ -339,6 +339,18 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
+  // The phones of a cloud workspace (MCH-8): served by the runner only
+  RPC_CHANNELS.phone.STATE,
+  RPC_CHANNELS.phone.START,
+  RPC_CHANNELS.phone.STOP,
+  RPC_CHANNELS.phone.TAKEOVER,
+  RPC_CHANNELS.phone.DO,
+  RPC_CHANNELS.phone.WATCH,
+  RPC_CHANNELS.phone.UNWATCH,
+  RPC_CHANNELS.phone.FRAME_ACK,
+  RPC_CHANNELS.phone.INPUT,
+  RPC_CHANNELS.phone.STATE_CHANGED,
+  RPC_CHANNELS.phone.FRAME,
   // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
   RPC_CHANNELS.containers.STATE,
   RPC_CHANNELS.containers.SET_ON,

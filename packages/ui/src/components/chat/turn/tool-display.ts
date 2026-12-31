@@ -193,6 +193,7 @@ export function getToolDisplayName(name: string): string {
     'failed_checks': i18n.t('toolNames.readFailedChecks'),
     'fetch_large_file': i18n.t('toolNames.fetchLargeFile'),
     'look_at_3d_model': i18n.t('toolNames.lookAt3dModel'),
+    'phone_tool': i18n.t('toolNames.phoneTool'),
     'ask_helpers': i18n.t('toolNames.askHelpers'),
     'send_agent_message': i18n.t('toolNames.sendAgentMessage'),
     'spawn_session': i18n.t('toolNames.spawnSession'),

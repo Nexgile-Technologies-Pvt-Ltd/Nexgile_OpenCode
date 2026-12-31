@@ -618,6 +618,11 @@ export const TABLE_FILES: Record<string, TableFile> = {
     page: async (tx, after) =>
       after ? [] : tx.named('privacy.export_t_org_containers')<Row>`select org_id, is_on, memory_mb, disk_gb, version, updated_by, updated_at from org_containers where org_id = ${tx.orgId}`,
   },
+  // MCH-8 (#2333): who accepted the licence of the Android tools
+  org_phone_licences: {
+    columns: ['org_id', 'licence', 'accepted_by', 'accepted_at'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_org_phone_licences')<Row>`select org_id, licence, accepted_by, accepted_at from org_phone_licences where org_id = ${tx.orgId}`),
+  },
   workspace_containers: {
     columns: ['org_id', 'workspace_id', 'can', 'reason', 'told_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_workspace_containers')<Row>`

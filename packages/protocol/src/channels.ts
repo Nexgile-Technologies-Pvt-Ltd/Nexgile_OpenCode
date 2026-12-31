@@ -1219,6 +1219,20 @@ export const RPC_CHANNELS = {
     STATE_CHANGED: 'screen:state-changed',
     FRAME: 'screen:frame',
   },
+  /** The phones of a cloud workspace for the apps that it builds (MCH-8): the runner serves these; the desktop has none */
+  phone: {
+    STATE: 'phone:state',
+    START: 'phone:start',
+    STOP: 'phone:stop',
+    TAKEOVER: 'phone:takeover',
+    DO: 'phone:do',
+    WATCH: 'phone:watch',
+    UNWATCH: 'phone:unwatch',
+    FRAME_ACK: 'phone:frame-ack',
+    INPUT: 'phone:input',
+    STATE_CHANGED: 'phone:state-changed',
+    FRAME: 'phone:frame',
+  },
   /** Docker and the system packages of a cloud workspace (MCH-5): the runner serves these; the desktop has none */
   containers: {
     STATE: 'containers:state',

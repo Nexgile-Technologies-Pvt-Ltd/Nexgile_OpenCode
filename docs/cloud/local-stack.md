@@ -1365,6 +1365,14 @@ curl -H "$J" -d '{"ahead":600}' $D/_dev/clock
 
 What was set is gone when the server stops.
 
+## Made-up Android phones
+
+With `NEXGILE_DEV_RUNNERS=provider` each workspace of size `large` can start [phones](phone-apps.md) on any computer: the stack sets
+`RUNNER_PHONES_ON_TRIAL=made-up`, and the workspace fetches small programs of `infra/dev/fake-android/` from the stack that answer as Google's emulator
+and its bridge do. Turn on `cloud.phone_emulator` and accept the licence under **Settings, Workspaces**. An app for them is a few lines of JSON
+(`MadeUpApp` in `infra/dev/fake-android/notes.ts`), so nothing of Android is built. `bun infra/runner/phone-smoke.ts --made-up --kills 30` checks a runner
+image with them and kills it at random moments; without `--made-up` it does all of it with the real emulator, on a computer with `/dev/kvm`.
+
 ## A made-up company network
 
 Workspaces reach systems of a company's own network through its relay

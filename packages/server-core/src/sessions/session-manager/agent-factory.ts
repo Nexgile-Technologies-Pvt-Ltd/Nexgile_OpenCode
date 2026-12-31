@@ -84,6 +84,7 @@ import { answerRepositoryWiki } from './repository-wiki'
 import { answerComputers, sayInChat } from './computers'
 import { answerDatabases } from './databases'
 import { lookAt3dModel } from '../../services/model-pictures'
+import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -1433,6 +1434,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspaceRootPath: managed.workspace.rootPath,
         seesImages: getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()?.seesImages,
       }),
+      // phone_tool (MCH-8): the phones of this cloud workspace
+      phoneToolFn: args => usePhone(this.phoneToolHost, managed, args),
       // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
       // reports and traces go in the session's folder, never the project
       runJourneysFn: async (args) => {

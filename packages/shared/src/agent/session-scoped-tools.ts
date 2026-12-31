@@ -134,6 +134,7 @@ export type { SessionReadScope } from './core/read-scope.ts';
 
 // Local imports for use within this file's factory function
 import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { isPhoneToolOffered } from './phone-tool.ts';
 import { attachSessionSelfManagementBindings } from './session-self-management-bindings.ts';
 
 /** Backend-executed session tools currently supported by the Claude adapter layer. */
@@ -368,6 +369,8 @@ export function getSessionScopedTools(
       // in this chat), and is not offered while the desktop app knows it cannot work here (no
       // X11/xdotool, macOS permissions).
       includeComputerUse: computerUseOffer(sessionId),
+      // The phones of a cloud workspace (MCH-8)
+      includePhones: isPhoneToolOffered(),
       // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
       includeCodeGraph: isCodeGraphOffered(),
       includeCodeHistory: isCodeHistoryOffered(),

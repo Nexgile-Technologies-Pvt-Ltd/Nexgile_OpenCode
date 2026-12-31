@@ -44,6 +44,7 @@ import { noCardInCloud, runnerProviderNotConfigured, WorkspaceUnavailableError }
 import type { MachineRunners } from './machines.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
+import { kvmArgs } from './providers/docker-kvm.ts'
 import { loadDockerRunnerSecurity } from './providers/docker-security.ts'
 import { workspaceGatewayAllowList } from './providers/docker-egress-wiring.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
@@ -239,7 +240,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
       }
       // RUN-09's profile for every runner: without it bubblewrap cannot start, and since RUN-16 the runner never becomes ready.
       const security = loadDockerRunnerSecurity(d.securityDir)
-      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, devGitLabCaFile: d.devGitLabCaFile, security, copyImage: config.runners.image, ...(logger ? { logger } : {}) })
+      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, devGitLabCaFile: d.devGitLabCaFile, security, copyImage: config.runners.image, ...(d.passesKvm && { kvm: kvmArgs }), ...(logger ? { logger } : {}) })
     }
     case 'kubernetes': {
       // OPS-11 M2: runner pods on the runner hosts' cluster; config.ts checked every setting and the CA files.

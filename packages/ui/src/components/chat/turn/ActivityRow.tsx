@@ -9,7 +9,7 @@ import { formatDuration, stepWasStopped } from '../turn-utils'
 import { ResultGlyph, ToolIcon } from './ActivityIcons'
 import { ComputerUseScreenshot } from './ComputerUseScreenshot'
 import { SkillCommandsRanRow } from './SkillCommandsRanRow'
-import { extractComputerUseScreenshotPath, isComputerUseToolName } from '@nexgile/shared/computer-use/types'
+import { extractComputerUseScreenshotPath, isComputerUseToolName, isPhoneToolName } from '@nexgile/shared/computer-use/types'
 import {
   activityDiffStats,
   formatToolDisplay,
@@ -190,8 +190,8 @@ export function ActivityRow({
     ? String(activity.toolInput.model)
     : undefined
   const hasDiff = showFileFacts && !!diffStats && (diffStats.additions > 0 || diffStats.deletions > 0)
-  // Computer use screenshots show in the transcript under their row.
-  const screenshotPath = activity.status === 'completed' && activity.toolName && isComputerUseToolName(activity.toolName)
+  // Screenshots of a screen and of a phone show in the transcript under their row.
+  const screenshotPath = activity.status === 'completed' && activity.toolName && (isComputerUseToolName(activity.toolName) || isPhoneToolName(activity.toolName))
     ? extractComputerUseScreenshotPath(activity.content)
     : null
   const opensDetails = !!onOpenDetails && isComplete

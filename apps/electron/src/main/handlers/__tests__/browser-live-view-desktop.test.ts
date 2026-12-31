@@ -32,9 +32,11 @@ const LIVE_VIEW = {
 } as const
 /** MCH-7: a cloud workspace's screen, which the web app's Screen panel draws the same way */
 const SCREEN = RPC_CHANNELS.screen
+/** MCH-8: its phones, in the Phone panel */
+const PHONE = RPC_CHANNELS.phone
 /** MCH-5: its Docker and system packages, in the Environment of a project's settings */
 const CONTAINERS = RPC_CHANNELS.containers
-const LIVE_VIEW_CHANNELS: string[] = [...Object.values(LIVE_VIEW), ...Object.values(SCREEN), ...Object.values(CONTAINERS)]
+const LIVE_VIEW_CHANNELS: string[] = [...Object.values(LIVE_VIEW), ...Object.values(SCREEN), ...Object.values(PHONE), ...Object.values(CONTAINERS)]
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = []
@@ -48,8 +50,8 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('the desktop and the live view channels (RUN-14)', () => {
-  it('names six channels, the screen\'s twelve and the containers\' seven, all local-only', () => {
-    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(25)
+  it('names six channels, the screen\'s twelve, the phones\' eleven and the containers\' seven, all local-only', () => {
+    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(36)
     for (const channel of LIVE_VIEW_CHANNELS) expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
   })
 
@@ -58,7 +60,7 @@ describe('the desktop and the live view channels (RUN-14)', () => {
       .filter(([, entry]) => LIVE_VIEW_CHANNELS.includes(entry.channel))
       .map(([method]) => method)
       .sort()
-    expect(mapped).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'containers.addPackages', 'containers.onStateChanged', 'containers.removePackages', 'containers.reset', 'containers.resetPackages', 'containers.setOn', 'containers.state', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
+    expect(mapped).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'containers.addPackages', 'containers.onStateChanged', 'containers.removePackages', 'containers.reset', 'containers.resetPackages', 'containers.setOn', 'containers.state', 'phone.do', 'phone.frameAck', 'phone.input', 'phone.onFrame', 'phone.onStateChanged', 'phone.start', 'phone.state', 'phone.stop', 'phone.takeover', 'phone.unwatch', 'phone.watch', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
     expect([...CLOUD_LIVE_VIEW_METHODS].sort() as string[]).toEqual(mapped)
     for (const method of mapped) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method as never)).toBe(false)
     expect(DESKTOP_CAPABILITIES.browserPageView).toBe('native')
@@ -87,7 +89,7 @@ describe('the desktop and the live view channels (RUN-14)', () => {
 
   it('no desktop source names them', () => {
     const root = join(import.meta.dir, '..', '..', '..', '..')
-    const constants = Object.keys(LIVE_VIEW).map(name => new RegExp(`browserPane\\.${name}\\b`)).concat(/RPC_CHANNELS\.(?:screen|containers)\b/)
+    const constants = Object.keys(LIVE_VIEW).map(name => new RegExp(`browserPane\\.${name}\\b`)).concat(/RPC_CHANNELS\.(?:screen|phone|containers)\b/)
     const found: string[] = []
     for (const file of sourceFiles(join(root, 'src'))) {
       const text = readFileSync(file, 'utf8')

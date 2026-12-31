@@ -908,6 +908,18 @@ export const CHANNEL_MAP = {
   'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
   'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
   'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
+  // The phones of a cloud workspace (MCH-8); the desktop answers none
+  'phone.state': invoke(RPC_CHANNELS.phone.STATE),
+  'phone.start': invoke(RPC_CHANNELS.phone.START),
+  'phone.stop': invoke(RPC_CHANNELS.phone.STOP),
+  'phone.takeover': invoke(RPC_CHANNELS.phone.TAKEOVER),
+  'phone.do': invoke(RPC_CHANNELS.phone.DO),
+  'phone.watch': invoke(RPC_CHANNELS.phone.WATCH),
+  'phone.unwatch': invoke(RPC_CHANNELS.phone.UNWATCH),
+  'phone.frameAck': invoke(RPC_CHANNELS.phone.FRAME_ACK),
+  'phone.input': invoke(RPC_CHANNELS.phone.INPUT),
+  'phone.onStateChanged': listener(RPC_CHANNELS.phone.STATE_CHANGED),
+  'phone.onFrame': listener(RPC_CHANNELS.phone.FRAME),
   // Docker and the system packages of a cloud workspace (MCH-5); the desktop answers none
   'containers.state': invoke(RPC_CHANNELS.containers.STATE),
   'containers.setOn': invoke(RPC_CHANNELS.containers.SET_ON),

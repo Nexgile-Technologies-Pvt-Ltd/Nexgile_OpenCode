@@ -31,9 +31,10 @@ import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
-import { CREDENTIAL_SOCKET_ENV, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { CREDENTIAL_SOCKET_ENV, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
+import { phonesDataFolder, RUNNER_PHONES_FOLDER } from './phone/folder.ts'
 import { RUNNER_SERVICES_FOLDER, servicesDataFolder } from './side-services/folder.ts'
 
 /** Not below `/run/nexgile`, which is small and lets nothing be started. */
@@ -68,6 +69,8 @@ export interface RunnerSandboxPaths {
   dockerFolder?: string
   /** The workspace's own system folders (MCH-5, system/packages.ts); absent in an image without their program. */
   systemFolder?: string
+  /** What the commands see of the workspace's phones (MCH-8, phone/folder.ts). */
+  phonesFolder?: string
   /** What the commands see of the databases beside the workspace (MCH-6, side-services/folder.ts). */
   servicesFolder?: string
 }
@@ -102,6 +105,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     RUNNER_CLOUD_FOLDER,
     // MCH-5: the engine's own sockets; what commands may see of it is bound back in
     RUNNER_DOCKER_FOLDER,
+    // MCH-8: what the phones and the runner have between them; what commands may see of it is bound back in
+    RUNNER_PHONES_FOLDER,
     // MCH-6: the passwords of the databases' own roles; what commands may see is bound back in
     RUNNER_SERVICES_FOLDER,
   ]
@@ -116,6 +121,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     dockerDiskFolder(paths.dataDir),
     // MCH-6: the files of the databases, which their servers alone read
     servicesDataFolder(paths.dataDir),
+    // MCH-8: the Android tools, and the phones with what is on them
+    phonesDataFolder(paths.dataDir),
     // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
     editorFolder(paths.dataDir),
     posix.join(paths.homeDir, '.claude'),
@@ -138,6 +145,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[]
     ...(paths.screenSocketDir ? { [SANDBOX_SCREEN_ENV]: paths.screenSocketDir } : {}),
     ...(paths.systemsFolder ? { [SANDBOX_SYSTEMS_ENV]: paths.systemsFolder } : {}),
     ...(paths.dockerFolder ? { [SANDBOX_DOCKER_ENV]: paths.dockerFolder } : {}),
+    ...(paths.phonesFolder ? { [SANDBOX_PHONES_ENV]: paths.phonesFolder } : {}),
     ...(paths.systemFolder ? { [SANDBOX_SYSTEM_ENV]: paths.systemFolder } : {}),
     ...(paths.servicesFolder ? { [SANDBOX_SERVICES_ENV]: paths.servicesFolder } : {}),
     ...(paths.systemFolder && certificates.length > 0 ? { [SANDBOX_TRUSTED_ENV]: certificates.join(':') } : {}),
@@ -273,8 +281,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         extraBinds: () => req.purpose === 'script' ? [] : [...(req.purpose === 'engine' ? [] : [ownSocket ?? opts.paths.gitCredentialSocket]), ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
         // The screen is for programs that a person or an agent starts, not for the runner's own scripts and tool servers
         ...(WITHOUT_SECRETS.has(req.purpose) ? { screen: () => null } : {}),
-        // Nor are Docker, the databases and the graphics card, and the runner's own Git needs none. Neither of them runs what a command may have installed
-        ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, services: () => null, system: () => null, card: () => [] } : {}),
+        // Nor are Docker, the phones, the databases and the graphics card, and the runner's own Git needs none. Neither of them runs what a command may have installed
+        ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, phones: () => null, services: () => null, system: () => null, card: () => [] } : {}),
         gitOf: () => gitOf(req),
         identityOf: () => identityOf(req),
         // The runner finds the person by this name (inner-systems/): a terminal's is whoever opened it, every other command's its session's
@@ -323,6 +331,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         ...(req.readable?.length ? { readable: [...req.readable] } : {}),
         ...(req.network === 'blocked' ? { network: 'blocked' as const } : {}),
         ...(req.mounts?.length ? { mounts: req.mounts } : {}),
+        ...(req.devices?.length ? { devices: req.devices } : {}),
+        ...(req.ports ? { ports: req.ports } : {}),
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

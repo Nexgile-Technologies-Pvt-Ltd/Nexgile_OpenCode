@@ -20,7 +20,7 @@ import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { ANDROID_TOOLS_FOLDER, applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, phoneCommandEnv, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
@@ -85,6 +85,9 @@ export interface WrapSpawnExtra {
   network?: 'blocked';
   /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
   mounts?: readonly { source: string; target: string }[];
+  /** MCH-8: devices for this command alone, and a folder of open ports in the place of Docker's (`LaunchRequest`). */
+  devices?: readonly string[];
+  ports?: string;
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -145,6 +148,8 @@ export interface SessionSandboxOptions {
    * have any folder of the workspace.
    */
   docker?: () => string | null;
+  /** The folder of the workspace's phones (MCH-8), or null for commands that get none: `NEXGILE_SANDBOX_PHONES`, as with Docker's. */
+  phones?: () => string | null;
   /**
    * The folder of the databases beside the workspace (MCH-6), or null for commands that get none. As with the screen: read on every
    * command, default `NEXGILE_SANDBOX_SERVICES`, and none for a session without `workspaceRootPath`.
@@ -451,6 +456,12 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The folder of the phones. The ports in it come and go with them. */
+  private phonesFolder(): string | null {
+    const dir = this.options.phones ? this.options.phones() : this.options.workspaceRootPath ? process.env[SANDBOX_PHONES_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
   /** The folder of the databases. What is in it comes and goes with them, and a command that runs sees it come. */
   private servicesFolder(): string | null {
     const dir = this.options.services ? this.options.services() : this.options.workspaceRootPath ? process.env[SANDBOX_SERVICES_ENV] : null;
@@ -579,13 +590,15 @@ export class SessionSandbox {
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
-    for (const path of extra.readable ?? []) if (path && existsSync(path)) readable.push(resolve(path));
+    for (const path of [...(extra.readable ?? []), ...(extra.ports ? [extra.ports] : [])]) if (path && existsSync(path)) readable.push(resolve(path));
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const screen = this.screenSocketDir();
     if (screen) readable.push(screen);
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const phones = this.phonesFolder();
+    if (phones) readable.push(phones);
     const services = this.servicesFolder();
     if (services) readable.push(services);
     const system = backend.kind === 'bwrap' ? this.systemTree() : null;
@@ -642,10 +655,11 @@ export class SessionSandbox {
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
-      ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(extra.ports ? { dockerPorts: extra.ports } : docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(phones ? { phonePorts: join(phones, DOCKER_PORTS_FOLDER) } : {}),
       ...(services ? { services: { folder: services, database: databaseOf(workingDir, this.options.configDir ?? CONFIG_DIR) } } : {}),
       ...(system ? { system } : {}),
-      ...(card.length > 0 ? { devices: card } : {}),
+      ...(card.length + (extra.devices?.length ?? 0) > 0 ? { devices: [...card, ...(extra.devices ?? [])] } : {}),
       ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
@@ -653,6 +667,7 @@ export class SessionSandbox {
     if (card.length > 0) plan.env = { ...cardCommandEnv(), ...plan.env };
     if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
     if (docker && existsSync(join(docker, DOCKER_SOCKET_NAME))) plan.env = { ...dockerCommandEnv(process.env.HOME), ...plan.env };
+    if (phones && process.env.HOME && existsSync(join(process.env.HOME, ANDROID_TOOLS_FOLDER))) plan.env = { ...phoneCommandEnv(process.env.HOME), ...plan.env };
     const ownGit = this.ownGit();
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const identity = this.identity();
@@ -701,6 +716,8 @@ export class SessionSandbox {
     }
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const phones = this.phonesFolder();
+    if (phones) readable.push(phones);
     const services = this.servicesFolder();
     if (services) readable.push(services);
     const git = this.cloudGitPaths(resolve(cwd));

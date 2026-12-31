@@ -51,6 +51,10 @@ export interface LaunchRequest {
   readable?: string[]
   /** RUN-21: `blocked` gives the command no network at all, whatever the settings say; it can only narrow them. */
   network?: 'blocked'
+  /** MCH-8: devices that this command alone gets beside the usual ones, such as `/dev/kvm`; those that are there. */
+  devices?: readonly string[]
+  /** MCH-8: a folder of open ports as Docker's (`SANDBOX_DOCKER_PORTS_ENV`), for a command that has no way to Docker's. */
+  ports?: string
   /** SHW-6: folders that the command sees, and writes, in place of others (`target` exists): what a program keeps in the home folder, for one person. */
   mounts?: readonly { source: string; target: string }[]
 }

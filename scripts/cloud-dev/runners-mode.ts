@@ -81,6 +81,8 @@ export function applyRunnersMode(input: Record<string, string>, docker: DockerHo
     // SHW-6: the editor in the browser from this machine's copy of it, its extensions from a made-up store (infra/dev/{layer-files,fake-editor-store}.ts)
     RUNNER_LAYERS_URL: `http://host.docker.internal:${env.NEXGILE_DEV_LLM_PORT || '4120'}/_dev/layers`,
     RUNNER_EXTENSION_STORE_URL: `http://host.docker.internal:${env.NEXGILE_DEV_OAUTH_MCP_PORT || '4130'}/editor-store`,
+    // MCH-8: this machine seldom has virtualisation, so the phones are made up (infra/dev/fake-android); `without-kvm` starts real ones, in minutes
+    RUNNER_PHONES_ON_TRIAL: 'made-up',
   }
   for (const [key, value] of Object.entries(defaults)) if (!env[key]) env[key] = value
 

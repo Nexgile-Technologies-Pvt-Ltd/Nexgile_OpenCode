@@ -595,6 +595,7 @@ describe('runner settings (PLT-07)', () => {
       hourPrices: null,
       otlpEndpoint: null,
       layersUrl: null,
+      phonesOnTrial: null,
       extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -610,6 +611,7 @@ describe('runner settings (PLT-07)', () => {
         devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
         devGitLabCaFile: resolve(process.cwd(), '../../infra/.data/fake-gitlab/tls/cert.pem'),
         securityDir: SECURITY_DIR,
+        passesKvm: false,
       },
     })
     expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
@@ -644,9 +646,10 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
       RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
       RUNNER_DOCKER_DEV_GITLAB_CA_FILE: '/srv/fake-gitlab/cert.pem',
+      RUNNER_DOCKER_KVM: 'on',
     })
     // An absolute path stays as it is; Windows puts the working drive in front (DSK-06)
-    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), devGitLabCaFile: resolve('/srv/fake-gitlab/cert.pem'), securityDir: SECURITY_DIR })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), devGitLabCaFile: resolve('/srv/fake-gitlab/cert.pem'), securityDir: SECURITY_DIR, passesKvm: true })
     expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
     for (const [name, value, message] of [
       ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
@@ -706,6 +709,15 @@ describe('runner settings (PLT-07)', () => {
     for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
     expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
     expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNER_PHONES_ON_TRIAL (MCH-8): two values, in development and test only', () => {
+    for (const value of ['made-up', 'without-kvm']) {
+      expect(loadConfig({ RUNNER_PHONES_ON_TRIAL: value }).runners.phonesOnTrial).toBe(value)
+      expect(() => loadConfig({ ...prod, RUNNER_PHONES_ON_TRIAL: value })).toThrow('RUNNER_PHONES_ON_TRIAL')
+    }
+    expect(loadConfig({ RUNNER_PHONES_ON_TRIAL: '' }).runners.phonesOnTrial).toBeNull()
+    expect(() => loadConfig({ RUNNER_PHONES_ON_TRIAL: 'yes' })).toThrow('RUNNER_PHONES_ON_TRIAL')
   })
 
   test('RUNNER_LAYERS_URL and RUNNER_EXTENSION_STORE_URL: an https address without credentials; unset by default', () => {

@@ -383,6 +383,7 @@ describe('bun run db:migrate', () => {
       'org_keys',
       'org_message_rules',
       'org_message_rules_for_all',
+      'org_phone_licences',
       'org_plans',
       'org_role_grants',
       'org_roles',
