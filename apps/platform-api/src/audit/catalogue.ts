@@ -3024,6 +3024,19 @@ export const AUDIT_ACTIONS = {
     description: 'A deleted spec was restored.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
+  // DPH-7: a feature and the spec of the same name are one page (specs/one-page/join.ts)
+  'specs.feature.joined': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'A person joined a feature with its second page, the spec of the same name: its text and what belongs to it went to the page of the feature.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.feature.join_taken_back': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'Joining a feature with its second page was taken back: the spec is there again with what belonged to it, and the page of the feature has its text of before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   'specs.spec.purged': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid, documents: Count }),

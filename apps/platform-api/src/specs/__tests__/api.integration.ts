@@ -915,6 +915,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.numbers': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/numbers`) },
   // DPH-7: what comes next for a feature; behind the same switch (the rest: src/specs/one-page/__tests__/feature-next.integration.ts)
   'specs.features.next': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/next`) },
+  // DPH-7: a feature and its second page; behind the same switch (the rest: src/specs/one-page/__tests__/join.integration.ts)
+  'specs.featurePairs.list': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-pairs`) },
+  'specs.featurePairs.join': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/join`, { featureId: s.featureId, specId: s.specId }) },
+  'specs.featurePairs.takeBack': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/take-back`, { joinId: s.featureId }) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)

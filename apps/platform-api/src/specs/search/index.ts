@@ -63,6 +63,8 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.open_point.decided',
   // SPC-01: a restored spec comes back without waiting for its next revision
   'specs.spec.restored',
+  // DPH-7: the same, of a spec that was joined with its feature
+  'specs.feature.join_taken_back',
   // a new document has its text from the start (a template's, a file's, the agent's): its first edit may never come
   'specs.spec.created',
   ...DOCUMENT_VERBS,
@@ -230,7 +232,7 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         write = await indexDocument(tx, objectId, contracts)
       } else {
         objectType = 'spec'
-        objectId = entry.objectId
+        objectId = entry.verb === 'specs.feature.join_taken_back' ? String(data.spec_id) : entry.objectId
         write = await indexSpec(tx, objectId, contracts)
       }
       report(env, objectType, objectId, write, entry.at)

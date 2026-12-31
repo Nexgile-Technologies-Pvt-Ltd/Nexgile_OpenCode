@@ -815,6 +815,7 @@ describe('the registry', () => {
       ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
       // EAS-1: how complete each feature is (the list of them is there without)
       'specs.features.next': 'specs.full_depth',
+      ...Object.fromEntries(['list', 'join', 'takeBack'].map((id) => [`specs.featurePairs.${id}`, 'specs.full_depth'])),
       'specs.features.numbers': 'specs.full_depth',
       // BIG-2: the pages that an agent wrote and that wait for a person
       ...Object.fromEntries(['ofChat', 'ofRun', 'get', 'getOfRun'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
