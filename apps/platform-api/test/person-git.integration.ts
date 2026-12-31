@@ -57,7 +57,7 @@ const audits = async (action: string, userId: string) =>
   (await g.w.t.admin`select details, actor_type, org_id from audit_events where action = ${action} and target_id = ${userId} order by occurred_at, id`) as Array<{ details: Record<string, unknown>; actor_type: string; org_id: string }>
 
 beforeAll(async () => {
-  g = await githubWorld({ jobs: (registry, w) => registerPersonGitJobs(registry, w.deps.personGit) })
+  g = await githubWorld({ jobs: (registry, w) => registerPersonGitJobs(registry, w.deps) })
   people = g.w.deps.personGit
   removeHooks = registerPersonGitHooks(people)
   expect((await g.install(g.members.admin, g.org.id)).location).toContain('installed=1')

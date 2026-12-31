@@ -8,6 +8,7 @@
  */
 import type { RunnerPersonGit, RunnerPersonGitServer } from '@nexgile/platform-client/internal'
 import { GIT_SERVER_NAMES, type ActingAt, type GitTurnPerson, type NobodyReason } from '@nexgile/shared/git/person-git'
+import { nameOf } from './addresses.ts'
 
 export interface Named {
   login: string
@@ -38,7 +39,9 @@ export function decide(choice: Pick<RunnerPersonGit, 'identity' | 'required' | '
 }
 
 /** Without what only the runner uses. */
-export function shown(acting: Acting, { provider, host }: Pick<RunnerPersonGitServer, 'provider' | 'host'>): ActingAt {
+export function shown(acting: Acting, server: Pick<RunnerPersonGitServer, 'provider' | 'host' | 'baseUrl'>): ActingAt {
+  const { provider } = server
+  const host = nameOf(server)
   if (acting.as === 'person') return { as: 'person', provider, host, login: acting.person.login, name: acting.person.name }
   return { as: acting.as, why: acting.why, provider, host } as ActingAt
 }

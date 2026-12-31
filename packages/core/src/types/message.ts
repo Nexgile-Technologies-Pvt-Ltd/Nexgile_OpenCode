@@ -306,7 +306,7 @@ export interface HookConfirmState {
  */
 export interface GitAccountCard {
   provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
-  /** The server, as Git names it. */
+  /** The server's name: `github.com`, `dev.azure.com/contoso`. */
   server: string;
   needs: 'not_linked' | 'ended' | 'sso';
   /** Who has to link it; the name is empty when nobody said it. */

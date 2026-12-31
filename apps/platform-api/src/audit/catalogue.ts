@@ -82,6 +82,7 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   COMMIT_IDENTITIES,
+  GIT_SIGN_IN_PROVIDERS,
   GIT_INSTALL_ERRORS,
   PULL_REQUEST_HOSTS,
   GIT_PROVIDERS, GIT_SIGN_INS,
@@ -700,8 +701,8 @@ export const AUDIT_ACTIONS = {
   },
   'user.git_account_unlinked': {
     targetType: 'user',
-    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), reason: z.enum(['person', 'left', 'setting', 'org_deleted', 'disabled']) }),
-    description: 'A person\'s account at a Git server was unlinked and its access deleted: by the person, because they left or were disabled, because the organisation chose that nothing is kept, or with the organisation (PRQ-6).',
+    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), reason: z.enum(['person', 'left', 'setting', 'sign_in', 'org_deleted', 'disabled']) }),
+    description: 'A person\'s account at a Git server was unlinked and its access deleted: by the person, because they left or were disabled, because the organisation chose that nothing is kept, because people sign in at the server another way or not at all now, or with the organisation (PRQ-6).',
     sample: { provider: 'github', reason: 'person' },
   },
   'user.git_account_ended': {
@@ -1202,6 +1203,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional() }),
     description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice).',
     sample: { agent_reads_person_access: true },
+  },
+  // PRQ-6: how people sign in at a Git server that is not GitHub (never the application's id or secret)
+  'git.sign_in_saved': {
+    targetType: 'git_sign_in',
+    details: z.strictObject({ provider: z.enum(GIT_SIGN_IN_PROVIDERS), host: GitHost, is_new: z.boolean(), accounts_unlinked: Count }),
+    description: 'An owner or admin entered the application with which people sign in at a GitLab, Azure DevOps or Bitbucket for commits in their name, or another one in its place, which unlinks the accounts of the one before (PRQ-6).',
+    sample: { provider: 'gitlab', host: 'gitlab.com', is_new: true, accounts_unlinked: 0 },
+  },
+  'git.sign_in_removed': {
+    targetType: 'git_sign_in',
+    details: z.strictObject({ provider: z.enum(GIT_SIGN_IN_PROVIDERS), host: GitHost, reason: z.enum(['person', 'detached']), accounts_unlinked: Count }),
+    description: 'People cannot sign in at a Git server any more: an owner or admin took its application away, or detached the last connection to it. The accounts that people linked there are unlinked (PRQ-6).',
+    sample: { provider: 'gitlab', host: 'gitlab.com', reason: 'person', accounts_unlinked: 3 },
   },
   // PRQ-1: the automatic review of pull requests. Never what was found, nor the text of the pull request.
   'review.repository_changed': {

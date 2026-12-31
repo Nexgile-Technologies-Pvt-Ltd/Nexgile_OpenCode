@@ -30,6 +30,7 @@ import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
 import { SPECS_RESTRICTED_ROUTES } from './schemas/specs-restricted.ts'
 import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
+import { GIT_SIGN_IN_ROUTES } from './schemas/git-sign-ins.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { HOME_ROUTES } from './schemas/home.ts'
@@ -243,6 +244,7 @@ export const ROUTES = {
   ...GIT_ROUTES,
   ...GIT_CONNECTION_ROUTES,
   ...GIT_IDENTITY_ROUTES,
+  ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,

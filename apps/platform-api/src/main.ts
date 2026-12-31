@@ -948,7 +948,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
-    registerPersonGitJobs(registry, deps.personGit)
+    registerPersonGitJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
     const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })

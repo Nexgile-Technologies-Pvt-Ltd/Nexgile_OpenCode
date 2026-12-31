@@ -278,10 +278,12 @@ accounts under Account, Git accounts.
 - **When to take it away**: an access of a person was used where it should not, or commits carry a wrong name. `bun run admin flags kill cloud.person_commits …`,
   or `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds): the platform's Git address for people answers 403, and
   workspaces go on with our bot from their next turn.
-- **What people see**: the choice under Settings, Git and the accounts of their organisations are not there. Whoever had them linked keeps them.
+- **What people see**: the choice under Settings, Git, the sign-in at other Git servers and the accounts of their organisations are not there. Whoever had them
+  linked keeps them, and so do the applications.
 - **What keeps working**: every commit and pull request of our bot, and the GitHub account that somebody linked for what agents read.
 - **If an access may have leaked**: `delete from person_git_accounts` for the organisation ends what is kept here, and an Owner of the GitHub organisation, or
-  the person under "Authorized GitHub Apps", ends it at GitHub.
+  the person under "Authorized GitHub Apps", ends it at GitHub. At another server, whoever manages the application there deletes it or makes a new
+  secret: every access and renewal of it is then of no use.
 
 ### cloud.own_machines
 

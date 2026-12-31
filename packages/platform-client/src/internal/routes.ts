@@ -25,6 +25,7 @@
  * POST /internal/v1/runner/person-git       runner.personGit             the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/push  runner.personGitPush         the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
+ * POST /internal/v1/runner/person-git/read  runner.personGitRead         the session token (PRQ-6)
  * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
  * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
  * GET  /internal/v1/runner/systems          runner.systems               the session token (MCH-12)
@@ -55,7 +56,7 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
-import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest } from './person-git.ts'
+import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
 import {
@@ -334,6 +335,16 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/pull`,
     body: RunnerPersonPullRequest,
     response: RunnerPersonPull,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personGitRead': defineRoute({
+    id: 'runner.personGitRead',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/read`,
+    body: RunnerPersonReadRequest,
+    response: RunnerPersonPush,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

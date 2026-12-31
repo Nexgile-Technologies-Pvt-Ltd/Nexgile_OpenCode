@@ -4,7 +4,6 @@ import type { RunnerConfig } from '../config.ts'
 import { haveFeaturesBeenHeard, isFeatureEnabled, onEnabledFeaturesChanged } from '../disabled-features.ts'
 import type { GitHubAccessHandle } from '../github/access.ts'
 import { credentialHelperValue } from '../github/gitconfig.ts'
-import { hostAndPath } from '../gitlab/router.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { sessionGitDirOf } from '../sandbox-launcher.ts'
 import { ANSWER_MS, createPersonGitConnection } from './connection.ts'
@@ -36,13 +35,9 @@ export async function startPersonGit({ cfg, github, api, token }: PersonGitParts
     hostTokens: github.hostTokens,
     brokers: { full: github.broker, ...github.smallerBrokers },
     hooksDir: () => (hooks ??= chatHooks()),
-    addressOf: server => github.addressOf(server),
     lookMs: Math.max(1_000, LOOK_MS * cfg.timeScale),
   })
-  github.setOpenAsPerson((by, cloneUrl, pull) => {
-    const at = hostAndPath(cloneUrl)
-    return at ? sessions.openPull(by, at.host, at.path.replace(/\/+$/, '').replace(/\.git$/i, ''), pull) : Promise.resolve(null)
-  })
+  github.setOpenAsPerson((by, remote, pull) => sessions.openPull(by, remote, pull))
   onEnabledFeaturesChanged(() => void sessions.follow())
   await sessions.follow()
   return { ...sessions, root }

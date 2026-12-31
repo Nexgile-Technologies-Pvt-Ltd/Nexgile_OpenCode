@@ -6,6 +6,7 @@ import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { PULL_REQUEST_HOSTS, type CommitIdentity, type PersonGitOrganisation, type PersonGitPlace, type PullRequestHost } from '@nexgile/platform-client'
 import type { Notifier } from '../../../notifications/notify.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
+import { serverName } from './hosts.ts'
 import type { LinkEnd, PersonGit, Who } from './service.ts'
 
 /** Where the browser goes from a Git server's sign-in page. `for=commits` tells the page that it was not for what agents read (BRN-4). */
@@ -21,8 +22,8 @@ export async function isMember(db: Db, who: Who): Promise<boolean> {
   return rows.length > 0
 }
 
-/** The Git servers of the organisation, one for each address: several connections may be at one. */
-async function serversOf(tx: OrgTx, gitHubUrl: string): Promise<Array<{ provider: PullRequestHost; baseUrl: string }>> {
+/** The Git servers of the organisation that are reached from here, one for each address: several connections may be at one. */
+export async function serversOf(tx: OrgTx, gitHubUrl: string): Promise<Array<{ provider: PullRequestHost; baseUrl: string }>> {
   const rows = await tx.named('git.person.servers')<{ provider: PullRequestHost; baseUrl: string }>`
     select distinct i.provider, case when i.provider = 'github' then ${gitHubUrl} else c.base_url end as "baseUrl"
     from git_installations i left join git_token_credentials c on c.org_id = i.org_id and c.installation_id = i.id
@@ -32,13 +33,13 @@ async function serversOf(tx: OrgTx, gitHubUrl: string): Promise<Array<{ provider
 }
 
 async function placesOf(tx: OrgTx, people: PersonGit, userId: string): Promise<PersonGitPlace[]> {
-  const accounts = await people.accountsOf(tx, userId)
+  const [accounts, signIns] = [await people.accountsOf(tx, userId), await people.signInsOf(tx)]
   const places: PersonGitPlace[] = []
   for (const { provider, baseUrl } of await serversOf(tx, people.gitHubUrl())) {
     const account = accounts.find((a) => a.baseUrl === baseUrl)
     const person = account ? { login: account.login, name: account.name, email: account.email } : await people.nameOf(tx, userId, baseUrl)
     places.push({
-      provider, baseUrl, host: new URL(baseUrl).host, canSignIn: (await people.hostOf(tx, baseUrl)) !== null, person,
+      provider, baseUrl, host: serverName(baseUrl), canSignIn: signIns.has(baseUrl), person,
       accountId: account?.rowId ?? null, state: account?.state ?? null, linkedAt: account?.linkedAt.toISOString() ?? null,
     })
   }
@@ -69,10 +70,13 @@ export async function gitOrganisationsOf(db: Db, people: PersonGit, userId: stri
   return out
 }
 
-/** `m` (a membership) has linked an account that is enough for the choice: with the person's name one whose access works, else any. */
-const isLinked = (tx: Tx, identity: CommitIdentity) => tx.fragment`(
-  exists (select 1 from person_git_accounts a where a.org_id = m.org_id and a.user_id = m.user_id and (a.state = 'valid' or ${identity !== 'person'}))
-  or (${identity !== 'person'} and exists (select 1 from user_git_identities i where i.user_id = m.user_id)))`
+/**
+ * `m` (a membership) has linked an account that is enough for the choice: with the person's name one whose access works, else any.
+ * `at`: at this server, not only at some.
+ */
+const isLinked = (tx: Tx, identity: CommitIdentity, at: string | null = null) => tx.fragment`(
+  exists (select 1 from person_git_accounts a where a.org_id = m.org_id and a.user_id = m.user_id and (a.state = 'valid' or ${identity !== 'person'}) and (${at}::text is null or a.base_url = ${at}::text))
+  or (${identity !== 'person' && at === null} and exists (select 1 from user_git_identities i where i.user_id = m.user_id)))`
 
 /**
  * How many of those who may work in a workspace have linked an account. Whom a person linked for BRN-4 is theirs alone to see, so
@@ -91,17 +95,17 @@ export async function peopleLinked(db: Db, orgId: string, identity: CommitIdenti
 const ASKED_AT_ONCE = 100
 
 /**
- * Asks the others to link an account, in the app and by email: after the organisation chose the name of the person, and when an Owner
- * or Admin reminds them. Nobody is asked twice in a day. Answers how many were asked now.
+ * Asks the others to link an account, in the app and by email: after the organisation chose the name of the person, when an Owner or
+ * Admin reminds them, and (`at`) when people can sign in at one more server. Nobody is asked twice in a day for the same. Answers how
+ * many were asked now.
  */
-export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): number }, people: PersonGit, who: Who, identity: CommitIdentity): Promise<number> {
+export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): number }, people: PersonGit, who: Who, identity: CommitIdentity, at: string | null = null): Promise<number> {
   const { db, notifier, now } = deps
   const servers = await db.withOrg(
     who.orgId,
     async (tx) => {
-      const out: string[] = []
-      for (const { baseUrl } of await serversOf(tx, people.gitHubUrl())) if (await people.hostOf(tx, baseUrl)) out.push(new URL(baseUrl).host)
-      return out
+      const signIns = await people.signInsOf(tx)
+      return (await serversOf(tx, people.gitHubUrl())).filter(({ baseUrl }) => signIns.has(baseUrl) && (at === null || baseUrl === at)).map(({ baseUrl }) => serverName(baseUrl))
     },
     { userId: who.userId, name: 'git.person.servers' },
   )
@@ -109,17 +113,17 @@ export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): nu
   const others = await db.system(
     'git.person_accounts',
     (tx) => tx.named('git.person.others')<{ userId: string }>`
-      select m.user_id as "userId" from memberships m where m.org_id = ${who.orgId} and m.role <> 'viewer' and not ${isLinked(tx, identity)} order by m.user_id`,
+      select m.user_id as "userId" from memberships m where m.org_id = ${who.orgId} and m.role <> 'viewer' and not ${isLinked(tx, identity, at)} order by m.user_id`,
     { name: 'git.person.others' },
   )
   const day = new Date(now()).toISOString().slice(0, 10)
   let asked = 0
-  for (let at = 0; at < others.length; at += ASKED_AT_ONCE) {
+  for (let from = 0; from < others.length; from += ASKED_AT_ONCE) {
     const told = await db.withOrg(
       who.orgId,
       (tx) => notifier.notify(tx, {
-        type: 'git.account_needed', orgId: tx.orgId, recipients: others.slice(at, at + ASKED_AT_ONCE).map((o) => o.userId),
-        payload: { why: 'asked', host: servers[0]!, ...(servers.length > 1 ? { several: true as const } : {}) }, dedupeKey: `git.account_needed:${day}`,
+        type: 'git.account_needed', orgId: tx.orgId, recipients: others.slice(from, from + ASKED_AT_ONCE).map((o) => o.userId),
+        payload: { why: 'asked', host: servers[0]!, ...(servers.length > 1 ? { several: true as const } : {}) }, dedupeKey: `git.account_needed:${day}${at === null ? '' : `:${at}`}`,
       }),
       { userId: who.userId, name: 'git.person.ask' },
     )
