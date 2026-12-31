@@ -402,7 +402,10 @@ export async function detailsOfPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   return {
     promotion, needs: judged && judged.needs, stale: conflicts > 0 ? 'conflicts' : isOpen && source.version > row.sourceVersion ? 'source' : null,
     may: {
-      answer: isOpen && mayRelease, yes: isOpen && mayRelease && holds && judged.helps(actor.userId), renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
+      answer: isOpen && mayRelease,
+      // a pull request that needs no yes comes in when somebody merges it
+      yes: isOpen && mayRelease && holds && judged.helps(actor.userId) && !(request && judged.needs.yes === null),
+      renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
       merge: isOpen && mayEdit(actor) && !!request && request.number !== null && !isChangedThere(request) && !request.isBehind && !request.isMerged && holds && !waitsFor(judged),
     },
     first: [],
