@@ -137,17 +137,16 @@ export class App implements Face {
 
   private head(columns: number): Line {
     const { usd, limit } = this.talk.cost
-    const cost = usd > 0 || limit !== null ? `${usd.toFixed(2)}${limit === null ? '' : ` of ${limit.toFixed(2)}`} US dollars` : ''
-    const room = columns - width(cost) - (cost ? 2 : 0)
-    // In a narrow window the end of the folder goes last: model and mode say what happens next
-    const parts = this.talk.head.split(' · ')
-    let words = parts.join(' · ')
-    if (width(words) > room && parts.length > 1) {
-      const rest = parts.slice(1).join(' · ')
-      const path = parts[0]!.split(/[\\/]/).at(-1)!
-      words = [fit(path, Math.max(6, room - width(rest) - 3)), rest].join(' · ')
-    }
-    return [...pad([{ text: fit(clean(words), room), style: QUIET }], columns - width(cost)), ...(cost ? [{ text: cost, style: QUIET }] : [])]
+    const { path, branch, model, effort, mode } = this.talk.place
+    let cost = usd > 0 || limit !== null ? `${usd.toFixed(2)}${limit === null ? '' : ` of ${limit.toFixed(2)}`} US dollars` : ''
+    let room = columns - width(cost) - (cost ? 2 : 0)
+    // In a narrow window everything goes before the mode does: it says what the agent may do without asking
+    if (width(mode) > room) { cost = ''; room = columns }
+    const line = (...parts: Array<string | null>) => clean(parts.filter(Boolean).join(' · '))
+    const inFolder = (...rest: Array<string | null>) => line(fit(clean(path.split(/[\\/]/).at(-1) || path), Math.max(6, room - width(line(...rest)) - 3)), ...rest)
+    const whole = model && `${model}, ${effort}`
+    const words = [line(path, branch, whole, mode), inFolder(branch, whole, mode), inFolder(branch, model, mode), inFolder(model, mode), line(model, mode), inFolder(mode)].find((one) => width(one) <= room) ?? line(mode)
+    return [...pad([{ text: fit(words, room), style: QUIET }], columns - width(cost)), ...(cost ? [{ text: cost, style: QUIET }] : [])]
   }
 
   private content(columns: number, dialog: Dialog | null): Line[] {

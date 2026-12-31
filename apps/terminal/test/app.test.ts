@@ -225,6 +225,25 @@ describe('the full screen', () => {
     expect(shown.engine.called('createSession')).toEqual([['workspace', expect.objectContaining({ model: 'made-up-flash', llmConnection: 'made-up', costLimitUsd: 2, workingDirectory: '/work/shop', codingMode: true })]])
   })
 
+  it('says what the agent may do at every width, whatever else the first line has no room for', async () => {
+    for (const mode of ['safe', 'ask', 'allow-all'] as const) {
+      const name = { safe: 'Plan', ask: 'Manual', 'allow-all': 'Bypass permissions' }[mode]
+      for (const folder of ['/work/shop', '/work/a · folder with a long name of its own', 'C:\\work\\shop']) {
+        for (const columns of [name.length, 20, 24, 30, 44, 60, 72, 80, 120]) {
+          if (columns < name.length) continue
+          const shown = show({ columns, folder, wishes: { mode, costLimitUsd: 12 } })
+          await shown.talk.start()
+          const [first] = shown.rows()
+          expect([columns, first]).toEqual([columns, expect.stringMatching(new RegExp(`(^|· )${name}( |$)`))])
+          expect(first!.length).toBeLessThanOrEqual(columns)
+        }
+      }
+    }
+    // What goes first is what the person knows best
+    const at = async (columns: number) => { const shown = show({ columns }); await shown.talk.start(); return shown.rows()[0] }
+    expect([await at(60), await at(34), await at(26), await at(18), await at(8)]).toEqual(['/work/shop · main · Pro, medium · Manual', 'shop · main · Pro, medium · Manual', 'shop · main · Pro · Manual', 'Pro · Manual', 'Manual'])
+  })
+
   it('works with the model that was named, also when the first key comes after it', async () => {
     const engine = new MadeUpEngine()
     const all = await (engine.connection.api as unknown as { listLlmConnectionsWithStatus(): Promise<unknown[]> }).listLlmConnectionsWithStatus()

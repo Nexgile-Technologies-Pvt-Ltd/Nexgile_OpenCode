@@ -240,15 +240,20 @@ export class Talk {
     return { usd: this.chat?.session.tokenUsage?.costUsd ?? 0, limit: this.chat?.session.costLimitUsd ?? this.wishes.costLimitUsd ?? null }
   }
 
-  /** `~/shop-demo · main · standard, medium · Auto` */
-  get head(): string {
+  /** Where the chat is, with what, and what the agent may do */
+  get place(): { path: string; branch: string | null; model: string | null; effort: string; mode: string } {
     const home = homedir()
     const { folder } = this
     const path = home && home !== '/' && (folder === home || folder.startsWith(`${home}/`) || folder.startsWith(`${home}\\`)) ? `~${folder.slice(home.length)}` : folder
     const branch = this.options.branch(folder)
     const name = choicesOf(this.connections).find((one) => one.model === this.model)?.name ?? getModelShortName(this.model)
-    const model = this.model ? `${name}, ${t(`thinking.${this.thinking}`).toLowerCase()}` : null
-    return [path, branch, model, t(`mode.${this.mode}`)].filter(Boolean).join(' · ')
+    return { path, branch, model: this.model ? name : null, effort: t(`thinking.${this.thinking}`).toLowerCase(), mode: t(`mode.${this.mode}`) }
+  }
+
+  /** `~/shop-demo · main · standard, medium · Auto` */
+  get head(): string {
+    const { path, branch, model, effort, mode } = this.place
+    return [path, branch, model && `${model}, ${effort}`, mode].filter(Boolean).join(' · ')
   }
 
   // ---- what waits for the person ----
