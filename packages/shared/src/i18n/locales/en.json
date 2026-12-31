@@ -74593,7 +74593,7 @@
   "web.settings.ai.contractPriceModel": "Model",
   "web.settings.ai.contractPrices": "Prices of your contract (optional)",
   "web.settings.ai.contractPricesHint": "US dollars for a million tokens, only when you pay something else than the provider’s list says. Budgets and costs count with them. What you leave empty costs what the list says.",
-  "web.settings.ai.coworkSpecs.help": "A chat of a Cowork workspace can read and change the items and specs that belong to its repository, with the rights of the person who writes in the chat. The workspace holds no key. Its owner can also switch it off for one workspace.",
+  "web.settings.ai.coworkSpecs.help": "A chat of a Cowork workspace can read and change the items and specs that belong to its repository, with the rights of the person who writes in the chat. Without a repository, a person's own chats know all specs that this person can open. The workspace holds no key. Its owner can also switch it off for one workspace.",
   "web.settings.ai.coworkSpecs.label": "Cowork knows the specs of a repository",
   "web.settings.ai.coworkSpecs.offReadOnly": "Off: Cowork does not know the specs. Only owners and admins can change this.",
   "web.settings.ai.coworkSpecs.onReadOnly": "On: Cowork knows the specs of a repository. Only owners and admins can change this.",

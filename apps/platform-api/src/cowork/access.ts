@@ -5,6 +5,9 @@
  * (`specsOfWorkspace`), and an access for the calls of their sessions (`modules/oauth/cowork.ts`). The person always counts,
  * never the workspace: a project they cannot open is not named, not even as one that is there.
  *
+ * A person's own workspace, the one that Cowork makes for their chats, has no repository to go by. While it has none that is
+ * connected to a project they can open, it knows the projects that they can open, the last worked on first (`projectsOfPerson`).
+ *
  * Who a runner may ask for (`worksHere`): somebody on the workspace's access list now, who is its owner, was connected to it
  * in the last 24 hours, or asked for a cloud run or a thread from outside (DOR-1) in it that works or ended in the last 24
  * hours. A runner that was taken over by what runs in it can so not read as a colleague who has a place in the workspace and
@@ -22,6 +25,7 @@ import { SPECS_ACCESS_PROJECTS_MAX, type RunnerSpecsProject } from '@nexgile/pla
 import { standingIn, type Who } from '../authz/own-roles.ts'
 import type { FlagService } from '../flags/flags.ts'
 import { placeFor } from '../modules/runners/access.ts'
+import { personalWorkspaceId } from '../modules/runners/store.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
 
 export const COWORK_SPECS_FLAG = 'specs.cowork_connected' as const
@@ -78,7 +82,23 @@ export async function projectsOfWorkspace(tx: OrgTx, workspaceId: string, userId
     group by p.id, p.key, p.name, p.created_at
     order by min(wr.position), p.created_at, p.id
     limit ${SPECS_ACCESS_PROJECTS_MAX}`
-  return rows.map((r) => ({ id: r.id, key: r.key, name: r.name.slice(0, 200), path: `/o/${encodeURIComponent(orgSlug)}/specs/${encodeURIComponent(r.key)}`, repositories: r.repositories.slice(0, 20) }))
+  return rows.map((r) => named(r, orgSlug))
+}
+
+const named = (r: { id: string; key: string; name: string; repositories: string[] }, orgSlug: string): RunnerSpecsProject => ({
+  id: r.id, key: r.key, name: r.name.slice(0, 200), path: `/o/${encodeURIComponent(orgSlug)}/specs/${encodeURIComponent(r.key)}`, repositories: r.repositories.slice(0, 20),
+})
+
+/** The live projects that the person can open, the last worked on first, for the workspace of their own chats. No repository is named: none of them is there. */
+async function projectsOfPerson(tx: OrgTx, userId: string, who: Who, orgSlug: string): Promise<RunnerSpecsProject[]> {
+  const rows = await tx.named('cowork.projects_of_person')<{ id: string; key: string; name: string }>`
+    select p.id, p.key, p.name
+    from spec_projects p
+      left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, who)}
+    order by coalesce((select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1), p.updated_at) desc, p.id desc
+    limit ${SPECS_ACCESS_PROJECTS_MAX}`
+  return rows.map((r) => named({ ...r, repositories: [] }, orgSlug))
 }
 
 export interface SpecsOfWorkspace {
@@ -104,7 +124,9 @@ export async function specsOfWorkspace(deps: CoworkDeps, who: { orgId: string; w
         const member = await standingIn(tx, who.userId)
         const [org] = await tx.named('cowork.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId} and deleted_at is null and suspended_at is null`
         if (!member || !org) return NOTHING
-        const projects = await projectsOfWorkspace(tx, who.workspaceId, who.userId, member, org.slug)
+        const connected = await projectsOfWorkspace(tx, who.workspaceId, who.userId, member, org.slug)
+        const isOwnPlace = connected.length === 0 && (await personalWorkspaceId(tx, who.userId)) === who.workspaceId
+        const projects = isOwnPlace ? await projectsOfPerson(tx, who.userId, member, org.slug) : connected
         if (projects.length === 0) return NOTHING
         const off = await offBy(deps.flags, tx, who.userId)
         return off ? { state: 'off' as const, offBy: off, projects: [] } : { state: 'on' as const, offBy: null, projects }
