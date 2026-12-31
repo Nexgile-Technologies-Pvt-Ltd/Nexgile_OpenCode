@@ -304,7 +304,8 @@ test('every answer takes five seconds, the server answers 500, the line is gone,
 
   await page.route(takes, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 5_000))
-    await route.continue()
+    // the page asks again how far it is while it waits: the last of these is let go below
+    await route.continue().catch(() => undefined)
   })
   await all(page).click()
   await expect(all(page)).toHaveText(en('specs.takeOver.accepting'))
