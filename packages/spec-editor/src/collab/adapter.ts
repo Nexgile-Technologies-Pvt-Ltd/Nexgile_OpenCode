@@ -22,7 +22,7 @@ import {
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
-import { endOfWord, isWordChar, replacedIn, standsInItsSentence, startOfWord } from './replaced-text.ts'
+import { endOfWord, isWordChar, replacedIn, sentenceAround, standsIn, startOfWord } from './replaced-text.ts'
 import { stagesBetween, stagesOfSteps } from './stages.ts'
 import { kindIsSource, type SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
@@ -57,7 +57,15 @@ export interface SpecAnchor {
   /** `Y.relativePositionToJSON` of the end. */
   end: unknown
   quote: SpecQuote
+  /** What of it stood at another place too when the anchor was made; absent when nothing did (and in an anchor from before 31 December 2026). */
+  alike?: SpecAlike
 }
+
+/**
+ * How much of a quote was no single one: its words, the whole sentence they are in, or all that is quoted around them. Once such words are
+ * deleted, the others are not them: a comment goes only to a place that says more than what stood twice.
+ */
+export type SpecAlike = 'words' | 'sentence' | 'whole'
 
 export interface SpecQuote {
   exact: string
@@ -366,9 +374,11 @@ const MOVED_QUOTE_UNIQUE = 16
  * it): the only occurrence of `exact` when it is at least 16 characters long; else the occurrence
  * whose text before and after keeps the most characters of `prefix` (from its end) and `suffix`
  * (from its start), when no other occurrence keeps as many and it keeps at least 8 of them (all of
- * them when there are fewer). A short text with no context left is not told from another copy.
+ * them when there are fewer). A short text with no context left is not told from another copy, and no text of which another copy stood
+ * there from the beginning (`alike`).
  */
-function findMovedQuote(t: DocText, quote: SpecQuote): { from: number; to: number } | undefined {
+function findMovedQuote(t: DocText, quote: SpecQuote, alike?: SpecAlike): { from: number; to: number } | undefined {
+  if (alike === 'sentence' || alike === 'whole') return undefined
   const context = quote.prefix.length + quote.suffix.length
   if (!quote.exact) return undefined
   let best = -1
@@ -388,11 +398,31 @@ function findMovedQuote(t: DocText, quote: SpecQuote): { from: number; to: numbe
     } else if (score > second) second = score
   }
   if (bestAt === -1) return undefined
-  const only = second === -1
+  const only = second === -1 && !alike
   if (!(only && quote.exact.length >= MOVED_QUOTE_UNIQUE) && (best === second || best < Math.min(context, MOVED_QUOTE_CONTEXT))) return undefined
+  // some of the words beside it are no proof where another copy stood from the beginning
+  if (alike && !standsIn(t.text, bestAt, bestAt + quote.exact.length, sentenceAround(quote))) return undefined
   return rangeAt(t, bestAt, quote.exact.length)
 }
 
+/** `SpecAnchor.alike` of the words at `first` in `t`. */
+function alikeOf(t: DocText, first: number, quote: SpecQuote): SpecAlike | undefined {
+  if (quote.exact === '') return undefined
+  const sentence = sentenceAround(quote)
+  // a cell that says 10 is no sentence that stands wherever a 10 does
+  const isSentence = quote.exact.length >= MOVED_QUOTE_UNIQUE || sentence.start.length + sentence.rest.length >= MOVED_QUOTE_CONTEXT
+  let alike: SpecAlike | undefined
+  for (let at = t.text.indexOf(quote.exact); at !== -1; at = t.text.indexOf(quote.exact, at + 1)) {
+    if (at === first) continue
+    const after = at + quote.exact.length
+    if (standsIn(t.text, at, after, { start: quote.prefix, rest: quote.suffix })) return 'whole'
+    if (isSentence && standsIn(t.text, at, after, sentence)) alike = 'sentence'
+    alike ??= 'words'
+  }
+  return alike
+}
+
+const NOWHERE: { count: number; from?: number; to?: number } = { count: 0 }
 const NO_QUOTE: SpecQuote = { exact: '', prefix: '', suffix: '' }
 const withoutEdges = (text: string): string => text.replace(/^\n+|\n+$/g, '')
 
@@ -731,11 +761,12 @@ function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArr
       }
     }
     texts ??= textsOf(pm)
-    const found = findQuoteIn(texts, anchor.quote)
+    const alike = 'alike' in anchor ? anchor.alike : undefined
+    const found = alike === 'whole' ? NOWHERE : findQuoteIn(texts, anchor.quote)
     if (found.count === 1) return { from: found.from!, to: found.to! }
     // Repeated with its whole context, nothing can tell the copies apart.
     if (found.count > 1) return null
-    return findMovedQuote(texts.all, anchor.quote) ?? null
+    return findMovedQuote(texts.all, anchor.quote, alike) ?? null
   })
 }
 
@@ -748,11 +779,12 @@ function unchangedOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly S
   if (anchors.length === 0) return []
   const texts = textsOf(projectDoc(doc, kind))
   const places = resolveAll(doc, kind, anchors.map((anchor) => ({ ...anchor, quote: NO_QUOTE })))
-  return anchors.map(({ quote }, i) => {
+  return anchors.map(({ quote, alike }, i) => {
     if (!quote.exact) return null
     const own = places[i]
     const isStanding = own != null && own.from < own.to
     if (isStanding && saysQuote(texts, own, quote)) return own
+    if (alike === 'whole' && !isStanding) return null
     const found = findQuoteIn(texts, quote)
     if (found.count !== 1 || (isStanding && (found.from! > own.to || found.to! < own.from))) return null
     return { from: found.from!, to: found.to! }
@@ -803,7 +835,7 @@ function commentPlacesOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readon
   const texts = textsOf(pm)
   const t = texts.all
   return anchors.map((anchor) => {
-    const { quote } = anchor
+    const { quote, alike } = anchor
     checkQuote(quote)
     const [start, end] = [livePlace(doc, fragment, mapping, anchor.start), livePlace(doc, fragment, mapping, anchor.end)]
     const own = start !== null && end !== null && start <= end && end <= pm.content.size ? { from: start, to: end } : null
@@ -817,14 +849,14 @@ function commentPlacesOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readon
     }
     if (own && own.from < own.to) return inPlace() ?? { ...own, textNow: pm.textBetween(own.from, own.to, '\n'), isMoved: false }
     if (now?.isSure && now.from < now.to) return inPlace()
-    const found = findQuoteIn(texts, quote)
+    const found = alike === 'whole' ? NOWHERE : findQuoteIn(texts, quote)
     const elsewhere = { textNow: null, isMoved: true }
     if (found.count === 1) return { from: found.from!, to: found.to!, ...elsewhere }
-    const moved = found.count === 0 ? findMovedQuote(t, quote) : undefined
+    const moved = found.count === 0 ? findMovedQuote(t, quote, alike) : undefined
     if (moved) {
       const at = indexAt(t, moved.from)
-      const isTheOnlyOne = quote.exact.length >= MOVED_QUOTE_UNIQUE && t.text.indexOf(quote.exact) === t.text.lastIndexOf(quote.exact)
-      if (isTheOnlyOne || standsInItsSentence(t.text, at, at + quote.exact.length, quote)) return { ...moved, ...elsewhere }
+      const isTheOnlyOne = !alike && quote.exact.length >= MOVED_QUOTE_UNIQUE && t.text.indexOf(quote.exact) === t.text.lastIndexOf(quote.exact)
+      if (isTheOnlyOne || standsIn(t.text, at, at + quote.exact.length, sentenceAround(quote))) return { ...moved, ...elsewhere }
     }
     return now?.isSure ? null : inPlace()
   })
@@ -909,7 +941,8 @@ function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray
       suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix).replace(/[\uD800-\uDBFF]$/, ''),
     }
     checkQuote(quote)
-    return { ...places[i]!, quote }
+    const alike = alikeOf(t, first, quote)
+    return { ...places[i]!, quote, ...(alike && { alike }) }
   })
 }
 

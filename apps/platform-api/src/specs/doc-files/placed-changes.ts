@@ -9,7 +9,7 @@ import { createBlockSuggestion, makeSuggestion, type SuggestionActor, type Sugge
 
 export type PlacedAnchor = NonNullable<ReturnedItem['anchor']>
 
-export const anchorOf = (a: SpecAnchor): PlacedAnchor => ({ start: a.start, end: a.end, quote: a.quote.exact ? a.quote : null }) as PlacedAnchor
+export const anchorOf = (a: SpecAnchor): PlacedAnchor => ({ start: a.start, end: a.end, quote: a.quote.exact ? a.quote : null, ...(a.alike && { alike: a.alike }) }) as PlacedAnchor
 
 /** As much of a range as a quote holds. */
 export const quotable = (range: { from: number; to: number } | null) => (range && range.to > range.from ? { from: range.from, to: Math.min(range.to, range.from + COMMENT_LIMITS.quoteExact) } : null)

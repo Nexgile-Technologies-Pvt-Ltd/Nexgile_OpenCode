@@ -15,7 +15,7 @@
  *   project. They must be able to open the file, and find the point there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { VIEW_LIMITS, WORK_ITEM_LIMITS, type CommentAnchor, type MeetingPointProblem, type MeetingPoints } from '@nexgile/platform-client'
+import { VIEW_LIMITS, WORK_ITEM_LIMITS, type MeetingPointProblem, type MeetingPoints } from '@nexgile/platform-client'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { wordsKey } from '@nexgile/spec-model/meeting-points'
@@ -27,7 +27,7 @@ import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { namedPages, nearlySame } from '../agent-chat/new-change.ts'
 import { projectPeople } from '../approvals.ts'
 import type { SpecsProjectRef } from '../authz.ts'
-import { createThread, type CommentActor } from '../comments.ts'
+import { createThread, rangeAnchor, type CommentActor } from '../comments.ts'
 import { placeAtPath } from '../folders/for-agent.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { checkSourceTarget, saidSource, SourceRefused, type SuggestedSources } from '../requirement-sources.ts'
@@ -331,7 +331,7 @@ async function contradictionOn(press: Press, page: PageText, point: PointRow): P
   })
   if (!anchor) throw new NotTaken('changed')
   const thread = await createThread(env.comments, byAgent(press), asked.orgId, page.documentId, {
-    anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor,
+    anchor: rangeAnchor(anchor),
     body: `A meeting decided something else${saidAt(point)}: ${point.text}`,
     kind: 'contradicts',
     offer: { change: 'replace', text: point.text, label: 'Take what was decided' },

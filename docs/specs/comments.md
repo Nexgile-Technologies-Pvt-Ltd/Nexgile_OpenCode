@@ -36,6 +36,7 @@ text, and works on an approved document too.
   "Text changed". A Word or PDF file made with the comments says the same.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
+  The same words in another sentence are not the ones it was on: the comment does not go to them.
 
 ## The Comments tab
 

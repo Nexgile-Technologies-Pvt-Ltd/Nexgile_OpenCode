@@ -506,13 +506,16 @@ async function readDocument(tx: OrgTx, documentId: string): Promise<DocumentInfo
 
 const toQuote = (q: { exact: string; prefix?: string | undefined; suffix?: string | undefined }) => ({ exact: q.exact, prefix: q.prefix ?? '', suffix: q.suffix ?? '' })
 
+/** The anchor of a thread on the words of `at`. */
+export const rangeAnchor = ({ start, end, quote, alike }: SpecAnchor): CommentAnchor => ({ type: 'range', start, end, quote, ...(alike && { alike }) }) as CommentAnchor
+
 /**
  * The stored anchor of a new thread. A quote is found in the live document (409 `anchor_ambiguous` or
  * `anchor_not_found`) and turned into a range there.
  */
 export async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
   if (input.type === 'document') return { anchor: { type: 'document' }, block: null }
-  if (input.type === 'range') return { anchor: { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor, block: null }
+  if (input.type === 'range') return { anchor: rangeAnchor({ ...input, quote: toQuote(input.quote) }), block: null }
   const read = env.readLiveDocument ?? readLiveDocument
   const made = await read(orgId, documentId, ({ doc, adapter, kind }): { anchor: SpecAnchor; block: string | null } => {
     const found = adapter.findQuote(doc, kind, toQuote(input.quote))
@@ -531,7 +534,7 @@ export async function anchorOf(env: CommentsEnv, orgId: string, documentId: stri
   })
   if (!made) throw new ApiError('not_found')
   const { anchor, block } = made
-  return { anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor, block }
+  return { anchor: rangeAnchor(anchor), block }
 }
 
 type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'

@@ -26,7 +26,7 @@ import { inMakerFolder, MakerFailed, runMaker } from '../../doc-files/run-maker.
 import type { ReturnedBlock, ReturnedChange } from '../../doc-files/word-returned.ts'
 import { ApiError } from '../../http/errors.ts'
 import { readLiveDocument } from '../collab/service.ts'
-import { checkBody, insertThread, resolveAnsweredThread, type CommentsEnv } from '../comments.ts'
+import { checkBody, insertThread, rangeAnchor, resolveAnsweredThread, type CommentsEnv } from '../comments.ts'
 import { anchorOf, atEdge, ownSuggestionId, quotable, suggestChange, textRange, type ChangeTarget, type NewBlock, type PlacedAnchor, type PlacedChange } from '../doc-files/placed-changes.ts'
 import { Places } from '../doc-files/returned-places.ts'
 import type { Translate } from '../doc-files/words.ts'
@@ -286,7 +286,7 @@ export class PublishedEdits {
     const write = (body: string) =>
       this.inTx('comment', async (tx) => {
         checkBody(env, body, { document_id: documentId })
-        const anchor = (at?.quote ? { type: 'range', start: at.start, end: at.end, quote: at.quote } : { type: 'document' }) as CommentAnchor
+        const anchor: CommentAnchor = at?.quote ? rangeAnchor({ ...at, quote: at.quote }) : { type: 'document' }
         const { id } = await insertThread(env, tx, actor, documentId, { anchor, body, mentions: [] })
         await insertEdits(tx, page.row.id, edits.map((e) => ({ key: e.key, suggestionId: null, threadId: id })), found)
       })
