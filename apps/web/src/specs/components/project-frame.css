@@ -39,7 +39,8 @@
     /* Keep the inset inside the scrollport so the track meets the header. */
     gap: var(--page-inset);
     padding-inline: var(--page-inset);
-    padding-block-start: var(--page-inset);
+    /* Less than beside it: what a page is for stands high enough to be seen first */
+    padding-block-start: .75rem;
   }
 }
 
