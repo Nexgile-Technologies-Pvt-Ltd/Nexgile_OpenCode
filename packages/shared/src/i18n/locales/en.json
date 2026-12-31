@@ -47749,6 +47749,7 @@
   "studio.asFile.hidden_one": "One file that a system or a program keeps for itself stays out.",
   "studio.asFile.hidden_other": "{{number}} files that a system or a program keeps for itself stay out.",
   "studio.asFile.hint": "Or drop it here. A project as .zip or .tar.gz, a drawing of a procedure as .bpmn, decision tables as .dmn, at most {{max}}. It is read in this browser, and nothing is saved before you say so.",
+  "studio.asFile.kept": "The project is made as soon as the file is read.",
   "studio.asFile.left.link": "It is a link to another file.",
   "studio.asFile.left.outside": "It stands beside the folder of the project.",
   "studio.asFile.leftOut_one": "One file stays out",

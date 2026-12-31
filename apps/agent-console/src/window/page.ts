@@ -262,6 +262,8 @@ async function send(text: string): Promise<void> {
     all.get(0)?.part.remove()
     all.delete(0)
     if (field.value === '') setField(text)
+    // nothing is written, and whoever walks through the page with a screen reader would read there that it is
+    heard.textContent = ''
     sayWhy(error, () => void send(text))
     field.focus()
   }

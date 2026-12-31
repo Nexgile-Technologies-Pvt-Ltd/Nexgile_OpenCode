@@ -243,6 +243,34 @@ describe('questions about runs', () => {
   })
 })
 
+describe('the agent for people without an account', () => {
+  const offered = tools('search-help', 'get-order', 'get-parcel', 'sending-costs')
+  const read = (value: unknown) => `${data(value)}\nThis answer is [source 1].`
+  const talk = (message: string, ...answers: string[]) => playMadeUpAgents({ messages: [{ role: 'user', content: `${message}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered })!
+  const does = (turn: ReturnType<typeof talk>) => [turn.toolCalls![0]!.name, turn.toolCalls![0]!.arguments]
+
+  test('looks an order, a parcel, a price or a help page up, and says what stands there', () => {
+    expect(does(talk('Where is my order 4711?'))).toEqual(['get-order', { orderId: '4711' }])
+    expect(talk('Where is my order 4711?', read({ orderId: '4711', status: 'sent', arrives: '2027-01-04', email: 'nora@mail.test' })).content).toBe('Your order 4711 is on its way. It arrives on 2027-01-04.')
+    expect(talk('Wo ist meine Bestellung L-1001?', read({ orderId: 'L-1001', status: 'packed', email: 'nora@mail.test' })).content).toBe('Ihre Bestellung L-1001 wird gepackt.')
+    expect(does(talk('Parcel P1 please'))).toEqual(['get-parcel', { parcelId: 'P1' }])
+    expect(talk('Parcel P1 please', read({ parcelId: 'P1', place: 'Hamburg', customerNumber: '1' })).content).toBe('Your parcel P1 is in Hamburg.')
+    expect(does(talk('Was kostet der Versand nach Österreich?'))).toEqual(['sending-costs', { country: 'AT' }])
+    expect(talk('What does sending cost?', read({ costs: '4.90' })).content).toBe('Sending costs 4.90 euros.')
+    expect(does(talk('Wie wechsle ich eine Birne?'))).toEqual(['search-help', { question: 'Wie wechsle ich eine Birne? bulb' }])
+    expect(talk('How do I change a bulb?', read([{ title: 'Help', text: '## How to change a bulb\n\nSwitch the lamp off.' }])).content).toBe('Switch the lamp off. [source 1]')
+  })
+
+  test('asks for a number, and for the proof when nothing about the order came back', () => {
+    expect(talk('Where is my order?').content).toBe('Which number does it have? It stands in the email about your order.')
+    expect(talk('Wo ist meine Bestellung 4711?', 'They have to prove first that it is theirs.').content).toContain('Das Fenster fragt Sie danach')
+    expect(talk('Do you sell chairs?', read([])).content).toContain('Talk with a person')
+    // the window writes a line for the visitor who has proven it, and the question before it is asked again
+    const turn = playMadeUpAgents({ messages: [{ role: 'user', content: 'Where is my parcel P1?' }, { role: 'assistant', content: 'Please show first that it is yours.' }, { role: 'user', content: 'I have typed in the number.' }], tools: offered })!
+    expect(does(turn)).toEqual(['get-parcel', { parcelId: 'P1' }])
+  })
+})
+
 describe('the help desk of the app store', () => {
   const offered = tools('search-guides', 'get-ticket', 'open-ticket', 'order-device')
   const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
