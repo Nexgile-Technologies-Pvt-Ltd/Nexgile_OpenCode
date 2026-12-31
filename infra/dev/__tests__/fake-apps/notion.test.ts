@@ -1,4 +1,4 @@
-/** The made-up Notion (CNX-7, #2015). Each refusal of its guide has a test here; the documents are named there. */
+/** The made-up Notion (CNX-7, #2015, and ACT-11, #2145). Each refusal of its guide has a test here; the documents are named there. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from 'bun:test'
 import { DEV_NOTION, type FakeApps, madeUpAddress, notionSignature, notionToken, startFakeApps } from '../../fake-apps.ts'
 import { type Block, readMarkdown, writeMarkdown } from '../../fake-apps/notion-text.ts'
@@ -356,5 +356,94 @@ describe('events', () => {
     await until(() => hook.seen.length === 4, 'the events')
     expect(hook.seen.map(({ body }) => body.type).toSorted()).toEqual(['comment.created', 'page.content_updated', 'page.deleted', 'page.properties_updated'])
     expect(hook.seen.find(({ body }) => body.type === 'comment.created')!.body.data.page_id).toBe(there(MENU).id)
+  })
+})
+
+describe('databases with their columns, templates and blocks (ACT-11)', () => {
+  const patch = (path: string, data: unknown, person?: string) => call('PATCH', path, data, person)
+  const columns = (properties: Record<string, unknown>) => patch(`/data_sources/${source()}`, { properties })
+  const paragraph = (content: string, children?: unknown[]) => ({ type: 'paragraph', paragraph: { rich_text: [{ text: { content } }], ...(children && { children }) } })
+  const children = (page: string, blocks: unknown[], more: object = {}) => patch(`/blocks/${page}/children`, { children: blocks, ...more })
+  const make = (more: object = {}) => post('/databases', { parent: { page_id: there('Handbook').id }, title: [{ text: { content: 'Suppliers' } }], initial_data_source: { properties: { Name: { title: {} }, Country: { select: { options: [{ name: 'France' }, { name: 'Spain' }] } }, 'Checked on': { date: {} }, Contact: { people: {} } } }, ...more })
+
+  test('are made below a page, with every kind of column that a person sees there', async () => {
+    const { status, body } = await make()
+    expect({ status, body }).toMatchObject({ status: 200, body: { object: 'database', title: [{ plain_text: 'Suppliers' }], parent: { page_id: there('Handbook').id } } })
+    const made = await get(`/data_sources/${body.data_sources[0].id}`)
+    expect(Object.fromEntries(Object.entries(made.body.properties as Record<string, { type: string }>).map(([name, { type }]) => [name, type]))).toEqual({ Name: 'title', Country: 'select', 'Checked on': 'date', Contact: 'people' })
+    expect(made.body.properties.Country.select.options.map(({ name }: { name: string }) => name)).toEqual(['France', 'Spain'])
+  })
+  test('get a column, another name and another kind for it, and lose it, with its values', async () => {
+    const before = (await get(`/data_sources/${source()}`)).body.properties
+    const { id } = (await columns({ Weight: { number: { format: 'number' } } })).body.properties.Weight
+    await patch(`/pages/${there(MENU).id}`, { properties: { Weight: { number: 7 } } })
+    const renamed = (await columns({ [id]: { name: 'Mass' } })).body.properties
+    expect([renamed.Mass.id, renamed.Weight]).toEqual([id, undefined])
+    expect((await columns({ Mass: { rich_text: {} } })).body.properties.Mass.type).toBe('rich_text')
+    expect((await get(`/pages/${there(MENU).id}`)).body.properties.Mass.rich_text.map(({ plain_text }: { plain_text: string }) => plain_text)).toEqual(['7'])
+    expect((await columns({ Mass: null })).body.properties).toEqual(before)
+  })
+  test('refuse a column that cannot be, and nothing changes', async () => {
+    const before = JSON.stringify(apps.state(S))
+    const wrong = (properties: Record<string, unknown>) => () => columns(properties)
+    expect(await notRefused([
+      ['a new database without a title among its columns', () => make({ initial_data_source: { properties: { Country: { select: {} } } } }), 400, 'Title is not provided'],
+      ['a new database by somebody who only reads', () => post('/databases', { parent: { page_id: there('Handbook').id }, initial_data_source: { properties: { Name: { title: {} } } } }, 'victor'), 403, 'restricted_resource'],
+      ['a name that is there', wrong({ Effort: { name: 'Status' } }), 400, 'exists already'],
+      ['two kinds at once', wrong({ Weight: { number: {}, date: {} } }), 400, 'settings of one type'],
+      ['a column to delete that is not there', wrong({ Weight: null }), 400, 'is not a property that exists'],
+      ['no title any more', wrong({ [Object.entries((await get(`/data_sources/${source()}`)).body.properties as Record<string, { type: string }>).find(([, { type }]) => type === 'title')![0]]: null }), 400, 'The title property cannot be removed'],
+      ['a second title', wrong({ Weight: { title: {} } }), 400, 'There is a title property already'],
+      ['a choice with a comma', wrong({ Weight: { select: { options: [{ name: 'a, b' }] } } }), 400, 'commas not allowed'],
+      ['more than 1,000 choices', wrong({ Weight: { select: { options: Array.from({ length: 1_001 }, (_, index) => ({ name: `${index}` })) } } }), 400, 'at most 1000'],
+      ['a format that is none', wrong({ Weight: { number: { format: 'stones' } } }), 400, 'no format of a number'],
+      ['a formula with a column that is not there', wrong({ Weight: { formula: { expression: 'prop("Colour") + 1' } } }), 400, 'does not exist'],
+      ['a formula that cannot be read', wrong({ Weight: { formula: { expression: '1 +' } } }), 400, 'cannot be parsed'],
+      ['a sum over a relation that is not there', wrong({ Weight: { rollup: { relation_property_name: 'Colour', rollup_property_name: 'Name', function: 'count' } } }), 400, 'Could not find relation property'],
+    ])).toEqual([])
+    expect(JSON.stringify(apps.state(S))).toBe(before)
+  })
+  test('fill a new page from a template, which stays blank until Notion is ready with it', async () => {
+    const { template } = (await apps.do(S, 'template', { title: 'A new task', database: 'Tasks', text: 'What to do:', is_default: true })) as { template: string }
+    expect((await get(`/data_sources/${source()}/templates`)).body.templates).toMatchObject([{ id: template, name: 'A new task', is_default: true }])
+    await apps.do(S, 'slow', { looks: 1 })
+    const { body: { id } } = await post('/pages', { parent: { data_source_id: source() }, template: { type: 'template_id', template_id: template } })
+    expect(await markdown(id)).toBe('')
+    expect((await markdown(id)).trim()).toBe('What to do:')
+    const from = (more: object) => () => post('/pages', { parent: { data_source_id: source() }, ...more })
+    expect(await notRefused([
+      ['a template that is not there', from({ template: { type: 'template_id', template_id: crypto.randomUUID() } }), 400, 'is not one that this connection can read'],
+      ['a text beside a template', from({ template: { type: 'default' }, markdown: 'x' }), 400, 'not present beside a template'],
+      ['the default one of a database without one', () => post('/pages', { parent: { data_source_id: source('Pay: Pay') }, template: { type: 'default' } }, 'olivia'), 400, 'no default template'],
+    ])).toEqual([])
+  })
+  test('blocks are put in where the call says, changed and thrown away, and come back', async () => {
+    const page = (await post('/pages', { parent: { page_id: there('Handbook').id }, properties: { title: { title: [{ text: { content: 'Notes' } }] } } })).body.id as string
+    const { results: [one, two] } = (await children(page, [paragraph('One'), paragraph('Two', [paragraph('Inside')])])).body
+    const { results: [between] } = (await children(page, [{ type: 'to_do', to_do: { rich_text: [{ text: { content: 'Between' } }], checked: false } }], { position: { type: 'after_block', after_block: { id: one.id } } })).body
+    const listed = async (id = page) => (await get(`/blocks/${id}/children`)).body.results.map((each: any) => each[each.type].rich_text[0].plain_text)
+    expect([await listed(), await listed(two.id)]).toEqual([['One', 'Between', 'Two'], ['Inside']])
+    expect((await patch(`/blocks/${between.id}`, { to_do: { checked: true } })).body.to_do).toMatchObject({ checked: true, rich_text: [{ plain_text: 'Between' }] })
+    expect((await call('DELETE', `/blocks/${between.id}`)).body.in_trash).toBe(true)
+    expect(await listed()).toEqual(['One', 'Two'])
+    const many = (count: number) => Array.from({ length: count }, (_, index) => paragraph(`${index}`))
+    expect(await notRefused([
+      ['a change of a block in the trash', () => patch(`/blocks/${between.id}`, { to_do: { checked: false } }), 404, 'object_not_found'],
+      ['a block as one of another kind', () => patch(`/blocks/${one.id}`, { heading_1: { rich_text: [] } }), 400, 'its type cannot change'],
+      ['more than 100 at once', () => children(page, many(101)), 400, '100'],
+      ['three levels at once', () => children(page, [paragraph('1', [paragraph('2', [paragraph('3', [paragraph('4')])])])]), 400, 'two levels of nesting'],
+      ['a language that is not known', () => children(page, [{ type: 'code', code: { rich_text: [], language: 'klingon' } }]), 400, 'languages of Notion'],
+      ['behind a block of another page', () => children(page, many(1), { position: { type: 'after_block', after_block: { id: crypto.randomUUID() } } }), 400, 'is not a child of this parent'],
+      ['the old way to say where', () => children(page, many(1), { after: one.id }), 400, 'deprecated'],
+    ])).toEqual([])
+    expect((await patch(`/blocks/${between.id}`, { in_trash: false })).status).toBe(200)
+    expect(await listed()).toHaveLength(3)
+  })
+  test('the connection reads who is there, and a page that lies in the trash takes no block', async () => {
+    const people = (await get('/users', 'connection')).body.results as Array<{ type: string; name: string }>
+    expect(new Set(people.map(({ type }) => type))).toEqual(new Set(['person', 'bot']))
+    const page = there('Plan').id
+    await patch(`/pages/${page}`, { in_trash: true })
+    expect((await children(page, [paragraph('x')])).body.message).toContain('archived')
   })
 })

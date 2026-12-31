@@ -11,6 +11,8 @@ import { algoliaKey, DEV_ALGOLIA } from '../fake-apps/algolia.ts'
 import { contentfulToken, DEV_CONTENTFUL } from '../fake-apps/contentful.ts'
 import { DEV_N8N, n8nKey, n8nPassphrase } from '../fake-apps/n8n.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
+import { GROUP as TELEGRAM_GROUP } from '../fake-apps/telegram.ts'
+import { DISCORD_ROLES, DISCORD_SERVER } from '../fake-apps/discord.ts'
 import { DEV_DYNAMICS } from '../fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from '../fake-apps/salesforce.ts'
 import { DEV_SUCCESSFACTORS } from '../fake-apps/successfactors.ts'
@@ -78,12 +80,18 @@ async function officeFinds(apps: Apps): Promise<Record<string, string>> {
 /** What the check asks them to write. */
 const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words.en)![0]
 
+/** Without one, nobody can make a row from a template. */
+const usualTask = (apps: Apps): Promise<unknown> => apps.do('notion', 'template', { title: 'A usual task', database: 'Tasks', text: '- [ ] Write down what is wrong' })
+
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
   asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
   calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
-  'confluence-data-center': { service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host } },
+  'confluence-data-center': {
+    service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host },
+    person: (apps, does) => apps.do('confluence_data_center', 'comment', { page: /^Open the page "(.+?)"/.exec(does.words.en)![1]!, words: /mark the word "(\w+)"/.exec(does.words.en)![1]!, text: `${markOf(does)} a note in the text`, person: 'eddie' }),
+  },
   freshdesk: { secret: deskToken('freshdesk', 'mia'), fields: { site: 'acme' } },
   intercom: {
     secret: deskToken('intercom', 'mia'), fields: { region: 'api' },
@@ -109,15 +117,19 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
       await apps.do('microsoft', 'certificate', { pem: certificate.certificate })
     },
   },
-  notion: { secret: notionToken('eddie') },
+  notion: { secret: notionToken('eddie'), before: usualTask },
+  'notion-connection': { system: 'notion', secret: notionToken('connection'), before: usualTask },
   shopify: {
     secret: shopifyToken('adam'), fields: { shop: DEV_SHOPIFY.shop },
     person: (apps, does) => (does.words.en.includes('product') ? apps.do('shopify', 'product', { title: markOf(does) }) : apps.do('shopify', 'order', { note: markOf(does) })),
   },
   slack: { secret: DEV_SLACK_APP.botToken, given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   'slack-person': { system: 'slack', secret: DEV_SLACK_APP.userToken('mia'), given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
-  discord: { secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general } },
-  telegram: { secret: DEV_TELEGRAM_BOT.token, given: { chat: String(telegramUser(personOf('mia'))) }, before: (apps) => apps.do('telegram', 'say', { person: 'mia', text: 'Hello' }) },
+  discord: { secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest } },
+  telegram: {
+    secret: DEV_TELEGRAM_BOT.token, given: { chat: String(telegramUser(personOf('mia'))), group: String(TELEGRAM_GROUP.id) },
+    before: (apps) => { apps.do('telegram', 'say', { person: 'mia', text: 'Hello' }); apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) },
+  },
   'sap-s4hana': { service: 'sap', secret: deskToken('sap', 'adam'), fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user }, given: { order: '4500000001', customer: '17100001', taxCode: 'V0' } },
   successfactors: {
     secret: `${certificate.key}\n${certificate.certificate}`, sign_in: { certificate: { client_id: DEV_SUCCESSFACTORS.clientId, user: DEV_SUCCESSFACTORS.user } }, fields: { host: DEV_SUCCESSFACTORS.host, company: DEV_SUCCESSFACTORS.company },

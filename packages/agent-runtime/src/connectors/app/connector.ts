@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
-import { type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
@@ -36,7 +36,7 @@ import { TokenRefused } from '../token-service.ts'
 import { outputSchemaOf } from '../output.ts'
 import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
-import { boundProblem } from './bounds.ts'
+import { boundProblem, mayLieWithin } from './bounds.ts'
 import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, otherAnswer, refusedBefore, saidByQuestion, WrongFunction, nameOfCame, typeOfCame } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
@@ -90,6 +90,7 @@ export interface AppConnectorOptions extends HttpWayOptions {
   functions?: AppFunctions
   prepares?: AppPrepares
   shows?: AppShows
+  places?: PlaceReaders
   fieldReaders?: FieldReaders
   choiceReaders?: ChoiceReaders
   /** Hears when a system takes no more calls today, and when it does again. */
@@ -202,7 +203,7 @@ function togetherOf({ app, addresses }: OpenApp, part: string): SharedPace | nul
   return every === undefined ? { of, perHour: perHour! } : { of, everyMs: durationMs(every)! }
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, places = PLACE_READERS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options, ({ app: { id }, ...own }) => [id, own])
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -604,6 +605,24 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (missing.length > 0) throw new CallFailure('not_sent', 'right_missing', `The account of the connection "${connection}" may not do this in ${settings.app.name}.${rightWords(settings, missing)}`)
   }
 
+  /** Of these fields, the ones whose value lies in something that the settings of the area name. Asked anew each time, because over there anything can be moved. */
+  async function lyingIn(system: System, open: ReturnType<typeof mayLieWithin>, kind: 'read' | 'write', hasBegun: boolean): Promise<Set<string>> {
+    const { app, fields } = system.settings
+    const found = new Set<string>()
+    for (const { field, name, value, allowed } of open) {
+      const above = Object.hasOwn(places, app.id) && Object.hasOwn(places[app.id]!, name) ? places[app.id]![name]! : null
+      if (!above) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${name}" for ${app.name}.`)
+      try {
+        if ((await above(value, { ask: readsOnly(system, { input: {}, run: {} }), settings: fields })).some((one) => allowed.includes(one))) found.add(field)
+      } catch (error) {
+        // an earlier try was let through, and what it was about may be gone by its own doing
+        if (error instanceof Error && isNotThere(error)) hasBegun && found.add(field)
+        else throw kind === 'write' ? beforeChange(saidByQuestion(error)) : saidByQuestion(error)
+      }
+    }
+    return found
+  }
+
   /** The action, what goes into it, and every reason not to send it. */
   async function prepared(kind: 'read' | 'write', operation: Operation, call: ToolCall, system: System): Promise<Prepared> {
     const { app, allowed, only, fields } = system.settings
@@ -614,7 +633,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (action.changes !== (kind === 'write')) throw not('bad_operation', `"${operation.action}" of ${app.name} ${action.changes ? 'changes something, and this is a read' : 'only reads, and this is an action'}.`)
     if (allowed.actions !== null && !allowed.actions.has(operation.action)) throw not('action_not_allowed', `The settings of the connection "${call.connection}" do not allow "${operation.action}".`)
     const input = valuesOf(operation, action, call, badOf(kind))
-    const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
+    const allows = (Object.hasOwn(only, operation.action) && only[operation.action]) || {}
+    // whatever else is wrong with the input is said before anything is asked
+    const open = mayLieWithin(action, allows, input)
+    const problem = boundProblem(action, allows, input, call.connection, new Set(open.map(({ field }) => field))) ?? boundProblem(action, allows, input, call.connection, await lyingIn(system, open, kind, call.memory?.known != null))
     if (problem !== null) throw not('value_not_allowed', problem)
     const own = await inName(system, action, input, call.connection)
     await lookAtRights(own.system, own.needs, call.connection)

@@ -1926,13 +1926,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -29417,13 +29418,14 @@ export interface ApiRoutes {
           why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
         }>
         facts: Array<{
-          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
           value: string
         }>
         rights?: {
           rows: Array<{
             who: string
             about: string | null
+            standsFor?: "everybody" | "us" | "group"
             before: string | null
             after: string | null
           }>
@@ -29989,13 +29991,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -30469,13 +30472,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -30947,13 +30951,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>

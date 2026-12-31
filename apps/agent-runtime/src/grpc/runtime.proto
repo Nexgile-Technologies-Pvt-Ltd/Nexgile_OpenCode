@@ -1223,7 +1223,7 @@ message Approval {
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
       // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public, discount, net, tax,
-      // total.
+      // total, closed_above.
       string kind = 1;
       string value = 2;
     }
@@ -1238,6 +1238,8 @@ message Approval {
         optional string about = 2;
         optional string before = 3;
         optional string after = 4;
+        // One of: everybody, us, group.
+        optional string stands_for = 5;
       }
     }
 

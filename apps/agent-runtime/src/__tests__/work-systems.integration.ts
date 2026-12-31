@@ -29,13 +29,19 @@ const FILES = officeFiles(
   entry('delete-ticket', { app: 'jira', action: 'delete-issue', title: 'Delete an issue', takes: ['issue'], values: {}, decides: { effect: 'final', undo: null, key: ['${input.issue}'], check: { read: 'tickets', with: { words: '${input.issue}' }, expect: 'len(${output}) == 0' }, ...FREE } }),
   entry('move-ticket', { app: 'jira', action: 'move-issue', title: 'Move an issue', takes: ['issue', 'to'], values: {}, decides: { effect: 'final', undo: null, key: ['${run.caseId}', '${input.to}'], check: { read: 'one-ticket', expect: '${output.state} == ${input.to}' }, ...FREE } }),
   entry('correct', { app: 'confluence', action: 'change-page', title: 'Change a page', takes: ['page', 'text'], values: {}, decides: { effect: 'final', undo: null, key: ['${run.caseId}', '${input.text}'], check: { read: 'one-page', expect: '${output.text} == ${input.text}' }, limit: { count_of: 'actions', max: 2, per: 'day', for: 'agent' }, approval: FREE.approval } }),
+  // one piece of a page, and who may open it (ACT-5)
+  entry('correct-piece', { app: 'confluence', action: 'change-page', title: 'Change one piece of a page', takes: ['page', 'oldText', 'newText'], values: {}, decides: { effect: 'final', undo: null, key: ['${run.caseId}', '${input.newText}'], check: { read: 'one-page', expect: 'contains(${output.text}, ${input.newText})' }, ...FREE } }),
+  entry('restrict', { app: 'confluence', action: 'restrict-page', title: 'Restrict a page', takes: ['page', 'mayOpen'], values: {}, undo: 'open-again', decides: { key: ['${run.caseId}'], check: { read: 'one-page', expect: '${output.page} == ${input.page}' }, limit: FREE.limit, approval: { when: 'always', by: 'role:operator', deadline: '24h', stand_in: 'role:administrator' } } }),
+  entry('open-again', { app: 'confluence', action: 'open-page-again', title: 'Open a page again', takes: ['page', 'before'], values: {}, undo: 'restrict', decides: { key: ['${run.caseId}'], check: { read: 'one-page', expect: '${output.page} == ${input.page}' }, limit: FREE.limit, approval: { when: 'always', by: 'role:operator', deadline: '24h', stand_in: 'role:administrator' } } }),
   entry('answer', { app: 'github', action: 'write-comment', title: 'Answer in GitHub', takes: ['repo', 'issue', 'text'], values: SHOP, decides: { effect: 'final', undo: null, key: ['${run.caseId}'], check: { read: 'answers', expect: 'contains(join(pick(${output}, "text"), " | "), ${input.text})' }, limit: FREE.limit, approval: { when: 'always', by: 'role:operator', deadline: '24h', stand_in: 'role:administrator' } } }),
   ['policies/office.cedar', 'permit (principal, action, resource);\nforbid (principal is Agent, action == Action::"move-ticket", resource) when { context.input.to == "Done" };\n'],
   ['tests/comes-back.yaml', JSON.stringify({ id: 'comes-back', title: 'A question is answered', workflow: 'sort', input: { case: 'one', question: 1 }, must: true, expect: { actions: [{ action: 'answer', times: 1 }] } })],
   agent('sorter', ['read:question', 'read:answers', 'read:one-ticket', 'action:open-ticket', 'action:move-ticket', 'action:answer'], { question: NUMBER }),
   agent('writer', ['read:pages', 'read:one-page', 'action:correct'], { title: TEXT, line: TEXT }),
+  agent('keeper', ['read:one-page', 'action:correct-piece', 'action:restrict', 'action:open-again'], { page: TEXT }),
   agentWorkflow('sort', 'sorter', { question: NUMBER }),
   agentWorkflow('write', 'writer', { title: TEXT, line: TEXT }),
+  agentWorkflow('keep', 'keeper', { page: TEXT }),
 )
 
 let world: AccountsWorld
@@ -77,7 +83,7 @@ beforeAll(async () => {
   expect((await world.ask(otto, 'POST', `${AREA}/releases/${release}/activate`, { reason: 'For a test' })).status).toBe(200)
   const { id: sponsor } = (await world.ask(olivia, 'GET', '/api/v1/me')).body
   const day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const [id, systems] of [['sorter', ['github', 'jira']], ['writer', ['confluence']]] as const) {
+  for (const [id, systems] of [['sorter', ['github', 'jira']], ['writer', ['confluence']], ['keeper', ['confluence']]] as const) {
     const answer = await world.ask(olivia, 'PUT', `${AREA}/identities/agent/orders/${id}`, { sponsor, until: day, connections: Object.fromEntries(systems.map((name) => [name, name])) })
     expect([answer.status, answer.body.error]).toEqual([200, undefined])
   }
@@ -195,6 +201,51 @@ test('a page that somebody changes in the meantime is refused, read again and ch
   expect(heard.get('page-3')!.answers[1]).toStartWith('Refused (over_limit)')
   expect(page().text).toBe('We open at 8.\n\nWe close at 5.\n\nOn Sundays we are closed.')
 }, 90_000)
+
+test('one paragraph of a page changes and the others stay, also when a person writes there at the same moment', async () => {
+  const [title, rest] = ['Returns', 'Bring the receipt.\n\nAsk at the desk.']
+  await ask('confluence', 'page', { space: 'OPS', title, text: `A lamp can be returned within 14 days.\n\n${rest}`, person: 'eddie' })
+  const page = () => at('confluence').pages.find((one: any) => one.title === title)
+  const read = () => ({ tool: 'one-page', input: { page: page().id } })
+  const piece = () => ({ tool: 'correct-piece', input: { page: page().id, oldText: '14 days', newText: '30 days' } })
+  const id = await start('keep', { case: 'piece', page: page().id }, inTurn(
+    read,
+    async () => {
+      await ask('confluence', 'change', { page: title, text: `A lamp can be returned within 14 days.\n\n${rest}\n\nWe are glad to help.`, person: 'mia' })
+      return piece()
+    },
+    read, piece,
+  ))
+  expect((await done(id)).state).toBe('done')
+  expect(heard.get('piece')!.answers[1]).toContain('changed')
+  expect(page()).toMatchObject({ text: `A lamp can be returned within 30 days.\n\n${rest}\n\nWe are glad to help.`, version: 3 })
+  expect((await attempts(id)).map(({ action, state }) => [action, state])).toEqual([['correct-piece', 'done']])
+}, 60_000)
+
+test('who may open a page is a question for a person, with the names before and after, and so is opening it again', async () => {
+  const title = 'Contracts'
+  await ask('confluence', 'page', { space: 'OPS', title, text: 'Three of them.', person: 'eddie' })
+  const page = () => at('confluence').pages.find((one: any) => one.title === title)
+  const id = await start('keep', { case: 'closes', page: page().id }, inTurn(
+    () => ({ tool: 'restrict', input: { page: page().id, mayOpen: ['group:Finance'] } }),
+    () => ({ tool: 'open-again', input: { page: page().id } }),
+  ))
+  const closes = await waits()
+  // everybody who may open the space loses it, the group may read from now on, and the account of the connection stays
+  const rows = (one: any): Array<[string, string | null, string | null]> => one.shows.rights.rows.map(({ who, before, after }: any) => [who, before, after])
+  expect(rows(closes)).toEqual([['OPS', 'change', null], ['Finance', 'change', 'read'], ['Mia Member', 'change', 'change']])
+  expect(page().may_open).toBeNull()
+  await decide(closes.id, 'yes')
+  // wider is a question of its own: the first yes is not for it
+  const opens = await waits()
+  expect(opens.id).not.toBe(closes.id)
+  expect(rows(opens)).toEqual(expect.arrayContaining([['OPS', null, 'change'], ['Finance', 'read', 'change']]))
+  expect(page().may_open).toEqual(expect.arrayContaining(['Finance', 'Mia Member']))
+  await decide(opens.id, 'no')
+  expect((await done(id)).state).toBe('done')
+  expect(heard.get('closes')!.answers[1]).toStartWith('Refused (')
+  expect(page().may_open).toEqual(expect.arrayContaining(['Finance', 'Mia Member']))
+}, 60_000)
 
 test('Stop is pressed in the middle: nothing more leaves, nobody can say yes, and when the stop is over each thing leaves once', async () => {
   const issue = await issueOf('The printer is slow', 'Since Monday.')

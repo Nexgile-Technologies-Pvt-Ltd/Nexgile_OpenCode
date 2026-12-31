@@ -15,13 +15,17 @@ export type LeftOut = (typeof LEFT_OUT)[number]
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
  * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, until when the system takes it,
- * what it costs, how much of that is left before, the branch or the campaign into which it goes, which value of the text is not there for how many of those who get it, when something begins and ends that takes days, what of the same kind runs already, what it leads to although the public does not see that yet, and of an offer the discount, the sum without tax, the tax and the whole.
+ * what it costs, how much of that is left before, the branch or the campaign into which it goes, which value of the text is not there for how many of those who get it, when something begins and ends that takes days, what of the same kind runs already, what it leads to although the public does not see that yet, of an offer the discount, the sum without tax, the tax and the whole, and which closed page above keeps people out all the same.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public', 'discount', 'net', 'tax', 'total'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public', 'discount', 'net', 'tax', 'total', 'closed_above'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 /** Those whose value can be a moment, so it is written as people read a time. */
 const SHOWN_TIMES: readonly string[] = ['at', 'until', 'begins', 'ends'] satisfies ShownFact[]
 export const isShownMoment = (kind: string, value: string): boolean => SHOWN_TIMES.includes(kind) && !Number.isNaN(Date.parse(value))
+
+/** In a list of rights, one that is not simply a person. `everybody`: all who may open the thing that `who` names, such as a space. `us`: the account of the connection. */
+export const STANDS_FOR = ['everybody', 'us', 'group'] as const
+export type StandsFor = (typeof STANDS_FOR)[number]
 
 /** What somebody may do, as SharePoint and others have it. Any other word is the name that the system itself has for a right. */
 export const MAY = ['read', 'change', 'own'] as const
@@ -38,7 +42,7 @@ export interface ComesOfIt {
   leftOut?: ReadonlyArray<{ name: string; why: LeftOut }>
   facts?: ReadonlyArray<{ kind: ShownFact; value: string }>
   /** Of a change of rights: everybody who may open it before or after, those with a difference first. Null: nothing. */
-  rights?: ReadonlyArray<{ who: string; about?: string; before: string | null; after: string | null }>
+  rights?: ReadonlyArray<{ who: string; about?: string; standsFor?: StandsFor; before: string | null; after: string | null }>
   /** Of a file: the version of now, and the one that people will see. */
   versions?: ReadonlyArray<{ version: string; by: string | null; at: string | null; comment: string | null; isNow?: boolean }>
 }
@@ -61,7 +65,7 @@ export const ShownBeforeView = z.object({
   leftOut: z.array(z.object({ name: z.string(), why: z.enum(LEFT_OUT) })),
   facts: z.array(z.object({ kind: z.enum(SHOWN_FACTS), value: z.string() })),
   /** Who may do what, before and after. Left out: this is no change of rights. `more`: so many do not stand here, and for `moreChanges` of them something changes. */
-  rights: z.object({ rows: z.array(z.object({ who: z.string(), about: z.string().nullable(), before: z.string().nullable(), after: z.string().nullable() })), more: z.int().min(0), moreChanges: z.int().min(0) }).optional(),
+  rights: z.object({ rows: z.array(z.object({ who: z.string(), about: z.string().nullable(), standsFor: z.enum(STANDS_FOR).optional(), before: z.string().nullable(), after: z.string().nullable() })), more: z.int().min(0), moreChanges: z.int().min(0) }).optional(),
   versions: z.array(z.object({ version: z.string(), by: z.string().nullable(), at: z.string().nullable(), comment: z.string().nullable(), isNow: z.boolean() })).optional(),
 })
 export type ShownBeforeView = z.infer<typeof ShownBeforeView>
@@ -93,7 +97,7 @@ export function shownBefore({ as, parts, people, records, leftOut = [], facts = 
     people: people ?? null, records: records ?? null, leftOut: leftOut.map(({ name, why }) => ({ name, why })), facts: facts.map(({ kind, value }) => ({ kind, value })),
     ...(rights.length > 0 && {
       rights: {
-        rows: rights.slice(0, MOST_RIGHTS).map(({ who, about, before, after }) => ({ who, about: about ?? null, before, after })), more: Math.max(0, rights.length - MOST_RIGHTS),
+        rows: rights.slice(0, MOST_RIGHTS).map(({ who, about, standsFor, before, after }) => ({ who, about: about ?? null, ...(standsFor && { standsFor }), before, after })), more: Math.max(0, rights.length - MOST_RIGHTS),
         moreChanges: rights.slice(MOST_RIGHTS).filter(({ before, after }) => before !== after).length,
       },
     }),
