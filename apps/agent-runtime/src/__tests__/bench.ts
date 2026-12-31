@@ -1000,7 +1000,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async restored({ area, otherRuns = false, notThere = 0, unclear = 0, since }) {
     if (since) {
       const others = program!.runtime.doneSince
-      Object.assign(program!.runtime, { doneSince: async (of: string) => (of === area ? since : await others(of)) })
+      Object.assign(program!.runtime, { doneSince: async (...asked: Parameters<typeof others>) => (asked[0] === area ? since : await others(...asked)) })
     }
     const { recoveries } = program!.runtime
     const recoveryId = crypto.randomUUID()

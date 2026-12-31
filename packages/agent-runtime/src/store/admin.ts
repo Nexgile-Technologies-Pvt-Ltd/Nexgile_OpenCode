@@ -914,6 +914,22 @@ export async function noteMarked(tx: AdminTx, { life, waits }: Pick<Installation
   await sqlOf(tx)`update installation set is_marked = true where life = ${life} and waits = ${waits} and not is_marked`
 }
 
+/** The moment to which the database came back, while an area waits since then. Where one goes back further than the others, that one. Null: none waits. */
+export async function waitsSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id in (select id from recoveries where opened_at is null)`
+  return row?.at ?? null
+}
+/** The moment to which this restore took the database, for all its areas. */
+export async function wentBackTo(tx: AdminTx, recoveryId: string): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id = ${recoveryId}`
+  return row?.at ?? null
+}
+/** Since when no area waits after a restore. Null: one does, or there was none. */
+export async function allOpenSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select case when bool_and(opened_at is not null) then max(opened_at) end as at from recoveries`
+  return row?.at ?? null
+}
+
 const RESTORED_AGAIN = 'server:restored-again'
 
 /**

@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { verifyArea } from '@nexgile/agent-runtime/record'
-import { SILENT_AFTER_MS } from '@nexgile/agent-runtime/recovery'
+import { dropDoneSince, SILENT_AFTER_MS } from '@nexgile/agent-runtime/recovery'
 import { listAreaEvents, listTroubles, startStep } from '@nexgile/agent-runtime/store'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { main } from '../main.ts'
@@ -171,6 +171,100 @@ test('the command: what waits, a restore that the Runtime cannot see, and an are
   expect(await command('status', '--area', 'nowhere')).toEqual({ code: 1, out: [], err: ['There is no area "nowhere". There are: finance, sales'] })
 }, 60_000)
 
+/** Its list says what the business systems have from the time after the backup. */
+test('the database of before, beside the one that came back, is asked what was done outside: the operators find it until a week after the area was opened, and the next restore begins anew', async () => {
+  const first = await start()
+  const runId = await recordedRun(first, { isOver: false })
+  await beats(first)
+  await first.stop()
+  const [restore, restoreAgain] = [await backup(), await backup()]
+  const again = await start()
+  await beats(again, 2)
+  await again.stop()
+  // `t.owner` stays in the database of before
+  t.env.BEFORE = t.env.DB_OWNER_URL!
+  const names = { ...t.env }
+  restore()
+  const inCopy = async (change: (sql: SQL) => Promise<unknown>): Promise<void> => {
+    const sql = new SQL(t.env.DB_OWNER_URL!, { max: 1 })
+    await change(sql).finally(() => sql.close())
+  }
+  const since = (name = 'BEFORE') => command('since', '--before', name)
+
+  // what is not the database of before says so, and no address with its password is shown
+  expect(await since('NOWHERE')).toEqual({ code: 1, out: [], err: ['The environment has no NOWHERE. Put the address of the database of before there, with a login that may read all of it.'] })
+  expect((await since('DB_OWNER_URL')).err).toEqual([expect.stringContaining('That database knows nothing that this one does not know')])
+  t.env.EMPTY = process.env.TEST_DATABASE_URL!
+  expect((await since('EMPTY')).err).toEqual(['There is no Runtime in that database.'])
+  t.env.CLOSED = 'postgres://ada:a-secret@127.0.0.1:9/agents'
+  const closed = await since('CLOSED')
+  expect(closed).toMatchObject({ code: 1, out: [], err: [expect.stringMatching(/^The database at CLOSED does not answer as one of the Runtime: /)] })
+  expect(closed.err.join()).not.toContain('a-secret')
+  expect((await since()).err).toEqual([expect.stringContaining('still works, or worked half a minute ago')])
+  const [{ life }] = (await t.owner`select life from installation`) as [{ life: string }]
+  await t.owner`update installation set beat_at = now() - interval '1 minute', life = 'another'`
+  await inCopy((sql) => sql`update installation set beat_at = now() - interval '1 hour'`)
+  expect((await since()).err).toEqual(['That database belongs to another Runtime.'])
+  await t.owner`update installation set life = ${life}`
+  expect(await since()).toMatchObject({ code: 0, out: [expect.stringMatching(/^Nothing was done outside after \d{4}-.*Z\.$/), expect.any(String)], err: [] })
+
+  // one thing was done before the backup, and four came after it: one is done, of two nobody knows it, and one failed. The way of an attempt is guarded: these come as they were in the end
+  const [before, at] = [new Date(Date.now() - 2 * 3_600_000), new Date(Date.now() - 1_800_000)]
+  await t.owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    for (const [n, state, sent, ended] of [['0', 'done', before, before], ['1', 'done', before, at], ['2', 'sent', at, null], ['3', 'unknown', at, null], ['4', 'failed', at, at], ['5', 'claimed', null, null]] as const)
+      await sql`insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_canonical, input_digest, state, claimed_at, sent_at, ended_at)
+        select area_id, ${n}, id, case_id, 'x', ${n}, 'book', ${`claim-${n}`}, '[]', '{}', '{}', 'x', ${state}, ${before}, ${sent}, ${ended} from runs where id = ${runId}`
+  })
+  const LAST = 'The operators of each area find the list in the Console, above its pages, until a week after the last area was opened.'
+  expect(await since()).toEqual({ code: 0, out: [expect.stringMatching(/^finance: 3 actions after \d{4}-.*Z\. Of 2 of them nobody knows whether it happened\.$/), LAST], err: [] })
+  const kept = await Bun.file(join(t.folder, 'objects', 'installation', 'since.json')).text()
+  expect(kept).not.toMatch(/claim-|book/)
+  expect(Buffer.from((JSON.parse(kept) as { done: string }).done, 'base64').toString('latin1')).not.toContain('claim-')
+
+  ahead = 0
+  const program = await start()
+  const [otto, mia] = [await addPerson(program, 'Otto', { finance: ['operator'], sales: ['operator'] }), await addPerson(program, 'Mia', { finance: ['employee'] })]
+  expect(await get(program, otto)).toMatchObject({
+    recovery: { openedAt: null },
+    since: { count: 3, actions: [{ action: 'book', key: 'claim-1', runId, isSure: true, at: at.toISOString() }, { key: 'claim-2', isSure: false }, { key: 'claim-3', isSure: false }] },
+  })
+  expect(await get(program, mia)).toMatchObject({ since: null })
+  expect((await call(program, otto, 'GET', '/api/v1/areas/sales/recovery')).body).toMatchObject({ since: { count: 0, actions: [] } })
+  // it can be asked again while the areas wait, and says the same
+  expect((await since()).out[0]).toStartWith('finance: 3 actions after ')
+
+  // it stays there after the area was opened, and goes a week after the last one was
+  ahead += SILENT_AFTER_MS
+  await program.runtime.installation.beat()
+  expect((await open(program, otto)).status).toBe(200)
+  expect(await get(program, otto)).toMatchObject({ recovery: { openedBy: otto.id }, since: { count: 3 } })
+  const { store } = program.runtime
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000)
+  expect(await dropDoneSince(store, inDays(30))).toBe(false)
+  expect((await call(program, otto, 'POST', '/api/v1/areas/sales/recovery/open', { reason: 'Nothing was done there.' })).status).toBe(200)
+  expect(await dropDoneSince(store, inDays(6))).toBe(false)
+  expect(await get(program, otto)).toMatchObject({ since: { count: 3 } })
+  await beats(program)
+  await program.stop()
+
+  // the database comes back once more, and from the same backup: what the list says is not all any more
+  Object.assign(t.env, names)
+  restoreAgain()
+  await inCopy((sql) => sql`update installation set beat_at = (select ${new Date((JSON.parse(kept) as { after: string }).after)}::timestamptz)`)
+  t.lines.length = 0
+  const next = await start()
+  expect(events()).toContain('database_came_back')
+  const olga = await addPerson(next, 'Olga', { finance: ['operator'] })
+  expect(await get(next, olga)).toMatchObject({ recovery: { openedAt: null, backTo: (JSON.parse(kept) as { after: string }).after }, since: null })
+
+  // and a week after the end nothing is left
+  await inCopy((sql) => sql`update recoveries set opened_at = now(), opened_by = 'server:test', reason = 'x', look_until = now()`)
+  expect(await dropDoneSince(next.runtime.store, inDays(8))).toBe(true)
+  expect(await Bun.file(join(t.folder, 'objects', 'installation', 'since.json')).exists()).toBe(false)
+  expect(await dropDoneSince(next.runtime.store, inDays(8))).toBe(false)
+}, 90_000)
+
 test('the look at a restored database, before the Runtime starts on it', async () => {
   const first = await start()
   const runId = await recordedRun(first, { isOver: false })
@@ -216,7 +310,7 @@ test('the look at a restored database, before the Runtime starts on it', async (
   ])
 }, 60_000)
 
-test.each([[], ['fly'], ['check', '--reason', 'x'], ['open'], ['open', '--area', 'finance'], ['open', '--area', 'finance', '--reason', ' '], ['open', '--area', '', '--reason', 'x'], ['restored'], ['restored', '--back-to', 'yesterday'], ['restored', '--back-to', '2026-12-01'], ['restored', '--back-to', '2026-12-01T08:00:00'], ['restored', '--back-to', '2999-01-01T00:00:00Z'], ['restored', '--back-to', '2026-13-01T08:00:00Z'], ['status', '--reason', 'x'], ['status', 'finance']].map((args) => [args]))('a command that does not say clearly what it wants does nothing: %p', async (args) => {
+test.each([[], ['fly'], ['check', '--reason', 'x'], ['open'], ['open', '--area', 'finance'], ['open', '--area', 'finance', '--reason', ' '], ['open', '--area', '', '--reason', 'x'], ['since'], ['since', '--before', 'postgres://x'], ['restored'], ['restored', '--back-to', 'yesterday'], ['restored', '--back-to', '2026-12-01'], ['restored', '--back-to', '2026-12-01T08:00:00'], ['restored', '--back-to', '2999-01-01T00:00:00Z'], ['restored', '--back-to', '2026-13-01T08:00:00Z'], ['status', '--reason', 'x'], ['status', 'finance']].map((args) => [args]))('a command that does not say clearly what it wants does nothing: %p', async (args) => {
   expect(await command(...args)).toMatchObject({ code: 2, out: [] })
 })
 
