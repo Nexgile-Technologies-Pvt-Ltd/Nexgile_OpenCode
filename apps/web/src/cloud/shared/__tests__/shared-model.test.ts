@@ -8,7 +8,7 @@ const words = i18next.createInstance()
 await words.init({ lng: 'en', keySeparator: false, resources: { en: { translation: en } }, interpolation: { escapeValue: false } })
 const t = words.t
 const NOW = new Date(2027, 0, 7, 12)
-const person = (name: string | null, people: number | null = null) => ({ id: String(name), to: { userId: 'u' }, name, people, can: 'read' as const, until: null, givenBy: null, givenByName: null, givenAt: NOW.toISOString() })
+const person = (name: string | null, people: number | null = null) => ({ id: String(name), to: { userId: 'u' }, name, people, can: 'read' as const, until: null, givenBy: 'g', givenByName: null, givenAt: NOW.toISOString() })
 const refusal = (status: number, code: string) => Object.assign(new Error(code), { status, code, details: {} })
 
 describe('what the pages of shared chats say', () => {
