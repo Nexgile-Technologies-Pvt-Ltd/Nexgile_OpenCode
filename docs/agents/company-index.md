@@ -207,7 +207,7 @@ Every question names the groups, the address or the roles of the person for whom
 ```
 
 - What is no field there has a name of ours in brackets: `(text)`, `(title)` and `(address)` of a document, and `(row)` for everything in a row of a table.
-- It takes the whole question and puts what it finds in an order of its own. So the [weight of the words and of the meaning](knowledge-bases.md) that the base sets changes nothing here. For the same reason the page asks for no vector and no model.
+- It takes the whole question and puts what it finds in an order of its own. So the [weight of the words and of the meaning](knowledge-bases.md) that the base sets changes nothing here. For the same reason the page asks for no vector and no model. When the settings name a field with vectors of your own all the same, the Runtime compares these, too, and joins both orders as for every other store.
 - **Rights by person** are held by a field that is `indexable` and `retrievable` in the schema of the data store, as in every other index. A data store with access control, or of a connector to Google Workspace, is different: it shows each person what they may see at the source. The Runtime then asks in the name of the person, when an administrator ticks **Ask it in the name of each person** (`ask_as_person: true`). That needs a sign-in service whose addresses Google knows. A run that works for nobody finds nothing in it.
 - A condition with the beginning of a word compares 12 letters at most, and one with a time needs a field of the type `datetime`. The Runtime refuses the others with a sentence, and never leaves a condition out.
 - Google finds a document usually within seconds after it was put there, and sometimes only after hours.
