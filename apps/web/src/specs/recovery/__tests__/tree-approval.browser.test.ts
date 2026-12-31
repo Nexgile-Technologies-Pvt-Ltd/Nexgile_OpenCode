@@ -702,6 +702,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await page.locator('[data-tree-answer="working"]').waitFor()
       expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q2', text: 'Only the big suppliers, once a week' })
       expect(await card.locator('[data-tree-question]').count()).toBe(0)
+      expect(await card.locator('p[role="status"]').innerText()).toBe('Your answer is kept. The agent changes the tree for it.')
       // nobody approves meanwhile, and what is decided can be looked at but not sent
       expect(await page.locator('[data-tree-approve]').getAttribute('aria-disabled')).toBe('true')
       await card.locator('[data-tree-question-open="q3"]').click()
@@ -710,6 +711,8 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
 
       await put(page, { ask: null, allowed: ['change', 'ask', 'answer', 'approve', 'budget'] })
       await page.waitForFunction(() => document.querySelector('[data-tree-question-take]')?.getAttribute('aria-disabled') === null)
+      // it is done: what the agent was about to do stands there no more
+      await page.waitForFunction(() => document.querySelector('[data-tree-card="questions"] p[role="status"]')?.textContent === '')
       await card.locator('input[value="0"]').check()
       await card.locator('[data-tree-question-take]').click()
       await waitForCalls(page, 'answer', 3)

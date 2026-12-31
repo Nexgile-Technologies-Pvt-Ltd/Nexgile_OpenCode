@@ -202,7 +202,7 @@ most a quarter of that.
 checks. Credentials are masked before an agent sees a file.
 
 **When something fails**, nothing begins from the start: each part that was read is kept, also when the run is paused or the service is started
-again. A part without a usable answer is asked for again and then divided in two. After five failures one after another the run pauses (`failures`). It also
+again. When the service was killed, the parts that were being read go on after about two minutes, with the answer that came meanwhile. A part without a usable answer is asked for again and then divided in two. After five failures one after another the run pauses (`failures`). It also
 pauses for its budget and for the limit of the day, as [below](#when-it-pauses-by-itself). While nobody said what the run may cost, the reading takes at
 most 2 US dollars, or half a cent for each file up to 25 US dollars.
 

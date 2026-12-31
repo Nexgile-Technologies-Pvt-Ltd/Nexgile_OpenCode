@@ -127,18 +127,22 @@ export async function addJobUsage(env: Pick<AgentJobsEnv, 'db' | 'logger'>, job:
   }
 }
 
-/** Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was lost before. */
-export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { turns, lost }: { turns: string; lost: number }): () => void {
+/**
+ * Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was
+ * lost before. `mark` tells this wait from the ones before and after it: the session of a job that asks several times, and the start of any
+ * other one, whose next instance joins the same session.
+ */
+export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { mark, lost }: { mark: { turns: string } | { since: string }; lost: number }): () => void {
   const ms = env.stillThereMs ?? STILL_THERE_MS
   const queue = createJobQueue(env.db)
-  const dedupeKey = `agent-job-watchdog:${job.id}:${turns}`
+  const dedupeKey = `agent-job-watchdog:${job.id}:${'turns' in mark ? mark.turns : mark.since}`
   let isWatched = false
   let isOver = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const say = async () => {
     try {
       const runAt = new Date(env.now() + ms)
-      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, turns, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
+      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, ...mark, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
       isWatched = true
     } catch (err) {
       // the next one is soon; when the database stays away, another instance goes on, and this one hears of it (`jobWatch`)

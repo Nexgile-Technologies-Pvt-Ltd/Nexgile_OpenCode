@@ -45,6 +45,10 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
     if (before.current !== at && isFocusLost()) heading.current?.focus({ preventScroll: true })
     before.current = at
   }, [at])
+  // once the agent has changed the tree, its own words stand there: what it was about to do is not true any more
+  useEffect(() => {
+    if (isAsked) return () => setSaid('')
+  }, [isAsked])
   if (questions.length === 0) return null
   const next = () => setChosen(null)
   return (
