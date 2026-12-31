@@ -214,7 +214,7 @@ test('somebody turns it off when a place is added and on again in its settings, 
   await expect(atOnce).toHaveCount(0)
   await main(page).getByRole('radio', { name: /^Confluence/ }).check()
   await expect(atOnce).toBeChecked()
-  await expect(atOnce).toHaveAccessibleDescription(/^Confluence is asked every 5 minutes what is new\./)
+  await expect(atOnce).toHaveAccessibleDescription(/^Confluence is asked every 5 minutes what is new\..*tried with a made-up service, and not with a real account\.$/)
   await main(page).getByRole('radio', { name: /^SharePoint/ }).check()
   await expect(atOnce).toHaveAccessibleDescription(/^SharePoint tells this Runtime when something is changed there, or is asked every 5 minutes what is new\./)
   const tree = main(page).getByRole('tree')
