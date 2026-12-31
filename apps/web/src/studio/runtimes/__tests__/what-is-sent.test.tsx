@@ -28,7 +28,7 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   ],
   now: ['Now.keepsBack', 'Now.areas', 'AreaNow.id', 'AreaNow.waiting', 'AreaNow.budget'],
   console: ['Now.console'],
-  rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.limits'],
+  rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.mailDesigns', 'Ask.limits'],
   proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`)],
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
