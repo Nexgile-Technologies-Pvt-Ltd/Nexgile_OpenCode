@@ -479,6 +479,22 @@ describe('who may', () => {
     expect(JSON.stringify(list)).not.toContain(SECRET)
     expect(JSON.stringify(await s.tool(await s.turn(projectId, { who: 'owner' }), 'list_document_comments', { document: documentId }))).toContain(SECRET)
   })
+
+  test('a guest of the page gets no words of a file, hears of no other page, and decides nothing', async () => {
+    const { projectId } = await shop()
+    const secret = await s.file(projectId, 'Contract.md', `The ${SECRET} contract says 45 minutes.`)
+    const flags = () => [flagOf(secret, { says: `The ${SECRET} contract has 45 minutes.`, other: { fileId: secret, quote: `The ${SECRET} contract says 45 minutes.` } }), { at: 'REQ-ORD-001', kind: 'missing', says: 'Nobody says who is told.', question: 'Who is told?' }]
+    const [before, other] = [await s.page(projectId, 'Cancel an order', pageOf(cancelRule), flags()), await s.page(projectId, 'Change an order', pageOf(cancelRule), flags())]
+    const guest = await s.guestOf(projectId, before)
+    const seen = await s.deep.call(guest, 'GET', `${s.org()}/documents/${before}/comment-threads?status=open`)
+    expect(seen.status).toBe(200)
+    expect(seen.text).not.toContain(SECRET)
+    expect(seen.text).not.toContain('45 minutes')
+    expect(seen.text).not.toContain(other)
+    const thread = flagged(await s.threads(before, 'owner'))[0]!
+    expect((await s.deep.call(guest, 'POST', `${s.org()}/documents/${before}/comment-threads/${thread.id}/decide`, { madeAt: thread.flag!.question!.madeAt, n: 1 })).status).toBe(404)
+    expect((await s.deep.call(guest, 'GET', `${s.org()}/documents/${other}/comment-threads?status=open`)).status).toBe(404)
+  })
 })
 
 describe('around it', () => {

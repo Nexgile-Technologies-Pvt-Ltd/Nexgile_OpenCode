@@ -258,6 +258,16 @@ export class FlagsWorld {
     )
   }
 
+  /** Somebody from outside, who was given this one page to read. */
+  async guestOf(projectId: string, documentId: string): Promise<Person> {
+    const guest = await this.w.signIn(`flg-guest-${Date.now().toString(36)}@client.test`)
+    const made = await this.deep.call(this.people.owner, 'POST', `${this.org()}/spec-projects/${projectId}/guests`, { email: guest.email, role: 'viewer', documentIds: [documentId] })
+    expect([made.status, made.body?.error ?? null]).toEqual([201, null])
+    const token = new URL(made.body.acceptUrl).hash.replace('#token=', '')
+    expect((await this.deep.call(guest, 'POST', '/api/v1/guest-invitations/accept', { token })).status).toBe(200)
+    return guest
+  }
+
   decideAs(who: Who, documentId: string, threadId: string, body: Record<string, unknown>, via: Pick<WorldApp, 'call'> = this.deep) {
     return via.call(this.people[who], 'POST', `${this.org()}/documents/${documentId}/comment-threads/${threadId}/decide`, body)
   }
