@@ -115,6 +115,8 @@ export interface ReadTicket {
   assignee: string | null
   /** The assignee's account in the tracker, which a person says whose it is (JSY-2.1). */
   assigneeId: string | null
+  /** The account of the agent that works on it for the assignee, where a tracker knows such a one beside them. */
+  agentId?: string | null
   /** The name of the sprint it is in: the running one, else the next, else the last. */
   sprint: string | null
   dueOn: string | null

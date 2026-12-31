@@ -159,7 +159,8 @@ for (const { name, home, own, guide, rights } of TRACKERS) {
 
     await test.step('made by hand: the address, the secret and the events stand there once, in the words of its form; the secret of Linear is entered', async () => {
       await openShown(page, team, settings, page.locator('[data-sync-webhook="none"]'))
-      await expect(page.locator('[data-sync-webhook-action="nexgile"]')).toHaveCount(0)
+      // the key of a person at Linear may be the one of an administrator, who can make it from here
+      await expect(page.locator('[data-sync-webhook-action="nexgile"]')).toHaveCount(home === 'linear' ? 1 : 0)
       await page.locator('[data-sync-webhook-action="person"]').click()
       const told = (what: string) => page.locator(`[data-told="${what}"] dd`).first().innerText()
       const [url, secret] = [await told('url'), home === 'linear' ? '' : await told('secret')]

@@ -130,7 +130,7 @@ export async function ownLinear(): Promise<Issues> {
   const tag = randomUUID().slice(0, 6).toUpperCase()
   const [team, name] = [`S${tag}`, `Shop ${tag}`]
   const tokens = { reader: `made-up-${randomUUID()}`, writer: `made-up-${randomUUID()}` }
-  const { address } = await order<{ address: string }>('linear', { team, name, keys: { [tokens.reader]: { person: 'gus', scopes: ['read'] }, [tokens.writer]: { person: 'gus', scopes: ['read', 'write'] } } })
+  const { address } = await order<{ address: string }>('linear', { team, name, labels: ['vouchers'], keys: { [tokens.reader]: { person: 'gus', scopes: ['read'] }, [tokens.writer]: { person: 'gus', scopes: ['read', 'write'] } } })
   const PRIORITIES = ['None', 'Urgent', 'High', 'Medium', 'Low']
   // what it holds makes an issue an epic there, so nothing is said of its type
   const sent = ({ status, priority, type: _, ...says }: IssueSays) => ({ ...says, ...(status ? { state: status } : {}), ...(priority ? { priority: PRIORITIES.indexOf(priority) } : {}) })

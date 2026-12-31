@@ -22,6 +22,7 @@ type Query {
   webhook(id: String!): Webhook!
   agentSession(id: String!): AgentSession!
   agentSessions(after: String, before: String, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): AgentSessionConnection!
+  agentActivities(after: String, before: String, filter: AgentActivityFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): AgentActivityConnection!
 }
 type Mutation {
   issueLabelCreate(input: IssueLabelCreateInput!, replaceTeamLabels: Boolean): IssueLabelPayload!
@@ -614,6 +615,8 @@ type IssueHistory {
   toState: WorkflowState
   fromAssignee: User
   toAssignee: User
+  fromDelegate: User
+  toDelegate: User
   fromPriority: Float
   toPriority: Float
   fromTitle: String
@@ -723,6 +726,7 @@ type AgentSession {
   updatedAt: DateTime!
   endedAt: DateTime
   dismissedAt: DateTime
+  dismissedBy: User
   appUser: User!
   creator: User
   issue: Issue
@@ -747,8 +751,18 @@ type AgentSessionPayload {
   success: Boolean!
   lastSyncId: Float!
 }
+input AgentActivityFilter {
+  id: IDComparator
+  agentSessionId: StringComparator
+  type: StringComparator
+  createdAt: DateComparator
+  updatedAt: DateComparator
+  and: [AgentActivityFilter!]
+  or: [AgentActivityFilter!]
+}
 type AgentActivity {
   id: ID!
+  agentSession: AgentSession!
   createdAt: DateTime!
   updatedAt: DateTime!
   ephemeral: Boolean!

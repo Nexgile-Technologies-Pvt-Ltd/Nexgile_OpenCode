@@ -48,6 +48,7 @@ fragment Whole on Issue {
   state { id name type }
   creator { name displayName }
   assignee { id name displayName }
+  delegate { id }
   project { name }
   projectMilestone { name }
   cycle { number name }
@@ -74,7 +75,7 @@ const SHAPE = `query Shape($team: ID!) { teams(filter: { id: { eq: $team } }, fi
 const LABELS = `query Labels($cursor: String) { issueLabels(first: ${MOST}, after: $cursor) { ${PAGE} nodes { id name isGroup parent { id } team { id } } } }`
 const COUNT = 'query Count($team: ID!) { teams(filter: { id: { eq: $team } }, first: 1) { nodes { issueCount(includeArchived: true) } } }'
 const TEAMS = `query Teams($filter: TeamFilter, $size: Int!, $cursor: String) { teams(filter: $filter, first: $size, after: $cursor) { ${PAGE} nodes { id key name } } }`
-const WORKSPACE = 'query Workspace { viewer { id name displayName email app } organization { id name urlKey } }'
+const WORKSPACE = 'query Workspace { viewer { id name displayName email app url } organization { id name urlKey } }'
 
 // ── the answers ──────────────────────────────────────────────────────────────
 
@@ -110,6 +111,8 @@ export interface AccountThere {
   name: string
   /** What people type to mention it. */
   displayName: string
+  /** The end of the address of its page, by which a text names it. */
+  handle: string
   email: string | null
   /** An app, and no person. */
   app: boolean
@@ -121,7 +124,9 @@ export async function workspaceOf(session: ConnectionSession): Promise<Workspace
   const [id, urlKey, account] = [idOf(organization.id), idOf(organization.urlKey), idOf(viewer.id)]
   if (!id || !urlKey || !account) throw new TrackerError('not_understood')
   const name = lineOf(viewer.name) ?? account
-  return { id, name: lineOf(organization.name) ?? urlKey, urlKey, account: { id: account, name, displayName: lineOf(viewer.displayName) ?? name, email: lineOf(viewer.email, 320), app: viewer.app === true } }
+  const displayName = lineOf(viewer.displayName) ?? name
+  const [, handle = displayName] = /\/profiles\/([^/?#\s]{1,100})$/.exec(typeof viewer.url === 'string' ? viewer.url : '') ?? []
+  return { id, name: lineOf(organization.name) ?? urlKey, urlKey, account: { id: account, name, displayName, handle, email: lineOf(viewer.email, 320), app: viewer.app === true } }
 }
 
 const refsOf = (nodes: readonly Json[]): TrackerProjectRef[] => nodes.flatMap((team) => {

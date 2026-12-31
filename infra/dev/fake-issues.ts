@@ -161,27 +161,29 @@ export function issueCommands(issues: FakeIssues, need: <T>(value: T | null | un
       },
     },
     linear: {
-      takes: '{ team: "ENG", name?, private?, rename?: "its new key", fill?: number, keys?: { <key>: { person, scopes: ["read" | "write" | "admin"], teams? } }, webhook?: { url }, app_signs_in?: boolean }: a team, made when there is none; keys that people made there; and a webhook made by hand, whose secret Linear thinks of and the answer says',
+      takes: '{ team: "ENG", name?, private?, rename?: "its new key", fill?: number, keys?: { <key>: { person, scopes: ["read" | "write" | "admin"], teams? } }, webhook?: { url }, app_signs_in?: boolean, labels?: ["its new ones"] }: a team, made when there is none; keys that people made there; and a webhook made by hand, whose secret Linear thinks of and the answer says',
       async run(i) {
         const { linear } = issues
         const team = need(i.team, 'team') as string
         if (!(await linear.teamId(team).catch(() => null))) await linear.team(team, i.name, i.private === true)
         for (const [value, key] of Object.entries((i.keys ?? {}) as Record<string, Parameters<FakeLinear['key']>[1]>)) linear.key(value, key)
         if (i.app_signs_in !== undefined) linear.appSignsIn(i.app_signs_in === true)
+        for (const label of (i.labels ?? []) as string[]) linear.label(team, label)
         if (i.fill) linear.fill(team, i.fill)
         if (i.rename) linear.rename(team, i.rename, i.name)
         return { address: linear.address, ...(i.webhook ? { secret: await linear.hook(team, need(i.webhook.url, 'webhook.url')) } : {}) }
       },
     },
     linearissue: {
-      takes: '{ team, title, text?, state?, parent?: "ENG-1", labels?, assignee?, agent?, priority?: 0-4, due?, estimate?, project?, milestone?, cycle?, by? } adds an issue; { issue: "ENG-2", ...the same, remove?, restore?, archive?, move?: "OPS" } changes one; { issue, comment, parent?, by? } says something about it; { issue, stop: true, by? } presses Stop at its agent. { issue } alone answers what it says, with the talks of agents',
+      takes: '{ team, title, text?, state?, parent?: "ENG-1", labels?, assignee?, agent?, priority?: 0-4, due?, estimate?, project?, milestone?, cycle?, by? } adds an issue; { issue: "ENG-2", ...the same, remove?, restore?, archive?, move?: "OPS" } changes one; { issue, comment, parent?, by? } says something about it; { issue, stop: true, by? } presses Stop at its agent, and { issue, dismiss: true, by? } sends it away. { issue } alone answers what it says, with the talks of agents',
       run(i) {
         const { linear } = issues
-        const { team, issue, comment, remove, restore, archive, move, stop, by, parent, ...says } = i
+        const { team, issue, comment, remove, restore, archive, move, stop, dismiss, by, parent, ...says } = i
         const values = { ...says, ...(parent !== undefined && comment === undefined ? { parent } : {}), ...(by ? { person: by } : {}) } as LinearValues
         if (!issue) return { issue: linear.add(need(team, 'team'), { ...values, title: need(i.title, 'title') }) }
         if (comment !== undefined) return { comment: linear.comment(issue, comment, { ...(by ? { by } : {}), ...(parent ? { parent } : {}) }) }
         if (stop) linear.stop(issue, by)
+        else if (dismiss) linear.dismiss(issue, by)
         else if (remove) linear.remove(issue)
         else if (restore) linear.restore(issue)
         else if (archive !== undefined) linear.archive(issue, archive === true)
