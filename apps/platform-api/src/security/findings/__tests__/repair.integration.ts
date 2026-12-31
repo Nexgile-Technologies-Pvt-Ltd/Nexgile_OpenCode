@@ -93,13 +93,14 @@ describe('the button', () => {
     expect(answer.status).toBe(202)
     const { items, repair: shown } = answer.body as StartedCodeFindingRepair
     expect(items).toEqual([expect.objectContaining({ id: one!.id, state: 'in_repair', version: one!.version + 1, pullRequest: null })])
-    expect(shown).toMatchObject({ thread: { state: 'queued', link: null }, pullRequest: null, branch: 'main', askedBy: { userId: P().editor.userId }, ended: null, findings: 1 })
+    expect(shown).toMatchObject({ thread: { state: 'queued', link: null, error: null }, pullRequest: null, branch: 'main', askedBy: { userId: P().editor.userId }, ended: null, findings: 1 })
     await threads.jobs(WORK_JOB, shown.thread!.id)
     const [start] = threads.starts
     expect(start).toMatchObject({ door: 'security', baseBranch: 'main', openPullRequest: true, person: { id: P().editor.userId } })
     expect(start!.url).toEndWith(`/agents/security/${one!.id}`)
     // what a scanner or a stranger may have written stands only in the text that came along
     const came = start!.context!.map((c) => c.text).join('\n')
+    expect(threads.starts[0]!.title).toStartWith('Repair: A database query that a person can change in ')
     for (const said of [EVIL, 'src/search.ts', 'Bind the value.', 'Somebody types a quote', 'db.query(a + b)', 'CWE-89']) {
       expect(start!.task).not.toContain(said)
       expect(came).toContain(said)
@@ -112,7 +113,7 @@ describe('the button', () => {
     expect(now.repair).toMatchObject({ id: shown.id, thread: { state: 'working' } })
     expect(now.repair!.thread!.link).toContain('/agents/w/')
     // who may not open the workspace sees that it works, without the way in
-    expect((await get(one!.id, P().viewer)).repair!.thread).toEqual({ id: shown.thread!.id, state: 'working', link: null })
+    expect((await get(one!.id, P().viewer)).repair!.thread).toEqual({ id: shown.thread!.id, state: 'working', link: null, error: null })
     expect(await history(one!.id)).toEqual([['repair', 'new', 'in_repair', null]])
     expect([...(await f.w.t.admin`select action, details from audit_events where org_id = ${f.org} and target_id = ${f.repository} and action = 'security.repair_started'`)]).toEqual([
       { action: 'security.repair_started', details: { repairId: shown.id, threadId: shown.thread!.id, findings: 1 } },
@@ -281,7 +282,11 @@ describe('the findings follow the thread', () => {
     const [one] = await found()
     const { threadId } = await begun([one!])
     await threads.say(threadId, threads.report('failed', 'The tests stay red.'))
-    expect((await get(one!.id)).state).toBe('new')
+    const failed = await get(one!.id)
+    expect(failed.state).toBe('new')
+    // why it failed is for whoever may open the thread
+    expect(failed.repair!.thread!.error).toBeTruthy()
+    expect((await get(one!.id, P().viewer)).repair!.thread!.error).toBeNull()
     await threads.say(threadId, { running: true, lastReport: undefined })
     let now = await get(one!.id)
     expect([now.state, now.repair!.ended, now.repair!.thread!.state]).toEqual(['in_repair', null, 'working'])

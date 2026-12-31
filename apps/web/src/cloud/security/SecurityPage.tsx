@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, FileUp, Search, Settings } from 'lucide-react'
-import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -39,6 +39,8 @@ import { useFinding, useFindingList, useGroups, useNumbers, type SecurityClient 
 import { areaWord, foundByWord, kindWord, severityWord, stateWord, untilRepairedWords, weekWords } from './words'
 
 const REFRESH_MS = 60_000
+/** While an agent works on the finding that is shown. */
+const REFRESH_WORKS_MS = 8_000
 const WIDE = '(min-width: 72rem)'
 const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans wrap-break-word text-foreground sm:px-8 sm:pt-6'
 
@@ -155,7 +157,8 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const { put, again: listAgain } = read
   const [numbersAgain, detailAgain, groupsAgain] = [numbers.again, detail.again, groups.again]
   const refresh = useCallback(() => { listAgain(); numbersAgain(); detailAgain(); groupsAgain() }, [listAgain, numbersAgain, detailAgain, groupsAgain])
-  usePeriodicRefresh(refresh, REFRESH_MS)
+  const works = detail.value?.repair
+  usePeriodicRefresh(refresh, works?.ended === null && works.thread && !isEndedCoworkThread(works.thread.state) ? REFRESH_WORKS_MS : REFRESH_MS)
   // what is chosen belongs to what is searched
   useEffect(() => setChosen(new Set()), [search])
   const chosenRows = (rows ?? []).filter((row) => chosen.has(row.id))

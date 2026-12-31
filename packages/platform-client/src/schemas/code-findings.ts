@@ -164,7 +164,7 @@ export const CodeFindingEvent = z.strictObject({
 export const CodeFindingRepair = z.strictObject({
   id: Id,
   /** Null: the thread was deleted. */
-  thread: z.strictObject({ id: Id, state: z.enum(COWORK_THREAD_STATES), /** Its page in the app; null until it is there. */ link: z.string().max(2048).nullable() }).nullable(),
+  thread: z.strictObject({ id: Id, state: z.enum(COWORK_THREAD_STATES), /** Its page in the app; null until it is there. */ link: z.string().max(2048).nullable(), /** Why it failed, for whoever may open it. */ error: z.string().max(2_000).nullable() }).nullable(),
   pullRequest: PullRequestRef.nullable(),
   /** The branch into which the pull request goes. */
   branch: z.string().max(255),

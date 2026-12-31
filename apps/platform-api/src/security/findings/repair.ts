@@ -120,7 +120,8 @@ export async function startRepair(
       {
         // whoever asks for the same at the same moment gets the same thread; a finding that was in repair has another version after it
         key: createHash('sha256').update(asked.findings.map(({ id, version }) => `${id}:${version}`).sort().join(' ')).digest('hex'),
-        title: rows.length === 1 ? `Repair: ${rows[0]!.title}` : `Repair ${rows.length} findings in ${repositoryName}`,
+        // the agent reads the title too, so what a scanner wrote is not in it
+        title: rows.length === 1 ? `Repair: ${titleOfKind(rows[0]!.area, rows[0]!.kind)} in ${repositoryName}` : `Repair ${rows.length} findings in ${repositoryName}`,
         task: taskOf(rows.length, asked.note),
         context: rows.map((row, n) => ({ title: `Finding ${n + 1} of ${rows.length}`, text: textOf(row).slice(0, Math.floor(COWORK_THREAD_LIMITS.context / rows.length) - 200) })),
         repository: repositoryId,
@@ -322,6 +323,7 @@ interface ShownRow {
   findings: number
   threadId: string | null
   threadState: NonNullable<CodeFindingRepair['thread']>['state'] | null
+  threadError: string | null
   orgSlug: string
   workspaceId: string | null
   runnerProjectSlug: string | null
@@ -335,14 +337,14 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
   const [row] = await tx.named('security.repair_shown')<ShownRow>`
     select s.id, s.branch, s.pr_number as "prNumber", s.pr_url as "prUrl", ${personOf(tx, tx.fragment`s.asked_by`)} as "askedBy", s.asked_at as "askedAt", s.ended_why as ended,
       (select count(*)::integer from security_repair_findings l where l.org_id = s.org_id and l.repair_id = s.id) as findings,
-      t.id as "threadId", t.state as "threadState", (select o.slug from organizations o where o.id = s.org_id) as "orgSlug", t.workspace_id as "workspaceId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId"
+      t.id as "threadId", t.state as "threadState", t.error_message as "threadError", (select o.slug from organizations o where o.id = s.org_id) as "orgSlug", t.workspace_id as "workspaceId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId"
     from security_repairs s left join cowork_threads t on t.org_id = s.org_id and t.id = s.thread_id where s.org_id = ${tx.orgId} and ${one}`
   if (!row) return null
   const { threadId, workspaceId } = row
   const mayOpen = threadId !== null && viewer.userId !== null && (await workspaceRoleFor(tx, workspaceId!, viewer.userId)) !== null
   return {
     id: row.id,
-    thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null },
+    thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },
     pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: row.prUrl! },
     branch: row.branch,
     askedBy: row.askedBy,

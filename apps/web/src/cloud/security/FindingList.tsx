@@ -73,9 +73,9 @@ const Row = memo(function Row({ row, href, index, isOpen, isStop, isChosen, mayC
         <p dir="auto" className="min-w-0 text-label-sm text-secondary wrap-anywhere md:text-label md:text-foreground"><span className="md:sr-only">{t('web.security.list.foundBy')}: </span>{foundByWords(t, row.foundBy)}</p>
         <p className="flex min-w-0 flex-wrap items-start gap-1.5"><SeverityMark severity={row.severity} /><StateMark finding={row} /></p>
         {mayRepair && canRepair(row)
-          ? <PrimaryButton onClick={() => onRepair(row.id)} tabIndex={isStop ? 0 : -1} className="relative z-10 min-h-8 self-start !px-3 max-md:hidden" aria-label={t('web.security.repair.ofRow', { title: written(row.title) })} data-repair-row="">{t('web.security.repair.short')}</PrimaryButton>
+          ? <PrimaryButton onClick={() => onRepair(row.id)} tabIndex={isStop ? 0 : -1} className="relative z-10 min-h-8 self-start justify-self-end !px-3 max-md:hidden" aria-label={t('web.security.repair.ofRow', { title: written(row.title) })} data-repair-row="">{t('web.security.repair.short')}</PrimaryButton>
           // the whole row opens the finding: this only looks like the button that people expect here
-          : <span aria-hidden="true" className="inline-flex min-h-8 items-center justify-self-start rounded-md border border-border px-3 text-label-sm font-medium max-md:hidden">{t('web.security.list.open')}</span>}
+          : <span aria-hidden="true" className="inline-flex min-h-8 items-center self-start justify-self-end rounded-lg border border-border bg-background px-3 text-label font-medium max-md:hidden">{t('web.security.list.open')}</span>}
       </div>
     </div>
   )

@@ -40511,12 +40511,24 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "error": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
                                     "state",
-                                    "link"
+                                    "link",
+                                    "error"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -41970,12 +41982,24 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "error": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
                                     "state",
-                                    "link"
+                                    "link",
+                                    "error"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -43463,12 +43487,24 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "error": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
                                     "state",
-                                    "link"
+                                    "link",
+                                    "error"
                                   ],
                                   "additionalProperties": false
                                 },

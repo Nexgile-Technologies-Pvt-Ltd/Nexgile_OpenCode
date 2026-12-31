@@ -64,9 +64,9 @@ describe('what a scanner wrote', () => {
 
 describe('the repair by an agent', () => {
   const repair = (over: Partial<NonNullable<CodeFinding['repair']>> = {}): CodeFinding['repair'] => ({
-    id: id(70), thread: { id: id(71), state: 'working', link: 'https://app.example.test/o/acme/agents/w/1' }, pullRequest: null, branch: 'main', askedBy: { userId: id(5), displayName: 'Ann' }, askedAt: AT, ended: null, findings: 1, ...over,
+    id: id(70), thread: { id: id(71), state: 'working', link: 'https://app.example.test/o/acme/agents/w/1', error: null }, pullRequest: null, branch: 'main', askedBy: { userId: id(5), displayName: 'Ann' }, askedAt: AT, ended: null, findings: 1, ...over,
   })
-  const thread = (state: NonNullable<NonNullable<CodeFinding['repair']>['thread']>['state'], link: string | null = null) => ({ id: id(71), state, link })
+  const thread = (state: NonNullable<NonNullable<CodeFinding['repair']>['thread']>['state'], error: string | null = null) => ({ id: id(71), state, link: null, error })
   const PR = { number: 218, url: 'https://git.example.test/shop/web/pull/218' }
 
   test('is the first button of an open finding, and is not there for who may not start one', () => {
@@ -96,6 +96,7 @@ describe('the repair by an agent', () => {
     expect(words({ ended: 'closed', pullRequest: PR }, 'new')).toStartWith('The pull request of the last repair was closed without a merge.')
     expect(words({ ended: 'no_change', thread: thread('finished') }, 'new')).toStartWith('The last repair ended without a change.')
     expect(words({ ended: 'no_change', thread: thread('failed') }, 'new')).toStartWith('The agent could not repair it.')
+    expect(words({ ended: 'no_change', thread: thread('failed', 'The workspace is gone.') }, 'new')).toStartWith('The agent could not repair it. The workspace is gone. Ann')
     expect(words({ ended: 'no_change', thread: thread('stopped') }, 'new')).toStartWith('The last repair was stopped.')
   })
 

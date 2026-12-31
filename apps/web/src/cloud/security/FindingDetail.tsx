@@ -63,6 +63,7 @@ function RepairStands({ repair }: { repair: NonNullable<CodeFinding['repair']> }
         )}
         {thread?.link && <a href={thread.link} className={LINK} data-repair-thread="">{t('web.security.repair.thread')}</a>}
       </p>
+      {thread?.error && <p dir="auto" className="whitespace-pre-line wrap-anywhere" data-repair-error="">{written(thread.error)}</p>}
       <p dir="auto" className="text-secondary wrap-anywhere">
         {t('web.security.repair.asked', { name: by, time: formatDateTime(askedAt) })}{findings > 1 && ` ${t('web.security.repair.together', { count: findings - 1, number: formatNumber(findings - 1) })}`}
       </p>
