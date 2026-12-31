@@ -665,6 +665,8 @@ describe('who may', () => {
     agent.script = answering()
     const first = await read(s)
     const q = by(first, DEPUTY).questions[0]!.id
+    // the agent thinks in its answer
+    expect(agent.requests.map((r) => [isCases(r.prompt), r.thinking])).toEqual([[false, 'off'], [true, 'off']])
     const viewed = await seen(s, P.victor)
     expect([viewed.mayTake, viewed.mayAsk, viewed.points.map((p) => p.criteria.map((c) => c.maySuggest))]).toEqual([false, false, [[false, false], [false], []]])
     const calls = (orgId = A) => [['PATCH', at(s, `/questions/${q}`, orgId), { answer: 'skip' }], ['PATCH', at(s, `/points/${by(first, TWO).criteria[0]!.id}`, orgId), { ticked: false }], ['POST', at(s, '/cases', orgId), {}], ['POST', at(s, '/ask', orgId), { questions: [q] }], ['POST', at(s, '/suggest', orgId), { points: [by(first, TWO).id] }]] as const
@@ -684,7 +686,7 @@ describe('who may', () => {
       expect(await suggestionsOf(s)).toHaveLength(1)
       agent.requests.length = 0
       await read(s, { again: true })
-      expect(agent.requests.map((r) => [isCases(r.prompt), r.prompt.includes('`why`')])).toEqual([[false, false]])
+      expect(agent.requests.map((r) => [isCases(r.prompt), r.prompt.includes('`why`'), r.thinking])).toEqual([[false, false, undefined]])
     } finally {
       await setSwitch(true)
     }
@@ -737,14 +739,14 @@ describe('who may', () => {
 // ── what fails ──────────────────────────────────────────────────────────────
 
 describe('when something fails', () => {
-  test('no answer, half an answer, a decision that was forgotten: the card says so, and the next press goes on there', async () => {
+  test('no answer, half an answer, a decision that was forgotten: it is asked for once more, else the card says so and the next press goes on there', async () => {
     const s = await scene()
     agent.script = (prompt) => (isCases(prompt) ? 'I found nothing.' : answering()(prompt))
     const first = await read(s)
     expect(first.points.map((p) => p.cases)).toEqual([{ state: 'stopped', problem: { code: 'no_verdict', reason: null } }, { state: 'stopped', problem: { code: 'no_verdict', reason: null } }, { state: 'done', problem: null }])
     expect((await caseJobs(s)).map((j) => [j.status, j.error])).toEqual([['failed', 'no_verdict']])
-    // only the first decision is in the answer
-    agent.script = (prompt) => block({ decisions: [{ decision: 'D1', criteria: [on(prompt)(NEEDS[TWO]!.criteria[0]!)], questions: [] }] })
+    // only the first decision is in the answer, and nothing comes for the other one: that is asked for once, not for ever
+    agent.script = (prompt) => (asksAbout(prompt).length === 1 ? 'I found nothing.' : block({ decisions: [{ decision: 'D1', criteria: [on(prompt)(NEEDS[TWO]!.criteria[0]!)], questions: [] }] }))
     good(await find(s))
     await agent.settle()
     const half = await seen(s)
@@ -756,7 +758,15 @@ describe('when something fails', () => {
     await agent.settle()
     const whole = await seen(s)
     expect(whole.points.map((p) => [p.cases?.state, p.criteria.length])).toEqual([['done', 1], ['done', 1], ['done', 0]])
-    expect((await caseJobs(s)).map((j) => j.result.decisions!.length)).toEqual([2, 2, 1])
+    expect((await caseJobs(s)).map((j) => j.result.decisions!.length)).toEqual([2, 2, 1, 1])
+  })
+
+  test('an answer that forgets a decision: the agent goes through the rest by itself', async () => {
+    const s = await scene()
+    agent.script = (prompt) => (asksAbout(prompt).length === 2 ? block({ decisions: [{ decision: 'D1', criteria: NEEDS[TWO]!.criteria.map(on(prompt)), questions: [] }] }) : answering()(prompt))
+    const m = await read(s)
+    expect(m.points.map((p) => [p.cases?.state, p.criteria.map((c) => c.text)])).toEqual([['done', [TEXT.twice, TEXT.again]], ['done', [TEXT.record]], ['done', []]])
+    expect((await caseJobs(s)).map((j) => [j.status, j.result.decisions!.length])).toEqual([['succeeded', 2], ['succeeded', 1]])
   })
 
   test('words that nobody said, a number of its own, a credential and an order in the meeting are left out', async () => {

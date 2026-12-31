@@ -91,7 +91,10 @@ const WITHOUT_THINKING = [
   'Below is the tree of all features of a product, made from what several readers found',
   'Several readers each read a part of the documents of a product, or a part of its code.',
 ] as const
-const isWithoutThinking = (raw: string, body: Record<string, unknown>): boolean => !(Array.isArray(body.tools) && body.tools.length > 0) && WITHOUT_THINKING.some(begins => raw.includes(begins))
+/** Jobs that think in their answer instead (`specs/meetings`): the words with which their questions say so. These have the tools of Specs. */
+const THINKS_IN_ANSWER = ['`talked` is where you think before you decide', '`relies` and `looked` are where you think before you decide'] as const
+const isWithoutThinking = (raw: string, body: Record<string, unknown>): boolean =>
+  (!(Array.isArray(body.tools) && body.tools.length > 0) && WITHOUT_THINKING.some(begins => raw.includes(begins))) || THINKS_IN_ANSWER.some(words => raw.includes(words))
 
 /** The request as DeepSeek takes it: its own model name, the limit of the answer under the name it reads, and that a job does not want it to think. */
 export function upstreamBody(raw: string, model: string): string {

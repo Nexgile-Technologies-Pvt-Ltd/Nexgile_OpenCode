@@ -1224,7 +1224,7 @@ A meeting about approving invoices, as the card shows it:
 - **A new requirement or a new page** says in a few words why it goes there.
 - **A number that changes** is changed at this one place. The page then shows [where else the old one stands](value-changes.md).
 - **What was only thought aloud**, was taken back later or is about something else gets no criteria. Neither does a decision that only names a time.
-- **When the agent stops**, the panel says why and **Try again** goes on with the decisions that are left. What is there can be taken over meanwhile. For a meeting that
+- A decision that an answer of the agent left out, the agent goes through by itself. **When it stops**, the panel says why and **Try again** goes on with the decisions that are left. What is there can be taken over meanwhile. For a meeting that
   was read before the switch was on, **Find what they need** does the same.
 - Reading a meeting twice adds nothing: what became something stays as it is, and your answers stay too.
 

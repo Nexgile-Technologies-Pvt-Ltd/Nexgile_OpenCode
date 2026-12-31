@@ -110,7 +110,7 @@ describe('the prompt', () => {
   });
 
   test('in full depth: a change that was known, what is left out, and why something goes there; without it nothing of this', () => {
-    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"'];
+    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"', '`talked` is where you think', '"knew": true | false', 'goes to one page only'];
     const [deep, before] = [true, false].map((inDepth) => buildMeetingPointsPrompt(input({ inDepth })));
     for (const w of words) expect([w, deep!.includes(w), before!.includes(w)]).toEqual([w, true, false]);
     expect(buildMeetingPointsPrompt(input())).toBe(before!);
@@ -135,7 +135,7 @@ describe('the answer', () => {
     ]);
     // however the number is written
     for (const at of ['P1 1.2', '[1.2]', '1.2.', '1.2: IF the same']) expect(read([{ ...change, at }]).points[0]!.at).toBe('1.2');
-    expect(read([{ ...change, text: `1.2: ${change.text}` }]).points[0]!.text).toBe(change.text);
+    for (const id of ['1.2', 'REQ-BSK-001', 'AC-BSK-001.2']) expect(read([{ ...change, text: `${id}: ${change.text}` }]).points[0]!.text).toBe(change.text);
   });
 
   test('words that nobody said, and a number that nobody said, are no point', () => {
@@ -180,6 +180,29 @@ describe('the answer', () => {
   test('a change without a statement to change is a new statement; the heading it names stays', () => {
     expect(read([{ ...change, at: null }, { ...change, at: '1', text: 'THE SYSTEM SHALL try the merge again', quote: 'I want the merge to be tried again when it fails.' }]).points.map((p) => [p.what, p.at])).toEqual([['add', null], ['add', '1']]);
     expect(read([{ ...change, at: '7.7' }]).points.map((p) => [p.what, p.at])).toEqual([['add', null]]);
+  });
+
+  test('a heading is named by its mark, without it, or by its words; words that are no heading name nothing', () => {
+    const pages = [{ title: 'Approve', folder: [], statements: [{ id: '#rules', text: 'Rules', isHeading: true }, { id: '#not-part-of-this', text: 'Not part of this', isHeading: true }, { id: 'REQ-APR-001', text: 'Two people approve' }] }];
+    const at = (n: string) => read([{ what: 'add', page: 'P1', at: n, text: 'The higher number counts', short: 's', quote: HIGHER }], { pages }).points[0]!.at;
+    expect(['#not-part-of-this', '[#not-part-of-this]', 'not-part-of-this', 'Not part of this', '[Rules]'].map(at)).toEqual(['#not-part-of-this', '#not-part-of-this', '#not-part-of-this', '#not-part-of-this', '#rules']);
+    expect(['Two people approve', 'Not here', ''].map(at)).toEqual([null, null, null]);
+  });
+
+  test('the opposite of a page that somebody in the meeting knew is a change of it', () => {
+    expect([true, false, 'true', undefined].map((knew) => read([{ ...change, what: 'against', knew }]).points[0]!.what)).toEqual(['change', 'against', 'against', 'against']);
+  });
+
+  test('a slip in the notes costs nothing, one in a point costs that point', () => {
+    const talked = '"talked": [{"about": "both carts, "end": "the higher\n number", "places": ["P1 1.2: adds them]}, {"about": "points", ],\n';
+    const good = (n: number) => JSON.stringify({ ...change, what: 'add', at: null, text: `THE SYSTEM SHALL keep it, ${['once', 'always', 'too', 'also'][n]}` });
+    const reply = (points: string) => `\`\`\`meeting-points\n{${talked}"points": [${points}],\n"back": ["B2"]}\n\`\`\``;
+    const before = [{ what: 'add' as const, short: 'a', page: null }, { what: 'add' as const, short: 'b', page: null }];
+    expect(parseMeetingPoints(reply([good(0), good(1)].join(',\n')), input({ before }))).toMatchObject({ points: [{ what: 'add' }, { what: 'add' }], back: [1] });
+    const broken = good(3).replace('"short":', '"short: ');
+    expect(parseMeetingPoints(reply([good(0), broken, good(1), good(2)].join(',\n')), input({ before }))).toMatchObject({ points: [{ text: expect.stringContaining('once') }, { text: expect.stringContaining('always') }, { text: expect.stringContaining('too') }], back: [1] });
+    // half of it cannot be read: that is no answer
+    expect(parseMeetingPoints(reply([good(0), broken, broken].join(',\n')), input({ before }))).toBeNull();
   });
 
   test('a page whose statements were not shown keeps the number that the agent read there', () => {

@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path'
 import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
 import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
+import { buildMeetingCasesPrompt } from '../../packages/spec-model/src/meeting-cases.ts'
+import { buildMeetingPointsPrompt } from '../../packages/spec-model/src/meeting-points.ts'
 import { buildComparePrompt, buildReadPartPrompt, buildTreePrompt, buildTreeRepairPrompt } from '../../packages/spec-model/src/product-reading.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
@@ -219,6 +221,14 @@ describe('the recorder', () => {
     // an agent with tools, such as a chat in which somebody quotes such a question, thinks as before
     expect(sent(questions[0], { tools: [{ type: 'function' }] })).toBeUndefined()
     expect(sent('Write the page about returns.', { tools: [] })).toBeUndefined()
+  })
+
+  it('says the same for the jobs that think in their answer, which have tools (SOU-4)', () => {
+    const sent = (content: string) => JSON.parse(upstreamBody(JSON.stringify({ model: 'x', messages: [{ role: 'user', content }], tools: [{ type: 'function' }] }), 'deepseek-flash')).thinking
+    const meeting = { name: 'Weekly', passages: [], pages: [], language: 'English', tools: null }
+    const reading = (inDepth: boolean) => buildMeetingPointsPrompt({ ...meeting, part: 1, parts: 1, folders: [], phases: [], before: [], inDepth })
+    expect([buildMeetingCasesPrompt({ ...meeting, isWhole: true, decisions: [], others: [], cases: [] }), reading(true)].map(sent)).toEqual([{ type: 'disabled' }, { type: 'disabled' }])
+    expect(sent(reading(false))).toBeUndefined()
   })
 
   it('adds the key, passes the answer on, counts it, and stops at the budget', async () => {

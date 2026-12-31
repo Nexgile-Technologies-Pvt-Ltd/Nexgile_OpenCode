@@ -8,6 +8,7 @@
  * - It changes nothing: what it finds are rows below their decision, which a person ticks, answers and takes over with it (take.ts).
  * - A criterion counts only when the words it rests on are in the meeting (`parseMeetingCases`). What nobody said is a question. One that
  *   holds what looks like a credential, or personal data that the organisation does not take, is left out.
+ * - An answer that names some of the decisions only is asked for the rest by itself.
  * - Gone through again, a decision gets its open criteria and questions anew. What somebody answered, or took over, stays.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -150,11 +151,13 @@ export async function startCases(env: MeetingsEnv, at: { orgId: string; projectI
   }
 }
 
-/** The last part of a meeting was read: an agent goes through the cases of what it decided, as the person who had it read. */
+/** An agent ended a job: once the last part of a meeting was read it goes through the cases of what was decided, as the person who had it read. */
 export async function goOnWithCases(env: MeetingsEnv, entry: SpecsActivityEntry): Promise<void> {
   const data = (entry.data ?? {}) as { kind?: string; status?: string }
   const { orgId, objectId: jobId } = entry
-  if (data.kind !== MEETING_POINTS_KIND || data.status !== 'succeeded' || !jobId) return
+  if (data.status !== 'succeeded' || !jobId) return
+  if (data.kind === MEETING_CASES_KIND) return goOnWithRest(env, orgId, jobId)
+  if (data.kind !== MEETING_POINTS_KIND) return
   const read = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -168,6 +171,27 @@ export async function goOnWithCases(env: MeetingsEnv, entry: SpecsActivityEntry)
   const { reading, userId } = read
   if (!env.flagEnabled({ orgId, userId }) || !env.switchOn(FULL_DEPTH_FLAG, { orgId, userId })) return
   await startCases(env, { orgId, projectId: reading.projectId, fileId: reading.fileId }, { userId }, 'automation')
+}
+
+/** An answer named some of its decisions only: the others are gone through once more. Each round answers one or more, so it ends. */
+async function goOnWithRest(env: MeetingsEnv, orgId: string, jobId: string): Promise<void> {
+  const rest = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const [job] = await tx.named('specs.meetings.cases_job')<{ userId: string | null; result: unknown }>`select requested_by as "userId", result from agent_jobs where org_id = ${tx.orgId} and id = ${jobId}`
+      const named = job && namedIn(job as Pick<AgentJobRow, 'result'>)
+      const reading = named && (await readingById(tx, named.readingId))
+      if (!job?.userId || !reading) return null
+      const mine = (await pointsOf(tx, reading.id)).filter((p) => p.casesJobId === jobId && needsCases(p))
+      const left = mine.filter((p) => p.casesAt === null).map((p) => p.id)
+      return left.length > 0 && left.length < mine.length ? { reading, userId: job.userId, left } : null
+    },
+    { name: 'specs.meetings.cases_left' },
+  )
+  if (!rest) return
+  const { reading, userId, left } = rest
+  if (!env.flagEnabled({ orgId, userId }) || !env.switchOn(FULL_DEPTH_FLAG, { orgId, userId })) return
+  await startCases(env, { orgId, projectId: reading.projectId, fileId: reading.fileId }, { userId }, 'automation', left)
 }
 
 // ── the job ─────────────────────────────────────────────────────────────────
@@ -266,6 +290,8 @@ export function meetingCasesKind(envOf: () => MeetingsEnv): AgentJobKind {
         }),
         context: { readingId: reading.id, decisions, passages, pages, cases: cases.map(({ id, name, question, notNeeded }) => ({ id, name, question, notNeeded })), others } satisfies CasesContext,
         noFiles: true,
+        // it thinks in its answer (`relies`, `looked`): the same questions in a tenth of the time (bench/meetings)
+        thinking: 'off' as const,
         ...(ctx.specsTools ? { specsTools: true } : {}),
       }
     },
