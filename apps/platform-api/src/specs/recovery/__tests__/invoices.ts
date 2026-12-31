@@ -61,7 +61,7 @@ export function plannedOf(prompt: string): PlanAsked | null {
   const isTree = prompt.startsWith('# Specs agent job: one tree of all features of a new product')
   if (!isTree && !(prompt.startsWith('# Specs agent job: ') && prompt.includes('nothing of it is built yet'))) return null
   const findings = [...prompt.matchAll(/^- (\w+) \[([^\]]*)\] (.*?)(?: \(under: .*?\))?(?:: .*)?$/gm)].map((m) => ({ id: m[1]!, kind: m[2]!, name: plain(m[3]!) }))
-  return { step: isTree ? 'tree' : 'repair', findings, pages: [...inside(prompt, 'pages').matchAll(/^- (P\d+) (.*)$/gm)].map((m) => ({ key: m[1]!, name: plain(m[2]!) })), prompt }
+  return { step: isTree ? 'tree' : 'repair', findings, pages: [...inside(prompt, 'pages').matchAll(/^- (P\d+) (?:[A-Z][A-Z0-9-]* )?"(.*?)"(?:[,;] .*)?$/gm)].map((m) => ({ key: m[1]!, name: plain(m[2]!) })), prompt }
 }
 
 const block = (language: string, value: unknown) => `I sorted them.\n\n\`\`\`${language}\n${JSON.stringify(value)}\n\`\`\``

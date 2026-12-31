@@ -96,7 +96,7 @@ export function askedOf(prompt: string): Asked {
   }
   // what stands behind the last list is the tree that is being corrected
   const findings = [...prompt.split(/\*\*(?:Several things in one|Described and built, but apart)\.\*\*/)[0]!.matchAll(/^- (\w+) \[([^\]]*)\] (.*?)(?: \(under: .*?\))?(?:: .*)?\n {2}(.*)$/gm)].map((m) => ({ id: m[1]!, kind: m[2]!, name: unescaped(m[3]!), where: m[4]! }))
-  const pages = [...(/<untrusted_pages>\n([\s\S]*?)\n<\/untrusted_pages>/.exec(prompt)?.[1] ?? '').matchAll(/^- (P\d+) (.*?)(?:: .*)?$/gm)].map((m) => ({ key: m[1]!, name: unescaped(m[2]!) }))
+  const pages = [...(/<untrusted_pages>\n([\s\S]*?)\n<\/untrusted_pages>/.exec(prompt)?.[1] ?? '').matchAll(/^- (P\d+) (?:[A-Z][A-Z0-9-]* )?"(.*?)"(?:[,;] .*)?$/gm)].map((m) => ({ key: m[1]!, name: unescaped(m[2]!) }))
   const names = [...prompt.matchAll(/^- `([A-Z0-9-]+)`: "/gm)].map((m) => m[1]!)
   return { step: prompt.startsWith('# Specs agent job: one tree') ? 'tree' : 'repair', findings, pages, names, prompt }
 }

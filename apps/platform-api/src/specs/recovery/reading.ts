@@ -23,7 +23,6 @@ import { ApiError } from '../../http/errors.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { cancelAgentJobWith, createAgentJobWith, observeFinished, registerAgentJobKind } from '../agent-jobs/service.ts'
-import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -32,7 +31,8 @@ import { jobsHaveRoom, type RunRules } from '../rule-verdicts/work.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
 import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
-import { keyedPages, knowledgeIn, nextStep, readProduct, writtenTree, type KnownPage } from './reading-tree.ts'
+import { pagesOfProject, requiredByPages } from './planned-pages.ts'
+import { isBeforeCompare, keyedPages, knowledgeIn, nextStep, pagesOfTree, pagesWithCode, readProduct, writtenTree } from './reading-tree.ts'
 import { said, RECOVERY_FLAG } from './service.ts'
 import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted, type StepModel } from './step-models.ts'
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
@@ -143,7 +143,8 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   await lockOrgRecovery(tx)
   const readings = await readReadings(tx, runId)
   const names = new Map((await readRepositories(tx, runId)).map((r) => [r.id, r.fullName]))
-  const step = nextStep(readings, () => readProduct(readings, names))
+  const required = isBeforeCompare(readings) ? await requiredByPages(tx, pagesWithCode(readings)) : undefined
+  const step = nextStep(readings, () => readProduct(readings, names), required)
   if (step.do === 'wait') return 'over'
   if (step.do === 'write') {
     await finish(env, tx, run, readings, names, step.tree, at)
@@ -161,7 +162,7 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
       await end(env, tx, run, readings, at)
       return 'over'
     }
-    await insertReadings(tx, run, [{ id: Bun.randomUUIDv7(), position: highest + 1, kind: step.kind, repositoryId: null, commitSha: null, part: step.kind === 'tree' ? { pages: keyedPages(await pagesOf(tx, run.projectId)) } : {} }], at)
+    await insertReadings(tx, run, [{ id: Bun.randomUUIDv7(), position: highest + 1, kind: step.kind, repositoryId: null, commitSha: null, part: step.kind === 'tree' ? { pages: keyedPages(await pagesOfProject(tx, run.projectId)) } : {} }], at)
     return 'more'
   }
 
@@ -232,23 +233,12 @@ const READING_STEPS = { code: 'read_code', documents: 'read_documents', tree: 't
 const itemsOf = (part: ReadingPart): number => (part.files ?? part.pieces ?? part.features)?.length ?? 1
 const waitAfter = (error: string, failures: number): number => (NO_MACHINE.has(error) ? NO_MACHINE_WAIT_MS : failures * FAILED_WAIT_MS)
 
-/** The pages that the project has, in the order of its tree, with where their code stands. */
-async function pagesOf(tx: OrgTx, projectId: string): Promise<Array<{ id: string; name: string; places: string[] }>> {
-  const features = arrangeFeatures(await liveFeatures(tx, projectId))
-  const links = await tx.named('specs.recovery.page_places')<{ documentId: string; path: string }>`
-    select l.document_id as "documentId", l.target_path as path from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
-    where l.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null and l.kind = 'code' and l.target_path is not null
-    order by l.document_id, l.target_path`
-  const places = Map.groupBy(links, (l) => l.documentId)
-  return features.map((f) => ({ id: f.id, name: f.title, places: [...new Set((places.get(f.id) ?? []).map((l) => l.path))].slice(0, 4) }))
-}
-
 /** The tree is written, and the run waits for a person. */
 async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonly ReadingRow[], names: ReadonlyMap<string, string>, tree: Parameters<typeof writtenTree>[0], at: Date): Promise<void> {
-  const before: KnownPage[] = readings.find((r) => r.kind === 'tree')?.part.pages ?? []
+  const before = pagesOfTree(readings)
   const product = readProduct(readings, names)
   const beside = await readBeside(tx, run.id)
-  const written = writtenTree(tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOf(tx, run.projectId), before))
+  const written = writtenTree(tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
   const { language } = await projectWritingStandard(tx, run.projectId)
   const stored = storedTree(written, { names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)

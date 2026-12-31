@@ -540,11 +540,11 @@ describe('the branches of a tree (WHL-1)', () => {
     expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title).sort()).toEqual(['Doing CAT', 'Doing CAT-A', 'Doing CAT-B', 'Doing ORD'])
   })
 
-  test('a page that is there is written by nobody and is named to the others; with only such pages there is nothing to approve', async () => {
+  test('a page that is there is written by nobody and is named to the others; with only such pages nothing is written, and the approval ends the run (WHL-7)', async () => {
     const all = await withTree([{ code: 'CAT', hasPage: true }])
-    const refused = await approve(all)
-    expect([refused.status, refused.body.error.details.reason]).toEqual([409, 'recovery_no_areas'])
-    expect([await areas(all), (await treeOf(all)).features.map((f) => f.approvedAt)]).toEqual([[], [null]])
+    ok(await approve(all))
+    expect([(await run(all)).state, await areas(all), turns.length]).toEqual(['done', [], 0])
+    expect((await treeOf(all)).features.map((f) => f.approvedAt)).toEqual([expect.any(String)])
 
     const ids = await withTree([{ code: 'CAT', hasPage: true, parts: [{ code: 'CAT-REV' }] }])
     ok(await approve(ids))

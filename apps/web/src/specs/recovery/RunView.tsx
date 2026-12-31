@@ -37,7 +37,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -159,7 +159,7 @@ export function useStateText(userId: string) {
     if (isWritingPages(run) && pages!.running > 0) return [t('specs.recovery.now.areasOver'), t('specs.recovery.pages.writing', { count: pages!.running, number: formatNumber(pages!.running) }), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
     if (state === 'running') return isComparing(run) && !run.noMachine ? t(run.readsRest ? 'specs.recovery.now.readsRest' : 'specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : isWritingPages(run) ? 'specs.recovery.pages.next' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
-    if (state === 'done') return t('specs.recovery.now.done')
+    if (state === 'done') return t(wroteNothing(run) ? 'specs.recovery.now.doneNothing' : 'specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
   }
@@ -330,11 +330,13 @@ export function Merges({ merges, featuresHref }: { merges: RecoveryRun['merges']
 }
 
 /** WHL-2: the tree that somebody approved, read once it is opened. */
-function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'project' | 'client' | 'params' | 'run' | 'userId' | 'seq'>) {
+function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'project' | 'client' | 'params' | 'userId' | 'seq'> & { run: RecoveryRun }) {
   const { t } = useTranslation()
-  const [isOpen, setOpen] = useState(false)
+  // where nothing was written, the tree is all that the run found
+  const isAll = wroteNothing(props.run)
+  const [isOpen, setOpen] = useState(isAll)
   return (
-    <details className="min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)} data-recovery-tree="">
+    <details open={isAll} className="min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)} data-recovery-tree="">
       <summary className="cursor-pointer py-2.5 text-label font-medium">{t('specs.recovery.tree.show')}</summary>
       {isOpen && <TreeApproval {...props} isReading />}
     </details>

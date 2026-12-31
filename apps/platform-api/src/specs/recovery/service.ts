@@ -455,14 +455,14 @@ export function hasBudget(run: RunRow): void {
   if (run.spentUsd >= run.budgetUsd) throw refused('recovery_budget_spent', 'The run has spent its budget.')
 }
 
-/** How many areas wait for a run; refuses to start one that has nothing to do. A run whose code is all described already may still have the pages of the design to write (DGN-2). */
-export async function areasToWorkOn(tx: OrgTx, run: RunRow): Promise<number> {
+/** How many areas wait for a run; refuses to start one that has nothing to do. A run whose code is all described already may still have the pages of the design to write (DGN-2). `isLast`: the rest of a tree needs no page, so the run only comes to its end (WHL-7). */
+export async function areasToWorkOn(tx: OrgTx, run: RunRow, { isLast = false }: { isLast?: boolean } = {}): Promise<number> {
   const counts = await countAreas(tx, [run.id])
   const waiting = counts.filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
   const { open } = await openVerdicts(tx, run.id)
   const pages = fullDepthOf(tx.orgId) ? pagesOfRun(run, counts) : undefined
   const hasPages = (pages?.waiting ?? 0) > 0 && !(run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id)))
-  if (waiting === 0 && open === 0 && !hasPages) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
+  if (waiting === 0 && open === 0 && !hasPages && !isLast) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
   return waiting
 }
 

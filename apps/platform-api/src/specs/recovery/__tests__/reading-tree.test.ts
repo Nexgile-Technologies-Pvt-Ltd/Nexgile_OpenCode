@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { TreeAnswer } from '@nexgile/spec-model/product-reading'
 import type { ReadingRow } from '../reading-store.ts'
-import { comparedOf, COMPARED_TOGETHER, keyedPages, knowledgeIn, nextStep, readProduct, REPAIR_ROUNDS, toRepair, writtenTree } from '../reading-tree.ts'
+import { comparedOf, COMPARED_TOGETHER, isBeforeCompare, keyedPages, knowledgeIn, nextStep, pagesWithCode, readProduct, REPAIR_ROUNDS, toRepair, writtenTree } from '../reading-tree.ts'
+import { requiredByPage } from '../planned-pages.ts'
 import type { KeptFinding } from '../tree-findings.ts'
 
 let position = 0
@@ -125,9 +126,64 @@ describe('what is written', () => {
   })
 
   test('pages keep their keys, and a new one gets the next', () => {
-    const page = (id: string) => ({ id, name: id, places: [] })
+    const page = (id: string, parentId: string | null = null) => ({ id, name: id, places: [], parentId, code: null, about: '' })
     const first = keyedPages([page('x'), page('y')])
     expect(first.map((p) => [p.key, p.id])).toEqual([['P1', 'x'], ['P2', 'y']])
-    expect(keyedPages([page('y'), page('z')], first).map((p) => [p.key, p.id])).toEqual([['P2', 'y'], ['P3', 'z']])
+    const now = keyedPages([page('z'), page('y', 'z'), page('w', 'gone')], first)
+    expect(now.map((p) => [p.key, p.id, p.under])).toEqual([['P3', 'z', null], ['P2', 'y', 'P3'], ['P4', 'w', null]])
+    expect('parentId' in now[0]!).toBe(false)
+  })
+})
+
+describe('WHL-7: pages that were there before the code', () => {
+  const pages = [
+    { key: 'P1', id: 'doc-1', name: 'Invoices', places: [], under: null, code: 'INV', about: '' },
+    { key: 'P2', id: 'doc-2', name: 'Reminders', places: [], under: null, code: 'REM', about: '' },
+  ]
+  const PAGE = ['# Invoices', '', '## Requirements', '', '### REQ-INV-001: Approving an invoice', '', '#### Acceptance Criteria', '', '1. When an invoice is above 5,000 EUR, two people approve it.', '2. When it is rejected, the supplier gets an email.', '', '### REQ-INV-002: A download for the tax adviser', '', '#### Acceptance Criteria', '', '1. The accountant downloads all invoices of a month.', ''].join('\n')
+  const required = new Map([['P1', requiredByPage(pages[0]!, PAGE)], ['P2', requiredByPage(pages[1]!, PAGE)]])
+  const files = part(['src/invoices.ts'], [finding('Invoices in the program', ['src/invoices.ts'])])
+  const product = readProduct([files], NAMES)
+  const made = (): TreeAnswer => ({
+    ...tree([]),
+    features: [
+      { code: 'INV', name: 'Invoices', does: '', under: null, from: [product.findings[0]!.id], alsoReads: [], page: 'P1', differs: [] },
+      { code: 'REM', name: 'Reminders', does: '', under: null, from: [], alsoReads: [], page: 'P2', differs: [] },
+    ],
+  })
+  const treeRow = () => reading({ kind: 'tree', part: { pages }, answer: { tree: made() } })
+
+  test('what a page requires is held against the code of its feature; one without code is asked about once, and then not compared', () => {
+    const rows = [files, treeRow()]
+    expect(isBeforeCompare(rows)).toBe(true)
+    expect(pagesWithCode(rows).map((p) => [p.key, p.feature])).toEqual([['P1', 'INV']])
+    // the code may do the other page under another name
+    expect(toRepair(rows, product, 1)?.oneSided?.onPaper.map((x) => [x.code, x.findings.map((f) => f.id)])).toEqual([['REM', ['P2']]])
+    const asked = [...rows, reading({ kind: 'repair', state: 'failed' })]
+    expect(nextStep(asked, () => product, required)).toEqual({ do: 'compare', features: [['INV']] })
+    const [compared] = comparedOf(made(), product, ['INV', 'REM'], required)
+    expect(compared!.documents.map((d) => [d.id, d.page, d.name])).toEqual([['P1R1', 'P1', 'Approving an invoice'], ['P1R2', 'P1', 'A download for the tax adviser']])
+    // without what the pages say there is nothing to compare: no document speaks of it
+    expect(nextStep(asked, () => product).do).toBe('write')
+    // while somebody reads, and once it is compared, nobody asks for the pages
+    expect(isBeforeCompare([...rows, reading({ kind: 'repair', state: 'waiting' })])).toBe(false)
+    expect(isBeforeCompare([...rows, reading({ kind: 'compare' })])).toBe(false)
+    expect(isBeforeCompare([files])).toBe(false)
+    expect(isBeforeCompare([reading({ kind: 'documents', repositoryId: null, answer: { findings: [] } }), treeRow()])).toBe(false)
+  })
+
+  test('what of a page is not in the code names the page; what rested on a page that is gone goes with it', () => {
+    const differs = [
+      { kind: 'differs' as const, short: 'page: 5,000 EUR, code: 10,000 EUR', text: 'The page says 5,000 EUR, the code 10,000 EUR.', a: 'P1R1', b: product.findings[0]!.id },
+      { kind: 'differs' as const, short: 'no download', text: 'The page asks for a download, and nothing in the code does it.', a: 'P1R2', b: null },
+    ]
+    const answer = made()
+    answer.features[0]!.differs = differs
+    const out = writtenTree(answer, product, { read: [], leftOut: [] }, pages)
+    expect(out.features[0]!.differs.map((d) => [d.a, d.b, d.notBuilt])).toEqual([['Invoices', 'src/invoices.ts', undefined], ['Invoices', null, true]])
+    // a page is not a source of itself
+    expect(out.features[0]!.sources).toEqual([])
+    const gone = writtenTree(answer, product, { read: [], leftOut: [] }, pages.slice(1))
+    expect(gone.features.map((f) => [f.name, f.page, f.differs.length])).toEqual([['Reminders', 'P2', 0], ['Invoices', null, 0]])
   })
 })

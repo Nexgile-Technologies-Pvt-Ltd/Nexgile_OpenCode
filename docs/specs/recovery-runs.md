@@ -197,6 +197,34 @@ than one feature, "All features in one go" is its first answer. The agent names 
   ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
   with a criterion that has neither is refused, and the agent writes it again.
 
+### When the code comes later
+
+A product that was planned here has pages before a line of it is built. Connect the repository when there is code, and plan a run as for any
+other product: **the tree that you agreed on stays**, and the first comparison of code and documents says what is built.
+
+- **Each page keeps its place.** A feature page of the project is in the tree once, with its name, its letters, its order and the page that it is under,
+  also when the code calls it something else. What the code does and no page describes is a new feature, below the page that it belongs to or at the top.
+- **What a page asks for is held against the code**: its requirements with their criteria, as the sentences of a document are in step 5 above.
+  Where the code does something else, the feature says both sides. Where nothing in the code does it, the difference is marked as missing.
+  A page of which a rule names lines of code is left out of this comparison: it follows its code already, after each push.
+- **The tree says what is built.** Each feature with a page shows one of three words, and the line above the tree counts them:
+
+  | | |
+  | --- | --- |
+  | Built | code of it was found, and nothing that the page asks for was missing |
+  | Partly built | code of it was found, and something that the page, or one below it, asks for was not |
+  | Not built yet | no code of it was found |
+
+- **Nobody writes a page again.** Only the features without one become work, and only these are counted in what it will be and cost. The page of a feature
+  opens from what stands beside the tree.
+- **When every feature has a page** there is nothing to write: the button says **Finish the run**, asks for no amount and no model, and costs nothing. The run
+  is done with the press, and its page shows the tree with what is built. Where the pages of the system's design are still to be written, the
+  page says how many, and the approval is the usual one.
+
+A deleted or retired page is not in the tree. One that goes while the run reads leaves its feature there, which then has no page and is written.
+Of many pages, or of long ones, the first criteria of each requirement are held against the code: 5,000 characters of a page, less of
+each where there are more than 80 pages, and never less than 1,200.
+
 ### Branches
 
 The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six features

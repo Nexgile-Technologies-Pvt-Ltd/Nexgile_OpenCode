@@ -59,7 +59,7 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
   }).slice(0, L.sources)
   const differenceOf = (d: PlacedFeature['differs'][number]): ProductDifference => {
     const between = [d.a, d.b].filter((x): x is string => x !== null && x !== '')
-    return { kind: d.kind, short: cut(d.short || d.text, SHORT_CHARS), text: cut(between.length > 0 ? `${d.text} (${between.join('; ')})` : d.text, 1_000) }
+    return { kind: d.kind, short: cut(d.short || d.text, SHORT_CHARS), text: cut(between.length > 0 ? `${d.text} (${between.join('; ')})` : d.text, 1_000), ...(d.notBuilt ? { notBuilt: true as const } : {}) }
   }
   const below = Map.groupBy(tree.features, (f) => f.under)
   const draftOf = (f: PlacedFeature): DraftFeature => ({

@@ -90,6 +90,20 @@ export const tree = (over: Partial<RecoveryTree> = {}): RecoveryTree => {
   }
 }
 
+/** WHL-7: the shop was planned here before a line of it was there. `all`: each feature has its page, and not only the orders, the basket and the assistant. */
+export function plannedTree(all = false): RecoveryTree {
+  const now = tree()
+  const isPlanned = (f: RecoveryFeature) => all || /^(?:ORD|BSK|AST)/.test(f.code)
+  const features = now.features.map((f): RecoveryFeature => {
+    if (!isPlanned(f)) return f
+    const own = { ...f, documentId: `${f.id.slice(0, 9)}1${f.id.slice(10)}`, documentName: f.name.toLowerCase().replaceAll(' ', '-') }
+    if (f.code === 'AST') return { ...own, files: 0, places: [] }
+    if (f.code === 'ORD-S') return { ...own, differences: [{ kind: 'differs', short: 'no invoice to load', text: 'The page asks for the invoice of an old order as a file, and nothing in the code makes one.', notBuilt: true }] }
+    return own
+  })
+  return tree({ features, budgetUsd: null })
+}
+
 const paper = (title: string) => ({ kind: 'document' as const, fileId: HANDBOOK, title, at: null })
 const told = { kind: 'description' as const, fileId: null, title: 'Description of the project', at: null }
 const said = { kind: 'answers' as const, fileId: null, title: 'Answers in Get started', at: null }

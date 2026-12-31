@@ -351,6 +351,8 @@ export interface TreeFinding {
   code: { files: number; places: readonly string[]; repository: string | null } | null;
   /** The title of the document that says it. */
   document: string | null;
+  /** WHL-7: of a requirement that stands on a page of the project: the key of the page. */
+  page?: string;
   /** As in `PartFeature`. */
   isPlan?: boolean;
   why?: AgentLeftOut;
@@ -363,6 +365,12 @@ export interface TreePage {
   name: string;
   /** Where its code stands. */
   places: readonly string[];
+  /** The key of the page above it in the project; null: it stands at the top. Absent: nobody knows. */
+  under?: string | null;
+  /** The letters of its numbers (`CAT` of `REQ-CAT-001`), when it has numbers. */
+  code?: string | null;
+  /** What it is about, in one sentence; empty: it says nothing yet. */
+  about?: string;
 }
 
 export interface TreeFeature {
@@ -438,6 +446,17 @@ const TREE_NAMES = (language: string): string[] => [
   `- Names and sentences are in ${language}.`,
 ];
 
+/** Characters that the sentences of all pages may take in a prompt; more pages are listed without them. */
+const ABOUT_CHARS = 60_000;
+
+/** The pages of the project as a prompt lists them: `- P2 CAT-REV "Reviews", under P1; code: src/reviews; about: Customers rate a product.` */
+export function pageLines(pages: readonly TreePage[]): string[] {
+  const hasRoom = pages.reduce((n, p) => n + (p.about?.length ?? 0), 0) <= ABOUT_CHARS;
+  return pages.map((p) =>
+    [`- ${p.key} ${p.code ? `${p.code} ` : ''}"${data(p.name)}"${p.under ? `, under ${p.under}` : ''}`, ...(p.places.length > 0 ? [`code: ${p.places.map(data).join(', ')}`] : []), ...(hasRoom && p.about ? [`about: ${data(p.about)}`] : [])].join('; '),
+  );
+}
+
 /** The prompt of the tree: the findings of all parts, the pages that the project has, and the folder names that are no names. */
 export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages: readonly TreePage[]; folders: readonly string[]; repositories: readonly string[]; language: string }): string {
   const { findings, pages, folders, repositories, language } = input;
@@ -462,7 +481,10 @@ export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages
     ...(folders.length > 0 ? ['- These are names of folders. A feature that has exactly one of them as its name is given back to you, so say more of what people do there: "Finding a product" and not "search".', `  <untrusted_folders>${folders.map(data).join(', ')}</untrusted_folders>`] : []),
     `- \`does\` is one sentence of at most ${L.sentenceChars} characters: who does what, and what they get from it.`,
     ...(pages.length > 0
-      ? ['', '**The project has pages already**, listed below. Each of them is in the tree exactly once, as a feature with its key in `page` and the name it has. Put the findings about the same thing into it, and make no second feature of it.']
+      ? [
+          '',
+          '**The project has pages already**, listed below with what each is about. Each of them is in the tree exactly once, as a feature with its key in `page`, the name it has, and the code and the place that stand with it. Put the findings about the same thing into it, and make no second feature of it, also when the code calls it something else. What no page describes yet is a new feature, below the page that it belongs to or at the top. A page of which nothing was found stays in the tree with an empty `from`: it is planned, and nobody built it yet.',
+        ]
       : []),
     '',
     '## What the readers found',
@@ -474,7 +496,7 @@ export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages
     ...findingLines(findings),
     '</untrusted_findings>',
     '',
-    ...(pages.length > 0 ? ['<untrusted_pages>', ...pages.map((p) => `- ${p.key} ${data(p.name)}${p.places.length > 0 ? `: ${p.places.map(data).join(', ')}` : ''}`), '</untrusted_pages>', ''] : []),
+    ...(pages.length > 0 ? ['<untrusted_pages>', ...pageLines(pages), '</untrusted_pages>', ''] : []),
     '## Answer',
     '',
     `Answer with one fenced code block tagged \`${PRODUCT_TREE_LANGUAGE}\` that holds one JSON object, and nothing after it. A feature stands behind the one it is \`under\`. Leave out keys that would be empty.`,
@@ -530,15 +552,17 @@ function freeCode(above: string | null, own: string, taken: ReadonlySet<string>)
 
 /**
  * The codes of a tree: each one once, and a child's begins with the one above it. What the agent gave is kept where it can be.
- * In: the features with the code they have and the place of the one above them in the list. Out: their codes, in the same order.
+ * In: the features with the code they have and the place of the one above them in the list; one that `isFixed` keeps its code as it is,
+ * wherever it stands. Out: their codes, in the same order.
  */
-export function treeCodes(features: ReadonlyArray<{ code: string; name: string; parent: number | null }>, used: Iterable<string> = []): string[] {
-  const taken = new Set(used);
+export function treeCodes(features: ReadonlyArray<{ code: string; name: string; parent: number | null; isFixed?: boolean }>, used: Iterable<string> = []): string[] {
+  const taken = new Set([...used, ...features.flatMap((f) => (f.isFixed ? [f.code] : []))]);
   const codes = new Map<number, string>();
   const give = (i: number): string => {
     const known = codes.get(i);
     if (known !== undefined) return known;
-    const { code, name, parent } = features[i]!;
+    const { code, name, parent, isFixed } = features[i]!;
+    if (isFixed) return code;
     const above = parent === null ? null : give(parent);
     const parts = codeParts(code);
     // only its own part counts: the parts before it are those of the ones above
@@ -552,7 +576,7 @@ export function treeCodes(features: ReadonlyArray<{ code: string; name: string; 
 }
 
 /** Makes a tree of what an answer says of parents: no circle, nobody below somebody unknown, at most five levels. */
-function parents(under: ReadonlyArray<number | null>): Array<number | null> {
+export function treeParents(under: ReadonlyArray<number | null>): Array<number | null> {
   const out = [...under];
   const levelOf = (i: number): number => {
     let level = 1;
@@ -604,7 +628,7 @@ export function parseTreeReply(reply: string, known: { findings: ReadonlyArray<P
     const code = codeOf(f.code);
     if (code !== '' && !byCode.has(code)) byCode.set(code, i);
   }
-  const above = parents(raw.map((f, i) => {
+  const above = treeParents(raw.map((f, i) => {
     const parent = byCode.get(codeOf(f.under));
     return parent === undefined || parent === i ? null : parent;
   }));
@@ -681,7 +705,7 @@ function narrowest(features: readonly TreeFeature[], documents: ReadonlySet<stri
 }
 
 /** Each feature behind the one above it, brothers in the order of the answer. */
-function inOrder(features: readonly TreeFeature[]): TreeFeature[] {
+export function inOrder(features: readonly TreeFeature[]): TreeFeature[] {
   const below = Map.groupBy(features, (f) => f.under);
   const out: TreeFeature[] = [];
   const add = (under: string | null): void => {
@@ -764,6 +788,9 @@ export function heldApart(tree: TreeAnswer, findings: readonly TreeFinding[], pa
   });
 }
 
+/** What a prompt calls a page of the project. */
+const PAGE_OF_PROJECT = 'a page of the project';
+
 /** Features that only documents describe, and the code that may do it: a chapter and what does it may stand apart. */
 export interface OneSided {
   onPaper: HeldApart[];
@@ -773,7 +800,8 @@ export interface OneSided {
 
 /**
  * The features of a tree that only documents describe; null when there are none, or no code that may do it. A feature with parts
- * that are built is a heading, and what is only a plan has no code yet.
+ * that are built is a heading, and what is only a plan has no code yet. A page of the project of which nothing was found is one too (WHL-7):
+ * the code may do it under another name.
  */
 export function oneSided(tree: TreeAnswer, findings: readonly TreeFinding[], most: { features: number; findings: number }): OneSided | null {
   const byId = new Map(findings.map((f) => [f.id, f]));
@@ -783,6 +811,7 @@ export function oneSided(tree: TreeAnswer, findings: readonly TreeFinding[], mos
   for (const f of tree.features) if (own(f).some((x) => x.document === null)) for (let at: string | null = f.code; at !== null && !built.has(at); at = above.get(at) ?? null) built.add(at);
   const onPaper = tree.features.flatMap((f): HeldApart[] => {
     const documents = own(f).filter((x) => x.document !== null && x.isPlan !== true);
+    if (f.page !== null && f.from.length === 0) documents.push({ id: f.page, kind: 'feature', name: f.name, does: f.does, under: null, says: [], code: null, document: PAGE_OF_PROJECT, page: f.page });
     return built.has(f.code) || documents.length === 0 ? [] : [{ code: f.code, findings: documents }];
   });
   let room = most.findings;
@@ -1065,13 +1094,17 @@ export interface ComparedFeature {
 /**
  * The features of which a document says something and a second source too: only there can two of them differ. That one has
  * no code at all is seen in the tree, so nobody is asked about it. A plan promises nothing yet.
+ *
+ * `pages` (WHL-7): what the pages of the project require, by their keys. They are held against the code: a product that was planned here
+ * says so what of it is built.
  */
-export function comparedFeatures(tree: TreeAnswer, findings: readonly TreeFinding[]): ComparedFeature[] {
+export function comparedFeatures(tree: TreeAnswer, findings: readonly TreeFinding[], pages: ReadonlyMap<string, readonly TreeFinding[]> = new Map()): ComparedFeature[] {
   const byId = new Map(findings.map((f) => [f.id, f]));
   return tree.features.flatMap((f): ComparedFeature[] => {
     const all = [...new Set([...f.from, ...f.alsoReads])].flatMap((id) => byId.get(id) ?? []);
-    const documents = all.filter((x) => x.document !== null && x.isPlan !== true);
     const found = all.filter((x) => x.code !== null);
+    const required = found.length > 0 && f.page !== null ? (pages.get(f.page) ?? []) : [];
+    const documents = [...all.filter((x) => x.document !== null && x.isPlan !== true), ...required];
     return documents.length === 0 || documents.length + found.length < 2 ? [] : [{ code: f.code, name: f.name, documents, found }];
   });
 }
@@ -1117,6 +1150,9 @@ export function buildComparePrompt(input: { features: readonly ComparedFeature[]
     '- `b` and `bSays`: the finding of the code or of the other document, and its answer to the same question: "14 days".',
     '- `verdict`: compare the two answers. `same`: both can be true, also in other words, or one says less than the other. `differs`: the code answers otherwise than the document. `contradicts`: the two documents answer otherwise.',
     '',
+    ...(features.some((f) => f.documents.some((x) => x.page !== undefined))
+      ? ['A finding whose key begins with P is a requirement on the project\'s own page of the feature, with its criteria: somebody decided it before the code was there. Call it "the page" in `text` and `short`, and hold each of its criteria against the code.', '']
+      : []),
     'Two more verdicts have one side only:',
     '',
     '- `not_in_code`: a document promises something whole that people can do or get (a way of paying, a message to them, a page), and nothing found in the code speaks of it. A value or a detail that the code does not name is none: the readers of the code did not write down everything.',
@@ -1195,6 +1231,9 @@ export function parseCompareReply(reply: string, features: readonly ComparedFeat
     };
     const all = [...feature.documents, ...feature.found];
     const [a, b] = [known(all, d.a), known(all, d.b)];
+    const pageOf = (id: string | null) => feature.documents.find((x) => x.id === id)?.page;
+    // a page was written as one thing: its requirements are not held against each other here
+    if (a !== null && b !== null && pageOf(a) !== undefined && pageOf(a) === pageOf(b)) continue;
     // two answers that are one word for word are no difference, whatever the verdict is
     const [aSays, bSays] = [plainName(words[1]!), plainName(words[2]!)];
     // it rests on what was found on both sides, or on the one side that has it and that is more than a detail

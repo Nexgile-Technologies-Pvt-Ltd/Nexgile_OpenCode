@@ -121,6 +121,10 @@ export interface WhatItWillBeProps {
   /** The most it may cost, as it is now; null: nobody said it, or what is typed is no amount. */
   budget: number | null
   isUnpriced: boolean
+  /** Features that have a page of the project already. */
+  kept: number
+  /** Nothing else is to write than so many pages of the system's design; null: features are. */
+  designsOnly: number | null
   /** The field for the most it may cost; null for who may not say it. */
   amount: { id: string; typed: string; fault: string | null; onType(typed: string): void } | null
   /** The budget is not enough: what can be done about it. */
@@ -129,14 +133,14 @@ export interface WhatItWillBeProps {
   children?: ReactNode
 }
 
-export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
+export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
   const { t } = useTranslation()
   const { estimate: e, within } = plan
   const time = timeRoughly(e.minutes)
   const about = (n: number) => t('specs.recovery.tree.will.about', { number: formatNumber(roughly(n)) })
   const { low, high } = costRange(e)
   const cost = budget === null ? t('specs.recovery.tree.will.range', { low, high }) : t('specs.recovery.tree.will.rangeOf', { low, high, budget: money(budget) })
-  const rows: Array<[string, string, string]> = [
+  const all: Array<[string, string, string]> = [
     ['pages', t('specs.recovery.tree.will.pages'), formatNumber(e.pages)],
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
@@ -144,18 +148,20 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, amount, 
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]
+  const rows = designsOnly === null ? all : designsOnly === 0 ? [] : [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly)] as const]
   return (
     <Card title={t(isWhole ? 'specs.recovery.tree.will.title' : 'specs.recovery.tree.will.titlePart')} data-tree-card="will">
-      <dl className="flex min-w-0 flex-col divide-y divide-border text-label-sm" aria-live="polite">
+      {rows.length > 0 && <dl className="flex min-w-0 flex-col divide-y divide-border text-label-sm" aria-live="polite">
         {rows.map(([name, label, value]) => (
           <div key={name} className="flex min-w-0 flex-wrap justify-between gap-x-3 py-1.5">
             <dt className="text-secondary">{label}</dt>
             <dd className="font-semibold tabular-nums" data-tree-will={name}>{value}</dd>
           </div>
         ))}
-      </dl>
-      {isUnpriced && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
-      {!isUnpriced && <p className="text-label-sm text-secondary" data-tree-basis={tree.rates.basis}>{t(tree.rates.basis === 'measured' ? 'specs.recovery.tree.will.measured' : 'specs.recovery.tree.will.assumed')}</p>}
+      </dl>}
+      {kept > 0 && <p className="text-label-sm" data-tree-kept={kept}>{t('specs.recovery.tree.built.kept', { count: kept, number: formatNumber(kept) })}</p>}
+      {isUnpriced && designsOnly !== 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
+      {!isUnpriced && designsOnly === null && <p className="text-label-sm text-secondary" data-tree-basis={tree.rates.basis}>{t(tree.rates.basis === 'measured' ? 'specs.recovery.tree.will.measured' : 'specs.recovery.tree.will.assumed')}</p>}
       {tree.spentUsd > 0 && <p className="text-label-sm text-secondary" data-tree-spent={tree.spentUsd}>{t('specs.recovery.tree.will.spent', { spent: money(tree.spentUsd) })}</p>}
       {amount && (
         <Field id={amount.id} label={t('specs.recovery.tree.will.most')} hint={t('specs.recovery.tree.will.mostHint')} fault={amount.fault}>
@@ -200,13 +206,13 @@ export function WhatNobodyWrote({ needs }: { needs: readonly string[] }) {
   )
 }
 
-export function WhereTheyDiffer({ found, onShow }: { found: readonly FoundDifference[]; onShow(id: string): void }) {
+export function WhereTheyDiffer({ found, isKept = false, onShow }: { found: readonly FoundDifference[]; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
   const { t } = useTranslation()
   if (found.length === 0) return null
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-info/50 bg-info-tint p-4" aria-label={t('specs.recovery.tree.differences.label')} data-tree-card="differences" data-tree-differences={found.length}>
       <h3 className="flex min-w-0 items-start gap-2 text-label font-semibold"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" /><span className="min-w-0 wrap-anywhere">{t('specs.recovery.tree.differences.title', { count: found.length, number: formatNumber(found.length) })}</span></h3>
-      <p className="text-label-sm">{t('specs.recovery.tree.differences.text')}</p>
+      <p className="text-label-sm">{t(isKept ? 'specs.recovery.tree.built.differ' : 'specs.recovery.tree.differences.text')}</p>
       <details className="min-w-0 text-label-sm">
         <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.differences.show')}</summary>
         <ul className="flex min-w-0 flex-col divide-y divide-border">

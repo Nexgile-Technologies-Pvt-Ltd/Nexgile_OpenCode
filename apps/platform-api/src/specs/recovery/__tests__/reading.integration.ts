@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import { RecoveryNewProductAnswer, RecoveryRun, RecoveryTree } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
-import { treeCount } from '@nexgile/spec-model/product-tree'
+import { builtOf, treeCount } from '@nexgile/spec-model/product-tree'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -38,6 +38,8 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispat
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
+import { createProjectDoc } from '../../project-docs.ts'
+import { wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { registerRecoveryJobs } from '../jobs.ts'
 import { newProducts } from '../new-product.ts'
@@ -580,6 +582,141 @@ describe('a project that is there already', () => {
     const id = await readAll(s)
     expect(steps()).toEqual(['code', 'tree'])
     expect((await treeOf(id)).read.map((r) => r.kind)).toEqual(['repository'])
+  })
+})
+
+describe('the code comes after the pages (WHL-7)', () => {
+  const requirement = (id: string, title: string, ...criteria: string[]) => [`### ${id}: ${title}`, '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), '']
+  const text = (title: string, about: string, ...lines: string[]) => [`# ${title}`, '', about, '', '## Requirements', '', ...lines].join('\n')
+  const BACK = text('Sending goods back', 'A customer returns what does not fit.', ...requirement('REQ-SGB-001', 'Thirty days', 'WHEN a customer sends an order back within 21 days, THEN the shop SHALL take it.'), ...requirement('REQ-SGB-002', 'A label', `The shop SHALL print a label for the parcel. ${SECRET}`))
+  /** What was planned before a line of code was there: the names are the ones of people, not those of the code. */
+  async function plannedPages(s: Scene) {
+    const by = { userId: P.owner.userId, source: 'person' as const }
+    const page = (name: string, title: string, markdown: string, parentId?: string) => inOrg(async (tx) => (await createProjectDoc(tx, sctx, by, s.projectId, { kind: 'feature', name, title, markdown } as never)).id).then(async (id) => {
+      if (parentId) await w.t.admin`update spec_documents set parent_id = ${parentId} where id = ${id}`
+      return id
+    })
+    const orders = await page('after-the-order', 'After the order', '# After the order\n\nWhat a customer does once an order is there.\n')
+    const back = await page('sending-back', 'Sending goods back', BACK, orders)
+    const gifts = await page('gift-cards', 'Gift cards', text('Gift cards', 'Somebody buys a card for a friend.', ...requirement('REQ-GIF-001', 'Buying one', 'A customer SHALL choose an amount from 10 to 200 EUR.')))
+    return { orders, back, gifts }
+  }
+  /** The tree of an agent that sees whose page the returns are, and puts everything where it likes. */
+  const seesThePages = (r: SpecAgentJobRequest): Said | undefined => {
+    const asked = askedOf(r.prompt)
+    if (asked.step === 'tree') {
+      const key = (name: string) => asked.pages.find((p) => p.name === name)?.key
+      return makesTree({ ...asked, pages: [] }, { 'ORD-RET': { name: 'Sending an order back', page: key('Sending goods back') } }).replace('"features":[', `"features":[${JSON.stringify({ code: 'GIF2', name: 'Vouchers', does: '', under: null, from: [], page: key('Gift cards') })},`)
+    }
+    if (asked.step === 'compare') return `\`\`\`product-tree-differs\n${JSON.stringify({ compared: asked.features.filter((f) => f.documents.includes('P2R1')).flatMap((f) => [
+      { feature: f.code, about: 'For how many days?', a: 'P2R1', aSays: '21 days', b: f.found[0], bSays: '30 days', verdict: 'differs', text: 'The page says 21 days, the code says 30.', short: 'page: 21, code: 30 days' },
+      { feature: f.code, about: 'Is there a label?', a: 'P2R2', aSays: 'a label', b: null, bSays: '', verdict: 'not_in_code', size: 'whole', text: 'The page asks for a label, and nothing in the code prints one.', short: 'no label' },
+    ]) })}\n\`\`\``
+    return undefined
+  }
+
+  test('each page keeps its name, its letters and its place; what it requires is held against the code, and the tree says what is built', async () => {
+    const s = await scene(SERVICE)
+    const { orders, back, gifts } = await plannedPages(s)
+    script = seesThePages
+    const id = await readAll(s)
+    expect((await get(s, id)).state).toBe('planned')
+    const prompts = requests.map((r) => r.prompt)
+    const tree = prompts.find((p) => askedOf(p).step === 'tree')!
+    expect(tree).toContain('- P1 "After the order"')
+    expect(tree).toContain('- P2 SGB "Sending goods back", under P1')
+    expect(tree).toContain('- P3 GIF "Gift cards"')
+
+    const t = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree)
+    const pages = t.features.filter((f) => f.documentId !== null)
+    const byId = new Map(t.features.map((f) => [f.id, f]))
+    expect(pages.map((f) => [f.name, f.documentId, f.documentName, f.parentId === null ? null : byId.get(f.parentId)!.name])).toEqual([['After the order', orders, 'after-the-order', null], ['Sending goods back', back, 'sending-back', 'After the order'], ['Gift cards', gifts, 'gift-cards', null]])
+    expect(pages.slice(1).map((f) => [f.code, f.files > 0])).toEqual([['SGB', true], ['GIF', false]])
+    // no feature stands for the same thing twice, and no file is lost
+    expect(t.features.filter((f) => /back|return|gift|voucher/i.test(f.name))).toHaveLength(2)
+    expect(Object.values(placesOf(s, t, shopOf(SERVICE))).filter((x) => / places/.test(x))).toEqual([])
+
+    // what the page requires was held against the code, and both sides are named
+    const compare = prompts.filter((p) => askedOf(p).step === 'compare')
+    expect(compare.join('')).toContain('WHEN a customer sends an order back within 21 days, THEN the shop SHALL take it.')
+    expect(compare.join('')).not.toContain('from 10 to 200 EUR')
+    expect(pages[1]!.differences).toEqual([
+      { kind: 'differs', short: 'page: 21, code: 30 days', text: expect.stringContaining('The page says 21 days, the code says 30. (Sending goods back; src/orders/') },
+      { kind: 'differs', short: 'no label', text: 'The page asks for a label, and nothing in the code prints one. (Sending goods back)', notBuilt: true },
+    ])
+    expect(Object.fromEntries([...builtOf(t.features)].map(([f, state]) => [byId.get(f)!.name, state]))).toEqual({ 'After the order': 'partly', 'Sending goods back': 'partly', 'Gift cards': 'not_built' })
+    expect(failed).toEqual([])
+  })
+
+  test('nobody writes a page that is there: only the features without one become work, and with a page of each the approval ends the run', async () => {
+    const s = await scene(SERVICE)
+    const { back } = await plannedPages(s)
+    script = seesThePages
+    const id = await readAll(s, { budgetUsd: 50 })
+    const t = ok(await app.call(P.editor, 'GET', `${s.runs}/${id}/tree`), RecoveryTree)
+    const run = ok(await app.call(P.editor, 'POST', `${s.runs}/${id}/tree/approval`, { version: t.version }), RecoveryRun)
+    expect(run.state).toBe('running')
+    const written = (await w.t.admin`select jsonb_array_elements_text(branch -> 'features') as id from recovery_areas where run_id = ${id} and page is null`).map((r: { id: string }) => r.id)
+    const without = t.features.filter((f) => f.documentId === null).map((f) => f.id)
+    expect(written.toSorted()).toEqual(without.toSorted())
+    expect(written).not.toContain(t.features.find((f) => f.documentId === back)!.id)
+    ok(await act(s, id, 'stop'), RecoveryRun)
+
+    // then every feature has a page
+    for (const f of t.features.filter((x) => x.documentId === null)) await inOrg(async (tx) => void (await createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, s.projectId, { kind: 'feature', name: f.code.toLowerCase(), title: f.name, markdown: `# ${f.name}\n` } as never)))
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      if (asked.step !== 'tree') return undefined
+      const isBack = (p: { name: string }) => p.name === 'Sending goods back'
+      return makesTree({ ...asked, pages: asked.pages.filter((p) => !isBack(p)) }, { 'ORD-RET': { page: asked.pages.find(isBack)!.key } })
+    }
+    const second = await readAll(s, { budgetUsd: 50 })
+    const all = ok(await app.call(P.editor, 'GET', `${s.runs}/${second}/tree`), RecoveryTree)
+    expect(all.features.every((f) => f.documentId !== null)).toBe(true)
+    const agent = requests.length
+    // nobody has to say what it may cost, and it needs no agent
+    await w.t.admin`update recovery_runs set budget_usd = null where id = ${second}`
+    const over = ok(await app.call(P.editor, 'POST', `${s.runs}/${second}/tree/approval`, { version: all.version }), RecoveryRun)
+    expect([over.state, over.areas, over.startedAt, over.endedAt === null, over.spentUsd > 0]).toEqual(['done', { waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }, null, false, true])
+    await settleLater()
+    expect(requests).toHaveLength(agent)
+    // the same press once more: it is over
+    expect(answered(await app.call(P.editor, 'POST', `${s.runs}/${second}/tree/approval`, { version: all.version }))).toEqual([409, 'conflict', 'recovery_state'])
+    // what the comparison found is still there to read
+    expect(ok(await app.call(P.viewer, 'GET', `${s.runs}/${second}/tree`), RecoveryTree).features.map((f) => f.documentId)).toEqual(all.features.map((f) => f.documentId))
+  })
+
+  test('a page that somebody deletes, moves or adds while the agents read: the tree has the pages of its end', async () => {
+    const s = await scene(SERVICE)
+    const { orders, back, gifts } = await plannedPages(s)
+    let isDone = false
+    script = async (r) => {
+      if (askedOf(r.prompt).step === 'compare' && !isDone) {
+        isDone = true
+        await w.t.admin`update spec_documents set deleted_at = now() where id = ${gifts}`
+        await w.t.admin`update spec_documents set parent_id = null, position = 'zz' where id = ${back}`
+        await inOrg((tx) => createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, s.projectId, { kind: 'feature', name: 'wish-lists', title: 'Wish lists', markdown: '# Wish lists\n' } as never))
+      }
+      return seesThePages(r)
+    }
+    const id = await readAll(s)
+    expect(isDone).toBe(true)
+    expect((await get(s, id)).state).toBe('planned')
+    const t = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree)
+    expect(t.features.filter((f) => f.documentId !== null).map((f) => [f.name, f.documentId, f.parentId])).toEqual([['After the order', orders, null], ['Sending goods back', back, null], ['Wish lists', expect.any(String), null]])
+    expect(t.features.some((f) => f.documentId === gifts)).toBe(false)
+    expect(failed).toEqual([])
+  })
+
+  test('a page whose rules rest on lines of code already is not held against it again', async () => {
+    const s = await scene(SERVICE)
+    const { back } = await plannedPages(s)
+    await w.t.admin`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+      select gen_random_uuid(), org_id, project_id, id, 'AC-SGB-001.1', 'within 21 days', 'code', ${wordingKey('within 21 days')}, 'agent', now(), now() from spec_documents where id = ${back}`
+    script = seesThePages
+    await readAll(s)
+    expect(requests.some((r) => r.prompt.includes('P2R1'))).toBe(false)
   })
 })
 
@@ -1233,7 +1370,8 @@ describe('a product without code', () => {
     script = (r) => (plannedOf(r.prompt)?.step === 'tree' && asked++ === 0 ? plans(r)!.replace(/\{"code":"SUP"[^}]*\},/, '') : plans(r))
     const t = await treeIn(s, await readAll(s))
     expect(planned()).toEqual(['read', 'tree', 'repair'])
-    expect(byCode(t).get('INV-APP')).toMatchObject({ documentId: res.body.id, name: 'Approving an invoice' })
+    // it stands at the top in the project and has letters of its own, and so it does in the tree
+    expect(t.features.filter((f) => f.documentId === res.body.id).map((f) => [f.code, f.name, f.parentId])).toEqual([['AI', 'Approving an invoice', null]])
     expect(t.features.find((f) => f.code === 'MISC')!.sources.map((x) => x.title)).toEqual(['Brief.md'])
   })
 

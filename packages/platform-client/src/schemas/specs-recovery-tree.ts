@@ -119,6 +119,8 @@ export const RecoveryTreeDifference = z.strictObject({
   short: z.string().min(1).max(120),
   /** What each side says. */
   text: z.string().min(1).max(1_000),
+  /** WHL-7: a document asks for it, and nothing that was found in the code does it. */
+  notBuilt: z.literal(true).optional(),
 })
 export type RecoveryTreeDifference = z.infer<typeof RecoveryTreeDifference>
 
@@ -157,6 +159,8 @@ export const RecoveryFeature = z.strictObject({
   leftWith: Id.nullable(),
   /** The page that the project has of it already. */
   documentId: Id.nullable(),
+  /** The name of that page, the last part of its address. */
+  documentName: z.string().min(1).max(200).optional(),
   changed: z.array(z.enum(RECOVERY_FEATURE_CHANGES)),
   changedBy: z.enum(RECOVERY_CHANGED_BY).nullable(),
   /** When a person approved it: from then on it stays as it is. */
