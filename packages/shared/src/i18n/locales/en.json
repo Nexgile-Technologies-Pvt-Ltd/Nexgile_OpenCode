@@ -54343,6 +54343,8 @@
   "studio.findings.event.backGrew_other": "back again: it is more or worse than it was then, {{number}} cases in all",
   "studio.findings.event.backRelease_one": "back again: release {{release}} has the repair and does it too, {{number}} case in all",
   "studio.findings.event.backRelease_other": "back again: release {{release}} has the repair and does it too, {{number}} cases in all",
+  "studio.findings.event.backTakenBack_one": "back again: the release with the repair was taken back, and {{release}} does it still, {{number}} case in all",
+  "studio.findings.event.backTakenBack_other": "back again: the release with the repair was taken back, and {{release}} does it still, {{number}} cases in all",
   "studio.findings.event.backTime_one": "back again: it happened after the repair, {{number}} case in all",
   "studio.findings.event.backTime_other": "back again: it happened after the repair, {{number}} cases in all",
   "studio.findings.event.dayOnly": "{{name}} says until {{day}}, and nobody does it yet",

@@ -88,7 +88,7 @@ Up to 1 is low, 2 is medium, 3 and 4 are high, and 5 is critical. When a [judge]
 | Does not matter | You say so, and why. It is left alone, and nothing is tried for it by itself |
 | Back again | It was repaired and is there again, or it did not matter and is more or worse now |
 
-- **What is repaired is watched.** An older release may go on doing it: that is no surprise. When a release that is made of a version with the repair does it too, or one that nobody knew then, the same finding is open again, with all of its history. Repaired somewhere else, the next new case opens it.
+- **What is repaired is watched.** An older release may go on doing it: that is no surprise. When a release that is made of a version with the repair does it too, or one that nobody knew then, the same finding is open again, with all of its history. So it is when every release with the repair was [taken back](releases.md) and the older one goes on with the mistake: nobody waits for a better one then. Repaired somewhere else, the next new case opens it.
 - **What does not matter** opens again when there are twice as many cases and at least five more, or when its severity is higher than it was then.
 - **The history** says what the looks found and what people did, the oldest first: opened, how bad and why, seen, proposed, taken over, into which branch, when that one came in, refused with the reason, repaired, back again.
 - **A change that was tried for it by itself** stands on its page as every other one does, with "Proposal, tried by itself" and "waits for a person". Two people can do something at once: the second one is told, and nothing is overwritten.

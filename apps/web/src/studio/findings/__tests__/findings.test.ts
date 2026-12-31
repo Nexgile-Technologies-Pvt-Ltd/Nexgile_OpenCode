@@ -89,6 +89,7 @@ describe('the words', () => {
     [event('arrived', { version: 1234, branch: 'repair' }), 'the branch “repair” came in with the change: version 1,234 has it'],
     [event('refused'), 'Eddie Editor said no to the change'],
     [event('back', { back: 'release', release: '1.9.0', cases: 1 }), 'back again: release 1.9.0 has the repair and does it too, 1 case in all'],
+    [event('back', { back: 'taken_back', release: '1.8.0', cases: 12 }), 'back again: the release with the repair was taken back, and 1.8.0 does it still, 12 cases in all'],
     [event('back', { back: 'time', cases: 2 }), 'back again: it happened after the repair, 2 cases in all'],
     [event('back', { back: 'grew', cases: 30 }), 'back again: it is more or worse than it was then, 30 cases in all'],
     [event('joined', { name: 'The whole sum' }), '“The whole sum” turned out to be the same'],

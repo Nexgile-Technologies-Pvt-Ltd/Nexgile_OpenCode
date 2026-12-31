@@ -113,8 +113,11 @@ export const StudioFindingEvent = z.strictObject({
   cases: Count.optional(),
   severity: StudioSeverity.optional(),
   because: z.array(z.enum(STUDIO_SEVERITY_REASONS)).optional(),
-  /** Why it is back: a release that has the repair does it again, it happened after somebody said it is repaired, or it did not matter and is much more now. */
-  back: z.enum(['release', 'time', 'grew']).optional(),
+  /**
+   * Why it is back: a release that has the repair does it again, it happened after somebody said it is repaired, every release with the repair was taken back and `release` does it still, or it did not
+   * matter and is much more now.
+   */
+  back: z.enum(['release', 'time', 'taken_back', 'grew']).optional(),
   /** The release that did it. */
   release: z.string().optional(),
   /** The name of the finding that turned out to be this one. */

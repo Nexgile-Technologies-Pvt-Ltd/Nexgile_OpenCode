@@ -84,15 +84,20 @@ export async function takeLook(env: LookedEnv, tx: OrgTx, place: db.FindingPlace
     ...row, group: row.groupId, name: await open<string>(env, tx, db.NAME_LABEL, row.id, row.name), first: row.first.toISOString(), last: row.last.toISOString(), days,
   })))
   const all = await db.runsOf(tx, place)
-  const releases = await tx.named('studio.findings.releases')<{ release: string; version: number }>`
-    select version as release, max(project_version) as version from studio_releases where org_id = ${tx.orgId} and project_id = ${place.projectId} and state in ('published', 'taken_back') and not for_tests group by version`
+  const releases = await tx.named('studio.findings.releases')<{ release: string; version: number; back: Date | null }>`
+    select version as release, max(project_version) as version, case when bool_and(state = 'taken_back') then max(taken_back_at) end as back from studio_releases where org_id = ${tx.orgId} and project_id = ${place.projectId} and state in ('published', 'taken_back') and not for_tests group by version`
   const madeOf = new Map(releases.map(({ release, version }) => [release, version]))
+  const takenBack = (version: number): string | null => {
+    const those = releases.filter((one) => one.version >= version)
+    return those.length === 0 || those.some(({ back }) => back === null) ? null : new Date(Math.max(...those.map(({ back }) => back!.getTime()))).toISOString()
+  }
   const at = new Date(env.now())
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: place.timeZone, dateStyle: 'short' }).format(at)
   const taken = takeReport(there, { groups, joined }, {
     today: [day, ...groups.flatMap(({ more }) => more?.days.at(-1)?.day ?? [])].reduce((a, b) => (a > b ? a : b)),
     newId: () => Bun.randomUUIDv7(),
     hasVersion: (release, version) => (madeOf.has(release) ? madeOf.get(release)! >= version : null),
+    takenBack,
     runsSince: (agent, from) => all.reduce((sum, one) => (one.agent === agent && one.day >= from ? sum + one.runs : sum), 0),
   })
   for (const { finding, steps, joined: gone } of taken) {

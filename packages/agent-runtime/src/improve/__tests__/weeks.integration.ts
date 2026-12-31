@@ -68,7 +68,7 @@ async function morning(): Promise<{ report: GroupsReport; asked: number }> {
   const today = w.now.toISOString().slice(0, 10)
   for (const { day, runs } of report.runs ?? []) runsOf.set(day, Math.max(runs, runsOf.get(day) ?? 0))
   const taken = takeReport(findings.all, report, {
-    today, newId: () => `finding-${++ids}`, hasVersion: (release, version) => (version === 2 ? release === '1.8.0' : null),
+    today, newId: () => `finding-${++ids}`, hasVersion: (release, version) => (version === 2 ? release === '1.8.0' : null), takenBack: () => null,
     runsSince: (_agent, day) => [...runsOf].reduce((sum, [one, runs]) => (one >= day ? sum + runs : sum), 0),
   })
   const gone = new Set(taken.flatMap(({ joined, finding }) => [...joined, finding.id]))

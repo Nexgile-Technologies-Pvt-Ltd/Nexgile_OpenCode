@@ -78,7 +78,11 @@ export function eventWords(t: TFunction, event: StudioFindingEvent): string {
   switch (event.what) {
     case 'opened': return t('studio.findings.event.opened', { ...cases, time: dateTimeFormat(activeLanguage(), { timeStyle: 'short' }).format(new Date(event.at)) })
     case 'severity': return t('studio.findings.event.severity', { severity: severityWord(t, event.severity!), because: becauseWords(t, event.because ?? []) })
-    case 'back': return event.back === 'release' && event.release !== undefined ? t('studio.findings.event.backRelease', { ...cases, release: event.release }) : t(event.back === 'grew' ? 'studio.findings.event.backGrew' : 'studio.findings.event.backTime', cases)
+    case 'back': {
+      if (event.back === 'release' && event.release !== undefined) return t('studio.findings.event.backRelease', { ...cases, release: event.release })
+      if (event.back === 'taken_back' && event.release !== undefined) return t('studio.findings.event.backTakenBack', { ...cases, release: event.release })
+      return t(event.back === 'grew' ? 'studio.findings.event.backGrew' : 'studio.findings.event.backTime', cases)
+    }
     case 'joined': return t('studio.findings.event.joined', { name: written(event.name ?? '') })
     case 'state': {
       if (event.state === 'repaired' && event.version !== undefined) return t('studio.findings.event.repairedIn', { name, version: formatNumber(event.version) })
