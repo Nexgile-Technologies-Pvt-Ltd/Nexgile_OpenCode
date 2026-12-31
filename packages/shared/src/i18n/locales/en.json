@@ -41884,6 +41884,8 @@
   "specs.tries.seen.rights_missing_other": "{{n}} rights are missing",
   "specs.tries.seen.rights_too_many_one": "{{n}} right more than it needs",
   "specs.tries.seen.rights_too_many_other": "{{n}} rights more than it needs",
+  "specs.tries.seen.signed_out_one": "the sign-in of {{n}} person has ended",
+  "specs.tries.seen.signed_out_other": "the sign-ins of {{n}} people have ended",
   "specs.tries.seen.sound_minutes_one": "{{n}} minute of sound",
   "specs.tries.seen.sound_minutes_other": "{{n}} minutes of sound",
   "specs.tries.seen.sound_seconds_one": "{{n}} second of sound",
