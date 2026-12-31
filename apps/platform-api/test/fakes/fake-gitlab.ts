@@ -264,6 +264,8 @@ export interface FakeGitLab {
   addProject(p: Partial<FakeGitLabProject> & { id: number; path: string }): FakeGitLabProject
   /** What it holds, by id; a project taken out is gone for every token. */
   readonly projects: Map<number, FakeGitLabProject>
+  /** For the next project. One that was taken out never gives its number to another: its merge requests and pipelines would be there too. */
+  freeProjectId(): number
   readonly groups: ReadonlyMap<number, { id: number; fullPath: string; parentId: number | null }>
   /** SCP-9: whether people may make projects in a group on the page `/projects/new` (they may, unless a test refuses it). */
   refuseCreation(groupId: number, refused: boolean): void
@@ -413,6 +415,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const forbidden = () => json({ message: '403 Forbidden' }, { status: 403 })
   const groups = new Map<number, { id: number; fullPath: string; parentId: number | null }>()
   const projects = new Map<number, FakeGitLabProject>()
+  let lastProjectId = 5000
   const requests: string[] = []
   /** RUN-19: every write to a repository (a branch or a commit), in order. */
   const writes: string[] = []
@@ -752,7 +755,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (projectOf(encodeURIComponent(`${group.fullPath}/${name}`))) return html(422, 'Project URL has already been taken')
     const from = template ? projectOf(encodeURIComponent(template)) : undefined
     if (template && !from) return html(422, 'Template not found')
-    const id = Math.max(5000, ...projects.keys()) + 1
+    const id = fake.freeProjectId()
     fake.addProject({ id, path: name, groupId: group.id, defaultBranch: 'main' })
     const files: Record<string, string> = {}
     if (from && seeded.has(from.id)) for (const file of git(['ls-tree', '-r', '--name-only', from.defaultBranch ?? 'main'], { cwd: repoDir(from) }).stdout.split('\n').filter(Boolean)) files[file] = git(['show', `${from.defaultBranch ?? 'main'}:${file}`], { cwd: repoDir(from) }).stdout
@@ -890,7 +893,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const visibility = b.visibility ?? 'private'
     if (visibility === 'public' && privateGroups.has(group.id)) return json({ message: { visibility_level: ['public is not allowed in a private group.'] } }, { status: 400 })
     if ([...projects.values()].some((p) => p.groupId === group.id && p.path.toLowerCase() === path.toLowerCase())) return json({ message: { name: ['has already been taken'], path: ['has already been taken'] } }, { status: 400 })
-    const project = fake.addProject({ id: Math.max(5000, ...projects.keys()) + 1, path, groupId: group.id, defaultBranch: null, visibility: visibility as FakeGitLabProject['visibility'], branches: {}, lastActivityAt: new Date().toISOString() })
+    const project = fake.addProject({ id: fake.freeProjectId(), path, groupId: group.id, defaultBranch: null, visibility: visibility as FakeGitLabProject['visibility'], branches: {}, lastActivityAt: new Date().toISOString() })
     fake.emptyRepository(project.id)
     writes.push(`project ${path}`)
     return json(projectJson(project), { status: 201 })
@@ -2079,8 +2082,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         ...p,
       }
       projects.set(project.id, project)
+      lastProjectId = Math.max(lastProjectId, project.id)
       return project
     },
+    freeProjectId: () => lastProjectId + 1,
     makePrivate(groupId) {
       privateGroups.add(groupId)
     },

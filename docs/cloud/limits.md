@@ -3782,7 +3782,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Folders of new code in `get_code_coverage`; files named for each | call | 50; 10 | — | the ones that wait longest first; `newCode.more` counts the rest | RPO-8 |
 | A file `read_code_file_as_rules` reads; one page of it in words; processes, decisions and rules it lists | call | 5 MiB; 40,000 characters; 300 | — | `too_large`; `next`, a cursor for the next page; `entriesTotal` counts the rest | CIX-8 |
 | Folders or files one `get_code_coverage` call asks the last change of | call | 15 | — | `invalid_input` | RPL-4 |
-| Sources one suggestion or proposed document of an agent names | call | 50 | — | `invalid_input`; nothing is written | TRC-1 |
+| Sources one suggestion or proposed document of an agent names | call | 200 | — | `invalid_input`; nothing is written | TRC-1 |
 | Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all | call | 200; 200,000 | — | `invalid_input`; nothing is written | RUL-1 |
 | Rules one suggestion or proposed document of an agent gives a state, and the reason of one it concluded | call | 200; 300 characters | — | `invalid_input`; nothing is written | RUL-2 |
 | Rules that were not read in the code `read_spec_document` names | answer | 200 | — | the first are named, `total` counts all | RUL-2 |

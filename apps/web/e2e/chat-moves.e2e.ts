@@ -17,6 +17,7 @@ import type { MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveTargets, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
 import { autoModeVerdict, lastMessageRole, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
+import { onlyOf } from './support/all-work.ts'
 import { computer, conversation } from './support/computer.ts'
 import { expect, test } from './support/fixtures.ts'
 import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
@@ -38,6 +39,8 @@ test.beforeAll(async () => {
 
 test.describe('a chat of the own computer goes on in a workspace @gitlab', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  // The number beside All work is of all organisations of the person: the other ones of the test people do not have the switch
+  test.beforeEach(({ page, org }) => onlyOf(page, org))
 
   test('400 steps, two commits that are not pushed, three changed files and 20 MB are there within a minute, and the agent goes on with them', async ({ page, org, scriptedModel }) => {
     test.skip(!fakeGitlab, NEEDS_FAKE_GITLAB)
