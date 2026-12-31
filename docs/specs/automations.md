@@ -700,7 +700,7 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
 ### Triage feedback (FB-3)
 
 **Triage feedback** runs the built-in skill Triage feedback ([skills.md](skills.md#feedback-skills)) on each new
-feedback item of the project (**A feedback item is created**): its first message names the item's key (`feedback:
+feedback item of the project (**Feedback arrives**): its first message names the item's key (`feedback:
 FB-12`), and the agent proposes the theme it belongs in (or a new theme with its feature), a quote of its words, the
 work item that already covers it and the theme's new brief ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
