@@ -265,6 +265,30 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     expect(await until(empty, ({ lost }) => lost !== null)).toMatchObject({ lost: 'broken', database: false, answers: false })
   }, 120_000)
 
+  test.if(process.platform === 'linux')('somebody kills the program alone, and its database works on without it: the next machine ends it and takes the same volume', async () => {
+    const machine = await first()
+    const pid = async (): Promise<number> => Number((await readFile(join(folder, 'one', 'pg', 'postmaster.pid'), 'utf8')).split('\n')[0])
+    const last = await pid()
+    machine.child.kill('SIGKILL')
+    await machine.child.exited
+    const words = (): Promise<string> => readFile(`/proc/${last}/cmdline`, 'utf8').catch(() => '')
+    expect(await words()).toContain('postgres')
+    const next = await start('one')
+    await put(next, specOf(service.issuer, { copies, begin: { kind: 'there' } }))
+    expect(await until(next, ({ answers }) => answers)).toMatchObject({ lost: null, database: true })
+    expect(await words()).toBe('')
+    // in a container the number of before is one of any program there: that one goes on
+    await next.stop()
+    const other = Bun.spawn(['sleep', '60'])
+    await writeFile(join(folder, 'one', 'pg', 'postmaster.pid'), `${other.pid}\n${join(folder, 'one', 'pg')}\n`)
+    const third = await start('one')
+    await put(third, specOf(service.issuer, { copies, begin: { kind: 'there' } }))
+    expect(await until(third, ({ answers }) => answers)).toMatchObject({ lost: null, database: true })
+    expect(other.exitCode).toBeNull()
+    other.kill()
+    await third.stop()
+  }, 120_000)
+
   test('the volume breaks in the middle of work: what was written until a moment before is there again, and a copy that was changed brings nothing', async () => {
     const machine = await first()
     const id = await copy(machine)

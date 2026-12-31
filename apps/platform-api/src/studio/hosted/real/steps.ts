@@ -324,11 +324,12 @@ class Work {
     let row = before
     try {
       const update = await announce(step, row)
-      const isUpdating = update !== null && update.state !== 'announced'
+      // also the one that begins now: its copy is asked for at the next look
+      const isUpdating = update !== null && (update.state !== 'announced' || update.beginsAt.getTime() <= this.env.now())
       const isExporting = await keepExports(step, row, at, said)
       if (step.place.copies) {
         row = await hearCopies(step, row, said)
-        await keepWhole(step, row, at, said, isUpdating || (update !== null && update.beginsAt.getTime() <= this.env.now()))
+        await keepWhole(step, row, at, said, isUpdating)
         await dropOld(step, row)
         await tryOne(step, row)
       }

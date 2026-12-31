@@ -30,7 +30,7 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(() => all?.close(), 60_000)
 
-const { change, copies, restoreIs, until } = copiesSteps(() => all.world, () => all.id)
+const { change, copies, restoreIs, signedInNow, until } = copiesSteps(() => all.world, () => all.id)
 
 /** The administrator's login of the database that lies on this volume. */
 async function databaseOf(space: string): Promise<string> {
@@ -99,6 +99,7 @@ test('everything of it is as it was at the moment, row by row', async () => {
   const doneAt = new Date().toISOString()
   await until('everything is copied', async () => (await copies()).copiedUntil! > doneAt)
 
+  await signedInNow()
   const began = performance.now()
   const asked = await change('POST', '/restores', { hostedId: all.id, to: { at: moment }, reason: 'A large one.' })
   const { restore } = await change('POST', `/restores/${asked.restore!.id}/answer`, { yes: true }, c.members.A.admin)
