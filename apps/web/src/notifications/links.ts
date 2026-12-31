@@ -87,6 +87,13 @@ function workspaceLink(item: InboxItem, org: { slug: string }): string | null {
 
 registerNotificationLink('thread.', workspaceLink)
 registerNotificationLink('workspace.', workspaceLink)
+// AUT-5: the page of the task, where its owner raises the limit or switches it on again
+const taskLink: NotificationLink = (item, org) => {
+  const [workspaceId, taskId] = [payloadString(item, 'workspaceId'), payloadString(item, 'taskId')]
+  return workspaceId && taskId ? `${orgPath(org, `/agents/w/${enc(workspaceId)}`)}?route=${enc(`automations/automation/${taskId}`)}` : null
+}
+registerNotificationLink('workspace.task_full', taskLink)
+registerNotificationLink('workspace.task_off', taskLink)
 // TIM-4: the list of the busy workspaces, where the person stops their own work
 registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/agents?busy'))
 // A service token's notice goes to the organisation's API tokens page (WEB-18), a personal token's to the person's own, and that of the

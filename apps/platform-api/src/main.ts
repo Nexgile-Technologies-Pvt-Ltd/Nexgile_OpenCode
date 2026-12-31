@@ -168,6 +168,7 @@ import { registerFilmJobs } from './handoff/films/keep.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
+import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -589,6 +590,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-1: how the runs stand that a message started (`task_start.changed`)
   const removeTaskStartSink = registerTaskStartSink(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_start_sink', async () => removeTaskStartSink())
+  // AUT-5: that a task reached a limit, and what a person changed about its limits (`task_limits.reached`, `task_limits.changed`)
+  const removeTaskLimitSinks = registerTaskLimitSinks(() => taskStartsEnvOf(deps))
+  deps.lifecycle.onShutdown('cowork.task_limit_sinks', async () => removeTaskLimitSinks())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
   // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,

@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -491,6 +491,7 @@ const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, l
 }
 
 /** CTL-1: how much of a budget in money is used, and when the next one begins. */
+const TASK_FULL_KEYS = new Map<unknown, string>(TASK_FULL_BY.map((by) => [by, `web.notifications.inbox.taskFull.${by}`]))
 const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
   if (typeof percent !== 'number' || typeof amountUsd !== 'number' || typeof resetsAt !== 'string') return null
   const values = { percent, amount: formatDollars(amountUsd, { locale }), when: formatDateTime(resetsAt, { locale, ...(typeof timeZone === 'string' ? { timeZone } : {}) }) }
@@ -505,6 +506,13 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
     return { key: QUOTA_KEYS[limitKey]![when ? 'stops' : 'plain'], values }
   },
+  // AUT-5: the task is the item's subject
+  'workspace.task_full': ({ by, count, until }, { locale }) => {
+    const key = TASK_FULL_KEYS.get(by)
+    if (!key || typeof count !== 'number') return null
+    return typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month') ? { key: `${key}.until`, values: { count, when: formatDateTime(until, { locale }) } } : { key: `${key}.plain`, values: { count } }
+  },
+  'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,
   'budget.person': budgetDetail,
   'git.token_expiring': ({ expiresAt }, { locale }) => {

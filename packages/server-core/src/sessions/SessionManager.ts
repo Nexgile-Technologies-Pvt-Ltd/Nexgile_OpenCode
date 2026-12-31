@@ -1808,6 +1808,23 @@ export class SessionManager implements ISessionManager {
     return taskLimits.admitTaskTest.call(this, workspaceId, taskId)
   }
 
+  /** AUT-5: for the platform: the tasks that a limit holds back now, what it says of them, and when one of them is due again. */
+  fullTasks(workspaceId: string): import('@nexgile/shared/automations/task-limits').FullTask[] | null {
+    return taskLimits.fullTasks.call(this, workspaceId)
+  }
+
+  heardOfTaskStarts(workspaceId: string, told: { addresses: readonly string[]; skipped: ReadonlyArray<{ taskId: string; total: number; by?: string | undefined }> }): Promise<void> {
+    return taskLimits.heardOfTaskStarts.call(this, workspaceId, told)
+  }
+
+  heardOfSkips(workspaceId: string, taskId: string, skipped: { total: number; by?: string }): Promise<void> {
+    return taskLimits.heardOfSkips.call(this, workspaceId, taskId, skipped)
+  }
+
+  nextTaskLimitAt(from: number): number | null {
+    return taskLimits.nextTaskLimitAt.call(this, from)
+  }
+
   threadsOfTasksChanged(workspaceId: string, projectId: string): void {
     taskLimits.threadsOfTasksChanged.call(this, workspaceId, projectId)
   }

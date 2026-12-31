@@ -4,7 +4,7 @@
  */
 import { createJobQueue } from '@nexgile/db'
 import type { RunnerTask } from '@nexgile/platform-client/internal'
-import type { TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
+import type { HeldTask, TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer, ResourceGrantRegistry } from '../../../authz/authorize.ts'
@@ -19,6 +19,7 @@ import { forgetRunnerWorkspace } from '../../../specs/agent-jobs/runner-workspac
 import { TASK_STARTS_FLAG, taskStartsEnvOf, type TaskStartsEnv } from '../env.ts'
 import { registerTaskStartSink } from '../heard.ts'
 import { registerTaskStartJobs } from '../jobs.ts'
+import { registerTaskLimitSinks } from '../limit-notices.ts'
 
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
@@ -37,6 +38,8 @@ export class FakeWorkspaces {
   after: (workspaceId: string, starts: TaskStart[]) => void | Promise<void> = () => {}
   /** What it answers instead of a run. */
   answer: (start: TaskStart) => TaskStartResult | null = () => null
+  /** The tasks that take their starts later (AUT-5): their starts get no result. */
+  held: (workspaceId: string, starts: TaskStart[]) => HeldTask[] = () => []
 
   /** Before the first call reaches a workspace: a test with real machines starts it here. */
   reach: (target: { orgId: string; workspaceId: string }) => Promise<unknown> = async () => {}
@@ -51,7 +54,8 @@ export class FakeWorkspaces {
       const { workspaceId } = call.target
       await this.reach(call.target)
       await this.before(workspaceId, starts as TaskStart[])
-      const results = (starts as TaskStart[]).map((start) => {
+      const held = this.held(workspaceId, starts as TaskStart[])
+      const results = (starts as TaskStart[]).filter((start) => !held.some((h) => h.taskId === start.taskId)).map((start) => {
         const there = this.known.get(start.id)
         if (there) return there
         const result = this.answer(start) ?? { id: start.id, state: 'started' as const, projectId: 'p1', threadId: `th-${start.id}` }
@@ -60,7 +64,7 @@ export class FakeWorkspaces {
         return result
       })
       await this.after(workspaceId, starts as TaskStart[])
-      return { results }
+      return { results, held }
     })
   }
   numbers = (workspaceId: string, taskId?: string): number[] => (this.runs.get(workspaceId) ?? []).filter((s) => !taskId || s.taskId === taskId).map((s) => s.number)
@@ -90,8 +94,10 @@ export interface StartsWorld {
   address(workspaceId: string, taskId: string, who?: Person): Promise<string>
   /** Posts to an address, as a tool does. */
   send(url: string, body: string | object, headers?: Record<string, string>): Promise<Answer>
-  /** Runs the jobs of this feature whose time has come, until none is left; how many. */
-  jobs(): Promise<number>
+  /** One of another kind, with what stands beside its data. */
+  tellEvent(workspaceId: string, type: string, data: Record<string, unknown>, more?: Record<string, unknown>, orgId?: string): Promise<Answer>
+  /** Runs the jobs of this feature whose time has come, until none is left; how many. `kind`: those of another kind. */
+  jobs(kind?: string): Promise<number>
   /** After the clock went on by hours: sessions ended meanwhile. */
   signInAgain(): Promise<void>
   /** The switch, or another one, for organisation A only. */
@@ -131,6 +137,7 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
   const registry = new JobRegistry()
   registerTaskStartJobs(registry, () => env)
   const removeSink = registerTaskStartSink(() => env)
+  const removeLimitSinks = registerTaskLimitSinks(() => env)
   forgetRunnerWorkspace()
 
   const runnerPost = async (orgId: string, workspaceId: string, route: string, body: unknown): Promise<Answer> => {
@@ -173,15 +180,16 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       const text = await res.text()
       return { status: res.status, text, body: text ? JSON.parse(text) : {}, headers: res.headers }
     },
-    async jobs() {
+    tellEvent: (workspaceId, type, data, more = {}, orgId = A) => runnerPost(orgId, workspaceId, 'events', { events: [{ id: Bun.randomUUIDv7(), type, at: new Date(w.clock.now).toISOString(), data, ...more }] }),
+    async jobs(kind = 'cowork.start_tasks') {
       let done = 0
       for (;;) {
         const due = (await w.t.admin`
-          update jobs set status = 'done', finished_at = now() where id in (select id from jobs where kind = 'cowork.start_tasks' and status = 'queued' and run_at <= ${new Date(w.clock.now)} order by run_at, id limit 20)
+          update jobs set status = 'done', finished_at = now() where id in (select id from jobs where kind = ${kind} and status = 'queued' and run_at <= ${new Date(w.clock.now)} order by run_at, id limit 20)
           returning id, org_id, payload`) as Array<{ id: string; org_id: string; payload: Record<string, unknown> }>
         if (due.length === 0) return done
         for (const job of due) {
-          await registry.get('cowork.start_tasks')!.handler(job.payload, { jobId: job.id, kind: 'cowork.start_tasks', orgId: job.org_id, attempt: 1, maxAttempts: 5, log: app.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: createJobQueue(w.t.db), now: () => new Date(w.clock.now) })
+          await registry.get(kind)!.handler(job.payload, { jobId: job.id, kind, orgId: job.org_id, attempt: 1, maxAttempts: 5, log: app.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: createJobQueue(w.t.db), now: () => new Date(w.clock.now) })
           done++
         }
       }
@@ -197,6 +205,7 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
     queue: async (workspaceId) => ((await w.t.admin`select reason, tries, next_at, held_by from cowork_task_queues where workspace_id = ${workspaceId}`) as never as Array<never>)[0] ?? null,
     async close() {
       removeSink()
+      removeLimitSinks()
       await w.close()
     },
   }

@@ -54,19 +54,23 @@ async function startInOrder(this: SessionManager, workspaceId: string, starts: r
   const held = new Map<string, HeldTask>()
   for (const value of starts) {
     if (Date.now() >= until) break
-    const start = parseTaskStart(value)
-    if (!start) {
+    const parsed = parseTaskStart(value)
+    if (!parsed) {
       const id = (value as { id?: unknown } | null)?.id
       if (typeof id === 'string') results.push({ id, state: 'refused', code: 'invalid', message: 'This workspace cannot read what came in.' })
       continue
     }
+    const { skippedBefore, ...start } = parsed
     if (held.has(start.taskId)) continue
+    if (skippedBefore) await this.heardOfSkips(workspaceId, start.taskId, skippedBefore)
     const result = await startOne.call(this, workspaceId, start)
     // What is not settled holds back what came after it, or the runs would change their order
     if (!result) break
     if ('taskId' in result) held.set(result.taskId, result)
     else results.push(result)
   }
+  // the platform hears at once how it stands now: what a person raised meanwhile, and how many more may be skipped
+  if (held.size > 0 || results.some(result => result.state === 'skipped' && result.limit)) sessionRuntimeHooks.taskFullChanged?.(workspaceId)
   return { results, held: [...held.values()] }
 }
 

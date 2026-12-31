@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { AUTOMATIONS_USAGE_FILE } from './constants.ts';
 import {
+  TASK_LIMIT_NAMES,
   dayWindow,
   decideStart,
   floorOf,
@@ -29,6 +30,7 @@ import {
   standardLimits,
   withRaised,
   type ChosenTaskLimits,
+  type FullTask,
   type RaisedLimits,
   type TaskFloor,
   type TaskLimitKind,
@@ -127,7 +129,7 @@ interface LedgerTask {
   /** The day for which its owner was told. */
   told?: number;
   off?: { at: number; why: 'skipped' | 'failed'; count: number; by?: TaskLimitName };
-  /** Messages that the platform skipped by itself since the task began, as it said last. */
+  /** Messages that the platform skipped by itself since the task began, as it said last. Absent in a ledger that was made anew: then the next number is where it goes on. */
   platformSkips?: number;
 }
 
@@ -180,7 +182,7 @@ const WAITING_MOST = 50;
 const MOST_TIMER_MS = 10 * 60_000;
 
 const round = (usd: number): number => Math.round(usd * 1_000_000) / 1_000_000;
-const newTask = (): LedgerTask => ({ starts: [], places: [], months: {} });
+const newTask = (): LedgerTask => ({ starts: [], places: [], months: {}, platformSkips: 0 });
 const samePlace = (a: RunPlace, b: RunPlace): boolean => (a.threadId ? a.threadId === b.threadId && a.projectId === b.projectId : !!a.sessionId && a.sessionId === b.sessionId);
 const isTimed = (task: LimitedTask): boolean => task.event === 'SchedulerTick';
 
@@ -222,7 +224,7 @@ export class TaskLedger {
         try {
           const value = JSON.parse(text) as LedgerFile | null;
           if (!value || typeof value !== 'object' || typeof value.tasks !== 'object' || value.tasks === null) throw new Error('no ledger');
-          this.file = { version: 1, tasks: Object.fromEntries(Object.entries(value.tasks).map(([id, task]) => [id, { ...newTask(), ...task }])) };
+          this.file = { version: 1, tasks: Object.fromEntries(Object.entries(value.tasks).map(([id, task]) => [id, { ...task, starts: task.starts ?? [], places: task.places ?? [], months: task.months ?? {} }])) };
           this.broken = null;
           return this.file;
         } catch {
@@ -267,7 +269,7 @@ export class TaskLedger {
 
   /** The entry of a task that ran before there was a ledger. */
   private before(task: LimitedTask, isLost: boolean): LedgerTask {
-    const entry = newTask();
+    const entry: LedgerTask = { starts: [], places: [], months: {} };
     if (task.limits === undefined && !isTimed(task)) return entry;
     const now = this.now();
     const timeZone = this.deps.timeZone();
@@ -787,7 +789,7 @@ export class TaskLedger {
   }
 
   /** What the platform says: which tasks have an address, and how many messages it skipped by itself while a task was full. */
-  heardOfPlatform(told: { addresses: readonly string[]; skipped: ReadonlyArray<{ taskId: string; total: number }> }): void {
+  heardOfPlatform(told: { addresses: readonly string[]; skipped: ReadonlyArray<{ taskId: string; total: number; by?: string | undefined }> }): void {
     this.look();
     const file = this.load();
     if (!file) return;
@@ -801,20 +803,34 @@ export class TaskLedger {
         this.deps.changed(id);
       }
     }
-    for (const { taskId, total } of told.skipped) {
-      const task = this.taskOf(taskId);
-      const entry = file.tasks[taskId];
-      if (!task || !entry || total <= (entry.platformSkips ?? 0)) continue;
-      const count = total - (entry.platformSkips ?? 0);
-      entry.platformSkips = total;
-      this.skipped(task, entry, count, entry.tell?.by ?? this.fullOf(task, entry, now)?.by ?? 'hour', this.limitsOf(task, entry), now);
-      isChanged = true;
-      this.deps.changed(taskId);
-    }
+    const said = new Map(told.skipped.map((one) => [one.taskId, one]));
+    for (const id of Object.keys(file.tasks)) isChanged = this.countSkips(id, said.get(id) ?? { total: 0 }, now) || isChanged;
     if (isChanged) {
       this.save();
       this.arm();
     }
+  }
+
+  /** The same for one task, with a start of it: what was skipped before the start counts before it. */
+  heardOfSkips(taskId: string, skipped: { total: number; by?: string | undefined }): void {
+    this.look([taskId]);
+    if (!this.load() || !this.countSkips(taskId, skipped, this.now())) return;
+    this.save();
+    this.arm();
+  }
+
+  private countSkips(taskId: string, { total, by }: { total: number; by?: string | undefined }, now: number): boolean {
+    const task = this.taskOf(taskId);
+    const entry = this.file?.tasks[taskId];
+    if (!task || !entry || entry.platformSkips === total) return false;
+    const before = entry.platformSkips;
+    entry.platformSkips = total;
+    // a ledger that was made anew, or a task that the platform forgot: its number goes on from here
+    if (before === undefined || total < before) return true;
+    const limit = TASK_LIMIT_NAMES.find((name) => name === by) ?? entry.tell?.by ?? this.fullOf(task, entry, now)?.by ?? 'hour';
+    this.skipped(task, entry, total - before, limit, this.limitsOf(task, entry), now);
+    this.deps.changed(taskId);
+    return true;
   }
 
   // ---- what others see ----
@@ -827,14 +843,21 @@ export class TaskLedger {
     return decision.ok ? null : decision;
   }
 
-  /** What the platform has to know of a task: whether a message to its address would start nothing now, and until when. */
-  full(taskId: string): { by: TaskLimitName; until: number | null; waits: boolean } | null {
-    this.look([taskId]);
-    const task = this.taskOf(taskId);
-    const entry = task && this.load()?.tasks[taskId];
-    if (!task || !entry) return null;
-    const full = this.fullOf(task, entry, this.now());
-    return full && { by: full.by, until: full.until, waits: full.waits };
+  /** The tasks that something from outside can start and that would start nothing now. */
+  full(): FullTask[] {
+    this.look();
+    const now = this.now();
+    const file = this.load();
+    return (this.deps.tasks() ?? []).flatMap((task): FullTask[] => {
+      if (!isTimed(task) || !task.enabled) return [];
+      const entry = file?.tasks[task.id];
+      if (!entry) return file || this.withoutLedger(task).ok ? [] : [{ taskId: task.id, by: 'unknown', until: null, waits: false, skips: null }];
+      const full = this.fullOf(task, entry, now);
+      if (!full) return [];
+      const { offAfter } = this.limitsOf(task, entry);
+      const skips = full.waits || offAfter === null ? null : Math.max(0, offAfter - (entry.row?.skipped ?? 0));
+      return [{ taskId: task.id, by: full.by, until: full.until === null ? null : new Date(full.until).toISOString(), waits: full.waits, skips }];
+    });
   }
 
   view(taskId: string): TaskLimitsView | null {
