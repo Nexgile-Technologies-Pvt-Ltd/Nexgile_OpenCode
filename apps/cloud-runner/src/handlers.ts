@@ -11,6 +11,7 @@
  */
 import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost, ISideServicesHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
+import { registerCodeCompletionHandlers } from '@nexgile/server-core/handlers/rpc/code-completion'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
 import type { CodePackSource } from '@nexgile/server-core/services/code-index'
@@ -22,6 +23,7 @@ import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type Brow
 import { registerContainersHandlers } from '@nexgile/server-core/handlers/rpc/containers'
 import { registerSideServicesHandlers } from '@nexgile/server-core/handlers/rpc/side-services'
 import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
+import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -90,6 +92,8 @@ export interface RunnerHandlerOptions {
   terminals?: Pick<RunnerTerminals, 'register'> | null
   /** RUN-13: the language servers and debugger; without them each `lsp` and `debug` channel answers `CAPABILITY_UNAVAILABLE`. */
   editorServices?: Pick<RunnerEditorServices, 'register'> | null
+  /** SHW-7: suggestions while somebody types in the code editor. */
+  codeCompletion: CodeCompletion
   /** RUN-11: the provider channels' dev endpoint hosts and where their events go. */
   providers?: ProviderChannelOptions
   /** WEB-14: large files through object storage; without them both channels answer `CAPABILITY_UNAVAILABLE`. */
@@ -194,6 +198,8 @@ export function registerRunnerHandlers(
   // debug channel editor), their pushes only to the clients attached, every path inside the workspace
   if (options.editorServices) options.editorServices.register(guarded)
   else registerUnavailableEditorHandlers(guarded)
+  // SHW-7: the suggestions of the code editor (asking needs editor, their settings owner), every path confined by the override above
+  registerCodeCompletionHandlers(guarded, options.codeCompletion)
   // WEB-14: file:importTransfer (editor) and file:exportTransfer (viewer, its path confined by the override above)
   registerFileTransferHandlers(guarded, deps, options.fileTransfers ?? null)
   // SAG-07: codebaseIndex:status, refresh and search (platform-api's code-index service only)

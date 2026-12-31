@@ -76,6 +76,8 @@ export const FLAG_KEYS = [
   'cloud.web_editor',
   // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
   'cloud.page_edits',
+  // SHW-7: suggestions while somebody types in the code editor
+  'cloud.code_completion',
   'cloud.handoff',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one

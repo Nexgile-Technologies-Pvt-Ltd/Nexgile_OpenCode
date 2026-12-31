@@ -74,6 +74,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
+import { typistOf } from '@nexgile/server-core/services/code-completion/agent-name'
 import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type UsageMeterOptions, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
@@ -561,6 +562,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
+  { createRunnerCodeCompletion },
   { getWorkspaceByNameOrId, getWorkspaces, getLlmConnection, getLlmConnections, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -626,6 +628,7 @@ const [
   import('./terminal.ts'),
   import('./terminal/pty-host-client.ts'),
   import('./editor-services.ts'),
+  import('./code-completion.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -1508,6 +1511,8 @@ const editorServices = createRunnerEditorServices({
   },
   sweepEveryMs: Math.max(1_000, Math.round(PAUSED_SWEEP_MS * cfg.timeScale)),
 })
+// SHW-7: suggestions while somebody types. A value of the workspace's secrets that stands in a file never goes to a model
+const codeCompletion = createRunnerCodeCompletion({ configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, lsp: editorServices.lsp, secrets: () => workspaceSecrets?.commandEnv() ?? {} })
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -1867,6 +1872,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sideServices,
     terminals,
     editorServices,
+    codeCompletion,
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
@@ -1952,7 +1958,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     const { setSideUsageListener } = await import('@nexgile/shared/agent')
     setSideUsageListener(({ sessionId, connectionSlug, model, tokens, costUsd }) => {
       const of = sideSessionId(sessionId, sessionManager.sessions.keys())
-      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), agent: sessionId, ...(connectionSlug ? { connectionSlug } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
+      // SHW-7: what somebody types asks a model without a chat; the name of its agent says who it was
+      const typist = sessionId ? typistOf(sessionId) : undefined
+      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), agent: sessionId, ...(typist ? { userId: typist } : {}), ...(connectionSlug ? { connectionSlug } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
     })
     usage.backendOf = (sessionId) => {
       const slug = sessionManager.sessions.get(sessionId)?.llmConnection
@@ -2042,6 +2050,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       // SHW-6: every editor in the browser ends, and what people changed in their settings a moment ago goes out
       await webEditors?.shutdown()
       // RUN-13: every language server and debug session ends
+      codeCompletion.stop()
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()

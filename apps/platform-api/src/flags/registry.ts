@@ -660,6 +660,19 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner, through the heartbeat (apps/cloud-runner/src/handlers.ts and browser.ts: a pick answers without what can be changed, and the browser tool has no check-edits)',
   },
   {
+    key: 'cloud.code_completion',
+    description:
+      "Suggestions while somebody types in the app's code editor (SHW-7): grey text after the cursor that a small model of the workspace's AI connection writes, taken with Tab. What it costs is the person's use and counts in the budgets. Off: the editor asks no model and shows nothing of it, and Settings, AI has no section for it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [C.workbench.COMPLETE_CODE, C.settings.GET_CODE_COMPLETION, C.settings.SET_CODE_COMPLETION] },
+    enforcedIn: 'the channel gates above, and the runner, through the heartbeat (apps/cloud-runner/src/code-completion.ts)',
+  },
+  {
     key: 'cloud.handoff',
     description:
       'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6); and one list shows the chats and threads of the computer and of every cloud workspace (CLI-8). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day); no page names the list, and the runners tell nothing for it. Chats that moved before stay as they are.',

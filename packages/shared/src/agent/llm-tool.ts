@@ -48,6 +48,8 @@ export interface LLMQueryRequest {
   temperature?: number;
   /** Structured output JSON schema — backends handle natively when possible */
   outputSchema?: Record<string, unknown>;
+  /** Somebody waits between two letters (SHW-7): a model that can answer without thinking first is asked to */
+  thinking?: 'off';
 }
 
 /**

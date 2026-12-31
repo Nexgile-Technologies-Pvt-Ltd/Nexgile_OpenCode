@@ -19,6 +19,7 @@ import { SpendGate } from './gate.ts'
 import { costOf, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
 import { askedModel, isLater } from './request.ts'
 import { createVoiceMeter, speakerOf } from './voice.ts'
+import { typistOf } from '@nexgile/server-core/services/code-completion/agent-name'
 
 export const SPENDING_FILE = 'cloud-spending.json'
 /** How often what is idle is given back and what no report took is looked for. */
@@ -95,6 +96,8 @@ export function createSpending(o: SpendingOptions): Spending {
   const whoOf = (agent: string): Who & { sessionId: string | null } => {
     const speaker = speakerOf(agent)
     if (speaker !== undefined) return { payer: isPayer(speaker) ? speaker : null, work: 'transcription', sessionId: null }
+    const typist = typistOf(agent)
+    if (typist !== undefined) return { payer: isPayer(typist) ? typist : null, work: 'typing', sessionId: null }
     const sessionId = sessionOf(agent)
     if (!engine || !sessionId) return { payer: null, work: 'chat', sessionId: null }
     const { payer, work } = engine.spendingOf(sessionId)
@@ -123,7 +126,10 @@ export function createSpending(o: SpendingOptions): Spending {
         connectionKind: left.connectionKind,
         // A dictation is measured in money alone (voice.ts)
         ...(speakerOf(left.agent) === undefined
-          ? { tokens: { input: left.tokens.input, output: left.tokens.output, cacheRead: left.tokens.cacheRead, cacheWrite: left.tokens.cacheWrite } }
+          ? {
+              tokens: { input: left.tokens.input, output: left.tokens.output, cacheRead: left.tokens.cacheRead, cacheWrite: left.tokens.cacheWrite },
+              ...(left.work === 'typing' && left.payer ? { userId: left.payer } : {}),
+            }
           : { tokens: NO_TOKENS, isByTime: true, ...(left.payer ? { userId: left.payer } : {}) }),
         costUsd: left.cost / 1e6,
         left: { model: left.model, fields: { payer: left.payer, work: left.work, ...(left.purse ? { purse: left.purse } : {}), priced: left.priced } },

@@ -306,6 +306,9 @@ export const RPC_CHANNELS = {
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_HOOK_MODEL: 'settings:getHookModel',
     SET_HOOK_MODEL: 'settings:setHookModel',
+    /** Suggestions while somebody types (SHW-7): the settings with the model that holds, and changes of them */
+    GET_CODE_COMPLETION: 'settings:getCodeCompletion',
+    SET_CODE_COMPLETION: 'settings:setCodeCompletion',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
@@ -1085,6 +1088,8 @@ export const RPC_CHANNELS = {
     SEARCH_TEXT: 'workbench:searchText',
     /** Search view: replace matches in files, or preview what would change */
     REPLACE_TEXT: 'workbench:replaceText',
+    /** SHW-7: what could come next at the cursor (see protocol/code-completion.ts) */
+    COMPLETE_CODE: 'workbench:completeCode',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {

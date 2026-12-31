@@ -83,6 +83,8 @@ describe('the registry', () => {
       ['cloud.web_editor', false, '2027-06-28'],
       // SHW-5: a page changed by hand, off until the owner turns it on
       ['cloud.page_edits', false, '2027-06-28'],
+      // SHW-7: suggestions in the code editor, off until the owner turns them on
+      ['cloud.code_completion', false, '2027-06-28'],
       // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.handoff', false, '2027-06-25'],
       ['cloud.push', false, '2027-06-28'],
@@ -1327,6 +1329,9 @@ describe('the registry', () => {
       'chatgpt:completeOAuth': 'cloud.signin',
       'chatgpt:completeOAuthFromUrl': 'cloud.signin',
       'copilot:startOAuth': 'cloud.signin',
+      'settings:getCodeCompletion': 'cloud.code_completion',
+      'settings:setCodeCompletion': 'cloud.code_completion',
+      'workbench:completeCode': 'cloud.code_completion',
     })
   })
 

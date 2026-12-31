@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1054 channels.
+1057 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 823 | 0 |
+| Served by runner | 826 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 166 | |
@@ -498,7 +498,7 @@ Works in the cloud:
 
 ### settings
 
-34 channels: 32 work, 2 not offered.
+36 channels: 34 work, 2 not offered.
 
 Works in the cloud:
 
@@ -522,6 +522,8 @@ Works in the cloud:
 | `settings:setSubagentModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getHookModel` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setHookModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `settings:getCodeCompletion` | Served by runner | viewer and up | Suggestions while somebody types (`cloud.code_completion`): the settings, the model that is asked and what the caller used today. |
+| `settings:setCodeCompletion` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace (`cloud.code_completion`). |
 | `settings:getIntentDetection` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setIntentDetection` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getDelegationAutoApprovals` | Served by runner | viewer and up | As on the desktop. |
@@ -1463,7 +1465,7 @@ Works in the cloud:
 
 ### workbench
 
-11 channels: 11 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1480,6 +1482,7 @@ Works in the cloud:
 | `workbench:listFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:searchText` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:replaceText` | Served by runner | editor and up, with `cowork.files.change` | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:completeCode` | Served by runner | editor and up, with `cowork.files.change` and `cowork.threads.start` | Asks a small model of the workspace's AI connection what could come next at the cursor (`cloud.code_completion`); it writes nothing. A hidden file is never sent, and the use counts for the caller. Only paths inside the workspace's folders (runner override). |
 
 ### sourceControl
 

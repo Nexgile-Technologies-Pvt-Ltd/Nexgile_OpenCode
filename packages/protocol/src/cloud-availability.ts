@@ -394,6 +394,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'settings:setSubagentModel': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'settings:getHookModel': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'settings:setHookModel': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace.' },
+  'settings:getCodeCompletion': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Suggestions while somebody types (`cloud.code_completion`): the settings, the model that is asked and what the caller used today.' },
+  'settings:setCodeCompletion': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace (`cloud.code_completion`).' },
   'settings:getIntentDetection': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'settings:setIntentDetection': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'settings:getDelegationAutoApprovals': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -915,6 +917,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'workbench:listFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:searchText': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:replaceText': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.files.change'], kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
+  'workbench:completeCode': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.files.change', 'cowork.threads.start'], kind: 'invoke', note: 'Asks a small model of the workspace\'s AI connection what could come next at the cursor (`cloud.code_completion`); it writes nothing. A hidden file is never sent, and the use counts for the caller. Only paths inside the workspace\'s folders (runner override).' },
 
   // sourceControl (15): Source control in the workspace's checkouts (credentials from RUN-03).
   'sourceControl:status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

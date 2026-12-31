@@ -3495,7 +3495,7 @@
                   "type": "object",
                   "properties": {
                     "budgets": {
-                      "maxItems": 66,
+                      "maxItems": 72,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -3552,6 +3552,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -3714,7 +3715,7 @@
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "byWork": {
-                          "maxItems": 10,
+                          "maxItems": 11,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -3731,6 +3732,7 @@
                                   "specs",
                                   "studio",
                                   "transcription",
+                                  "typing",
                                   "other"
                                 ]
                               },
@@ -3799,6 +3801,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -4172,6 +4175,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -4453,6 +4457,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -4651,7 +4656,7 @@
                   "type": "object",
                   "properties": {
                     "budgets": {
-                      "maxItems": 110,
+                      "maxItems": 120,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -4702,6 +4707,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -4770,7 +4776,7 @@
                           "minimum": 0
                         },
                         "byWork": {
-                          "maxItems": 10,
+                          "maxItems": 11,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -4787,6 +4793,7 @@
                                   "specs",
                                   "studio",
                                   "transcription",
+                                  "typing",
                                   "other"
                                 ]
                               },
@@ -4817,7 +4824,7 @@
                           "minimum": 0
                         },
                         "byWork": {
-                          "maxItems": 10,
+                          "maxItems": 11,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -4834,6 +4841,7 @@
                                   "specs",
                                   "studio",
                                   "transcription",
+                                  "typing",
                                   "other"
                                 ]
                               },
@@ -4938,7 +4946,7 @@
                   "type": "object",
                   "properties": {
                     "budgets": {
-                      "maxItems": 132,
+                      "maxItems": 144,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -4990,6 +4998,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -5165,6 +5174,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -5421,7 +5431,7 @@
                       "minimum": 0
                     },
                     "works": {
-                      "maxItems": 10,
+                      "maxItems": 11,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -5435,6 +5445,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "typing",
                           "other"
                         ]
                       }
@@ -5585,6 +5596,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -5914,7 +5926,7 @@
                       }
                     },
                     "works": {
-                      "maxItems": 10,
+                      "maxItems": 11,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -5931,6 +5943,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -6206,6 +6219,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -6829,6 +6843,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "typing",
                               "other"
                             ]
                           },
@@ -7270,7 +7285,7 @@
                             "type": "boolean"
                           },
                           "each": {
-                            "maxItems": 11,
+                            "maxItems": 12,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -7288,6 +7303,7 @@
                                     "specs",
                                     "studio",
                                     "transcription",
+                                    "typing",
                                     "other"
                                   ]
                                 },
@@ -339919,6 +339935,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "typing",
                           "other"
                         ]
                       },
@@ -340173,6 +340190,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "typing",
                           "other"
                         ]
                       },
@@ -340495,6 +340513,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "typing",
                           "other"
                         ]
                       },
@@ -340747,6 +340766,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "typing",
                           "other"
                         ]
                       },
@@ -362358,6 +362378,7 @@
                   "specs",
                   "studio",
                   "transcription",
+                  "typing",
                   "other"
                 ]
               },
@@ -362466,6 +362487,7 @@
                   "specs",
                   "studio",
                   "transcription",
+                  "typing",
                   "other"
                 ]
               },

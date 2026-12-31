@@ -1412,6 +1412,7 @@ async function queryLlm(
       sessionManager: PiSessionManager.inMemory(),
       settingsManager: ephemeralSettings,
       model: piModel,
+      ...(request.thinking === 'off' ? { thinkingLevel: 'off' as const } : {}),
       resourceLoader: await createCraftResourceLoader({
         cwd: resolvedCwd(),
         agentDir: ephemeralAgentDir,

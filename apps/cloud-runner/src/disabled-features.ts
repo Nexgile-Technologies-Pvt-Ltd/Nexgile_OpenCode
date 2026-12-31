@@ -18,6 +18,8 @@ import { logEvent } from './log.ts'
 export const TASKS_START_FEATURE = 'cloud.tasks.start'
 /** Changes by hand on a page of the Browser panel (SHW-5). */
 export const PAGE_EDITS_FEATURE = 'cloud.page_edits'
+/** Suggestions while somebody types in the code editor (SHW-7). */
+export const CODE_COMPLETION_FEATURE = 'cloud.code_completion'
 
 let disabled: ReadonlySet<string> = new Set()
 const listeners = new Set<(disabled: ReadonlySet<string>) => void>()

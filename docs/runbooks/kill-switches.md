@@ -3570,6 +3570,19 @@ Not a kill switch but one that is off until the owner opens it (MCH-6, [database
 - **What keeps working**: everything else in the workspace, Docker with databases of its own too.
 - **Back on**: `bun run admin flags set cloud.side_services --enabled true …`. What was chosen is on again with its data, and starts with the next connection.
 
+### cloud.code_completion
+
+Off by default until the owner turns it on (`set cloud.code_completion --enabled true`, or `--allow-org <slug>` for some organisations). The guide:
+[Suggestions while somebody types](../cloud/code-completion.md).
+
+- **When**: the suggestions cost more than they help, the provider's limit is reached by them, or something goes to a model that should not.
+- **Command and back on**: `set cloud.code_completion --enabled false`, or `set cloud.code_completion --deny-org <slug>` for one organisation, then
+  `set cloud.code_completion --enabled true`. It counts at the next flag read (10 seconds) on platform-api, on the runners at their next heartbeat, and in an
+  open page within a minute.
+- **What people see**: no grey text after the cursor, no line about it above and below the code, and no section under **Settings, AI**. The channels answer
+  `FEATURE_DISABLED`.
+- **What keeps working**: the code editor with everything else. What was taken stays in the file, and the settings are there when it is back on.
+
 ### cloud.handoff
 
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of

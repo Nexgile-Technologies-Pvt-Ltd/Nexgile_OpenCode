@@ -441,6 +441,7 @@
     "./output-logs": "./src/output-logs/index.ts",
     "./keybindings": "./src/keybindings/index.ts",
     "./keybindings/storage": "./src/keybindings/storage.ts",
+    "./code-completion": "./src/code-completion/index.ts",
     "./editor-settings": "./src/editor-settings/index.ts",
     "./editor-settings/storage": "./src/editor-settings/storage.ts",
     "./vscode-import": "./src/vscode-import/index.ts",

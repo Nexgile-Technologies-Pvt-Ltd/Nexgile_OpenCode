@@ -1360,6 +1360,8 @@ export interface ElectronAPI {
   onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
   /** Search view: find text in a folder's files; a newer call from this window cancels the running one */
   workbenchSearchText(query: import('@nexgile/shared/protocol').WorkbenchSearchQuery): Promise<import('@nexgile/shared/protocol').WorkbenchSearchResult>
+  /** What could come next at the cursor (SHW-7); a newer question of this window ends the one before */
+  workbenchCompleteCode(request: import('@nexgile/shared/protocol').CodeCompletionRequest): Promise<import('@nexgile/shared/protocol').CodeCompletionAnswer>
   /** Search view: replace matches (or preview with `dryRun`); files with unsaved edits go in `skipPaths` */
   workbenchReplaceText(request: import('@nexgile/shared/protocol').WorkbenchReplaceRequest): Promise<import('@nexgile/shared/protocol').WorkbenchReplaceResult>
 
@@ -1832,6 +1834,9 @@ export interface ElectronAPI {
   /** Model of prompt and verifier hooks (MSH-13). */
   getHookModel(): Promise<'fast' | 'session'>
   setHookModel(model: 'fast' | 'session' | null): Promise<void>
+  /** Suggestions while somebody types (SHW-7) */
+  getCodeCompletion(): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
+  setCodeCompletion(changes: Partial<import('@nexgile/shared/protocol').CodeCompletionSettings>): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
   /** Smart intent detection: a message read as a question is answered without changes (default on). */
   getIntentDetection(): Promise<boolean>
   setIntentDetection(enabled: boolean): Promise<void>

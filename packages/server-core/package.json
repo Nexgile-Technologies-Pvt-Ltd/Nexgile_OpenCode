@@ -24,6 +24,8 @@
     "./services/coding-repos/large-files": "./src/services/coding-repos/large-files.ts",
     "./services/code-index": "./src/services/code-index/index.ts",
     "./services/code-graph": "./src/services/code-graph/index.ts",
+    "./services/code-completion": "./src/services/code-completion/index.ts",
+    "./services/code-completion/agent-name": "./src/services/code-completion/agent-name.ts",
     "./services/code-history": "./src/services/code-history/index.ts",
     "./github-host-hooks": "./src/github-host-hooks.ts",
     "./handlers/rpc": "./src/handlers/rpc/index.ts",
