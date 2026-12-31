@@ -185,11 +185,12 @@ async function plan({ w, budgetLeft }: StepsOf): Promise<void> {
 /** Its files are being counted, or a run with a tree reads the product. */
 const isPlanned = (run: RecoveryRun): boolean => run.state === 'planning' || run.state === 'reading'
 
-/** Has a paused run go on, with what this program may still spend when it had no money left. */
+/** Has a paused run go on, with what this program may still spend: what was at work when it paused was paid too, so its own limit may be reached. */
 async function goOnWith(w: World, leftUsd: number): Promise<void> {
   const run = await runOf(w)
   const params = { orgId: w.orgId, projectId: projectOf(w), runId: run.id }
-  if (run.pause === 'budget') await w.api.call('specs.recovery.setBudget', { params, body: { budgetUsd: cents(leftUsd + run.spentUsd) } })
+  const budgetUsd = cents(leftUsd + run.spentUsd)
+  if (run.pause === 'budget' || (run.budgetUsd !== null && run.budgetUsd < budgetUsd)) await w.api.call('specs.recovery.setBudget', { params, body: { budgetUsd } })
   if ((await runOf(w)).state === 'paused') await w.api.call('specs.recovery.continue', { params })
 }
 

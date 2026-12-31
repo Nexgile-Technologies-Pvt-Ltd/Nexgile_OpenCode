@@ -246,6 +246,8 @@ export class MadeUpPlatform {
     'specs.recovery.get': () => this.recoveryRun(),
     'specs.recovery.start': () => this.startRun(),
     'specs.recovery.continue': () => {
+      const { spentUsd, budgetUsd } = this.recoveryRun()
+      if (spentUsd >= budgetUsd) throw refused(409, 'recovery_budget_spent', 'The run has spent its budget.')
       if (!this.tree || this.run!.started) return this.startRun()
       this.run!.state = 'reading'
       return this.recoveryRun()
@@ -365,7 +367,7 @@ export class MadeUpPlatform {
     }
     const left = r.started || !this.tree ? this.areas.length - this.areasDone : 0
     return {
-      id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
+      id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), budgetUsd: r.budgetUsd, spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
       areas: { waiting: left, running: 0, done: this.areasDone, failed: 0, left_out: 0 }, allowed: r.state === 'running' ? ['pause', 'stop'] : ['start'],
       ...(this.hasDepth() ? { withSources: true as const } : {}),
       ...(this.tree && r.state !== 'reading' && !(r.state === 'paused' && !r.started) ? { treeVersion: 3 } : {}),

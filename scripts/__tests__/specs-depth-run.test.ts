@@ -405,7 +405,7 @@ describe('existing', () => {
     expect(count('specs.recovery.pause')).toBe(1)
     expect(first.run.parts.existing).toMatchObject({ state: 'stopped', next: 'write' })
     const second = await run(['existing'], { budgetUsd: 5, from: { part: 'existing', step: 'write' } })
-    expect([count('specs.recovery.create'), count('specs.recovery.continue')]).toEqual([1, 1])
+    expect([count('specs.recovery.create'), count('specs.recovery.setBudget'), count('specs.recovery.continue')]).toEqual([1, 1, 1])
     expect(second.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
   })
 })
