@@ -45,6 +45,8 @@ export interface MondayOptions {
   diskMb?: number
   /** So many seconds a model may take a question and say nothing before it is asked again. Without it 30. */
   modelWithin?: number
+  /** The largest file that comes in, in bytes. */
+  largestFile?: number
   more?: Partial<InstallationOptions>
   /** The Monday begins on this version, with the parts that it knows. */
   last?: LastVersion | undefined
@@ -82,7 +84,7 @@ export class Monday {
   }
 
   private async begin(): Promise<void> {
-    const { programs = 2, diskMb, modelWithin, parts = 20_000, keepBase = false, boxes, company, postgres, more, last, log = () => {} } = this.options
+    const { programs = 2, diskMb, modelWithin, largestFile, parts = 20_000, keepBase = false, boxes, company, postgres, more, last, log = () => {} } = this.options
     const keep = <T extends { close(): Promise<unknown> }>(one: T): T => {
       this.after.unshift(() => one.close())
       return one
@@ -105,7 +107,7 @@ export class Monday {
         files: mondayFiles(),
         event: ORDER_EVENT,
         startsAgain: 60,
-        settings: (text, { grpcPort }) => mondaySettings({ objects: this.objects, boxes: http(this.doors.boxes), studio: http(this.doors.studio), index: this.base, grpcPort, ...(this.parts && { parts: this.parts }), ...(modelWithin && { modelWithin }) })(text),
+        settings: (text, { grpcPort }) => mondaySettings({ objects: this.objects, boxes: http(this.doors.boxes), studio: http(this.doors.studio), index: this.base, grpcPort, ...(this.parts && { parts: this.parts }), ...(largestFile && { largestFile }), ...(modelWithin && { modelWithin }) })(text),
         ...(last && { from: last }),
         env: { LOAD_BOXES: boxes.key, LOAD_S3_ID: OBJECTS_KEY.accessKeyId, LOAD_S3_KEY: OBJECTS_KEY.secretAccessKey, LOAD_INDEX: this.base.password },
         allows: async (installation) => {

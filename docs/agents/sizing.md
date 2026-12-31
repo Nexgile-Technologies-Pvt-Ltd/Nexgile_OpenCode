@@ -143,6 +143,8 @@ A Monday morning of a whole company, with every part of the area on: people look
 
 **On the way there, everything broke.** With 400 people we took away, in two hours and one after the other: a program of the Runtime, the database (which changed over to its standby), the object store, the index of the handbook, the service of the boxes, the model and the line to Studio, each twice, and the last ones two at a time. One program stood still, one clock was five minutes wrong, and an operator stopped the area. (The full disk of the database was tried in a smaller run of the same kind.) The Runtime was updated from the version before, went back, and was updated again. 102,000 runs were given. **None was lost, none was done twice**, and after each break all was as before in at most 110 seconds, most of the time within 40. At the end the database went back to a copy that was 44 minutes old, and the [list of what was done outside](restore.md) since then was whole.
 
+The large files of that run had 50 MB each. **[Files of 100 MB](files.md#how-large-files-can-be)** were tried in a short run with 100 people, two at a time, while the object store was away, a program lost its power and the database changed over: each came back byte for byte, one program used at most 615 MiB, and 95 of 100 pages were there within 0.1 s.
+
 ## What takes the time
 
 - **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.

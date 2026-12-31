@@ -1,6 +1,6 @@
 # All 63 lines, looked at in the running product
 
-The plan [#2112](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2112) counted 63 things that large companies ask of a platform for agents and that Studio, its Runtime and its Console did not have, or had in part. This page says of each where it is now. Each line is done once in the running application, with every part on, at the end of the plan (END-5, [#2215](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2215)). Until then it says "to look at".
+The plan [#2112](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2112) counted 63 things that large companies ask of a platform for agents and that Studio, its Runtime and its Console did not have, or had in part. This page says of each where it is now. Each line is done once in the running application, with every part on, at the end of the plan (END-5, [#2215](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2215)). Until then it says "to look at". What is off and why, and what only the owner can do, stands on [a page of its own](../what-is-there.md).
 
 **complete 59, something is missing 0, needs the owner 2, to look at 2**
 

@@ -107,7 +107,7 @@ database and undoes it, such as filling its disk (`AGENTS_LOAD_TROUBLE='<command
 
 **A8 is the Monday of a large company** ([END-4](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2214)). Every part of the area is on, and Studio is joined.
 At scale 1, 2,000 people have the Console open, 300 of them talk with an agent that looks into a handbook of a million parts,
-50 orders come in a second, 40 files of 50 MB come in at the same moment, every ten minutes, 20 programs run in boxes, and judges look at the work.
+50 orders come in a second, 40 files of 50 MB come in at the same moment, every ten minutes (five times in a run of less than 50 minutes), 20 programs run in boxes, and judges look at the work.
 The day begins with 5,000 approvals that wait for a person, and still wait at its end, and with a conversation of 500 messages, which goes on.
 Programs of customers ask for refunds all day, one in each language, with the library as the [dry run of a release](../../docs/agents/publish-libraries.md) packs it,
 and one over [gRPC](../../docs/agents/grpc.md) ([agents/customers.ts](agents/customers.ts)). They have one address, behind which a load balancer leaves out a program that does not answer.
@@ -134,6 +134,7 @@ of the box and of the last version are built when they are not there. `AGENTS_LO
 | `AGENTS_LOAD_BREAKS` | other breaks: `none`, or some of `program`, `stands-still`, `changeover`, `database`, `objects`, `index`, `boxes`, `model`, `model-silent`, `studio`, `stopped` and `clock`, two at once with a plus sign, as `program,changeover+model`. Also `update`, `back` and `new-parts`, in this order; without them it runs on the new version from the start |
 | `AGENTS_LOAD_BACK_MINUTES` | how many minutes before the end the copy is made (30, and a quarter of a shorter run). `0`: the database does not go back |
 | `AGENTS_LOAD_PARTS` | how many parts the handbook has (a million at scale 1). A million take about four minutes to write on a machine with nothing else to do |
+| `AGENTS_LOAD_FILE_MB` | how large each file is (50, which every area takes; up to 100, which the settings of the area then allow). Over 50 only without an update: the last version does not know the setting |
 | `AGENTS_LOAD_WAITING` | how many approvals wait all day (5,000 at scale 1) |
 | `AGENTS_LOAD_LIBRARIES` | the languages of the customers' programs: some of `typescript`, `python`, `java` and `csharp`, and `grpc` for the one without a library, or `none`. Without a word, all for which the machine has the tools: Node with npm, Python with uv, a JDK with Maven, .NET |
 | `AGENTS_LOAD_KEEP_BASE` | `1`: the container of the handbook stays for the next run. Take it away with `docker rm -f -v agents-handbook-<parts>`. Not for two runs at the same time |

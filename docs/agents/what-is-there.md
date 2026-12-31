@@ -2,7 +2,7 @@
 
 One page for whoever decides about the product, and for a customer who wants to know where it stands before the first day. It says what people can do today, what is switched off and why, how each thing was tried, and what only the owner of the product can do. It stands as of 31 December 2026.
 
-**In short:** everything of the [plan "Studio, every feature in full"](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2112) is built and tested. Each of its [63 lines](plans/63-gaps.md) is done by hand in the running product, and the table there says how it stands. All of it is **off** until somebody turns it on. Of the systems of other companies, only the models of one vendor were tried with a real account so far.
+**In short:** everything of the [plan "Studio, every feature in full"](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2112) is built and tested. Each of its [63 lines](plans/63-gaps.md) is done by hand in the running product, and the table there says how it stands. All of it is **off** until somebody turns it on, and the plan has released and deployed nothing. Of the systems of other companies, only the models of one vendor were tried with a real account so far.
 
 ## What people can do
 
@@ -61,6 +61,13 @@ In the order in which it helps most. The steps of each stand in [the issue for t
 | 7 | A place, a price, a contract and somebody on call for [Runtimes that we run](hosted-runtime-operators.md#before-you-begin) | Customers without machines of their own | Weeks |
 | 8 | A lawyer or an auditor who reads the sets for laws and standards | We may say who has read them. The sets say themselves that they are no legal advice | Weeks |
 | 9 | Add the workflow [Every part on](../ci.md) | Each push is tested with all parts on, too | Minutes |
+| 10 | Bring `main` to staging, look at it there, and say when it goes to customers. It brings changes of the database with it: try them with a copy first ([deploying](../cloud/fly.md#deploying), [updates](install.md#updates) of a customer's Runtime) | Everything on this page, for real people | Half a day |
+| 11 | More machines at GitHub for the tests, or fewer pushes at once. On 31 December a run waited for six hours, and most were cancelled by the next push | Within the hour it is known whether `main` is good | Minutes, and a price |
+
+## What nobody has checked
+
+- **2,000 and 20,000 people at once.** The [numbers for them](sizing.md#for-100-2000-and-20000-people) are computed from runs with 100 and 400 people, on one machine.
+- **People who have never seen it.** The guides were followed word for word by developers who had not built the part, and not by customers.
 
 ## What it does not do
 
