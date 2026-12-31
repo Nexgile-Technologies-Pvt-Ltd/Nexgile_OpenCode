@@ -118,6 +118,11 @@ describe('who may do what', () => {
       expect([a.status, a.body.error.code, a.body.error.message]).toEqual([b.status, b.body.error.code, b.body.error.message])
       expect(a.status).toBe(404)
     }
+    // a repository that is named in the body is refused in the same way, not answered with "none"
+    for (const repositoryId of [alpha, nobody]) {
+      const refused = await call(B.owner, 'POST', 'missed', { repositoryId }, own)
+      expect([refused.status, refused.body.error.code]).toEqual([404, 'not_found'])
+    }
     // a guest of A: what is made for guests, and nothing else
     await world.w.t.admin`insert into org_guests (id, org_id, user_id, email_domain, invited_by, created_at) values (${Bun.randomUUIDv7()}, ${world.A}, ${B.viewer.userId}, 'globex.test', ${people().owner.userId}, now())`
     const guest = await asked(B.viewer)
