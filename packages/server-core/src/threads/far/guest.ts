@@ -238,7 +238,8 @@ export class ThreadGuest {
     const answer = this.paths.toHere(given)
     const { workspaceId, projectId } = this.state.now
     this.home = answer.home
-    // What the last run wrote and could not tell any more is told from the disk
+    // What the last run wrote and could not tell any more is told from the disk. A chat that is not read yet is left out of what is told
+    await this.host.chats.waitForSessionsLoaded()
     for (const id of this.host.chats.sessionIdsOf(this.workspaceId)) await this.host.chats.getSession(id)
     if (answer.now) await this.takeNow(answer.now)
     await this.host.runner().schedule(workspaceId, projectId)
