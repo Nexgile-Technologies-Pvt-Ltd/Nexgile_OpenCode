@@ -63,7 +63,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 
 ### Ways in from outside
 
-Each of these ways is off until somebody switches it on, and behind each hold the same rights, limits and approvals. [The table of all ways in](../security/agents-threat-model.md#the-ways-in) says who is known there by what.
+Each of these ways is off until somebody switches it on, and behind each hold the same rights, limits and approvals. [The table of all ways in](../security/agents-threat-model.md#the-ways-in) says who is known there by what. [255 tries](../security/agent-tries.md) to get around them, over twelve of these ways, stand there with what happened.
 
 | What can still happen | What you can do |
 | --- | --- |
