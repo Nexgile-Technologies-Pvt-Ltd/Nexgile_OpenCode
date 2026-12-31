@@ -19,6 +19,10 @@ export function lookText({ t, language }: Pick<Texts, 't' | 'language'>, health:
   return nextAt === null ? t('memoryRepair.look.nightly') : t('memoryRepair.look.first', { at: moment(nextAt) })
 }
 
+/** Entries that the look has left to the next one. Null: there are none, or somebody is about to look at them. */
+export const notReadText = ({ t }: Pick<Texts, 't'>, health: Health, now: number): string | null =>
+  health.notRead === 0 || health.lookedAt === null || health.rules === null || health.isLooking || isAtIt(health, now) ? null : t('memoryRepair.notRead', { count: health.notRead })
+
 /** Why nobody has said yet of some pairs whether they say the same. Null: every pair is looked at. */
 export function undecidedText({ t }: Pick<Texts, 't'>, { undecided, why, rules, isLooking }: Health): string | null {
   if (undecided === 0 || rules === null) return null

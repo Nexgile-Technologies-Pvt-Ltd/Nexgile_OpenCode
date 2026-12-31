@@ -10233,6 +10233,8 @@
   "memoryRepair.no_source.deleteAll": "Jeden Eintrag löschen, den niemand aktuell hält?",
   "memoryRepair.no_source.more": "Der Agent, der sie geschrieben hat, ist in keinem Release mehr, oder der Zugriffsschlüssel des Programms ist beendet. Niemand bringt sie also auf den neuesten Stand.",
   "memoryRepair.none": "Es ist nichts zu reparieren.",
+  "memoryRepair.notRead_one": "{{count}} Eintrag wurde noch nicht verglichen, weil das Modell, das Bedeutungen vergleicht, ihn noch nicht gelesen hat. Das nächste Durchsehen macht mit ihm weiter.",
+  "memoryRepair.notRead_other": "{{count}} Einträge wurden noch nicht verglichen, weil das Modell, das Bedeutungen vergleicht, sie noch nicht gelesen hat. Das nächste Durchsehen macht mit ihnen weiter.",
   "memoryRepair.nothing": "Von dieser Art ist nichts zu reparieren.",
   "memoryRepair.old": "Alt, nie gelesen",
   "memoryRepair.old.deleteAll": "Jeden alten Eintrag löschen, den kein Agent gelesen hat?",

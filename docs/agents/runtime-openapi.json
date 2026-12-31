@@ -140621,6 +140621,9 @@
                     "undecided": {
                       "type": "number"
                     },
+                    "notRead": {
+                      "type": "number"
+                    },
                     "lookedAt": {
                       "anyOf": [
                         {
@@ -140713,6 +140716,7 @@
                   "required": [
                     "open",
                     "undecided",
+                    "notRead",
                     "lookedAt",
                     "why",
                     "isLooking",

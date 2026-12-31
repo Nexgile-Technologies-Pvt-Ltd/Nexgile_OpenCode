@@ -813,6 +813,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listPairsToAsk: { call: (tx) => store.listPairsToAsk(tx, { look: 5, most: 10, now: at }), answer: [] },
   answerPairs: { call: (tx) => store.answerPairs(tx, 5, [{ id: FOUND_PAIR, what: 'against' }], at), answer: undefined },
   countPairsToAsk: { call: (tx) => store.countPairsToAsk(tx, at), answer: 0 },
+  countNotRead: { call: (tx) => store.countNotRead(tx, 'another-model', at), answer: 0 },
   putMemorySingles: { call: (tx) => store.putMemorySingles(tx, 5, { what: 'left', memories: [READ.memory] }, at), answer: undefined },
   dropMemoryFindings: { call: (tx) => store.dropMemoryFindings(tx, 5, ['old', 'no_source', 'left'], at), answer: undefined },
   hasHiddenOwners: { call: (tx) => store.hasHiddenOwners(tx), answer: false },

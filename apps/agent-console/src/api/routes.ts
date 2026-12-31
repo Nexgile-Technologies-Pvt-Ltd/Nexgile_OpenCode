@@ -17465,6 +17465,7 @@ export interface ApiRoutes {
         left: number
       }
       undecided: number
+      notRead: number
       lookedAt: string | null
       why: "no_money" | "no_price" | "no_model" | "away" | null
       isLooking: boolean

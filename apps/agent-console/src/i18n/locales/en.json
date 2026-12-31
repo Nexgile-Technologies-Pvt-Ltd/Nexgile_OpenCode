@@ -10233,6 +10233,8 @@
   "memoryRepair.no_source.deleteAll": "Delete every entry that nobody keeps up to date?",
   "memoryRepair.no_source.more": "The agent that wrote them is in no release any more, or the access key of the program has ended. So nobody brings them up to date.",
   "memoryRepair.none": "Nothing has to be repaired.",
+  "memoryRepair.notRead_one": "{{count}} entry was not compared yet, because the model that compares meanings has not read it so far. The next look goes on with it.",
+  "memoryRepair.notRead_other": "{{count}} entries were not compared yet, because the model that compares meanings has not read them so far. The next look goes on with them.",
   "memoryRepair.nothing": "Nothing of this kind has to be repaired.",
   "memoryRepair.old": "Old, never read",
   "memoryRepair.old.deleteAll": "Delete every old entry that no agent has read?",

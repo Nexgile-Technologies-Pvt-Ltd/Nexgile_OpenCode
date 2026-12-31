@@ -41,9 +41,9 @@ export function createMemoryHealth({ settings, areaSettings, store, clock, conte
   const roleOf = (area: string): string | null => [DRAFT_ROLE, 'main'].find((role) => Object.hasOwn(areaSettings.of(area, 'models'), role)) ?? null
   const drafts = new Drafts({ store, clock, models, labelsOf, roleOf, allowed: search.forModel })
   const isStopped = async (area: string): Promise<boolean> => !hasFeature(settings, area, 'memory') || (await stops.covering({ areaId: area })) !== null
+  const modelOf = (area: string) => search.models.of(area)?.model ?? null
   const health = new MemoryHealth({
-    store, clock, content, keys: settings.encryptionKeys, rulesOf, areas, healthOf, timeZoneOf, drafts, isStopped, log,
-    modelOf: (area) => search.models.of(area)?.model ?? null,
+    store, clock, content, keys: settings.encryptionKeys, rulesOf, areas, healthOf, timeZoneOf, drafts, isStopped, log, modelOf,
     async agentsOf(area) {
       const { packages, isWhole } = await releases.everyInUse(area)
       return isWhole ? packages.flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))) : null
@@ -54,7 +54,7 @@ export function createMemoryHealth({ settings, areaSettings, store, clock, conte
   let working: Promise<unknown> = Promise.resolve()
   let forget = (): void => {}
   return {
-    repairs: new MemoryRepairs({ store, clock, rulesOf, healthOf, timeZoneOf, isStopped, ring: (area) => health.ring(area) }),
+    repairs: new MemoryRepairs({ store, clock, rulesOf, healthOf, timeZoneOf, modelOf, isStopped, ring: (area) => health.ring(area) }),
     kinds: new KindDesk({ store, clock, rulesOf, drafts, isStopped, ring: (area) => sorter.ring(area) }),
     part: {
       name: 'memory-health',
