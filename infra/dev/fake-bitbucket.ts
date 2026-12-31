@@ -214,13 +214,14 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
       },
     },
     commit: {
-      takes: '{ workspace, name, files: { <path>: <text> | null }, branch?, from?, message? }: one commit on a branch, which is made when it is not there (from `from` or the main branch); null removes a file',
+      takes: '{ workspace, name, files: { <path>: <text> | null }, branch?, from?, message?, also?: [<branch>] }: one commit on a branch, which is made when it is not there (from `from` or the main branch); null removes a file; `also` are new branches at this commit',
       run(i) {
         const repository = repositoryOf(i)
         const branch = (i.branch ?? repository.mainBranch ?? 'main') as string
         const before = repository.git.head(branch)
         const commit = repository.write(branch, need(i.files, 'files'), { message: i.message, from: i.from })
-        tell(repository, 'repo:push', { changes: [{ name: branch, before, after: commit }] })
+        for (const name of i.also ?? []) if (!commit || !repository.git.setRef(`refs/heads/${name}`, commit, null)) throw new BadCommand(`the branch ${name} cannot be made`)
+        tell(repository, 'repo:push', { changes: [{ name: branch, before, after: commit }, ...(i.also ?? []).map((name: string) => ({ name, before: null, after: commit }))] })
         for (const pr of repository.pullRequests) if (pr.source === branch && pr.state === 'OPEN') tell(repository, 'pullrequest:updated', { pullRequest: pr.id })
         return { commit }
       },

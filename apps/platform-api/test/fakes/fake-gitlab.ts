@@ -278,7 +278,7 @@ export interface FakeGitLab {
   /** RUN-19: one merge request (throws when there is none). */
   mergeRequest(projectId: number, iid: number): FakeGitLabMergeRequest
   /** RUN-19: opens a merge request as a person would (not through the API). */
-  openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number; labels?: string[] }): FakeGitLabMergeRequest
+  openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number; labels?: string[]; reviewers?: string[] }): FakeGitLabMergeRequest
   /** DBR-3.2: a new issue; its number. */
   addIssue(projectId: number, o: { title: string; description?: string; author?: string; confidential?: boolean }): number
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
@@ -1702,6 +1702,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const mr = open(p, { source: o.source, target: o.target ?? p.defaultBranch ?? 'main', title: o.title, description: o.description ?? '', draft: o.draft ?? false, author: o.author ?? 'a-person' })
       if (o.sourceProjectId !== undefined) mr.sourceProjectId = o.sourceProjectId
       mr.labels = [...(o.labels ?? [])]
+      for (const who of o.reviewers ?? []) mr.reviewers.set(who, 'unreviewed')
       return mr
     },
     addIssue(projectId, o) {

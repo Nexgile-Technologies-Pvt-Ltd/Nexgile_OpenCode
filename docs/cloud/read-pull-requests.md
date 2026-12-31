@@ -8,7 +8,7 @@ The switch is `cloud.pull_request_page`, off by default ([kill-switches.md](../r
 
 ## The list
 
-Every open pull request of the connected repositories, with its repository, who opened it, its checks, its review and its size.
+It stands under **Cowork**, **Pull requests**. It holds every open pull request of the connected repositories, with its repository, who opened it, its checks, its review and its size.
 
 | View | What it shows |
 | --- | --- |
@@ -30,7 +30,9 @@ and why. It holds up to 500 open ones of a repository, those that changed last, 
 
 ## The page
 
-The page of a pull request shows its text, who opened it and who was asked to look, the checks, how many approvals are missing where the Git host says
+It stands at `/o/<organisation>/agents/pull-requests/<repository>/<number>` in the web app. The desktop app does not have it.
+
+It shows the text of the pull request, who opened it and who was asked to look, the checks, how many approvals are missing where the Git host says
 so, its commits, and the changed files.
 
 **The files stand in groups**, without a question to a model: what defines data first, then the code by its folders, what uses something behind what it
@@ -43,6 +45,20 @@ another one are unread again. A line that only slid down because of a change abo
 
 **A new commit** while somebody reads does not move the page under them: everything on it belongs to the commit that they opened, and the service
 answers `409` with `head_moved` to whoever asks for more of the older one.
+
+**How it is read:**
+
+- The groups stand at the left (on a phone above the files, folded), with how much is read. **All files** puts them in the order of their paths instead.
+- The lines stand **side by side** or in **one column**; the browser keeps the choice. A window that is narrower than 48 rem always has one column.
+- Files that need no reading, that are read, or that have more than 1,500 changed lines are folded. The lines of a file are asked for when it comes near.
+- **Find in the changes** finds words in all differences and in the names of files, also in those that are not on the screen.
+- A picture is shown as it was and as it is, beside each other. A program or another file without lines says so, with its link to the Git host.
+- **Keys**, while the focus is in a file: `J` the next file, `K` the one before, `R` read or unread. Elsewhere they do nothing, so that no letter
+  that somebody types is taken as an order.
+- The address keeps the file and the lines (`#src%2Ftotal.ts:42-43`): it can be sent to somebody, and Back leads to the place before.
+- What the [automatic review](automatic-review.md) found stands at its lines.
+- The text of a pull request comes from outside: HTML in it is shown as letters, a picture in it is a link, and a link whose words name another
+  address than its own says where it goes.
 
 ### The explanation
 

@@ -64,6 +64,7 @@ export type ShellRouteName =
   | 'security'
   | 'searches'
   | 'wiki'
+  | 'pullRequests'
   | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
@@ -124,6 +125,7 @@ const CoworkPage = lazy(loadCowork)
 const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
+const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
@@ -251,6 +253,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)
   { name: 'wiki', pattern: '/o/:orgSlug/agents/wiki/*', page: WikiPage, signIn: true, area: 'agents', flag: 'cloud.repository_wiki', flagOffByDefault: true },
+  // PRQ-4: the open pull requests of the connected repositories, and a page to read one of them (docs/cloud/read-pull-requests.md)
+  { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettingsHome', pattern: '/o/:orgSlug/settings', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgSettingsRedirect }))), signIn: true, area: 'settings' },

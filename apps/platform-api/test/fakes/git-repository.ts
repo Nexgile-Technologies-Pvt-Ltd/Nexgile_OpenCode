@@ -5,7 +5,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
+import { branchSha, commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 
 export interface TreeEntry {
   path: string
@@ -65,7 +65,7 @@ export class FakeGitRepository {
   }
 
   head(branch: string): string | null {
-    return revParse(this.dir, `refs/heads/${branch}`)
+    return branchSha(this.dir, branch)
   }
 
   /** The commit of a commit id, a branch or a full ref; null when it is none. */

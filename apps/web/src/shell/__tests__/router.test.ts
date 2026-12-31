@@ -59,6 +59,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/agents/searches/00000000-0000-4000-8000-000000000001', 'searches', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/agents/wiki', 'wiki', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/agents/wiki/00000000-0000-4000-8000-000000000001/start-here', 'wiki', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001/start-here' }],
+  ['/o/acme/agents/pull-requests', 'pullRequests', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/pull-requests/00000000-0000-4000-8000-000000000001/214', 'pullRequests', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001/214' }],
   ['/o/acme/agents/security/00000000-0000-4000-8000-000000000001', 'security', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/agents/w/123', 'workspace', { orgSlug: 'acme', workspaceId: '123' }],
   ['/o/acme/agents/w/123/creation', 'workspaceCreation', { orgSlug: 'acme', workspaceId: '123' }],

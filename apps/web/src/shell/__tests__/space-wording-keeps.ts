@@ -925,4 +925,5 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.inbox.given.approved': 'team',
   'web.notifications.types.studio.given.decided.description': 'team',
   'web.notifications.types.studio.given.waits.description': 'otherSpace',
+  'web.pullRequests.reviewer.team': 'otherTeam',
 }

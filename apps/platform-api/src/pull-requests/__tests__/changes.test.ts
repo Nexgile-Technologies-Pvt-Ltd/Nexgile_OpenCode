@@ -47,6 +47,7 @@ describe('what needs no reading', () => {
     expect(quiet(file('src/large.ts', { patch: null, additions: null, deletions: null, without: 'too_large' }))).toBeNull()
     expect(quiet(file('src/b.ts', { status: 'renamed', previousPath: 'src/a.ts' }))).toBeNull()
     expect(quiet(file('vendor-lib', { came: ['Subproject commit 1234'], went: ['Subproject commit 5678'] }))).toBeNull()
+    expect(quiet(file('vendor/money', { status: 'added', came: ['Subproject commit 03fcd44d6c257b9020134dc70720a88a9748dbb3'], went: [] }))).toBeNull()
   })
 })
 

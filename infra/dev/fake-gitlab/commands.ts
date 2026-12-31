@@ -211,10 +211,10 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       },
     },
     merge_request: {
-      takes: '{ project, source?, target?, title?, description?, draft?, author?, labels? } opens one; { project, iid, title?, description?, draft?, labels?, close?, reopen? } changes one; the answer lists them all',
+      takes: '{ project, source?, target?, title?, description?, draft?, author?, labels?, reviewers?: [<user name>] } opens one; { project, iid, title?, description?, draft?, labels?, close?, reopen? } changes one; the answer lists them all',
       run(i) {
         const p = projectOf(i.project)
-        if (i.source) gitlab().openMergeRequest(p.id, { source: i.source, target: i.target, title: i.title ?? i.source, description: i.description, draft: i.draft, author: i.author, labels: i.labels })
+        if (i.source) gitlab().openMergeRequest(p.id, { source: i.source, target: i.target, title: i.title ?? i.source, description: i.description, draft: i.draft, author: i.author, labels: i.labels, reviewers: i.reviewers })
         else if (i.iid) {
           const mr = gitlab().mergeRequest(p.id, i.iid)
           for (const key of ['title', 'description', 'draft', 'labels'] as const) if (i[key] !== undefined) Object.assign(mr, { [key]: i[key] })
