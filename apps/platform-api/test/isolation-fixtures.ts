@@ -5146,6 +5146,36 @@ function codeFindingFixture(request: (ids: { findingId: string; repositoryId: st
   }
 }
 
+/** SCN-3: a fixture of a route of the other scanners: one of A with a project, an entry and a repair of a group, in a repository of A, with words that name it. */
+function findingSourceFixture(request: (ids: { sourceId: string; projectId: string; batchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: boolean } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const [sourceId, projectId, findingId, batchId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, address, project, title] = [`A secret scanner ${++n}`, `https://a-secret-scanner-${n}.test`, `a-secret-project-${n}`, `a-secret-package-${n}`]
+      const at = new Date(ctx.world.clock.now)
+      const sql = ctx.world.t.admin
+      await sql`
+        insert into security_sources (org_id, id, kind, name, address, credential, writes_back, next_read_at, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${sourceId}, 'sonarqube', ${name}, ${address}, ${Buffer.from('not a key')}, true, ${at}, ${ctx.members.A.admin.userId}, ${at}, ${at})`
+      await sql`insert into security_source_projects (org_id, id, source_id, key, name, repository_id, open) values (${A(ctx)}, ${projectId}, ${sourceId}, ${project}, ${project}, ${r.repoId}, 1)`
+      await sql`
+        insert into security_findings (org_id, id, repository_id, area, kind, severity, confidence, title, told_by, dependency, group_key, state, state_at, first_seen_at, last_seen_at, opened_at, changed_at)
+        values (${A(ctx)}, ${findingId}, ${r.repoId}, 'security', 'vulnerable_dependency', 'high', 'sure', ${title}, 'scanner:x', ${{ ecosystem: 'npm', name: title, version: '1.0.0', fixedIn: '1.0.1' }}::jsonb, 'packages', 'new', ${at}, ${at}, ${at}, ${at}, ${at})`
+      await sql`
+        insert into security_finding_places (org_id, finding_id, source_kind, source_name, branch, severity, first_seen_at, last_seen_at) values (${A(ctx)}, ${findingId}, 'scanner', ${name}, 'main', 'high', ${at}, ${at})`
+      await sql`insert into security_source_entries (org_id, project_id, key, finding_id, number, state, first_seen_at, last_seen_at) values (${A(ctx)}, ${projectId}, 'k', ${findingId}, ${project}, 'open', ${at}, ${at})`
+      await sql`insert into security_batches (org_id, id, kind, group_key, asked_by, asked_at) values (${A(ctx)}, ${batchId}, 'packages', 'packages', ${ctx.members.A.editor.userId}, ${at})`
+      await sql`
+        insert into security_batch_pieces (org_id, batch_id, n, repository_id, packages, findings, changed_at)
+        values (${A(ctx)}, ${batchId}, 1, ${r.repoId}, ${[{ ecosystem: 'npm', name: title, from: ['1.0.0'], to: '1.0.1', files: [], step: 'small' }]}::jsonb, array[${findingId}::uuid], ${at})`
+      const { namesNothing, params, ...rest } = request({ sourceId, projectId, batchId, repositoryId: r.repoId })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, sourceId, projectId, findingId, batchId, name, address, project, title], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** SCN-2: a fixture of a route of the searches: one of A that a person stopped, in a repository of A, with words that name it. */
 function codeSearchFixture(request: (ids: { searchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
@@ -7579,6 +7609,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'security.file.take': codeFindingFixture(({ repositoryId }) => ({ query: { repositoryId }, body: { version: '2.1.0', runs: [] } })),
   'security.settings.get': codeFindingFixture(),
   'security.settings.set': codeFindingFixture(() => ({ namesNothing: true, body: { acceptNeedsAdmin: false, tellFrom: 'nothing', version: 0 } })),
+  'security.sources.list': findingSourceFixture(),
+  // the address is refused before anything is asked
+  'security.sources.add': findingSourceFixture(() => ({ namesNothing: true, body: { kind: 'sonarqube', address: 'http://sonar.test', key: 'k' } })),
+  'security.sources.change': findingSourceFixture(({ sourceId }) => ({ params: { sourceId }, body: { version: 1, isPaused: true } })),
+  'security.sources.remove': findingSourceFixture(({ sourceId }) => ({ params: { sourceId } })),
+  'security.sources.read': findingSourceFixture(({ sourceId }) => ({ params: { sourceId } })),
+  'security.sources.projects': findingSourceFixture(({ sourceId }) => ({ params: { sourceId } })),
+  'security.sources.project': findingSourceFixture(({ sourceId, projectId, repositoryId }) => ({ params: { sourceId, projectId }, body: { isOn: false, repositoryId } })),
+  'security.batches.offer': findingSourceFixture(),
+  'security.batches.list': findingSourceFixture(),
+  'security.batches.start': findingSourceFixture(() => ({ namesNothing: true, body: { key: 'packages' } })),
+  'security.batches.stop': findingSourceFixture(({ batchId }) => ({ params: { batchId } })),
 
   // DSI-2: the company's standards for designs, and the exceptions from them (a session only)
   'specs.standards.get': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),

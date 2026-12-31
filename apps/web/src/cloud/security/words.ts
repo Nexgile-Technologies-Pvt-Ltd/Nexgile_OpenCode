@@ -82,8 +82,8 @@ export function eventWords(t: TFunction, event: CodeFindingEvent): string {
     case 'state': {
       const state = until ? t('web.security.acceptedUntil', { day: formatDay(until) }) : stateWord(t, to as CodeFindingState)
       if (by) return t('web.security.history.stateBy', { by, state })
-      const why = { seen: 'web.security.history.because.seen', not_seen: 'web.security.history.because.notSeen', merged: 'web.security.history.because.merged', branch: 'web.security.history.because.branch', accepted_over: 'web.security.history.because.acceptedOver', repair_ended: 'web.security.history.because.repairEnded', repair_goes_on: 'web.security.history.because.repairGoesOn' }
-      return because ? t(why[because], { state, ...at }) : t('web.security.history.state', { state })
+      const why = { seen: 'web.security.history.because.seen', not_seen: 'web.security.history.because.notSeen', merged: 'web.security.history.because.merged', branch: 'web.security.history.because.branch', accepted_over: 'web.security.history.because.acceptedOver', repair_ended: 'web.security.history.because.repairEnded', repair_goes_on: 'web.security.history.because.repairGoesOn', said_there: 'web.security.history.because.saidThere', taken_out: 'web.security.history.because.takenOut' }
+      return because ? t(why[because], { state, source: source ? foundByWord(t, source) : t('web.security.source.scanner'), ...at }) : t('web.security.history.state', { state })
     }
   }
 }

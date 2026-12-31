@@ -146,7 +146,7 @@ export const CodeFindingEvent = z.strictObject({
   from: z.string().max(40).nullable(),
   to: z.string().max(40).nullable(),
   /** Why the state is another one, when no person said it. */
-  because: z.enum(['seen', 'not_seen', 'merged', 'branch', 'accepted_over', 'repair_ended', 'repair_goes_on']).nullable(),
+  because: z.enum(['seen', 'not_seen', 'merged', 'branch', 'accepted_over', 'repair_ended', 'repair_goes_on', 'said_there', 'taken_out']).nullable(),
   source: CodeFindingFoundBy.nullable(),
   branch: z.string().max(255).nullable(),
   commit: z.string().max(64).nullable(),
@@ -176,6 +176,24 @@ export const CodeFindingRepair = z.strictObject({
   findings: z.number().int().positive(),
 })
 
+/** One entry of another scanner that is this finding (SCN-3). */
+export const CodeFindingEntry = z.strictObject({
+  source: z.string().max(100),
+  /** How people there call it. */
+  number: z.string().max(100).nullable(),
+  url: z.string().max(2048).nullable(),
+  /** How it stands there, as the scanner said last. */
+  state: z.enum(['open', 'fixed', 'not_a_problem', 'accepted', 'gone']),
+  /** What was said here is still to be written there. */
+  isWaiting: z.boolean(),
+  /** Why the scanner did not take it: a word of `FINDING_SOURCE_PROBLEMS`. */
+  refused: z.string().max(60).nullable(),
+  lastSeenAt: Timestamp,
+})
+
+/** Whether the program reaches the weak place: a hint, by which nothing is hidden. `by`: a scanner, or null for the code graph. */
+export const CodeFindingReach = z.strictObject({ reach: z.enum(['reached', 'not_seen']), by: z.string().max(60).nullable(), from: z.array(z.string().max(400)).max(20), at: Timestamp })
+
 export const CodeFinding = z.strictObject({
   ...findingShape,
   endLine: z.number().int().positive().nullable(),
@@ -198,6 +216,8 @@ export const CodeFinding = z.strictObject({
   similar: z.strictObject({ items: z.array(CodeFindingRow).max(5), total: z.number().int().nonnegative() }),
   /** The newest one; null: none was asked for. */
   repair: CodeFindingRepair.nullable(),
+  entries: z.array(CodeFindingEntry).max(50),
+  reach: CodeFindingReach.nullable(),
   mayAccept: z.boolean(),
 })
 
@@ -276,9 +296,12 @@ const settingsShape = {
   acceptNeedsAdmin: z.boolean(),
   /** From which severity on owners and admins get a message for a new one. */
   tellFrom: z.enum(CODE_FINDING_TELL_FROM),
+  /** Pull requests of "Repair in groups" that are open at one moment. */
+  repairsAtOnce: z.number().int().min(1).max(20),
 }
 export const CodeFindingSettings = z.strictObject({ ...settingsShape, version: z.number().int().nonnegative(), changedAt: Timestamp.nullable() })
-export const SetCodeFindingSettingsBody = z.strictObject({ ...settingsShape, version: z.number().int().nonnegative() })
+/** `repairsAtOnce` left out: it stays as it is. */
+export const SetCodeFindingSettingsBody = z.strictObject({ ...settingsShape, repairsAtOnce: settingsShape.repairsAtOnce.optional(), version: z.number().int().nonnegative() })
 
 export const CodeFindingFileQuery = z.strictObject({ ...listFilter, format: z.enum(['sarif', 'csv']), separator: SpreadsheetQuery.shape.separator })
 export const TakeCodeFindingFileQuery = z.strictObject({
@@ -333,6 +356,8 @@ export type CodeFinding = z.infer<typeof CodeFinding>
 export type CodeFindingEvent = z.infer<typeof CodeFindingEvent>
 export type CodeFindingFoundBy = z.infer<typeof CodeFindingFoundBy>
 export type CodeFindingRepair = z.infer<typeof CodeFindingRepair>
+export type CodeFindingEntry = z.infer<typeof CodeFindingEntry>
+export type CodeFindingReach = z.infer<typeof CodeFindingReach>
 export type CodeFindingPlace = z.infer<typeof CodeFindingPlace>
 export type CodeFindingGroup = z.infer<typeof CodeFindingGroup>
 export type CodeFindingNumbers = z.infer<typeof CodeFindingNumbers>

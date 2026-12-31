@@ -234,6 +234,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
+  FINDING_SOURCE_KINDS,
   RETIREMENT_CHANGES,
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
@@ -311,6 +312,7 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const SecuritySettings = { acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), repairsAtOnce: Count } as const
 /** A ready skill with its version and its language, as the head of a copy names it (BLD-6). */
 const ReadyCopy = z.string().max(80).regex(/^[a-z][a-z0-9-]{0,63} \d{1,3}\.\d{1,3} (?:en|de)$/)
 /** One system of a connection that is tried by itself (`TRY_PLACES`). */
@@ -5010,8 +5012,8 @@ export const AUDIT_ACTIONS = {
   },
   'security.finding_state_changed': {
     targetType: 'security_finding',
-    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional() }),
-    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day. The reason that they gave stands at the finding and not here.',
+    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional(), source: z.string().max(100).optional() }),
+    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day; or it was said in the scanner that `source` names. The reason that they gave stands at the finding and not here.',
     sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', from: 'new', to: 'accepted', until: '2027-01-31' },
   },
   'security.finding_assigned': {
@@ -5040,9 +5042,52 @@ export const AUDIT_ACTIONS = {
   },
   'security.settings_changed': {
     targetType: 'organization',
-    details: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), before: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM) }) }),
-    description: 'An owner or an admin changed who may accept a security finding, or from which severity on owners and admins are told of a new one.',
-    sample: { acceptNeedsAdmin: true, tellFrom: 'high', before: { acceptNeedsAdmin: false, tellFrom: 'high' } },
+    details: z.strictObject({ ...SecuritySettings, before: z.strictObject(SecuritySettings) }),
+    description: 'An owner or an admin changed who may accept a security finding, from which severity on owners and admins are told of a new one, or how many pull requests of repairs in groups may be open at once.',
+    sample: { acceptNeedsAdmin: true, tellFrom: 'high', repairsAtOnce: 5, before: { acceptNeedsAdmin: false, tellFrom: 'high', repairsAtOnce: 5 } },
+  },
+  // SCN-3: other scanners. No row holds an address or a key, or what an entry says
+  'security.source_added': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60), writesBack: z.boolean() }),
+    description: 'An owner or an admin connected another scanner whose findings are taken into the list: its kind, how the list calls it, and whether what is said here is written there.',
+    sample: { kind: 'sonarqube', calledAs: 'SonarQube', writesBack: true },
+  },
+  'security.source_changed': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60), takesNew: z.boolean(), writesBack: z.boolean(), isPaused: z.boolean(), accessRenewed: z.boolean() }),
+    description: 'An owner or an admin changed how another scanner is read: whether its new projects are taken too, whether states are written there, whether it rests, and whether it got a new key (never the key).',
+    sample: { kind: 'snyk', calledAs: 'Snyk', takesNew: true, writesBack: false, isPaused: true, accessRenewed: false },
+  },
+  'security.source_removed': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60) }),
+    description: 'An owner or an admin took another scanner away. Its key is deleted; what it found stays in the list.',
+    sample: { kind: 'github', calledAs: 'GitHub' },
+  },
+  'security.source_project_changed': {
+    targetType: 'security_source',
+    details: z.strictObject({ projectId: Uuid, repositoryId: Uuid.nullable(), isOn: z.boolean() }),
+    description: 'An owner or an admin said which repository a project of another scanner is, or whether it is read.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541d23', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', isOn: true },
+  },
+  'security.state_written': {
+    targetType: 'security_finding',
+    details: z.strictObject({ repositoryId: Uuid, source: z.string().max(100), state: z.enum(['open', 'not_a_problem', 'accepted']), refused: Code.optional() }),
+    description: 'Nexgile wrote to another scanner what a person said about a finding, or the scanner did not take it (`refused` says why).',
+    sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', source: 'SonarQube', state: 'accepted' },
+  },
+  'security.batch_started': {
+    targetType: 'organization',
+    details: z.strictObject({ batchId: Uuid, group: z.string().max(200), pullRequests: Count, findings: Count }),
+    description: 'Someone let agents repair a group of security findings: which group, with how many pull requests, and how many findings it is about. Each of its repairs has a row of its own.',
+    sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', group: 'packages', pullRequests: 3, findings: 27 },
+  },
+  'security.batch_stopped': {
+    targetType: 'organization',
+    details: z.strictObject({ batchId: Uuid, leftOut: Count }),
+    description: 'Someone stopped the repair of a group: how many of its pull requests will not begin any more.',
+    sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', leftOut: 2 },
   },
   // SCN-2: no row holds what was found, or what the team wrote for a search
   'code_search.started': {

@@ -185,7 +185,7 @@ export const FLAGS = [
   },
   {
     key: 'cloud.findings',
-    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1). Off: the page and its routes are not there, and no source brings anything into the list; what is in it stays.',
+    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1), also of other scanners that it reads, and in groups (SCN-3). Off: the page and its routes are not there, no scanner is read or written to, and no source brings anything into the list; what is in it stays.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
@@ -195,9 +195,11 @@ export const FLAGS = [
       routes: [
         'security.findings.list', 'security.findings.get', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.groups.list', 'security.numbers.get', 'security.file.get', 'security.file.take',
         'security.repairs.start', 'security.settings.get', 'security.settings.set',
+        'security.sources.list', 'security.sources.add', 'security.sources.change', 'security.sources.remove', 'security.sources.read', 'security.sources.projects', 'security.sources.project',
+        'security.batches.offer', 'security.batches.list', 'security.batches.start', 'security.batches.stop',
       ],
     },
-    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell) and tell.ts (messages, and the end of an acceptance)',
+    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell), tell.ts (messages, and the end of an acceptance), security/sources/jobs.ts (other scanners) and security/batches/run.ts (repair in groups)',
   },
   {
     key: 'cloud.weakness_search',

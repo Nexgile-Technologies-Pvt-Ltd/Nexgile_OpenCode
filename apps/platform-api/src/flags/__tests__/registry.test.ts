@@ -1095,7 +1095,8 @@ describe('the registry', () => {
       'reviews.rules.get',
       // CTL-3: the organisation's own roles
       'roles.candidates', 'roles.create', 'roles.delete', 'roles.give', 'roles.holders', 'roles.list', 'roles.take', 'roles.update',
-      // SCN-1: the page Security
+      // SCN-1 and SCN-3: the page Security, other scanners and repair in groups
+      'security.batches.list', 'security.batches.offer', 'security.batches.start', 'security.batches.stop',
       'security.file.get',
       'security.file.take',
       'security.findings.assign',
@@ -1108,6 +1109,7 @@ describe('the registry', () => {
       'security.repairs.start',
       'security.settings.get',
       'security.settings.set',
+      'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

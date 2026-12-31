@@ -2386,6 +2386,24 @@
   "security_takes": {
     "optional": true
   },
+  "security_batch_pieces": {
+    "optional": true
+  },
+  "security_batches": {
+    "optional": true
+  },
+  "security_source_entries": {
+    "optional": true
+  },
+  "security_source_pages": {
+    "optional": true
+  },
+  "security_source_projects": {
+    "optional": true
+  },
+  "security_sources": {
+    "optional": true
+  },
   "cowork_task_messages": {
     "optional": true
   },

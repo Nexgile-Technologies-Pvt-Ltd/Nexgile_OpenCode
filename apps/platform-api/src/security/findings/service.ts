@@ -104,6 +104,7 @@ export async function sayState(tx: OrgTx, env: FindingsEnv, actor: FindingActor,
     await writeEvents(tx, [newEvent(id, now, 'state', { ...(said.until && ends ? { until: said.until } : {}) }, { from: row.state, to: said.state, by: actor.userId, reason })])
     await record(tx, env, actor, 'security.finding_state_changed', id, { repositoryId: row.repositoryId, from: row.state, to: said.state, ...(ends ? { until: said.until! } : {}) })
   }
+  await env.said?.(tx, ids)
   return ids
 }
 
@@ -142,20 +143,23 @@ export async function saySeverity(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   await record(tx, env, actor, 'security.finding_severity_changed', id, { repositoryId: row.repositoryId, from: row.severity, to: said.severity })
 }
 
-export async function saySettings(tx: OrgTx, env: FindingsEnv, actor: FindingActor, set: Pick<CodeFindingSettings, 'acceptNeedsAdmin' | 'tellFrom' | 'version'>): Promise<CodeFindingSettings> {
+export async function saySettings(tx: OrgTx, env: FindingsEnv, actor: FindingActor, said: Pick<CodeFindingSettings, 'acceptNeedsAdmin' | 'tellFrom' | 'version'> & { repairsAtOnce?: number | undefined }): Promise<CodeFindingSettings> {
   await tx.named('security.settings_hold')`select pg_advisory_xact_lock(hashtextextended(${`security_settings:${tx.orgId}`}, 0))`
   const was = await readSettings(tx)
-  if (was.acceptNeedsAdmin === set.acceptNeedsAdmin && was.tellFrom === set.tellFrom) return was
+  const set = { ...said, repairsAtOnce: said.repairsAtOnce ?? was.repairsAtOnce }
+  if (was.acceptNeedsAdmin === set.acceptNeedsAdmin && was.tellFrom === set.tellFrom && was.repairsAtOnce === set.repairsAtOnce) return was
   if (was.version !== set.version) throw new ApiError('conflict', 'Somebody else changed these settings. Look at them again.', { details: { reason: 'changed', version: was.version } })
   const now = new Date(env.now())
   await tx.named('security.settings_put')`
-    insert into security_settings (org_id, accept_needs_admin, tell_from, version, changed_by, changed_at) values (${tx.orgId}, ${set.acceptNeedsAdmin}, ${set.tellFrom}, 1, ${actor.userId}, ${now})
-    on conflict (org_id) do update set accept_needs_admin = excluded.accept_needs_admin, tell_from = excluded.tell_from, version = security_settings.version + 1, changed_by = excluded.changed_by,
+    insert into security_settings (org_id, accept_needs_admin, tell_from, repairs_at_once, version, changed_by, changed_at) values (${tx.orgId}, ${set.acceptNeedsAdmin}, ${set.tellFrom}, ${set.repairsAtOnce}, 1, ${actor.userId}, ${now})
+    on conflict (org_id) do update set accept_needs_admin = excluded.accept_needs_admin, tell_from = excluded.tell_from, repairs_at_once = excluded.repairs_at_once, version = security_settings.version + 1, changed_by = excluded.changed_by,
       changed_at = excluded.changed_at`
   await env.audit.record(
     {
       action: 'security.settings_changed', orgId: tx.orgId, target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...byWhom(actor),
-      details: { acceptNeedsAdmin: set.acceptNeedsAdmin, tellFrom: set.tellFrom, before: { acceptNeedsAdmin: was.acceptNeedsAdmin, tellFrom: was.tellFrom } },
+      details: {
+        acceptNeedsAdmin: set.acceptNeedsAdmin, tellFrom: set.tellFrom, repairsAtOnce: set.repairsAtOnce, before: { acceptNeedsAdmin: was.acceptNeedsAdmin, tellFrom: was.tellFrom, repairsAtOnce: was.repairsAtOnce },
+      },
     },
     tx,
   )
@@ -163,7 +167,7 @@ export async function saySettings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
 }
 
 /** Accepted ones whose last day is over: open again when a source still sees them, repaired when none does. Called by the hourly job, and before anybody reads the list. */
-export async function endAccepted(tx: OrgTx, env: Pick<FindingsEnv, 'now' | 'tell'>): Promise<number> {
+export async function endAccepted(tx: OrgTx, env: Pick<FindingsEnv, 'now' | 'tell' | 'said'>): Promise<number> {
   const now = new Date(env.now())
   const over = await tx.named('security.accepted_over')<{ id: string; openState: 'new' | 'confirmed'; severity: CodeFindingSeverity; isThere: boolean; repositoryId: string; repositoryName: string }>`
     select f.id, f.open_state as "openState", f.severity, f.repository_id as "repositoryId", r.full_name as "repositoryName",
@@ -177,6 +181,7 @@ export async function endAccepted(tx: OrgTx, env: Pick<FindingsEnv, 'now' | 'tel
     from jsonb_to_recordset(${JSON.stringify(over.map((f) => ({ id: f.id, state: f.isThere ? f.openState : 'repaired' })))}::text::jsonb) as o(id uuid, state text)
     where f.org_id = ${tx.orgId} and f.id = o.id`
   await writeEvents(tx, over.map((f) => newEvent(f.id, now, 'state', { because: 'accepted_over' }, { from: 'accepted', to: f.isThere ? f.openState : 'repaired' })))
+  await env.said?.(tx, over.map(({ id }) => id))
   const again = Map.groupBy(over.filter((f) => f.isThere), (f) => f.repositoryId)
   for (const [id, findings] of again) await env.tell(tx, { why: 'accepted_over', by: null, repository: { id, fullName: findings[0]!.repositoryName }, findings: findings.map((f) => ({ id: f.id, severity: f.severity })) })
   return over.length

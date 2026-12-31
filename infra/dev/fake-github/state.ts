@@ -10,6 +10,7 @@ import { dirname } from 'node:path'
 import { accountLoginProblem } from './install-page.ts'
 import { LargeFiles } from './large-files.ts'
 import { PersonTokens, type UserToken } from './person-tokens.ts'
+import { SecurityAlerts } from './alerts.ts'
 import { Rulesets } from './rulesets.ts'
 import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
@@ -128,6 +129,8 @@ export class FakeState {
   readonly people: PersonTokens
   /** PRQ-6: the rules of branches and tags (rulesets.ts). */
   readonly rulesets = new Rulesets()
+  /** SCN-3: what GitHub itself found, and the results of pipelines. */
+  readonly alerts = new SecurityAlerts(() => this.now())
   /** PRQ-6: the objects of Git LFS (large-files.ts). */
   readonly largeFiles = new LargeFiles()
   readonly pulls: Pull[] = []

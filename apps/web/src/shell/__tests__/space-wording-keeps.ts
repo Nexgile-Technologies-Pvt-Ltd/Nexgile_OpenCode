@@ -104,6 +104,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.setup.step_ending.subject_limits': 'team',
   'web.notifications.email.setup.step_ending.subject_sign_in': 'team',
   'web.notifications.types.setup.step_ending.description': 'team',
+  // SCN-3: what SonarQube Cloud and Snyk call an account of theirs
+  'web.security.scanners.add.organisation': 'thirdParty',
+  'web.security.scanners.add.organisationMissing': 'thirdParty',
+  'web.security.scanners.add.snyk': 'thirdParty',
+  'web.security.scanners.add.snykWrong': 'thirdParty',
+  'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
   'web.setupStep.asked': 'team',
   // WIS-4: whoever has a personal space connects the databases there, and nobody else could ask them, so it has no card for people

@@ -43,6 +43,10 @@ describe('the severity', () => {
     expect([of({ level: 'error' }), of({ level: 'warning' }), of({ level: 'note' }), of({ level: 'none' }), of({})]).toEqual(['high', 'medium', 'low', 'low', 'medium'])
     expect(of({}, { defaultConfiguration: { level: 'error' } })).toBe('high')
     expect(of({ level: 'nonsense' })).toBe('medium')
+    // as zizmor and gosec say it; a tag that is a topic is no severity
+    expect(of({ level: 'error', properties: { 'zizmor/confidence': 'High', 'zizmor/severity': 'Low' } })).toBe('low')
+    expect(of({ level: 'warning' }, { properties: { tags: ['security', 'LOW'] } })).toBe('low')
+    expect(of({ level: 'warning' }, { properties: { tags: ['security', 'error', 'info'] } })).toBe('medium')
   })
 })
 

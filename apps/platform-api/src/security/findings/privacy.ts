@@ -1,6 +1,6 @@
 /**
  * The findings in exports (SCN-1). `tables/security_*.jsonl` of an organisation holds the whole list with its places, its history, each
- * take-in and what an agent repairs, for the repositories that whoever asked may open (access.ts); `security-findings.json` of a person holds what they said about
+ * take-in, what an agent repairs and, without its key, each other scanner (SCN-3), for the repositories that whoever asked may open (access.ts); `security-findings.json` of a person holds what they said about
  * findings. A finding holds no secret: clean.ts cut each one down before it was kept.
  *
  * The columns are in `EXPORTED_COLUMNS` (privacy/export-tables.ts), held equal to docs/privacy/data-inventory.md by privacy/__tests__/export.test.ts.
@@ -30,7 +30,7 @@ const files = (open: OpenRepositories): Record<string, TableFile> => ({
     page: (tx, after, limit) => tx.named('privacy.export_t_security_findings')<Row>`
       select t.org_id, t.id, t.repository_id, t.area, t.kind, to_jsonb(t.cwe) as cwe, t.severity, t.is_severity_set, t.confidence, t.title, t.description, t.steps, t.proposal, t.told_by, t.path, t.start_line,
         t.end_line, t.code, t.dependency, to_jsonb(t.advisories) as advisories, t.state, t.open_state, t.state_reason, t.state_by, t.state_at, t.accepted_until::text as accepted_until, t.accepted_ends_at,
-        t.assignee_id, t.first_seen_at, t.last_seen_at, t.opened_at, t.closed_at, t.version, t.changed_at
+        t.assignee_id, t.first_seen_at, t.last_seen_at, t.opened_at, t.closed_at, t.version, t.changed_at, t.reach, t.reach_by, t.reach_from, t.reach_at
       from security_findings t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid)
       order by t.id limit ${limit}`,
   },
@@ -73,7 +73,45 @@ const files = (open: OpenRepositories): Record<string, TableFile> => ({
   security_settings: {
     columns: SECURITY_ORG_COLUMNS.security_settings,
     page: async (tx, after) =>
-      after ? [] : tx.named('privacy.export_t_security_settings')<Row>`select org_id, accept_needs_admin, tell_from, version, changed_by, changed_at from security_settings where org_id = ${tx.orgId}`,
+      after ? [] : tx.named('privacy.export_t_security_settings')<Row>`select org_id, accept_needs_admin, tell_from, repairs_at_once, version, changed_by, changed_at from security_settings where org_id = ${tx.orgId}`,
+  },
+  // SCN-3: never the key of a scanner
+  security_sources: {
+    columns: SECURITY_ORG_COLUMNS.security_sources,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_sources')<Row>`
+      select t.org_id, t.id, t.kind, t.name, t.address, t.account, t.settings, t.takes_new, t.writes_back, t.is_paused, t.problem, t.problem_at, t.last_read_at, t.next_read_at, t.version, t.created_by, t.created_at, t.changed_at
+      from security_sources t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  security_source_projects: {
+    columns: SECURITY_ORG_COLUMNS.security_source_projects,
+    // the names that a scanner gives are read by programs
+    exact: ['key'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_source_projects')<Row>`
+      select t.org_id, t.id, t.source_id, t.key, t.name, t.branch, t.path, t.url, t.repository_id, t.is_chosen, t.is_on, t.is_there, t.problem, t.last_read_at, t.open
+      from security_source_projects t where t.org_id = ${tx.orgId} and (t.repository_id is null or ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)}) and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid)
+      order by t.id limit ${limit}`,
+  },
+  security_source_entries: {
+    columns: SECURITY_ORG_COLUMNS.security_source_entries,
+    exact: ['key', 'number'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_source_entries')<Row>`
+      select t.org_id, t.project_id, t.key, t.finding_id, t.number, t.url, t.state, t.said, t.fixed_in, t.first_seen_at, t.last_seen_at, t.wants, t.wants_at, t.written_at, t.refused
+      from security_source_entries t where t.org_id = ${tx.orgId} and ${ofOpenFinding(tx, open)} and (${at(after, 'project_id')}::uuid is null or (t.project_id, t.key) > (${at(after, 'project_id')}::uuid, ${at(after, 'key')}))
+      order by t.project_id, t.key limit ${limit}`,
+  },
+  security_batches: {
+    columns: SECURITY_ORG_COLUMNS.security_batches,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_batches')<Row>`
+      select t.org_id, t.id, t.kind, t.group_key, t.area, t.finding_kind, t.rule, t.note, t.asked_by, t.asked_at, t.stopped_by, t.stopped_at, t.ended_at
+      from security_batches t where t.org_id = ${tx.orgId} and exists (select 1 from security_batch_pieces p where p.org_id = t.org_id and p.batch_id = t.id and ${inOpenRepository(tx, tx.fragment`p.repository_id`, open)})
+        and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  security_batch_pieces: {
+    columns: SECURITY_ORG_COLUMNS.security_batch_pieces,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_batch_pieces')<Row>`
+      select t.org_id, t.batch_id, t.n, t.repository_id, t.packages, to_jsonb(t.findings) as findings, t.state, t.outcome, t.why, t.repair_id, t.changed_at
+      from security_batch_pieces t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after, 'batch_id')}::uuid is null
+        or (t.batch_id, t.n) > (${at(after, 'batch_id')}::uuid, ${after ? (after.n as number) : 0})) order by t.batch_id, t.n limit ${limit}`,
   },
 })
 

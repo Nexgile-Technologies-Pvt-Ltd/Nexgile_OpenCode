@@ -14,6 +14,7 @@ import { linearSignature } from '../fake-apps/linear.ts'
 import { DEV_GITHUB, DEV_GITLAB, DEV_LINEAR_KEYS } from '../fake-issues.ts'
 import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_PEOPLES_LIBRARY, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 import { DEV_MEETINGS } from '../fake-meeting-places.ts'
+import { DEV_SCANNERS } from '../fake-scanners.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -69,7 +70,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'linear', 'linearissue', 'meeting', 'meetingaccounts', 'pushbrowser', 'pushmessages', 'pushdevice', 'notices', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'linear', 'linearissue', 'meeting', 'meetingaccounts', 'scanner', 'scannerentry', 'scannerkey', 'pushbrowser', 'pushmessages', 'pushdevice', 'notices', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -967,5 +968,41 @@ describe('the push service of a made-up browser (EVR-1)', () => {
     expect(await send(good)).toBe(410)
     expect((await own('/_dev/pushmessages', { id: 'nobody' })).status).toBe(400)
     expect((await fetch(`${docs.server.url}/push/nobody`, { method: 'POST' })).status).toBe(404)
+  })
+})
+
+describe('scanners (SCN-3)', () => {
+  const snyk = async (path: string, key: string = DEV_SCANNERS.snyk.key) => {
+    const answer = await docs.server.ask(`https://api.snyk.io${path}`, { headers: { authorization: `token ${key}` } })
+    return { status: answer.status, body: (await answer.json()) as any }
+  }
+  const sonar = async (path: string, name: 'sonarqube' | 'sonarcloud' = 'sonarqube', key: string = DEV_SCANNERS[name].key) => {
+    const answer = await docs.server.ask(`${DEV_SCANNERS[name].address}/api/${path}`, { headers: { authorization: `Bearer ${key}` } })
+    return { status: answer.status, body: (await answer.json()) as any }
+  }
+
+  it('hold two repositories from the start, and /_dev says what to enter', async () => {
+    const { body } = await own('/_dev')
+    expect(body.scanners.snyk).toEqual({ ...DEV_SCANNERS.snyk })
+    expect((await sonar('components/search?qualifiers=TRK')).body.components.map(({ key }: { key: string }) => key)).toEqual(['fabrikam_billing', 'fabrikam_shop'])
+    expect((await sonar('components/search?qualifiers=TRK&organization=fabrikam', 'sonarcloud')).body.components).toHaveLength(2)
+    expect((await snyk(`/rest/orgs/${DEV_SCANNERS.snyk.organization}/projects?version=2024-10-15&limit=100`)).body.data).toHaveLength(2)
+    expect((await sonar('components/search', 'sonarqube', 'wrong')).status).toBe(401)
+    expect((await snyk(`/rest/orgs/${DEV_SCANNERS.snyk.organization}/projects?version=2024-10-15&limit=100`, 'wrong')).status).toBe(401)
+  })
+
+  it('a command puts a repository with entries into each, shows one again and changes it, and makes a key that sees less', async () => {
+    const repository = 'https://bitbucket.org/shop-1/web'
+    const { body: ofSnyk } = await own('/_dev/scanner', { of: 'snyk', repository, entries: [{ key: 'SNYK-JS-AXIOS-1', title: 'Leak', severity: 'high', dependency: { name: 'axios', version: '1.0.0', fixedIn: '1.0.1' } }] })
+    const { body: ofSonar } = await own('/_dev/scanner', { of: 'sonarqube', repository, entries: [{ message: 'A query out of texts' }], hotspots: [{}] })
+    expect([ofSnyk.entries.length, ofSonar.key, ofSonar.entries.length, ofSonar.hotspots.length]).toEqual([1, 'shop-1_web', 1, 1])
+    // the same place again is the same project
+    expect((await own('/_dev/scanner', { of: 'snyk', repository, again: true })).body.id).toBe(ofSnyk.id)
+    expect((await own('/_dev/scannerentry', { id: ofSnyk.entries[0] })).body).toMatchObject({ title: 'Leak', status: 'open', ignore: null })
+    expect((await own('/_dev/scannerentry', { id: ofSonar.entries[0], set: { status: 'RESOLVED', resolution: 'FIXED' } })).body).toMatchObject({ status: 'RESOLVED', resolution: 'FIXED' })
+    await own('/_dev/scannerkey', { of: 'sonarqube', key: 'made-up-key-of-one', projects: ['shop-1_web'] })
+    expect((await sonar('components/search?qualifiers=TRK', 'sonarqube', 'made-up-key-of-one')).body.components.map(({ key }: { key: string }) => key)).toEqual(['shop-1_web'])
+    expect((await own('/_dev/scanner', { of: 'other', repository })).status).toBe(400)
+    expect((await own('/_dev/scannerentry', { id: 'none' })).body.error).toContain('there is no entry none')
   })
 })

@@ -151,3 +151,14 @@ test('a command that cannot be done says what it takes', async () => {
   }
   expect((await dev('nothing', {})).status).toBe(404)
 })
+
+test('SCN-3: the vulnerability report and the results of a job, filled and changed by a command', async () => {
+  const { dev, api } = started(folder())
+  const { body } = await dev('findings', { project: API, entries: [{ title: 'SQL Injection', severity: 'HIGH' }, { title: 'A key in the code', reportType: 'SECRET_DETECTION' }], job: { name: 'scan', files: { 'a.sarif': '{}' } } })
+  const [first] = body.vulnerabilities
+  expect(body.vulnerabilities.map((one: { title: string; state: string }) => [one.title, one.state])).toEqual([['SQL Injection', 'DETECTED'], ['A key in the code', 'DETECTED']])
+  expect((await dev('findings', { project: API, set: { id: first.number, state: 'RESOLVED' } })).body.vulnerabilities[0]).toMatchObject({ number: first.number, state: 'RESOLVED' })
+  const jobs = await api('GET', '/projects/101/jobs?scope[]=success')
+  expect(jobs.body).toEqual([expect.objectContaining({ name: 'scan', status: 'success' })])
+  expect((await dev('findings', { project: API, set: { id: 1, state: 'RESOLVED' } })).body.error).toContain('the vulnerability 1 is missing')
+})

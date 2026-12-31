@@ -2,7 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   CODE_FINDING_LIMITS, type CodeFinding, type CodeFindingEvent, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingSettings, type CodeFindingSeverity, type CodeFindingSourceKind,
-  type CodeFindingState, CODE_FINDING_SEVERITIES,
+  type CodeFindingEntry, type CodeFindingState, CODE_FINDING_SEVERITIES,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { filePage } from '../../specs/repo-sync/host-pages.ts'
@@ -91,7 +91,7 @@ export async function rowsOf(tx: OrgTx, open: OpenRepositories, ids: readonly st
 /** Every finding of the filter, for a file. */
 export async function everyFinding(tx: OrgTx, open: OpenRepositories, userId: string | null, filter: Filter): Promise<FileRow[]> {
   return tx.named('security.file')<FileRow>`
-    select ${listedColumns(tx)}, f.end_line as "endLine", f.description, to_jsonb(f.steps) as steps, f.proposal, f.code, to_jsonb(f.advisories) as advisories, f.print_exact as "printExact", f.state_reason as "stateReason",
+    select ${listedColumns(tx)}, f.end_line as "endLine", ${reachOf(tx)} as reach, f.description, to_jsonb(f.steps) as steps, f.proposal, f.code, to_jsonb(f.advisories) as advisories, f.print_exact as "printExact", f.state_reason as "stateReason",
       f.first_seen_at as "firstSeenAt", f.closed_at as "closedAt", r.html_url as "repositoryUrl", r.default_branch as "defaultBranch", (
         select p.commit_sha from security_finding_places p where p.org_id = f.org_id and p.finding_id = f.id order by p.gone_at is null desc, p.branch = r.default_branch desc, p.last_seen_at desc limit 1) as commit
     from ${openFindings(tx, open)} ${chosen(tx, filter, userId)}
@@ -126,6 +126,7 @@ interface OneRow extends ListedRow {
   stateAt: Date
   firstSeenAt: Date
   groupKey: string
+  reach: CodeFinding['reach']
   provider: string
   htmlUrl: string | null
   defaultBranch: string | null
@@ -182,7 +183,7 @@ export interface Viewer {
 /** One finding with everything about it; 404 also for one of a repository that is not open to them. */
 export async function readFinding(tx: OrgTx, open: OpenRepositories, id: string, viewer: Viewer): Promise<CodeFinding> {
   const [row] = await tx.named('security.get')<OneRow>`
-    select ${listedColumns(tx)}, f.end_line as "endLine", f.description, to_jsonb(f.steps) as steps, f.proposal, f.code, to_jsonb(f.advisories) as advisories, f.state_reason as "stateReason",
+    select ${listedColumns(tx)}, f.end_line as "endLine", ${reachOf(tx)} as reach, f.description, to_jsonb(f.steps) as steps, f.proposal, f.code, to_jsonb(f.advisories) as advisories, f.state_reason as "stateReason",
       ${personOf(tx, tx.fragment`f.state_by`)} as "stateBy", f.state_at as "stateAt", f.first_seen_at as "firstSeenAt", f.group_key as "groupKey", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch"
     from ${openFindings(tx, open)} and f.id = ${id}`
   if (!row) throw new ApiError('not_found')
@@ -219,8 +220,24 @@ export async function readFinding(tx: OrgTx, open: OpenRepositories, id: string,
     groupKey: row.groupKey,
     similar: { items: similar.map(rowJson), total: similar[0]?.total ?? 0 },
     repair: await readRepair(tx, { findingId: id }, viewer),
+    entries: await readEntries(tx, id),
+    reach: row.reach,
     mayAccept: viewer.mayAccept,
   }
+}
+
+const reachOf = (tx: OrgTx) => tx.fragment`case when f.reach is not null then jsonb_build_object('reach', f.reach, 'by', nullif(f.reach_by, ${CODE_GRAPH}), 'from', coalesce(f.reach_from, '[]'),
+  'at', to_char(f.reach_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end`
+/** `security_findings.reach_by` of the code graph of a workspace; the others are names of scanners. */
+export const CODE_GRAPH = 'code_graph'
+
+/** What of other scanners this finding is (SCN-3), the open ones first. */
+async function readEntries(tx: OrgTx, findingId: string): Promise<CodeFinding['entries']> {
+  const rows = await tx.named('security.entries')<Omit<CodeFindingEntry, 'lastSeenAt'> & { lastSeenAt: Date }>`
+    select s.name as source, e.number, e.url, e.state, e.wants is not null as "isWaiting", e.refused, e.last_seen_at as "lastSeenAt"
+    from security_source_entries e join security_source_projects p on p.org_id = e.org_id and p.id = e.project_id join security_sources s on s.org_id = p.org_id and s.id = p.source_id
+    where e.org_id = ${tx.orgId} and e.finding_id = ${findingId} order by e.state = 'open' desc, lower(s.name), e.key limit 50`
+  return rows.map((row) => ({ ...row, lastSeenAt: row.lastSeenAt.toISOString() }))
 }
 
 interface GroupRow {
@@ -281,8 +298,8 @@ export async function readNumbers(tx: OrgTx, open: OpenRepositories, now: Date, 
       select distinct on (e.finding_id) e.finding_id, e.from_state from security_finding_events e
       where e.org_id = ${tx.orgId} and e.what = 'state' and e.at > ${week} order by e.finding_id, e.at, e.id),
     dropped as (
-      -- gone only because their branch was deleted: nobody repaired them
-      select e.finding_id, e.at from security_finding_events e where e.org_id = ${tx.orgId} and e.what = 'state' and e.at > ${month} and e.details ->> 'because' = 'branch'),
+      -- gone only because their branch was deleted, or because a scanner belongs to another repository: nobody repaired them
+      select e.finding_id, e.at from security_finding_events e where e.org_id = ${tx.orgId} and e.what = 'state' and e.at > ${month} and e.details ->> 'because' in ('branch', 'taken_out')),
     listed as (
       select f.id, f.severity, f.state, f.is_open, f.repository_id, f.first_seen_at, f.opened_at, f.closed_at,
         f.state = 'repaired' and f.closed_at > ${month} and not exists (select 1 from dropped d where d.finding_id = f.id and d.at = f.closed_at) as is_repaired
@@ -309,8 +326,11 @@ export async function readNumbers(tx: OrgTx, open: OpenRepositories, now: Date, 
   }
 }
 
+/** Until an organisation says otherwise: as many pull requests as somebody reads in a day. */
+export const REPAIRS_AT_ONCE = 5
+
 export async function readSettings(tx: OrgTx): Promise<CodeFindingSettings> {
-  const [row] = await tx.named('security.settings')<{ acceptNeedsAdmin: boolean; tellFrom: CodeFindingSettings['tellFrom']; version: number; changedAt: Date }>`
-    select accept_needs_admin as "acceptNeedsAdmin", tell_from as "tellFrom", version, changed_at as "changedAt" from security_settings where org_id = ${tx.orgId}`
-  return row ? { ...row, changedAt: row.changedAt.toISOString() } : { acceptNeedsAdmin: false, tellFrom: 'high', version: 0, changedAt: null }
+  const [row] = await tx.named('security.settings')<{ acceptNeedsAdmin: boolean; tellFrom: CodeFindingSettings['tellFrom']; repairsAtOnce: number; version: number; changedAt: Date }>`
+    select accept_needs_admin as "acceptNeedsAdmin", tell_from as "tellFrom", repairs_at_once as "repairsAtOnce", version, changed_at as "changedAt" from security_settings where org_id = ${tx.orgId}`
+  return row ? { ...row, changedAt: row.changedAt.toISOString() } : { acceptNeedsAdmin: false, tellFrom: 'high', repairsAtOnce: REPAIRS_AT_ONCE, version: 0, changedAt: null }
 }

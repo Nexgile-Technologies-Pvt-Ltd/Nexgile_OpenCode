@@ -597,6 +597,22 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ rulesets: state.rulesets.set(repo.fullName, body.rulesets) })
     }
 
+    // SCN-3: what GitHub itself found in a repository, the results of its pipelines, and the rights that the App has for them
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'alerts' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
+      const installation = fixtures.installations.find((one) => one.account.toLowerCase() === seg[2]!.toLowerCase())
+      if (body.permissions && installation) {
+        installation.permissions = { ...state.installationPermissions(installation), ...(body.permissions as Record<string, string>) }
+        saveInstalls()
+      }
+      return state.alerts.dev(repo.fullName, body, state.sha(repo.fullName, repo.defaultBranch) ?? undefined)
+    }
+    // the packed results of a pipeline: the address is the right
+    if (method === 'GET' && seg[0] === '_nexgile' && seg[1] === 'stores' && seg.length === 3) return state.alerts.stored(seg[2]!)
+
     // Repository faults (WEB-04 step 10): Git smart HTTP for one repository answers a status until cleared.
     if (seg[0] === '_dev' && seg[1] === 'faults' && seg.length === 2) {
       if (method === 'GET') return json({ faults: [...repositoryFaults.values()] })
@@ -792,6 +808,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
       }
+      // SCN-3: what GitHub itself found, and what a pipeline left there (alerts.ts)
+      const alerts = await state.alerts.answer(req, repo.fullName, rest, actor.kind === 'installation' ? actor.token.permissions : null, b)
+      if (alerts) return alerts
       if (method === 'GET' && (rest[0] === 'rules' || rest[0] === 'rulesets')) {
         const found = state.rulesets.answer(repo.fullName, rest, url.searchParams, state.actorLogin(actor))
         if (found) return json(found)

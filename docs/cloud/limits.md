@@ -491,6 +491,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `security.batches.list` (GET /api/v1/orgs/:orgId/security/batches) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.batches.offer` (GET /api/v1/orgs/:orgId/security/repair-groups) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.batches.start` (POST /api/v1/orgs/:orgId/security/batches) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.batches.stop` (POST /api/v1/orgs/:orgId/security/batches/:batchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `security.file.get` (GET /api/v1/orgs/:orgId/security/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.file.take` (POST /api/v1/orgs/:orgId/security/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.findings.assign` (PUT /api/v1/orgs/:orgId/security/findings/:findingId/assignee) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
@@ -503,6 +507,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.repairs.start` (POST /api/v1/orgs/:orgId/security/repairs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.get` (GET /api/v1/orgs/:orgId/security/settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.set` (PUT /api/v1/orgs/:orgId/security/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.sources.add` (POST /api/v1/orgs/:orgId/security/sources) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.change` (PUT /api/v1/orgs/:orgId/security/sources/:sourceId) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.list` (GET /api/v1/orgs/:orgId/security/sources) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.project` (PUT /api/v1/orgs/:orgId/security/sources/:sourceId/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.projects` (GET /api/v1/orgs/:orgId/security/sources/:sourceId/projects) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.remove` (DELETE /api/v1/orgs/:orgId/security/sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.finish` (POST /api/v1/me/setup-handovers/:handoverId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

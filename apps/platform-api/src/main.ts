@@ -268,6 +268,10 @@ import { registerSecurityExportParts } from './security/findings/privacy.ts'
 import { registerSearchExportParts } from './security/search/privacy.ts'
 import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
+import { batchesEnv } from './security/batches/env.ts'
+import { runPullRequests } from './handoff/pull-requests.ts'
+import { registerSourceJobs } from './security/sources/jobs.ts'
+import { sourcesEnv } from './security/sources/readers.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
 import { automationActionsOf } from './automations/actions/env.ts'
@@ -1412,6 +1416,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
+    // SCN-3: other scanners are read every hour and hear what people say here; the pull requests of a group begin one after the other
+    registerSourceJobs(registry, sourcesEnv(deps), batchesEnv(deps), { db, pullRequests: runPullRequests(deps) })
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
     registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: studioQualityOn }))
     // EVA-8: people and chats hear once a day or once a week what is new about the findings of their agents
