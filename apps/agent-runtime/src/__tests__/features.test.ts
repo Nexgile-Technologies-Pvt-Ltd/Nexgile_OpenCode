@@ -46,6 +46,18 @@ test('a name turns one part on in one area, in the same order whoever wrote it',
   for (const name of AREA_FEATURES) expect(read(`features: [${name}]`).areas[0]!.features).toEqual([name])
 })
 
+test('to ask for every area of an organisation, again and again, reads the list of its areas once, and what goes on or off meanwhile counts at once', () => {
+  let read = 0
+  const areas = Array.from({ length: 300 }, (_, i) => ({ get id() { read++; return `area-${i}` }, features: (i % 2 === 0 ? ['knowledge'] : []) as AreaFeature[] }))
+  for (let round = 0; round < 10; round++) for (let i = 0; i < 300; i++) expect(hasFeature({ areas }, `area-${i}`, 'knowledge')).toBe(i % 2 === 0)
+  expect(read).toBe(300)
+  areas[1]!.features = ['knowledge']
+  areas[2]!.features = []
+  expect([1, 2, 3, 300].map((i) => hasFeature({ areas }, `area-${i}`, 'knowledge'))).toEqual([true, false, false, false])
+  // other settings of the same areas are asked for themselves
+  expect(hasFeature({ areas: [{ id: 'area-1', features: [] }] }, 'area-1', 'knowledge')).toBe(false)
+})
+
 test('a name that nobody knows is a mistake, with its line and the names that exist', () => {
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.features`
   const unknown = `is not one of ${AREA_FEATURES.join(', ')}`

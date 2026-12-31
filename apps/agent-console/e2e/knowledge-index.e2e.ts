@@ -660,7 +660,8 @@ test('in an area without the part, no page and no route says anything of an inde
   await expect(link(page, 'Add a source').first()).toBeVisible()
   await expect(main(page).getByText('Where the index is kept')).toHaveCount(0)
   await page.goto(`${bench.address}/areas/${area}/knowledge-bases/${base}/index?store=qdrant`)
-  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such knowledge base')
+  // the base is there, only this page of it is not
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such page')
   await expect(button(page, 'Test it')).toHaveCount(0)
   expect((await page.request.get(`${bench.address}/api/v1/areas/${area}/knowledge-bases/${base}/index`)).status()).toBe(404)
 })
