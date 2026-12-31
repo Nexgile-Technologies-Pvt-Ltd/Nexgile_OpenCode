@@ -28,7 +28,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { RUNNER_EVENT_TYPES, TRUST_FILES_CHANGED_MAX_FILES, runnerEventDataBytes, RUNNER_EVENT_DATA_MAX_BYTES } from '@nexgile/platform-client/internal'
-import { addTrustedFolder, listTrustedFolders, normalizeFolderPath, removeTrustedFolder } from '@nexgile/shared/config'
+import { addTrustedFolder, checkoutOfWorktree, isPathInside, listTrustedFolders, normalizeFolderPath, removeTrustedFolder } from '@nexgile/shared/config'
 import { CodedError, TRUST_REFUSED_NO_REPOSITORY, type CloudRepositoryTrust, type CloudWorkspaceStatus, type TrustSummary, type TrustThroughRepository } from '@nexgile/shared/protocol'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent } from '../log.ts'
@@ -127,10 +127,23 @@ export class TrustService {
     }
   }
 
-  /** The connected repository that holds the folder `path`, which is trusted with it; null for any other folder. */
+  /**
+   * The connected repository that holds the folder `path`, which is trusted with it; null for any other folder. A
+   * worktree of one (a thread's, or the one a chat from a computer brought) stands outside it and is trusted with it
+   * too (`worktree-trust.ts`).
+   */
   repositoryAround(path: unknown): TrustThroughRepository | null {
     try {
       const clean = cleanPath(path)
+      const worktrees = normalizeFolderPath(join(this.deps.configDir, 'worktrees'))
+      const [worktree] = relative(worktrees, normalizeFolderPath(clean)).split(/[\\/]/)
+      if (worktree && worktree !== '..' && isPathInside(worktrees, normalizeFolderPath(clean))) {
+        const from = checkoutOfWorktree(join(worktrees, worktree))
+        const checkout = from && this.deps.checkouts().find(c => normalizeFolderPath(c.path) === from)
+        if (!checkout) return null
+        const { nameWithOwner, path: root } = this.resolveCheckout(checkout.path)
+        return { nameWithOwner, path: root }
+      }
       const holds = (folder: string, inner: string) => {
         const below = relative(folder, inner)
         return !!below && !below.startsWith('..') && !isAbsolute(below)

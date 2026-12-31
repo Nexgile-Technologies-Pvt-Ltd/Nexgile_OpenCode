@@ -262,7 +262,11 @@ export class ChatsToCloud {
 
   private async forget(move: Kept): Promise<void> {
     this.moves.delete(move.id)
-    await Promise.all([rm(this.pathOf(move.id, 'json'), { force: true }), rm(this.pathOf(move.id, 'move'), { force: true })])
+    await this.removeFiles(move)
+  }
+
+  private async removeFiles({ id }: Kept): Promise<void> {
+    await Promise.all([rm(this.pathOf(id, 'json'), { force: true }), rm(this.pathOf(id, 'move'), { force: true })])
   }
 
   // ── the way ───────────────────────────────────────────────────────────────
@@ -393,10 +397,10 @@ export class ChatsToCloud {
       id: move.cloudId, way: 'out', at: this.now(), lastMessageId: move.lastMessageId,
       other: { side: 'cloud', chatId: there.chatId, name: workspace, organization: organisation, address: url, workspaceId, orgSlug },
     })
-    await this.forget(move)
     this.o.log.info(`[chat-move] ${move.id} is there: ${move.bytes} bytes`)
-    // Until the next one, so that a window that was closed hears of it too
-    this.moves.set(move.id, Object.assign(move, { step: 'done', url, problem: null } satisfies Partial<Kept>))
+    // In memory until the next one, so that a window that was closed hears of it too
+    Object.assign(move, { step: 'done', url, problem: null } satisfies Partial<Kept>)
+    await this.removeFiles(move)
     this.o.changed(this.say())
   }
 

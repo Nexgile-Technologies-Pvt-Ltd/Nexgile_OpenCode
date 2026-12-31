@@ -124,6 +124,20 @@ describe('the way of a chat into the cloud', () => {
     for (const secret of ['good', 'voucher', d.w.computer]) expect(log).not.toContain(secret)
   })
 
+  it('is never missing for a window that asks in the moment in which it arrives', async () => {
+    const d = desk()
+    const engine = d.start()
+    const { id } = await engine.send(REQUEST)
+    for (;;) {
+      const move = (await engine.overview()).moves.find(one => one.id === id)
+      expect(move).toBeDefined()
+      if (move!.step === 'done') break
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    await Bun.sleep(20)
+    expect(rest(d)).toEqual([])
+  })
+
   it('writes a file that only its owner can read, while it is needed', async () => {
     const d = desk()
     d.cloud.isTaking = true

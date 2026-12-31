@@ -25,7 +25,8 @@ export const put = (dir: string, path: string, content: string | Buffer) => {
 export const commit = (dir: string, message: string) => { git(dir, 'add', '-A'); git(dir, 'commit', '-qm', message) }
 
 export function setUp(): void {
-  mkdirSync(home)
+  // The test files of one run share this module: each begins with an empty folder and takes it away at its end
+  mkdirSync(home, { recursive: true })
   writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Ana\n\temail = ana@acme.test\n[init]\n\tdefaultBranch = main\n[protocol "file"]\n\tallow = always\n')
   process.env.HOME = home
   process.env.GIT_CONFIG_NOSYSTEM = '1'
@@ -34,11 +35,11 @@ export function tearDown(): void {
   process.env.HOME = realHome
   delete process.env.GIT_CONFIG_NOSYSTEM
   rmSync(top, { recursive: true, force: true })
+  template = null
 }
 
 export interface World { computer: string; cloud: string; dir: string }
 let worlds = 0
-
 let template: string | null = null
 
 /** Made once and copied then: a repository with some kinds of files, its Git host, and a clone of it. */

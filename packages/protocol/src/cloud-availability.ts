@@ -470,7 +470,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'trust:add': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.approve'], kind: 'invoke', note: 'Only a connected repository\'s checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override).' },
   'trust:remove': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'Only a connected repository\'s checkout; its projects\' threads pause, as cloud-workspace:untrust-repository (runner override).' },
   'trust:check': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop.' },
-  'trust:refusal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one also which repository to trust (runner override).' },
+  'trust:refusal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one or in a worktree of it also which repository to trust (runner override).' },
   'trust:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // skills (31): Skills: content for editors, settings and installs for owners.

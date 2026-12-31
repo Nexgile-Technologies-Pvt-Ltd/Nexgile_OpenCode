@@ -103,7 +103,7 @@ async function run(): Promise<unknown> {
     mkdirSync(join(folder, 'attachments'), { recursive: true })
     for (let i = 0; i < 5; i++) writeFileSync(join(folder, 'attachments', `file ${i}.txt`), `attachment ${i}\n`)
     writeFileSync(join(folder, 'plans', 'plan.md'), `# Plan\nChange ${settings.folder}/src/total.ts\n`)
-    managed.messages = JSON.parse(JSON.stringify(settings.messages ?? []).replaceAll('<folder>', settings.folder ?? '').replaceAll('<chat>', folder)).map(storedToMessage)
+    managed.messages = JSON.parse(JSON.stringify(settings.messages ?? []).replaceAll('<folder>', settings.folder ?? '').replaceAll('<chat>', folder).replaceAll('<space>', join(folder, '../..'))).map(storedToMessage)
     manager.persistSession(managed)
     await manager.flushSession(session.id)
     return { chatId: session.id, folder }

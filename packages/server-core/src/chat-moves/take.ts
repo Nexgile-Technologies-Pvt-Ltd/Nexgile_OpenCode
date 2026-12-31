@@ -7,7 +7,7 @@ import { mkdir, open, readFile, rename, rm, stat, statfs } from 'node:fs/promise
 import { dirname, join } from 'node:path'
 import type { ChatMoveMark } from '@nexgile/core/types'
 import { moveNote } from '@nexgile/shared/chat-moves/note'
-import { pathTurner } from '@nexgile/shared/chat-moves/record'
+import { pathTurner, type PathMove } from '@nexgile/shared/chat-moves/record'
 import type { ChatMovePack, MoveSystem, PackedFolder, TakenChat } from '@nexgile/shared/chat-moves/types'
 import { placeChat, type PlacedChat } from './chat'
 import { choosePlace, differences, makeFolder, makeSubmodule, removePlace, type ChosenPlace } from './git-apply'
@@ -198,7 +198,11 @@ async function take(host: TakeHost, id: string, path: string): Promise<TakenChat
         folder, cwd: taken.folder ?? folder, now,
         turn: pathTurner({
           from: pack.from.system, to: host.system, home: pack.from.home,
-          moves: [{ from: pack.chat.folder, to: folder }, ...pack.folders.flatMap((one, i) => [one.from, ...(one.alias ? [one.alias] : [])].map(from => ({ from, to: made[i]! })))],
+          moves: [
+            { from: pack.chat.folder, to: folder },
+            ...pack.folders.flatMap((one, i) => [one.from, ...(one.alias ? [one.alias] : [])].map(from => ({ from, to: made[i]! }))),
+            ...spaceMove(pack.chat.folder, folder),
+          ],
         }),
       }),
     })
@@ -209,6 +213,12 @@ async function take(host: TakeHost, id: string, path: string): Promise<TakenChat
     if (!host.chats.has(journal.chatId)) await undo(host, journal).catch(() => {})
     throw error
   }
+}
+
+/** The workspace's own folder, around those of its chats: the engine's record names the guides of its sources. */
+function spaceMove(chatThere: string, chatHere: string): PathMove[] {
+  const [from, to] = [chatThere, chatHere].map(folder => /^(.+)[\\/]sessions[\\/][^\\/]+$/.exec(folder)?.[1])
+  return from && to ? [{ from, to }] : []
 }
 
 function outerOf(folders: readonly PackedFolder[], at: number): number {
