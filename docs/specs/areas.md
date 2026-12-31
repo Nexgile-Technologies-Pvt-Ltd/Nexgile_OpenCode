@@ -24,7 +24,7 @@ What belongs to no part is only for people with a role on the whole project: spe
 and design documents, releases, open points, feedback, demands, reports, automations, skills, test runs, bugs and the settings.
 A document that is [shared](roles.md#sharing-one-document) with somebody is theirs beside their part.
 
-With the switch `specs.full_depth` (off for now) they also have the page **Designs**, as a [map of the system](design-documents.md#the-features-on-the-map)
+They also have the page **Designs**, as a [map of the system](design-documents.md#the-features-on-the-map)
 on which only the parts that their own features live on have a name. Every other part is a grey box without a word, and no
 answer of the server holds its name, its kind or what lives there. A press on a feature or on a named part shows its open flags, its work and its tests, as
 far as those are theirs. The design of a feature of their part opens for them, and so does the place of one that nobody has written yet

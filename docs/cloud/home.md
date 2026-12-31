@@ -150,7 +150,7 @@ the runner starts. If the workspace needs a model, Cowork saves the message as a
 
 ### When all workspaces are busy
 
-With the rollout switch `specs.full_depth` on, a workspace that finds no free place waits in line and starts by itself. Its page shows the place, about how
+A workspace that finds no free place waits in line and starts by itself. Its page shows the place, about how
 long it takes, **Who is busy?** and **Take it out of the line**. A first message that waits goes with it: keep that tab open until then, because the
 message is only there. [How the line works](../specs/ask-the-agent.md#when-all-workspaces-are-busy).
 

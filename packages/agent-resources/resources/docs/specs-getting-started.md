@@ -105,6 +105,9 @@ person signs in with a wrong password five times, THE system SHALL lock the acco
 type `/` in the text, or open **More actions** > **Add to the text**: **Insert requirement** and **Insert EARS criterion** put the right form in,
 with an example. How writing together, suggestions and comments work is on [Editing specs](./specs-editing.md).
 
+A new feature has one page. What you say about it goes into that page, as long as nothing of it is built. The page of a feature says what it
+does. A change says what will be different, and stands below the feature.
+
 When the requirements are ready, somebody approves them and the design begins ([Approvals](./specs-approvals.md)). When the
 tasks are approved, each becomes a work item ([Work items](./specs-work-items.md)).
 

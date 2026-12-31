@@ -149,7 +149,7 @@ before it reads the suspension, so a start either sees it or is stopped by it. R
 
 ## The line
 
-Behind `specs.full_depth` (TIM-4, `line/`). When every workspace is busy, a request is not refused: it waits in the line of its
+TIM-4, `line/`. When every workspace is busy, a request is not refused: it waits in the line of its
 organisation and begins by itself. A request is a question to an agent, a job, a part of a run, a run of the test agent, a session with a
 lost program, a question to Studio's assistant, or a start of a workspace in Cowork. Each is one row of `workspace_line`
 from the moment it is asked for until its work is over; its `subject` (`chat:<answer>`, `job:<job>`, `workspace:<workspace>`) makes the
