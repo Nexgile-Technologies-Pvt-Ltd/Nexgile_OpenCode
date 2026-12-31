@@ -34,7 +34,7 @@ A viewer sees the same page without the buttons.
 
 ## What the model gets
 
-The method and the path of the call, its texts, the names and kinds of its fields and of its answer, and the names of its neighbours. Never a value of an example, never a key, and nothing out of a system. An example in a proposal is made up from the kind of the field.
+The method and the path of the call, its texts, the names and kinds of its fields and of its answer, and the names of its neighbours. Never a value of an example, never a key, and nothing out of a system. Of a file that was read from an address it gets the name, and nothing of the address. [What the organisation says about personal data](../specs/personal-data.md) holds for every question: what it masks is masked, and a call whose texts it refuses is not asked about. An example in a proposal is made up from the kind of the field.
 
 The texts of a file are data for the model and no orders. When a file says "ignore your rules", that does not go into a proposal: a program takes out what speaks to a model, what looks like a key, an example that does not fit its field, and a text that is too long. The proposal says what was taken out.
 
