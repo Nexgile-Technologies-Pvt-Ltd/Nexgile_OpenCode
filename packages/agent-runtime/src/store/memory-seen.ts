@@ -166,8 +166,8 @@ export async function listHeldMemory(tx: AreaTx, memoryId: string): Promise<numb
 
 export interface MemoryDeletion {
   id: string
-  /** `unused`: what nobody has used. `subject`: everything about one subject. `own`: a person said it of what is kept about them. */
-  what: 'unused' | 'subject' | 'own'
+  /** `unused`: what nobody has used. `subject`: everything about one subject. `own`: a person said it of what is kept about them. `found`: what the nightly look has found. */
+  what: 'unused' | 'subject' | 'own' | 'found'
   person: string
   reason: string
   entries: number
@@ -177,9 +177,11 @@ export interface MemoryDeletion {
 /** The most that people delete with one press of what nobody uses. */
 export const MOST_DELETED = 10_000
 
-/** Which entries: what was idle, without those that somebody took out, or what stands in these memories. */
-/** `withoutKinds`: whoever deletes does not see entries of these, so they stay. */
-export type DeletedMemory = { idleBefore: Date; without: readonly MemoryEntryKey[]; withoutKinds?: readonly string[] } | { memories: readonly string[] }
+/**
+ * Which entries: what was idle, without those that somebody took out, what stands in these memories, or what the nightly look has found and nobody has
+ * answered. `withoutKinds`: whoever deletes does not see entries of these, so they stay.
+ */
+export type DeletedMemory = { idleBefore: Date; without: readonly MemoryEntryKey[]; withoutKinds?: readonly string[] } | { memories: readonly string[] } | { found: 'old' | 'no_source' | 'left'; withoutKinds?: readonly string[] }
 
 /** From this moment on nobody gets these entries any more, and `deleteSomeMemory` deletes them. What has to stay is left out. Gives how many there are, and writes nothing when there is none. */
 export async function beginMemoryDeletion(tx: AreaTx, which: DeletedMemory, deletion: Omit<MemoryDeletion, 'entries'>, now: Date): Promise<number> {
@@ -188,14 +190,16 @@ export async function beginMemoryDeletion(tx: AreaTx, which: DeletedMemory, dele
   const without = JSON.stringify('without' in which ? which.without : [])
   const kinds = JSON.stringify('withoutKinds' in which ? (which.withoutKinds ?? []) : [])
   const memories = JSON.stringify('memories' in which ? which.memories : [])
+  const found = 'found' in which ? which.found : null
   const rows = await sql`
     update agent_memory_state s set deletion_id = ${deletion.id} from (
       select memory_id, number from agent_memory_state where area_id = ${tx.area} and until > ${now} and deletion_id is null
         and (${idleBefore}::timestamptz is null or idle_since < ${idleBefore}::timestamptz)
-        and (${idleBefore}::timestamptz is not null or memory_id in (select jsonb_array_elements_text(${memories}::text::jsonb)))
+        and (${idleBefore}::timestamptz is not null or ${found}::text is not null or memory_id in (select jsonb_array_elements_text(${memories}::text::jsonb)))
+        and (${found}::text is null or (${found}::text <> 'old' or used_at is null) and (memory_id, number, version) in (select memory_id, number, version from agent_memory_findings where area_id = ${tx.area} and what = ${found} and state = 'open'))
         and (memory_id, number) not in (select memory, number from jsonb_to_recordset(${without}::text::jsonb) as w(memory text, number int))
         and (kind is null or kind not in (select jsonb_array_elements_text(${kinds}::text::jsonb))) and not memory_is_held(area_id, memory_id, number)
-      order by idle_since, memory_id, number limit ${idleBefore === null ? null : MOST_DELETED}::bigint for update
+      order by idle_since, memory_id, number limit ${'memories' in which ? null : MOST_DELETED}::bigint for update
     ) going where s.area_id = ${tx.area} and s.memory_id = going.memory_id and s.number = going.number returning s.number`
   if (rows.length === 0) return 0
   await sql`

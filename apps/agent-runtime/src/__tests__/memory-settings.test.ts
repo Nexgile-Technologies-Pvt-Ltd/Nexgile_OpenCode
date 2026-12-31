@@ -6,7 +6,7 @@ import { ENV, SOUND } from './sound-settings.ts'
 
 const YEAR_MS = 365 * 86_400_000
 const CUSTOMER = ['customer', 'customerId', 'customer_id', 'customerNumber', 'customer_number']
-const USUAL = { people: {}, owners: { customer: CUSTOMER }, ...USUAL_KINDS, programs: { ask: false, longestMs: YEAR_MS }, services: null, waitSeconds: 2 }
+const USUAL = { people: {}, owners: { customer: CUSTOMER }, ...USUAL_KINDS, programs: { ask: false, longestMs: YEAR_MS }, services: null, waitSeconds: 2, health: { at: '02:00', days: 180, usd: 0 } }
 const read = (memory: string, features = '[memory]') => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1features: ${features}\n$1memory: ${memory}\n$1timeZone: `), { folder: '/tmp', env: ENV }).areas.map((area) => area.memory)
 function problemOf(memory: string, features?: string): string {
   try {
@@ -131,4 +131,24 @@ test('each mistake about kinds and weight is named where it stands, also that th
   for (const [memory, name] of [['{ usualKinds: [date] }', 'usualKinds'], ['{ kinds: { date: { fades: month } } }', 'kinds'], ['{ weight: { fades: year } }', 'weight']] as const) {
     expect(problemOf(memory, '[]')).toBe(`memory.${name} is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.finance" to switch it on`)
   }
+})
+
+test('when the memory is looked at every night, from when on an entry is old, and what a model may cost for it', () => {
+  // a time of day needs no quotes
+  expect(read('{ health: { at: 03:30, days: 90, usd: 0.5 } }')[0]).toEqual({ ...USUAL, health: { at: '03:30', days: 90, usd: 0.5 } })
+  expect(read('{ health: { usd: 2 } }')[0]!.health).toEqual({ ...USUAL.health, usd: 2 })
+  for (const nothing of ['{}', 'null', '']) expect([nothing, read(`{ health: ${nothing} }`)[0]]).toEqual([nothing, USUAL])
+  expect(read('{ health: false }')[0]!.health).toBeNull()
+  for (const [health, says] of [
+    ['{ at: 24:00 }', '.at is no time of day, such as "02:00"'],
+    ['{ at: 2:00 }', '.at is no time of day, such as "02:00"'],
+    ['{ days: 0 }', '.days has to be 1 or more'],
+    ['{ days: 3651 }', '.days has to be 3650 or less'],
+    ['{ usd: -1 }', '.usd has to be 0 or more'],
+    ['{ usd: 1001 }', '.usd has to be 1000 or less'],
+    ['{ usd: much }', '.usd has to be a number'],
+    ['true', ' has to be a group of settings'],
+  ] as const) expect([health, problemOf(`{ health: ${health} }`)]).toEqual([health, `memory.health${says}`])
+  expect(problemOf('{ health: { hour: 2 } }')).toContain('hour')
+  expect(problemOf('{ health: false }', '[]')).toBe('memory.health is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.finance" to switch it on')
 })

@@ -9,7 +9,7 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -501,6 +501,13 @@ async function heldMemory(program: Program): Promise<string> {
   const id = await rememberedIn(program)
   await program.runtime.memory.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
   return id
+}
+
+/** An entry about somebody who has left, as the nightly look has found it. */
+async function foundIn(program: Program): Promise<string> {
+  const id = await rememberedIn(program)
+  await program.runtime.store.inArea('finance', (tx) => putMemorySingles(tx, 1, { what: 'left', memories: [id] }, program.runtime.clock.now()))
+  return (await program.runtime.memoryRepairs.list('finance', { what: 'left', after: null, limit: 50 })).find(({ entries }) => entries[0]!.id === id)!.id
 }
 
 /** What a workflow keeps for one customer, or a long list, as `/api/v1/areas/finance/kept/<id>`. An area without this part takes no such package: there the address stands for none. */
@@ -1061,6 +1068,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-kinds') },
   'memory.set_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/kind`, body: { version: 1, seen: { kind: null, importance: null, fades: null }, kind: 'preference', importance: 'high' } }) },
+  'memory.health': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-health') },
+  'memory.findings': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-findings?what=same') },
+  'memory.repair': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory-findings/${await foundIn(program)}`, body: { does: 'delete' } }) },
+  'memory.delete_found': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-findings/delete', body: { what: 'old', reason: 'Nobody needs it.' } }) },
+  'memory.look': { who: ['operator'], keys: false, status: 204, request: at('/api/v1/areas/finance/memory-health/look') },
   'memory.find': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-found?search=mail') },
   'memory_entries.put': { who: 'memory', does: 'write', status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-entries', body: { entries: [{ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM' }] } }) },
   'memory_entries.list': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries?ownerKind=customer&owner=cus-1001') },

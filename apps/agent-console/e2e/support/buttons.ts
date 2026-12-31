@@ -3430,6 +3430,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => waits().getByRole('button', { name: 'Keep', exact: true }), shows: isGone(waits), count: async () => (await get(`memory/${id}`)).entries.length - 1 }
     },
   },
+  'two entries that say the same, of which one stays': {
+    route: 'memory.repair',
+    hears: /^(Joined\. One entry stays, and the other one is deleted|It does not have to be repaired any more)\.$/,
+    async open(bench, context) {
+      await bench.tell('forgotten')
+      const customer = unique('C')
+      await bench.tell('sentByProgram', { area: 'darning', entries: ['Wants mails.', 'wants mails'].map((text) => ({ owner: { customer }, text })) })
+      await bench.tell('lookedAtMemory')
+      const { page, get } = await at(bench, context, 'darning', 'memory/repair?what=same', ['operator'])
+      const found = (): Locator => main(page).locator('[data-finding]').filter({ hasText: customer })
+      await expect(found()).toBeVisible()
+      await settled(page)
+      return { page, button: () => found().getByRole('button', { name: 'Join' }), shows: isGone(found), count: async () => 2 - (await get(`memory?search=${customer}`)).memories.reduce((sum: number, one: { entries: number }) => sum + one.entries, 0) }
+    },
+  },
+  'old entries that the nightly look has found, deleted together': {
+    route: 'memory.delete_found',
+    hears: /^(1 entry is deleted\.|They are deleted\.)$/,
+    async open(bench, context) {
+      await bench.tell('forgotten')
+      await bench.tell('leftBehind', { value: unique('C'), texts: ['Had a fax once.'], days: 50 })
+      await bench.tell('lookedAtMemory')
+      const { page, get } = await at(bench, context, 'darning', 'memory/repair?what=old', ['operator'])
+      await settled(page)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete all of them' }), 'Why?', 'Delete them')
+      return { page, ...form, shows: says(page, 'Nothing of this kind has to be repaired.'), count: async () => 1 - (await get('memory-health')).open.old }
+    },
+  },
+  'a look at the memory before the night': {
+    route: 'memory.look',
+    hears: /^The Runtime has looked at everything\.$/,
+    async open(bench, context) {
+      await bench.tell('forgotten')
+      await bench.tell('lookedAtMemory')
+      const { page } = await at(bench, context, 'darning', 'memory/repair', ['operator'])
+      const button = (): Locator => main(page).getByRole('button', { name: 'Look now' })
+      await expect(button()).toBeEnabled()
+      await settled(page)
+      return { page, button, shows: () => expect(button()).toBeEnabled({ timeout: 15_000 }), count: async () => (await bench.tell('looksAtMemory')).count }
+    },
+  },
   'an entry of a memory that is corrected': {
     route: 'memory.correct',
     hears: /^The entry is corrected\./,

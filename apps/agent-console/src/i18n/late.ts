@@ -100,6 +100,7 @@ export const LATE = [
   'memories',
   'memories.owners',
   'memory',
+  'memoryRepair',
   'memoryService',
   'models',
   'models.choose',

@@ -16197,7 +16197,7 @@ export interface ApiRoutes {
       idle: number
       deletions: Array<{
         id: string
-        what: "unused" | "subject" | "own"
+        what: "unused" | "subject" | "own" | "found"
         entries: number
         left: number
         at: string
@@ -16576,6 +16576,147 @@ export interface ApiRoutes {
   }
   /** Something may be remembered about whoever is signed in again. Without an objection nothing happens. */
   'my_memory.end_objection': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** What is wrong in the memory of the area, in numbers, and when the Runtime has looked for it. Without the kinds that the roles of whoever asks do not see. */
+  'memory.health': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      open: {
+        same: number
+        against: number
+        old: number
+        no_source: number
+        left: number
+      }
+      undecided: number
+      lookedAt: string | null
+      why: "no_money" | "no_price" | "no_model" | "away" | null
+      isLooking: boolean
+      nextAt: string | null
+      rules: {
+        at: string
+        days: number
+        usd: number
+      } | null
+      timeZone: string
+    }
+  }
+  /** What waits for a person of one kind, what was found last first, 50 at a time, each with its entries as they stand there now. */
+  'memory.findings': {
+    params: {
+      area: string
+    }
+    query: {
+      what: "same" | "against" | "old" | "no_source" | "left"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      findings: Array<{
+        id: string
+        what: "same" | "against" | "old" | "no_source" | "left"
+        entries: Array<{
+          memory: string
+          package: string
+          agent: string
+          about: {
+            field: string
+            is: "plain" | "hidden" | "long"
+            value: string | null
+          } | null
+          number: number
+          version: number
+          text: string
+          at: string
+          until: string
+          run: string | null
+          case: string | null
+          by: {
+            id: string
+            name: string | null
+          } | null
+          kind: string | null
+          kindBy: "writer" | "rule" | "model" | "person" | null
+          weight: {
+            today: number
+            worth: number
+            age: number
+            importance: "low" | "usual" | "high"
+            fades: "never" | "year" | "quarter" | "month"
+            by: "person" | "kind" | "area"
+            since: string
+            isRead: boolean
+            set: {
+              importance: "low" | "usual" | "high" | null
+              fades: "never" | "year" | "quarter" | "month" | null
+            }
+          } | null
+          program: {
+            name: string | null
+            source: string
+            at: string
+          } | null
+          isHeld: boolean
+          usedAt: string | null
+        }>
+        stays: {
+          memory: string
+          number: number
+        } | null
+        likeness: number | null
+        byModel: boolean
+        foundAt: string
+      }>
+      next: string | null
+      timeZone: string
+    }
+  }
+  /** Does something about one finding. `join`: of two that say the same `stays` stays, with what people have said about the other one, which is deleted. `choose`: of two that contradict each other `stays` is right, and the other one is deleted. `delete`: an entry by itself goes. `keep`: everything stays as it is, and the next nights do not tell it again. Refused (`conflict`): `gone`, when somebody else has answered it or an entry has changed, and `held`, when what would go has to stay for a legal case. */
+  'memory.repair': {
+    params: {
+      area: string
+      finding: string
+    }
+    query: undefined
+    body: {
+      does: "join" | "choose" | "delete" | "keep"
+      stays?: {
+        memory: string
+        number: number
+      }
+    }
+    answer: null
+  }
+  /** Deletes every entry of which this was found: all old ones, all without a source, or all about people who have left. What has to stay for a legal case stays. */
+  'memory.delete_found': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      what: "old" | "no_source" | "left"
+      reason: string
+    }
+    answer: {
+      entries: number
+      held: number
+      proposals: number
+      left: number
+    }
+  }
+  /** Looks for what is wrong now, and not only in the night. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off. */
+  'memory.look': {
     params: {
       area: string
     }
@@ -29235,6 +29376,11 @@ my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
 my_memory.object PUT ~/my-memory/objection -
 my_memory.end_objection DELETE ~/my-memory/objection -
+memory.health GET ~/memory-health operator,auditor
+memory.findings GET ~/memory-findings operator,auditor
+memory.repair PUT ~/memory-findings/{finding} operator
+memory.delete_found POST ~/memory-findings/delete operator
+memory.look POST ~/memory-health/look operator
 memory_entries.put POST ~/memory-entries -
 memory_entries.list GET ~/memory-entries -
 memory_entries.find GET ~/memory-entries-found -

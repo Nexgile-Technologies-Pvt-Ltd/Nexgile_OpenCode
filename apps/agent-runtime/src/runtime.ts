@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk, OwnMemory, ProgramMemories, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -142,6 +142,8 @@ export interface Runtime {
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
   readonly memoryServicePages: MemoryServicePages
+  /** What the nightly look has found in it, and what people do about that (REM-3). */
+  readonly memoryRepairs: MemoryRepairs
   /** What was found worth keeping in cases, and waits for a person. */
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */

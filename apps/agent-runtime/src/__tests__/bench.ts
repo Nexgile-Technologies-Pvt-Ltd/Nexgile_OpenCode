@@ -19,7 +19,7 @@ import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { createDocumentReader, serveOffice, type WholeType } from '@nexgile/agent-runtime/documents'
 import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_CLOUD_MEMORIES, MADE_UP_KEY, madeUpMem0, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
-import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import { fillMemory, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FilledFact, fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
@@ -582,12 +582,14 @@ const holdable = Bun.serve({
     return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': 'application/json' } })
   },
 })
+/** Two notes say the same when both speak of an invoice (REM-3). */
+const pairsModel = (asked: string): string => asked.split('\n\n').map((pair, at) => `${at + 1} ${(pair.match(/^[AB]: .*invoice/gim) ?? []).length === 2 ? 'same' : 'no'}`).join('\n')
 /** A question to the part of a document that it gets, or a draft of an answer. */
 async function writtenBy({ messages }: { messages: Array<{ role: string; content: unknown }> }): Promise<Response> {
   await Bun.sleep(meaning.writesMs)
   const said = messages.map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content))).join('\n')
   const title = /# (.+)/.exec(said)?.[1]
-  const ofFacts = factsModel(said, String(messages.at(-1)?.content))
+  const ofFacts = said.includes('You get numbered pairs of notes') ? pairsModel(String(messages.at(-1)?.content)) : factsModel(said, String(messages.at(-1)?.content))
   const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
   const text = [
     { choices: [{ index: 0, delta: { role: 'assistant', content: ofFacts ?? (said.includes('Write one question') ? `What does “${title}” say about it?` : 'A hotel costs at most 120 euros a night.') }, finish_reason: null }] },
@@ -616,18 +618,21 @@ const SESSION_AREAS = ['sessions-one', 'sessions-two', 'sessions-pressed']
 const PROGRAM_MEMORIES = ['switchboard', 'numbered-letters', 'scrapbook']
 // and those that say what kinds of entries they have, how entries fade and who may have which (REM-3): for all tests, with a thousand entries, and for the buttons
 const KIND_AREAS = ['cabinet', 'thousand-drawers', 'cabinet-pressed']
+// and those in whose memory the nightly look finds what is wrong: for all tests, with a model, and where nobody looks
+const [REPAIR_AREA, NOBODY_LOOKS] = ['darning', 'bare-shelf']
 /** The access key of each program there, by its area and its name. */
 const memoryKeys = new Map<string, ReturnType<typeof addKey>>()
 MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0, ...SESSION_AREAS)
-MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS)
+MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS, REPAIR_AREA, NOBODY_LOOKS)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
 const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
 for (const one of Object.values(memoryClouds)) await one.service.open()
-for (const area of ['folklore', 'legends', FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
+for (const area of ['folklore', 'legends', REPAIR_AREA, FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
 const KINDS_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator], agents: [refund/letter-reader] }, date: { fades: month } }, weight: { fades: year }'
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : '') : '')
+const REPAIRS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: { days: 30, usd: 1 }'
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {
@@ -1811,6 +1816,44 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const back = (ago: number) => new Date(Date.now() - ago * 86_400_000)
     await installation.owner`update agent_memory_entries set written_at = ${back(days)} where memory_id = ${memory}`
     await installation.owner`update agent_memory_state set changed_at = ${back(days)}, first_at = ${back(days)}, idle_since = ${back(readBefore ?? days)}, used_at = ${readBefore === null ? null : back(readBefore)} where memory_id = ${memory}`
+    return {}
+  },
+  /** Somebody does not wait for the night: goes through the memory of the area from the beginning to the end. Gives how much waits for a person, by what it is. */
+  async lookedAtMemory({ area = REPAIR_AREA }) {
+    const { memoryRepairs } = program!.runtime
+    const [{ number }] = (await installation.owner`select coalesce(max(number), 0)::int as number from agent_memory_looks where area_id = ${area}`) as [{ number: number }]
+    // one that was under way may have been past what is new here
+    const isUnderWay = (await memoryRepairs.lookNow(area)) === 'looking'
+    const over = async (after: number) => ((await installation.owner`select from agent_memory_looks where area_id = ${area} and number > ${after} and began_at is null`) as unknown[]).length > 0
+    if (isUnderWay) {
+      await until('the look before is over', () => over(number - 1))
+      await memoryRepairs.lookNow(area)
+    }
+    await until('the look is over', () => over(number))
+    return (await memoryRepairs.now(area, { roles: ['operator'] })).open
+  },
+  /** What an agent of a package has kept that is in use no more, nor in a run that is still open. Gives the id of the memory. */
+  async leftBehind({ area = REPAIR_AREA, value, field = 'customer_id', texts, days = 0 }) {
+    const { store, clock, content, settings } = program!.runtime
+    await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, area, texts.map((text: string) => ({ package: 'old-letters', agent: 'writer', about: { field, value }, text, keepMs: 90 * 86_400_000 })))
+    const { id } = (await store.inArea(area, (tx) => holdMemory(tx, { package: 'old-letters', agent: 'writer', field, subjects: [value], tryCase: null }, `memory-${crypto.randomUUID()}`)))!
+    if (days > 0) await DEEDS.longAgo!({ memory: id, days })
+    return { id }
+  },
+  /** So often somebody has gone through the memory of the area. */
+  async looksAtMemory({ area = REPAIR_AREA }) {
+    const [row] = (await installation.owner`select number, began_at is not null as is_under_way from agent_memory_looks where area_id = ${area}`) as Array<{ number: number; is_under_way: boolean }>
+    return { count: (row?.number ?? 0) - Number(row?.is_under_way ?? false) }
+  },
+  /** Nothing is remembered in the area any more. */
+  async forgotten({ area = REPAIR_AREA }) {
+    await installation.owner`delete from legal_holds where area_id = ${area}`
+    await installation.owner`delete from agent_memories where area_id = ${area}`
+    return {}
+  },
+  /** Somebody with this address has worked here, and has left. */
+  async left({ email }) {
+    await addPerson(program!, 'Liam', {}, { email, deactivated: true })
     return {}
   },
   /** So many entries of an area, written over the last fourteen months, and of each month more were used than of the one before. `value`: whom they are about; without one, each is about a customer of its own. */

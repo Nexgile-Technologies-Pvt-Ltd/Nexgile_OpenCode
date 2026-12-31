@@ -32,6 +32,8 @@ export interface VectorModel {
   readonly least: number | null
   /** The same for a single sentence, such as what an agent remembers. Without it, `least`. */
   readonly leastOfSentence?: number
+  /** Two sentences that are less like each other than this neither say the same nor contradict each other. Without it, `leastOfSentence`. */
+  readonly leastAlike?: number
   /** What its likeness means as a number from 0 to 1. Null: nobody has measured it. */
   readonly scale: Scale | null
   /** Texts in one call, and calls at the same time. */

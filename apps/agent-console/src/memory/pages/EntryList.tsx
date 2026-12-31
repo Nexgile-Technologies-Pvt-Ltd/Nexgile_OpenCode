@@ -19,6 +19,7 @@ import { Entries } from './Entries.tsx'
 import { FoundEntries } from './FoundEntries.tsx'
 import { KindChips } from './KindChips.tsx'
 import { ProgramCards } from './ProgramCards.tsx'
+import { RepairCard } from './RepairCard.tsx'
 import { WaitingCard } from './WaitingPage.tsx'
 import { WhereKept } from './WhereKept.tsx'
 
@@ -95,6 +96,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
       </KnownPart>
       <WaitingCard area={ofPerson} />
       <div className="mt-6 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <RepairCard area={ofPerson} />
         <GrowthCard area={area} agent={growthOf(which)} />
         <div className="min-w-0 space-y-4">
           <MineCard area={ofPerson} me={me} />
