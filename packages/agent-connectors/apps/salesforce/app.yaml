@@ -717,8 +717,8 @@ actions:
       en: "The company that the contact belongs to first stays as it is. An administrator of Salesforce has to allow contacts with several companies."
       de: "Die erste Firma des Kontakts bleibt, wie sie ist. Kontakte mit mehreren Firmen muss eine Administratorin oder ein Administrator von Salesforce erlauben."
     words:
-      en: [contact works for two companies, adviser of a company, add a contact to a company, decision maker]
-      de: [Kontakt arbeitet für zwei Firmen, Berater einer Firma, Kontakt einer Firma zuordnen, Entscheider]
+      en: [contact works for two companies, adviser of a company, add a contact to a company, decision maker, the person works for this company as well]
+      de: [Kontakt arbeitet für zwei Firmen, Berater einer Firma, Kontakt einer Firma zuordnen, Entscheider, die Person arbeitet auch für diese Firma]
     docs: *relation_docs
     changes: true
     undo: separate-contact-and-company
@@ -1108,8 +1108,8 @@ actions:
       en: "Every word has to be in the record, in any of its fields. A star stands for the rest of a word: \"Print*\". What was made just now is found some minutes later."
       de: "Jedes Wort muss im Datensatz stehen, gleich in welchem Feld. Ein Stern steht für den Rest eines Wortes: „Druck*“. Was eben erst angelegt wurde, wird einige Minuten später gefunden."
     words:
-      en: [search everything, where does this name appear, full text search, who called with this number, find a customer or a lead]
-      de: [alles durchsuchen, wo kommt dieser Name vor, Volltextsuche, wer hat mit dieser Nummer angerufen, Kunden oder Lead finden]
+      en: [search everything, where does this name appear, full text search, who called with this number, find a customer or a lead, search everything in Salesforce]
+      de: [alles durchsuchen, wo kommt dieser Name vor, Volltextsuche, wer hat mit dieser Nummer angerufen, Kunden oder Lead finden, alles in Salesforce durchsuchen]
     docs: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_search_parameterized_post.htm
     changes: false
     right: api
@@ -1143,8 +1143,8 @@ actions:
       en: "It only reads. It is off until the connection says in \"only\" which kinds of records may be asked for. Each field is compared with what the account may see before the question goes out."
       de: "Es wird nur gelesen. Aus, bis die Verbindung unter „only“ sagt, nach welchen Arten von Datensätzen gefragt werden darf. Vorher wird jedes Feld mit dem verglichen, was das Konto sehen darf."
     words:
-      en: [soql query, own question to salesforce, count records, sums by month, group records, records without others, select from]
-      de: [SOQL-Abfrage, eigene Frage an Salesforce, Datensätze zählen, Summen je Monat, Datensätze gruppieren, Datensätze ohne andere, select from]
+      en: [soql query, own question to salesforce, count records, sums by month, group records, records without others, select from, write a query for the data]
+      de: [SOQL-Abfrage, eigene Frage an Salesforce, Datensätze zählen, Summen je Monat, Datensätze gruppieren, Datensätze ohne andere, select from, eine Abfrage für die Daten schreiben]
     docs: https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm
     changes: false
     right: api
@@ -1807,8 +1807,8 @@ actions:
       en: "It gets the status that says \"done\" in your Salesforce. The answer has the status before, so it can be opened again."
       de: "Sie bekommt den Status, der in Ihrem Salesforce „erledigt“ heißt. Die Antwort nennt den Status davor, damit sie wieder geöffnet werden kann."
     words:
-      en: [task is done, tick off a task, complete a task, close a task]
-      de: [Aufgabe ist fertig, Aufgabe abhaken, Aufgabe abschließen]
+      en: [task is done, tick off a task, complete a task, close a task, the task is done]
+      de: [Aufgabe ist fertig, Aufgabe abhaken, Aufgabe abschließen, die Aufgabe ist erledigt]
     docs: *task_docs
     changes: true
     undo: change-task
@@ -1941,8 +1941,8 @@ actions:
       en: "In the calendar of a colleague, with two times or with whole days. Nobody is invited by it. For a customer, write a mail."
       de: "Im Kalender eines Kollegen, mit zwei Uhrzeiten oder mit ganzen Tagen. Eingeladen wird dadurch niemand. Einem Kunden schreiben Sie eine Mail."
     words:
-      en: [plan a meeting, put a visit into the calendar, new appointment, plan a call with a customer]
-      de: [Treffen planen, Besuch in den Kalender eintragen, neuer Termin, Telefonat mit einem Kunden planen]
+      en: [plan a meeting, put a visit into the calendar, new appointment, plan a call with a customer, put a visit to the customer into the calendar]
+      de: [Treffen planen, Besuch in den Kalender eintragen, neuer Termin, Telefonat mit einem Kunden planen, einen Besuch beim Kunden in den Kalender eintragen]
     docs: *event_docs
     changes: true
     undo: delete-event
@@ -2124,8 +2124,8 @@ actions:
       en: "At a record, such as a customer or an opportunity. Colleagues who may see the record can read it there. Notes have to be turned on in your Salesforce."
       de: "Bei einem Datensatz, etwa einem Kunden oder einer Verkaufschance. Wer den Datensatz sehen darf, kann sie dort lesen. Notizen müssen in Ihrem Salesforce eingeschaltet sein."
     words:
-      en: [write down what was said, note at a customer, minutes of a meeting, remember something about a customer]
-      de: [festhalten was besprochen wurde, Notiz beim Kunden, Protokoll eines Treffens, etwas über einen Kunden merken]
+      en: [write down what was said, note at a customer, minutes of a meeting, remember something about a customer, note something down about the customer]
+      de: [festhalten was besprochen wurde, Notiz beim Kunden, Protokoll eines Treffens, etwas über einen Kunden merken, etwas über den Kunden notieren]
     docs: *note_docs
     changes: true
     undo: delete-note
@@ -2317,7 +2317,7 @@ actions:
       en: "Reports in the private folder of another person are not in the list."
       de: "Berichte im privaten Ordner einer anderen Person stehen nicht in der Liste."
     words:
-      en: [which reports are there, find a report, reports in a folder, report of the week, sales reports]
+      en: [which reports are there, find a report, reports in a folder, report of the week, sales reports, which reports do we have]
       de: [welche Berichte gibt es, Bericht finden, Berichte in einem Ordner, Bericht der Woche, Vertriebsberichte]
     docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_report.htm
     changes: false
@@ -2393,8 +2393,8 @@ actions:
       en: "The sums are those of all rows, also when \"isCut\" says that rows are missing: at most 2,000 come. A large report takes longer: then \"isReady\" is false, and you ask again with \"run\"."
       de: "Die Summen gelten für alle Zeilen, auch wenn „isCut“ sagt, dass welche fehlen: Es kommen höchstens 2.000. Dauert es länger, ist „isReady“ falsch, und Sie fragen mit „run“ noch einmal."
     words:
-      en: [report with filters, numbers of the week, sums of a report, sales figures, pipeline by stage, rows of a report, how much did we sell]
-      de: [Bericht mit Filtern, Zahlen der Woche, Summen eines Berichts, Umsatzzahlen, Pipeline nach Phase, Zeilen eines Berichts, wie viel haben wir verkauft]
+      en: [report with filters, numbers of the week, sums of a report, sales figures, pipeline by stage, rows of a report, how much did we sell, run the pipeline report for one month, numbers of a report, show the sales report of a quarter, open a report with its numbers]
+      de: [Bericht mit Filtern, Zahlen der Woche, Summen eines Berichts, Umsatzzahlen, Pipeline nach Phase, Zeilen eines Berichts, wie viel haben wir verkauft, den Bericht über die Pipeline ausführen, Zahlen eines Berichts, den Verkaufsbericht für ein Quartal zeigen, einen Bericht mit seinen Zahlen öffnen]
     docs: https://developer.salesforce.com/docs/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_instances_summaryasync.htm
     changes: false
     right: api
@@ -2506,8 +2506,8 @@ actions:
       en: "Gives every part with its numbers, as they were when somebody refreshed the dashboard last: \"refreshedAt\" says when. For numbers of now, run the report behind a part."
       de: "Gibt jeden Teil mit seinen Zahlen, so wie sie waren, als das Dashboard zuletzt aktualisiert wurde: „refreshedAt“ sagt, wann. Für Zahlen von jetzt führen Sie den Bericht hinter einem Teil aus."
     words:
-      en: [numbers of a dashboard, every part of a dashboard, key figures, how is the quarter going]
-      de: [Zahlen eines Dashboards, jeder Teil eines Dashboards, Kennzahlen, wie läuft das Quartal]
+      en: [numbers of a dashboard, every part of a dashboard, key figures, how is the quarter going, numbers of the dashboard]
+      de: [Zahlen eines Dashboards, jeder Teil eines Dashboards, Kennzahlen, wie läuft das Quartal, Zahlen des Dashboards]
     docs: https://developer.salesforce.com/docs/atlas.en-us.api_analytics.meta/api_analytics/analytics_api_dashboard_get_results.htm
     changes: false
     right: api
@@ -2680,8 +2680,8 @@ actions:
       en: "The user of the connection needs the box \"Marketing User\" and the right to create campaigns. An administrator of Salesforce sets both."
       de: "Der Benutzer der Verbindung braucht das Häkchen „Marketing User“ und das Recht, Kampagnen anzulegen. Beides setzt eine Administratorin oder ein Administrator von Salesforce."
     words:
-      en: [new campaign, plan a trade fair, plan a webinar, set up a mailing]
-      de: [neue Kampagne, Messe planen, Webinar planen, Aussendung anlegen]
+      en: [new campaign, plan a trade fair, plan a webinar, set up a mailing, start a campaign for the fair]
+      de: [neue Kampagne, Messe planen, Webinar planen, Aussendung anlegen, eine Kampagne für die Messe beginnen]
     docs: https://developer.salesforce.com/docs/platform/user-interface/guide/ui-api-features-records-idempotent.html
     changes: true
     undo: delete-campaign
@@ -2785,8 +2785,8 @@ actions:
       en: "Contacts and leads, those who came first at the top, each with their state, and whether they want no mail."
       de: "Kontakte und Leads, die ersten oben, jeweils mit ihrem Zustand und ob sie keine E-Mails wollen."
     words:
-      en: [members of a campaign, who has answered, who was invited, participants, attendees]
-      de: [Mitglieder einer Kampagne, wer hat geantwortet, wer wurde eingeladen, Teilnehmende, Gäste]
+      en: [members of a campaign, who has answered, who was invited, participants, attendees, who is in the campaign, contacts who are in the campaign]
+      de: [Mitglieder einer Kampagne, wer hat geantwortet, wer wurde eingeladen, Teilnehmende, Gäste, wer ist in der Kampagne, Kontakte in der Kampagne finden, Leute in einer Kampagne]
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
     changes: false
     right: api
@@ -2827,8 +2827,8 @@ actions:
       en: "Up to 200 contacts and leads at once. Nobody comes in twice: whoever was there keeps their state. The answer names each one that was refused, and why."
       de: "Bis zu 200 Kontakte und Leads auf einmal. Niemand kommt zweimal hinein: Wer schon da war, behält den Zustand. Die Antwort nennt alle, die abgelehnt wurden, mit dem Grund."
     words:
-      en: [add leads to a campaign, add contacts to a campaign, invite to a trade fair, invite to a webinar, campaign members]
-      de: [Leads in eine Kampagne, Kontakte in eine Kampagne, zur Messe einladen, zum Webinar einladen, Kampagnenmitglieder]
+      en: [add leads to a campaign, add contacts to a campaign, invite to a trade fair, invite to a webinar, campaign members, put people into the campaign]
+      de: [Leads in eine Kampagne, Kontakte in eine Kampagne, zur Messe einladen, zum Webinar einladen, Kampagnenmitglieder, Leute in die Kampagne aufnehmen]
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
     changes: true
     undo: take-out-of-campaign
@@ -2897,8 +2897,8 @@ actions:
       en: "Up to 200 at once. The people themselves stay. Their state in the campaign and the day of their answer are gone, also when they come in again."
       de: "Bis zu 200 auf einmal. Die Personen selbst bleiben. Ihr Zustand in der Kampagne und der Tag ihrer Antwort sind weg, auch wenn sie wieder hineinkommen."
     words:
-      en: [remove from a campaign, take off the list, does not want to be invited]
-      de: [aus der Kampagne entfernen, von der Liste nehmen, will nicht eingeladen werden]
+      en: [remove from a campaign, take off the list, does not want to be invited, this person leaves the campaign]
+      de: [aus der Kampagne entfernen, von der Liste nehmen, will nicht eingeladen werden, diese Person aus der Kampagne nehmen]
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
     changes: true
     undo: null
@@ -2996,8 +2996,8 @@ actions:
       en: "Each one gets a mail of their own. Whoever wants no mail, or whose mail comes back, is left out. To more than one person it waits for a yes. The answer to a case has an action of its own."
       de: "Alle bekommen eine eigene Mail. Wer keine will oder wessen Mail zurückkommt, wird ausgelassen. Ab zwei Personen wartet sie auf ein Ja. Für die Antwort auf einen Vorgang gibt es eine eigene Aktion."
     words:
-      en: [write to a customer, mail to a lead, follow up by mail, mass mail, write to several contacts]
-      de: [Kunden anschreiben, Mail an einen Lead, per Mail nachfassen, Serienmail, mehreren Kontakten schreiben]
+      en: [write to a customer, mail to a lead, follow up by mail, mass mail, write to several contacts, write a mail to the customer from Salesforce]
+      de: [Kunden anschreiben, Mail an einen Lead, per Mail nachfassen, Serienmail, mehreren Kontakten schreiben, dem Kunden aus Salesforce eine Mail schreiben]
     docs: &simple_mail https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
     changes: true
     undo: null
@@ -3033,8 +3033,8 @@ actions:
       en: "The person who says yes sees each finished text with its values, and exactly that goes out. Whoever wants no mail, or whose mail comes back, is left out. To more than one person it waits for a yes."
       de: "Wer zustimmt, sieht jeden fertigen Text mit seinen Werten, und genau das geht hinaus. Wer keine Mail will oder wessen Mail zurückkommt, wird ausgelassen. Ab zwei Personen wartet sie auf ein Ja."
     words:
-      en: [use a mail template, standard mail, template with the values of a deal, mail merge, invite by mail]
-      de: [Mailvorlage nutzen, Standardmail, Vorlage mit den Werten einer Verkaufschance, Serienbrief, per Mail einladen]
+      en: [use a mail template, standard mail, template with the values of a deal, mail merge, invite by mail, send the welcome mail, send a mail with our template]
+      de: [Mailvorlage nutzen, Standardmail, Vorlage mit den Werten einer Verkaufschance, Serienbrief, per Mail einladen, die Willkommensmail schicken, Mail mit unserer Vorlage schicken]
     docs: https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_renderemailtemplate.htm
     changes: true
     undo: null
@@ -3062,8 +3062,8 @@ actions:
       en: "For a mail that went out or came in through another program, so that colleagues see it at the person and at the record. Nothing is sent."
       de: "Für eine Mail, die über ein anderes Programm hinausging oder hereinkam, damit Kollegen sie bei der Person und beim Datensatz sehen. Gesendet wird nichts."
     words:
-      en: [log an email, note a mail at the customer, file a mail with the opportunity]
-      de: [E-Mail protokollieren, Mail beim Kunden vermerken, Mail bei der Verkaufschance ablegen]
+      en: [log an email, note a mail at the customer, file a mail with the opportunity, keep the mail with the customer record]
+      de: [E-Mail protokollieren, Mail beim Kunden vermerken, Mail bei der Verkaufschance ablegen, die Mail beim Kunden ablegen]
     docs: &mail_docs https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_emailmessage.htm
     changes: true
     undo: delete-written-email
@@ -3117,8 +3117,8 @@ actions:
       en: "A call that is over, at the person and at the record, as a task that is done."
       de: "Ein Anruf, der vorbei ist, bei der Person und beim Datensatz, als erledigte Aufgabe."
     words:
-      en: [log a call, telephone note, what was said on the phone]
-      de: [Anruf protokollieren, Telefonnotiz, was am Telefon gesagt wurde]
+      en: [log a call, telephone note, what was said on the phone, note the phone call with the customer, write down what was said on the phone]
+      de: [Anruf protokollieren, Telefonnotiz, was am Telefon gesagt wurde, das Telefonat mit dem Kunden festhalten, Anruf notieren, "aufschreiben, was am Telefon besprochen wurde"]
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-task.html
     changes: true
     undo: delete-task
@@ -3180,8 +3180,8 @@ actions:
       en: "With \"opportunity\" or \"priceBook\" each product has the price that holds there, in the currency of the deal. Without one of them there is no price, because a product can have many."
       de: "Mit „opportunity“ oder „priceBook“ hat jedes Produkt den Preis, der dort gilt, in der Währung der Verkaufschance. Ohne eines davon steht kein Preis da, denn ein Produkt kann viele haben."
     words:
-      en: [what does it cost, price of a product, look up an item, product code, what can we offer]
-      de: [was kostet das, Preis eines Produkts, Artikel nachsehen, Produktcode, was können wir anbieten]
+      en: [what does it cost, price of a product, look up an item, product code, what can we offer, what does the product cost, which products do we sell]
+      de: [was kostet das, Preis eines Produkts, Artikel nachsehen, Produktcode, was können wir anbieten, was kostet das Produkt, welche Produkte verkaufen wir]
     docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_pricebookentry.htm
     changes: false
     right: api
@@ -3261,8 +3261,8 @@ actions:
       en: "At the price of the price book, unless you say another one. The amount of the deal is then the sum of its products. A deal without a price book gets one with its first product, and keeps it."
       de: "Zum Preis des Preisbuchs, außer Sie nennen einen anderen. Der Betrag der Verkaufschance ist dann die Summe ihrer Produkte. Ohne Preisbuch bekommt sie mit dem ersten Produkt eines und behält es."
     words:
-      en: [add a position to an offer, add a product to an opportunity, offer ten of them]
-      de: [Position ins Angebot aufnehmen, Produkt zur Opportunity hinzufügen, zehn Stück anbieten]
+      en: [add a position to an offer, add a product to an opportunity, offer ten of them, put a product into the deal]
+      de: [Position ins Angebot aufnehmen, Produkt zur Opportunity hinzufügen, zehn Stück anbieten, ein Produkt in das Geschäft aufnehmen]
     docs: *item_docs
     changes: true
     undo: take-line-item-out
@@ -3382,8 +3382,8 @@ actions:
       en: "With all its fields, also those of your own, and for the same person. Not its contacts, files, notes and quotes. A product that is not sold any more stays out, and the answer says so."
       de: "Mit allen Feldern, auch den eigenen, und für dieselbe Person. Ohne Kontakte, Dateien, Notizen und Angebote. Ein Produkt, das nicht mehr verkauft wird, bleibt weg, und die Antwort sagt es."
     words:
-      en: [renew a contract, the same offer again, clone an opportunity, offer for next year]
-      de: [Vertrag verlängern, dasselbe Angebot noch einmal, Opportunity klonen, Angebot fürs nächste Jahr]
+      en: [renew a contract, the same offer again, clone an opportunity, offer for next year, same deal as last year]
+      de: [Vertrag verlängern, dasselbe Angebot noch einmal, Opportunity klonen, Angebot fürs nächste Jahr, gleiches Geschäft wie letztes Jahr]
     docs: *item_docs
     changes: true
     undo: delete-opportunity
@@ -3420,8 +3420,8 @@ actions:
       en: "Each change of its stage, amount, day or probability, with the time and the person."
       de: "Jede Änderung von Phase, Betrag, Tag oder Wahrscheinlichkeit mit Zeit und Person."
     words:
-      en: [how long has it been in this stage, history of an opportunity, when did the amount change]
-      de: [wie lange schon in dieser Phase, Verlauf einer Opportunity, wann hat sich der Betrag geändert]
+      en: [how long has it been in this stage, history of an opportunity, when did the amount change, how did the deal move on, show the history of the stages of a deal]
+      de: [wie lange schon in dieser Phase, Verlauf einer Opportunity, wann hat sich der Betrag geändert, wie ging es mit dem Geschäft voran, den Verlauf der Phasen zeigen]
     docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_opportunityhistory.htm
     changes: false
     right: api
@@ -3457,8 +3457,8 @@ actions:
       en: "Looks for a company and a contact that are there already: by mail address, phone, name and website. It changes nothing. Ask it before a lead becomes a customer."
       de: "Sucht eine Firma und einen Kontakt, die es schon gibt: nach Mailadresse, Telefon, Name und Website. Es ändert nichts. Fragen Sie es, bevor aus einem Lead ein Kunde wird."
     words:
-      en: [is this lead a customer already, duplicates of a lead, match a lead, existing account]
-      de: [ist dieser Lead schon Kunde, Dubletten zu einem Lead, Lead abgleichen, Firma schon vorhanden]
+      en: [is this lead a customer already, duplicates of a lead, match a lead, existing account, do we know this lead already]
+      de: [ist dieser Lead schon Kunde, Dubletten zu einem Lead, Lead abgleichen, Firma schon vorhanden, kennen wir den Lead schon]
     docs: &convert_docs https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_convertlead.htm
     changes: false
     right: api
@@ -3522,8 +3522,8 @@ actions:
       en: "Makes a company, a contact and a deal, or takes those that you name. It refuses when one looks the same. The lead is closed for good. The account needs the right \"Convert Leads\" in Salesforce."
       de: "Legt Firma, Kontakt und Verkaufschance an oder nimmt die genannten. Sieht jemand gleich aus, lehnt es ab. Der Lead ist danach geschlossen. Das Konto braucht in Salesforce das Recht „Convert Leads“."
     words:
-      en: [convert a lead, qualify a lead, lead becomes an account, a prospect has bought]
-      de: [Lead umwandeln, Lead konvertieren, Lead qualifizieren, Interessent hat gekauft]
+      en: [convert a lead, qualify a lead, lead becomes an account, a prospect has bought, make a customer out of a lead, the lead has bought]
+      de: [Lead umwandeln, Lead konvertieren, Lead qualifizieren, Interessent hat gekauft, aus dem Lead einen Kunden machen, der Lead hat gekauft]
     docs: *convert_docs
     changes: true
     undo: null
@@ -3570,8 +3570,8 @@ actions:
       en: "The active rule for leads in your Salesforce decides which person or queue gets each one. The answer says who had it before and who has it now."
       de: "Die aktive Regel für Leads in Ihrem Salesforce entscheidet, welche Person oder Warteschlange jeden bekommt. Die Antwort sagt, wer ihn vorher hatte und wer ihn jetzt hat."
     words:
-      en: [lead assignment rules, who gets this lead, distribute leads, route leads]
-      de: [Zuweisungsregeln für Leads, wer bekommt diesen Lead, Leads verteilen]
+      en: [lead assignment rules, who gets this lead, distribute leads, route leads, who shall look after the lead]
+      de: [Zuweisungsregeln für Leads, wer bekommt diesen Lead, Leads verteilen, wer soll sich um den Lead kümmern]
     docs: https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_apply_lead_assignment_rules.htm
     changes: true
     undo: give-records-back
@@ -3621,8 +3621,8 @@ actions:
       en: "Up to 200 at once, of any kind, each to a person or a queue, and each with its own result. Only the records that you name change hands, not what belongs to them."
       de: "Bis zu 200 auf einmal, jeder Art, jeder an eine Person oder Warteschlange, und jeder mit eigenem Ergebnis. Nur die genannten Datensätze wechseln, nicht was zu ihnen gehört."
     words:
-      en: [change the owner, a colleague leaves, transfer accounts, new account manager, reassign]
-      de: [Inhaber ändern, Kollege geht, Firmen übergeben, neuer Betreuer, Zuständigkeit wechseln]
+      en: [change the owner, a colleague leaves, transfer accounts, new account manager, reassign, give all customers of a colleague to another one, somebody leaves the company, other owner for many records]
+      de: [Inhaber ändern, Kollege geht, Firmen übergeben, neuer Betreuer, Zuständigkeit wechseln, alle Kunden von jemandem an einen anderen übergeben, jemand verlässt die Firma, andere Zuständige für viele Datensätze]
     docs: &collections_docs https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_composite_sobjects_collections_update.htm
     changes: true
     undo: give-records-back

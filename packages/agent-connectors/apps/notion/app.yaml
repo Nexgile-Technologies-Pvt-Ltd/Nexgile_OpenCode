@@ -593,8 +593,8 @@ actions:
       en: "With its text, its files and the pages below, as it stands now. Without a place, the copy stands beside it. Comments stay with the first one."
       de: "Mit Text, Dateien und den Seiten darunter, so wie sie jetzt ist. Ohne Ort steht die Kopie daneben. Kommentare bleiben bei der ersten."
     words:
-      en: [duplicate a page, the same page once more, use a page as a template]
-      de: [Seite duplizieren, dieselbe Seite noch einmal, Seite als Vorlage nehmen]
+      en: [duplicate a page, the same page once more, use a page as a template, duplicate the page]
+      de: [Seite duplizieren, dieselbe Seite noch einmal, Seite als Vorlage nehmen, die Seite duplizieren]
     docs: https://developers.notion.com/reference/post-page
     changes: true
     undo: trash-page
@@ -624,8 +624,8 @@ actions:
       en: "Each paragraph, entry, picture and table with its number, so that one of them can be changed alone. Pages below are not opened."
       de: "Jeder Absatz, Eintrag, jedes Bild und jede Tabelle mit seiner Nummer, damit sich eines allein ändern lässt. Seiten darunter werden nicht geöffnet."
     words:
-      en: [parts of a page, number of a paragraph, tasks on a page, which things are done]
-      de: [Teile einer Seite, Nummer eines Absatzes, Aufgaben auf einer Seite, was ist erledigt]
+      en: [parts of a page, number of a paragraph, tasks on a page, which things are done, what stands on the page piece by piece]
+      de: [Teile einer Seite, Nummer eines Absatzes, Aufgaben auf einer Seite, was ist erledigt, was steht Stück für Stück auf der Seite]
     docs: https://developers.notion.com/reference/get-block-children
     changes: false
     right: [read_content]
@@ -657,8 +657,8 @@ actions:
       en: "At the end, at the beginning, or after a block. Up to 100 of them at once. Everything else on the page stays as it is."
       de: "Am Ende, am Anfang oder nach einem Block. Bis zu 100 auf einmal. Alles andere auf der Seite bleibt, wie es ist."
     words:
-      en: [insert a paragraph, add an entry to a list, write below a heading, add a task]
-      de: [Absatz einfügen, Eintrag zu einer Liste, unter eine Überschrift schreiben, Aufgabe hinzufügen]
+      en: [insert a paragraph, add an entry to a list, write below a heading, add a task, write a paragraph below the heading, add text to the page, add a list to the page]
+      de: [Absatz einfügen, Eintrag zu einer Liste, unter eine Überschrift schreiben, Aufgabe hinzufügen, einen Absatz unter die Überschrift schreiben, der Seite Text hinzufügen, der Seite eine Liste hinzufügen]
     docs: https://developers.notion.com/reference/patch-block-children
     changes: true
     undo: delete-block
@@ -687,8 +687,8 @@ actions:
       en: "Its text, or whether a thing to do is done. It stays of its kind, and what stood there before comes back in the answer."
       de: "Seinen Text, oder ob eine Aufgabe erledigt ist. Seine Art bleibt, und was vorher dort stand, kommt in der Antwort zurück."
     words:
-      en: [tick a task, correct a paragraph, change one line]
-      de: [Aufgabe abhaken, Absatz korrigieren, eine Zeile ändern]
+      en: [tick a task, correct a paragraph, change one line, correct one paragraph of the page]
+      de: [Aufgabe abhaken, Absatz korrigieren, eine Zeile ändern, einen Absatz der Seite verbessern]
     docs: https://developers.notion.com/reference/update-a-block
     changes: true
     undo: null
@@ -709,8 +709,8 @@ actions:
       en: "Or up to 100 of them, with everything inside. They go to the trash of Notion. A page or a database below is no block here."
       de: "Oder bis zu 100, mit allem darin. Sie kommen in den Papierkorb von Notion. Eine Seite oder Datenbank darunter ist hier kein Block."
     words:
-      en: [remove a paragraph, take an entry out of a list]
-      de: [Absatz entfernen, Eintrag aus einer Liste nehmen]
+      en: [remove a paragraph, take an entry out of a list, take one paragraph out of the page]
+      de: [Absatz entfernen, Eintrag aus einer Liste nehmen, einen Absatz aus der Seite nehmen]
     docs: https://developers.notion.com/reference/delete-a-block
     changes: true
     undo: restore-block
@@ -753,8 +753,8 @@ actions:
       en: "It stands below a page, with its columns, and whoever sees that page sees it. The title is a column too, and it is there by itself."
       de: "Sie steht mit ihren Spalten unter einer Seite, und wer jene sieht, sieht auch sie. Der Titel ist auch eine Spalte und ist von selbst da."
     words:
-      en: [new database, make a table, a list with columns, set up a tracker]
-      de: [neue Datenbank, Tabelle anlegen, Liste mit Spalten, Übersicht einrichten]
+      en: [new database, make a table, a list with columns, set up a tracker, set up a table for our suppliers]
+      de: [neue Datenbank, Tabelle anlegen, Liste mit Spalten, Übersicht einrichten, eine Tabelle für unsere Lieferanten anlegen]
     docs: https://developers.notion.com/reference/create-database
     changes: true
     undo: trash-database
@@ -890,8 +890,8 @@ actions:
       en: "All rows have it at once, without a value. A name that is there already is refused, where Notion would change the column with this name."
       de: "Alle Zeilen haben sie sofort, ohne Wert. Ein Name, den es schon gibt, wird abgelehnt. Notion würde sonst die Spalte mit diesem Namen ändern."
     words:
-      en: [new field, new property, one more column]
-      de: [neues Feld, neue Eigenschaft, weitere Spalte]
+      en: [new field, new property, one more column, the database needs a column for the price]
+      de: [neues Feld, neue Eigenschaft, weitere Spalte, die Datenbank braucht eine Spalte für den Preis, der Datenbank eine Spalte geben]
     docs: https://developers.notion.com/reference/update-data-source-properties
     changes: true
     undo: delete-column
@@ -922,8 +922,8 @@ actions:
       en: "Its name, its choices, or its kind. Every value that the new kind can hold stays. If one cannot stay, nothing is changed, unless \"mayLose\" allows it."
       de: "Name, Auswahl oder Art. Jeder Wert, den die neue Art halten kann, bleibt. Kann einer nicht bleiben, ändert sich nichts, außer „mayLose“ erlaubt es."
     words:
-      en: [rename a field, more choices, text into a number, change the kind of a property]
-      de: [Feld umbenennen, mehr Auswahl, aus Text eine Zahl machen, Art einer Eigenschaft ändern]
+      en: [rename a field, more choices, text into a number, change the kind of a property, rename a column, other choices in a column]
+      de: [Feld umbenennen, mehr Auswahl, aus Text eine Zahl machen, Art einer Eigenschaft ändern, eine Spalte umbenennen, andere Auswahl in einer Spalte]
     docs: https://developers.notion.com/reference/update-data-source-properties
     changes: true
     undo: null
@@ -962,8 +962,8 @@ actions:
       en: "With its values in all rows, and nothing brings them back here. The title stays always, and so does a column with which another one is worked out."
       de: "Mit ihren Werten in allen Zeilen, und nichts holt sie hier zurück. Der Titel bleibt immer, und eine Spalte, aus der eine andere berechnet wird, auch."
     words:
-      en: [remove a field, take a property away]
-      de: [Feld entfernen, Eigenschaft wegnehmen]
+      en: [remove a field, take a property away, delete a column from the database]
+      de: [Feld entfernen, Eigenschaft wegnehmen, eine Spalte aus der Datenbank löschen]
     docs: https://developers.notion.com/reference/update-data-source-properties
     changes: true
     undo: null
@@ -1007,8 +1007,8 @@ actions:
       en: "Without \"template\" it is the default one of the database. Notion fills in the text some moments later."
       de: "Ohne „template“ ist es die Standardvorlage der Datenbank. Notion füllt den Text einige Augenblicke später ein."
     words:
-      en: [new entry from a template, start from a blueprint]
-      de: [neuer Eintrag aus einer Vorlage, mit einer Vorlage beginnen]
+      en: [new entry from a template, start from a blueprint, new entry from the template for meetings]
+      de: [neuer Eintrag aus einer Vorlage, mit einer Vorlage beginnen, neuer Eintrag aus der Vorlage für Besprechungen]
     docs: https://developers.notion.com/guides/data-apis/creating-pages-from-templates
     changes: true
     undo: trash-page
@@ -1032,8 +1032,8 @@ actions:
       en: "In the same discussion, also when it stands at some words of the text. Whoever is named, as in [@Mia](mention:mia@example.com), hears of it."
       de: "In derselben Diskussion, auch wenn sie an einzelnen Worten steht. Wer genannt wird, etwa mit [@Mia](mention:mia@example.com), erfährt davon."
     words:
-      en: [reply to a comment, go on with a discussion]
-      de: [Kommentar beantworten, Diskussion fortsetzen]
+      en: [reply to a comment, go on with a discussion, answer the remark on the page]
+      de: [Kommentar beantworten, Diskussion fortsetzen, auf die Anmerkung zur Seite antworten]
     docs: https://developers.notion.com/reference/create-a-comment
     changes: true
     undo: delete-comment
@@ -1054,8 +1054,8 @@ actions:
       en: "Without guests. A personal access token may not ask for them; a connection needs the right to read users."
       de: "Ohne Gäste. Ein persönlicher Zugriffsschlüssel darf nicht danach fragen; eine Verbindung braucht das Recht, Nutzer zu lesen."
     words:
-      en: [who is in Notion, find a colleague, number of a person]
-      de: [wer ist in Notion, Kollegin finden, Nummer einer Person]
+      en: [who is in Notion, find a colleague, number of a person, who is in the workspace]
+      de: [wer ist in Notion, Kollegin finden, Nummer einer Person, wer ist im Workspace]
     docs: https://developers.notion.com/reference/get-users
     changes: false
     right: [read_users]

@@ -603,7 +603,7 @@ actions:
       de: "In dieselbe oder eine andere Liste, auch eines anderen Boards. Ohne Angabe bleiben Personen und Kommentare zurück, damit niemand benachrichtigt wird."
     words:
       en: [duplicate a card, card from a template card, the same card once more, copy to another board]
-      de: [Karte duplizieren, Karte aus einer Vorlage, dieselbe Karte noch einmal, auf ein anderes Board kopieren]
+      de: [Karte duplizieren, Karte aus einer Vorlage, dieselbe Karte noch einmal, auf ein anderes Board kopieren, gleiche Karte noch einmal]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-post
     changes: true
     undo: delete-card
@@ -690,8 +690,8 @@ actions:
       en: "The card gets the words, the time and the person of the item, and then the item goes from its checklist."
       de: "Die Karte bekommt Text, Termin und Person des Punktes. Dann verschwindet der Punkt aus der Checkliste."
     words:
-      en: [convert a checklist item, item to card, make a card of a step, split a card]
-      de: [Checklistenpunkt umwandeln, Punkt zu Karte, aus einem Schritt eine Karte machen, Karte aufteilen]
+      en: [convert a checklist item, item to card, make a card of a step, split a card, turn a line of the checklist into a card]
+      de: [Checklistenpunkt umwandeln, Punkt zu Karte, aus einem Schritt eine Karte machen, Karte aufteilen, aus einem Punkt der Checkliste eine Karte machen]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-post
     changes: true
     undo: null
@@ -747,8 +747,8 @@ actions:
       en: "With the lists that you name, from left to right. Only the account sees it at first. One that everybody on the internet sees waits for a person."
       de: "Mit den genannten Listen, von links nach rechts. Zuerst sieht es nur das Konto. Eines, das jeder im Internet sieht, wartet auf eine Person."
     words:
-      en: [create a board, new board, set up a board, start a project, board with lists, board for a new project]
-      de: [Board erstellen, neues Board, Board einrichten, Projekt beginnen, Board mit Listen, Board mit Listen anlegen]
+      en: [create a board, new board, set up a board, start a project, board with lists, board for a new project, set up a new board for the project]
+      de: [Board erstellen, neues Board, Board einrichten, Projekt beginnen, Board mit Listen, Board mit Listen anlegen, ein neues Board für das Projekt anlegen]
     docs: &post_board https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-post
     changes: true
     undo: close-board
@@ -785,8 +785,8 @@ actions:
       en: "With its lists, labels and fields, and its cards unless you say no. Nobody of its people comes along, and no comment."
       de: "Mit Listen, Labels und Feldern und mit den Karten, wenn Sie nicht nein sagen. Personen und Kommentare kommen nicht mit."
     words:
-      en: [duplicate a board, board from a template, the same board once more, new board like the last one]
-      de: [Board duplizieren, Board aus einer Vorlage, dasselbe Board noch einmal, neues Board wie das letzte]
+      en: [duplicate a board, board from a template, the same board once more, new board like the last one, start a board from an old one, new board from a template, same board as last time]
+      de: [Board duplizieren, Board aus einer Vorlage, dasselbe Board noch einmal, neues Board wie das letzte, ein Board nach einem alten anlegen, neues Board aus einer Vorlage, gleiches Board wie letztes Mal]
     docs: *post_board
     changes: true
     undo: close-board
@@ -859,8 +859,8 @@ actions:
     title: { en: Close a board, de: Ein Board schließen }
     about: { en: "It is put away for everybody, with all that is on it, and can be opened again.", de: "Es ist für alle weggelegt, mit allem darauf, und kann wieder geöffnet werden." }
     words:
-      en: [archive a board, put a board away, project is over]
-      de: [Board archivieren, Board weglegen, Projekt ist vorbei]
+      en: [archive a board, put a board away, project is over, the board is no longer needed]
+      de: [Board archivieren, Board weglegen, Projekt ist vorbei, das Board wird nicht mehr gebraucht]
     docs: *put_board
     changes: true
     undo: open-board-again
@@ -903,8 +903,8 @@ actions:
       en: "Who did what and when, the newest first. Trello keeps no word there about labels, fields of your own and deleted comments."
       de: "Wer was wann getan hat, das Neueste zuerst. Über Labels, eigene Felder und gelöschte Kommentare steht bei Trello dort nichts."
     words:
-      en: [what happened on a board, who moved a card, log of a board, activity of the week, who changed what]
-      de: [was ist auf dem Board passiert, wer hat eine Karte verschoben, Protokoll eines Boards, Aktivität der Woche, wer hat was geändert]
+      en: [what happened on a board, who moved a card, log of a board, activity of the week, who changed what, what happened on the board, who moved the card]
+      de: [was ist auf dem Board passiert, wer hat eine Karte verschoben, Protokoll eines Boards, Aktivität der Woche, wer hat was geändert, wer hat die Karte verschoben]
     docs: &history https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-boardid-actions-get
     changes: false
     right: *look
@@ -951,8 +951,8 @@ actions:
     title: { en: Make a list, de: Eine Liste anlegen }
     about: { en: "At the right end of the board, as long as nothing else is said.", de: "Am rechten Ende des Boards, wenn nichts anderes gesagt wird." }
     words:
-      en: [new column, add a list to a board, create a list, next step of the work]
-      de: [neue Spalte, Liste zu einem Board hinzufügen, Liste erstellen, nächster Schritt der Arbeit]
+      en: [new column, add a list to a board, create a list, next step of the work, one more column on the board, make a list on the board]
+      de: [neue Spalte, Liste zu einem Board hinzufügen, Liste erstellen, nächster Schritt der Arbeit, noch eine Spalte auf dem Board, eine Liste auf dem Board anlegen]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-lists/#api-lists-post
     changes: true
     undo: archive-list
@@ -1000,8 +1000,8 @@ actions:
     title: { en: Archive a list, de: Eine Liste archivieren }
     about: { en: "Nobody sees it and its cards on the board any more. It can be opened again. A person says yes first and sees its cards.", de: "Niemand sieht sie und ihre Karten mehr auf dem Board. Sie kann wieder geöffnet werden. Zuerst sagt eine Person ja und sieht ihre Karten." }
     words:
-      en: [close a list, remove a column, put a list away]
-      de: [Liste schließen, Spalte entfernen, Liste weglegen]
+      en: [close a list, remove a column, put a list away, the column is no longer needed]
+      de: [Liste schließen, Spalte entfernen, Liste weglegen, die Spalte wird nicht mehr gebraucht]
     docs: *put_list
     changes: true
     undo: open-list-again
@@ -1046,8 +1046,8 @@ actions:
       en: "To the end of another list, in their order, also on another board. Archived cards stay. Labels, fields and people that the other board does not have are lost."
       de: "Ans Ende einer anderen Liste, in ihrer Reihenfolge, auch auf ein anderes Board. Archivierte Karten bleiben. Labels, Felder und Personen, die es dort nicht gibt, gehen verloren."
     words:
-      en: [empty a list, everything into another list, move the whole column, start of a new week]
-      de: [Liste leeren, alles in eine andere Liste, ganze Spalte verschieben, Beginn einer neuen Woche]
+      en: [empty a list, everything into another list, move the whole column, start of a new week, move all cards of a list to another one, every card of the list goes to another list]
+      de: [Liste leeren, alles in eine andere Liste, ganze Spalte verschieben, Beginn einer neuen Woche, alle Karten einer Liste in eine andere verschieben, eine Liste leeren, jede Karte der Liste kommt in eine andere Liste]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-lists/#api-lists-id-moveallcards-post
     changes: true
     undo: null
@@ -1068,8 +1068,8 @@ actions:
     title: { en: Make a label, de: Ein Label anlegen }
     about: { en: "With a name, a color, or both.", de: "Mit einem Namen, einer Farbe oder beidem." }
     words:
-      en: [new label, add a tag to a board, color for cards]
-      de: [neues Label, Etikett anlegen, Farbe für Karten]
+      en: [new label, add a tag to a board, color for cards, a red mark for urgent cards, add a label to the board]
+      de: [neues Label, Etikett anlegen, Farbe für Karten, eine rote Markierung für dringende Karten, dem Board ein Label geben]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-labels/#api-labels-post
     changes: true
     undo: delete-label
@@ -1136,8 +1136,8 @@ actions:
     title: { en: Make a field of your own, de: Ein eigenes Feld anlegen }
     about: { en: "Every card of the board has it then. It needs the plan Standard or a larger one.", de: "Jede Karte des Boards hat es dann. Dafür braucht es den Tarif Standard oder einen größeren." }
     words:
-      en: [new custom field, add a field to a board, field with choices, priority of cards]
-      de: [neues benutzerdefiniertes Feld, Feld zu einem Board hinzufügen, Feld mit Auswahl, Priorität von Karten]
+      en: [new custom field, add a field to a board, field with choices, priority of cards, store the price with each card]
+      de: [neues benutzerdefiniertes Feld, Feld zu einem Board hinzufügen, Feld mit Auswahl, Priorität von Karten, zu jeder Karte den Preis speichern]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-customfields/#api-customfields-post
     changes: true
     undo: delete-own-field
@@ -1234,8 +1234,8 @@ actions:
       en: "People of its workspace by their names. Somebody from outside only with @ and the exact account. A person says yes first and sees who may do what afterwards."
       de: "Personen des Arbeitsbereichs mit ihrem Namen, andere nur mit @ und dem genauen Konto. Zuerst sagt eine Person ja und sieht, wer danach was darf."
     words:
-      en: [share a board, invite to a board, members of a board, give access, rights on a board]
-      de: [Board teilen, zu einem Board einladen, Mitglieder eines Boards, Zugriff geben, Rechte auf einem Board]
+      en: [share a board, invite to a board, members of a board, give access, rights on a board, invite somebody to the board]
+      de: [Board teilen, zu einem Board einladen, Mitglieder eines Boards, Zugriff geben, Rechte auf einem Board, jemanden auf das Board einladen]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-members-idmember-put
     changes: true
     undo: remove-people-from-board
@@ -1269,8 +1269,8 @@ actions:
     title: { en: Take people off a board, de: Personen von einem Board nehmen }
     about: { en: "Of a private board they see nothing more. They stay on their cards.", de: "Von einem privaten Board sehen sie nichts mehr. Auf ihren Karten bleiben sie stehen." }
     words:
-      en: [remove a member, take access away, no more access to a board]
-      de: [Mitglied entfernen, Zugriff entziehen, kein Zugriff mehr auf ein Board]
+      en: [remove a member, take access away, no more access to a board, somebody shall no longer see the board]
+      de: [Mitglied entfernen, Zugriff entziehen, kein Zugriff mehr auf ein Board, jemand soll das Board nicht mehr sehen]
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-members-idmember-delete
     changes: true
     undo: add-people-to-board

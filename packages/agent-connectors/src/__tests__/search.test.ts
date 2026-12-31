@@ -4,6 +4,7 @@ import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
 import { missingRights, ofProgram, openIn, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 import { isProgram } from '../settings/index.ts'
+import { SENTENCES } from './sentences.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
 /** Read once: a description is long. */
@@ -36,6 +37,23 @@ test('whoever names the system in the task gets one of its actions first', () =>
   expect(missed).toEqual([])
   // hundreds of searches, one after another
 }, 30_000)
+
+test('on the page of a system with up to 190 actions, a sentence in the words of an office finds the right one first, or among the first three', () => {
+  const pages = new Map(SUMMARIES.map((app) => [app.id, new CatalogueSearch([app])]))
+  for (const [at, language] of [[1, 'English'], [2, 'German']] as const) {
+    const missed = { first: [] as string[], three: [] as string[] }
+    for (const sentence of SENTENCES) {
+      const [app, , , finds] = sentence
+      const found = pages.get(app)!.find(sentence[at], { kinds: ['action'], most: 3, inOne: true }).map(({ id }) => id!)
+      const place = found.findIndex((id) => finds.includes(id))
+      const says = `${app}: ${sentence[at]} → ${found.join(', ')}, not ${finds[0]}`
+      if (place !== 0) missed.first.push(says)
+      if (place === -1) missed.three.push(says)
+    }
+    const most = { first: Math.floor(SENTENCES.length * 0.07), three: Math.floor(SENTENCES.length * 0.01) }
+    for (const where of ['first', 'three'] as const) expect(missed[where].length > most[where] ? [language, where, ...missed[where]] : []).toEqual([])
+  }
+})
 
 test('finds it for tasks that nobody looked at when the words were written', () => {
   const tasks = (
