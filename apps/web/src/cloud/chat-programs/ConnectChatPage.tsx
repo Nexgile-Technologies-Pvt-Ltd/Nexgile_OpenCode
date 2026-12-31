@@ -22,6 +22,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { sessionStore, useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { useTaken } from '../../shell/use-taken'
 import { useStep } from '../use-step'
 import { chatProblem, spaced, tokenOf } from './model'
 
@@ -42,7 +43,7 @@ export default function ConnectChatPage() {
   const { orgId, slug } = org
   const { session } = useSession()
   const heading = usePageHeadingFocus()
-  const [token, setToken] = useState(takeToken)
+  const [token, setToken] = useState(useTaken('chatProgram', takeToken))
   const [look, setLook] = useState<Look>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const [code, setCode] = useState<ChatLinkCode | null>(null)

@@ -21,6 +21,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
+import { useTaken } from '../../shell/use-taken'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { keptPagesPath } from '../data/kept'
 import { canCreateWorkspace, coworkPath, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
@@ -232,7 +233,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const [changing, setChanging] = useState<Workspace | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // WEB-05: the workspace page sends the person here when its workspace was deleted
-  const [goneNotice] = useState(() => takeGoneNotice())
+  const goneNotice = useTaken('workspaceGone', () => takeGoneNotice())
   const mayCreate = canCreateWorkspace(org)
   const groups = groupWorkspaces(items)
   const now = serverNow()
