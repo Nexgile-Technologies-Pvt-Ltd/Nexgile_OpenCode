@@ -69,7 +69,9 @@ describe('the words above the list', () => {
     // a person said it of one of them
     expect(countWords(change([same, unsure], { meaning: 'silent', meaningError: 'agent_not_ready' }), t).at(-1)).toBe('Look at the ones that are not ticked.')
     expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'cost_limit' }), t).at(-1)).toStartWith('The spending limit')
-    expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer')
+    expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer, so nobody has read')
+    // it answered about some of them only
+    expect(countWords(change([same, unsure], { meaning: 'said', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer about some of them')
     // of a rule that says something else, only what contradicts it is a place
     const rule = { kind: 'rule', was: 'Each night.', now: 'At once.' } as const
     expect(countWords(change([same], rule), t)).toEqual(['1 other place still says something else.'])

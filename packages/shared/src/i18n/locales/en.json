@@ -44071,6 +44071,7 @@
   "specs.valueChange.ruleWas": "Before",
   "specs.valueChange.silent.limit": "The spending limit for agents is reached, so nobody has read which of them mean the same. Tick them yourself.",
   "specs.valueChange.silent.noAnswer": "The agent gave no answer about some of them. Tick them yourself.",
+  "specs.valueChange.silent.nobody": "The agent gave no answer, so nobody has read which of them mean the same. Tick them yourself.",
   "specs.valueChange.silent.notReady": "No agent is ready here, so nobody has read which of them mean the same. Tick them yourself.",
   "specs.valueChange.state.byHand": "Only a person can change it there.",
   "specs.valueChange.state.changed": "Changed",

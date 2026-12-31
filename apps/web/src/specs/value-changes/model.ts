@@ -97,7 +97,7 @@ export function countWords(c: ValueChange, t: TFunction): string[] {
   if (isJudged && !(isDecided && same === places.length)) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
   if (c.state === 'open' && places.some((p) => p.means === 'unsure' && p.state === 'open' && p.stays === null)) {
     // where nobody answered and a person has said it of some since, the reason is known by then
-    out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? 'specs.valueChange.silent.noAnswer') : t('specs.valueChange.count.unsure'))
+    out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? (isJudged ? 'specs.valueChange.silent.noAnswer' : 'specs.valueChange.silent.nobody')) : t('specs.valueChange.count.unsure'))
   }
   return out
 }
