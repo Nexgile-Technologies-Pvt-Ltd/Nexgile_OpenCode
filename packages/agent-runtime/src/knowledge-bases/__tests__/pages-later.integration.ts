@@ -49,7 +49,7 @@ beforeEach(async () => {
   pages = new ReadPages({ store: w.t.store, keys: KEYS, clock: w.clock, languagesOf: () => ({ codes: ['eng'], folder: null }), pieces, reader: { read: async (_bytes, { page }) => onPage(page) } })
   later = new LaterPages({
     store: w.t.store, pages, pieces, papers: new PapersOfFiles(createDocumentReader()), onError: (_area, _file, error) => { throw error },
-    bytesOf: async (area, found) => (found.kind === 'start' ? w.files.whole(area, found.file) : null),
+    opened: async (area, found) => (found.kind === 'start' ? w.files.opened(area, found.file) : null),
   })
   keeper = w.program({ readsEveryKind: () => true, pictures: pages })
   await w.bases.make(AREA, ADA, { id: base, ...RULES })

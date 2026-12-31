@@ -6,6 +6,7 @@
  * - Restart: what has arrived stays. A look that nobody ended is done again 30 seconds later.
  * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
  */
+import type { Readable } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
 import { zipSync } from 'fflate'
 import { AtOnce } from '../clock/index.ts'
@@ -262,6 +263,11 @@ export class Files {
   /** The bytes, one part after the other. Throws `FileLost`. */
   read(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey'>, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
     return this.parts.read(areaId, file, signal)
+  }
+
+  /** For whoever needs a few places of it, or gives it to a process that asks for them. Reading rejects with `FileLost`. */
+  opened(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey'>): Readable {
+    return this.parts.readable(areaId, file)
   }
 
   /** The whole file. Null: its bytes are lost. */

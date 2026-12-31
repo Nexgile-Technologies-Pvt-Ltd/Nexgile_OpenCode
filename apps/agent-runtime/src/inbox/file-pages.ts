@@ -5,6 +5,7 @@
  */
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import { type Paper, paperOf, type PrintedForLook } from '@nexgile/agent-runtime/documents'
+import type { GivenBytes } from '@nexgile/agent-runtime/own-process'
 import { FileLost } from '@nexgile/agent-runtime/files'
 import { type Corrected, formOfFile, type KeptWord, linesOfPage, type Owner, type OwnerOfFile, type PageOfFile, type PagesAsked, type PieceContent, type PieceCorrected, usedOf } from '@nexgile/agent-runtime/recognition'
 import { keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
@@ -74,16 +75,16 @@ export const summaryOf = (page: PageOfFile): z.input<typeof FilePageSummary> => 
 
 /** The photos, scans and PDFs in the file, or the file itself. None: no page of it can be shown. */
 export const papersIn = async (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> =>
-  isPrinted(runtime.files, found.file) ? [{ name: '', inside: null, form: 'pdf', first: 1, count: Infinity, scans: [] }] : runtime.files.papers.of(area, found.file, () => bytesOf(runtime, area, found), signal)
+  isPrinted(runtime.files, found.file) ? [{ name: '', inside: null, form: 'pdf', first: 1, count: Infinity, scans: [] }] : runtime.files.papers.of(area, found.file, () => openedOf(runtime, area, found), signal)
 
 /**
  * The bytes of which the pages of a file are drawn: its own, or those of the PDF that is printed of a file of Word or PowerPoint. Where the Runtime has
  * made a PDF of it, that one is shown, because it is the one that goes out.
  */
-async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<{ ok: true; bytes: Uint8Array } | Extract<PrintedForLook, { ok: false }> | { ok: false; why: 'away' }> {
+async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<{ ok: true; bytes: GivenBytes } | Extract<PrintedForLook, { ok: false }> | { ok: false; why: 'away' }> {
   const { file } = found
   if (!isPrinted(runtime.files, file)) {
-    const bytes = await bytesOf(runtime, area, found)
+    const bytes = await openedOf(runtime, area, found)
     return bytes === null ? { ok: false, why: 'lost' } : { ok: true, bytes }
   }
   const [made] = await runtime.store.inArea(area, (tx) => listPrintsOf(tx, file.id), 'files.printed')
@@ -197,12 +198,20 @@ const WHY_NO_PAGES: Readonly<Record<'not_here' | 'too_much' | 'broken', string>>
   too_much: 'The pages of this file took more time or memory than one file may. Save it, and open it with a program of your own.',
   broken: 'The program that shows the pages could not read this file. Save it, and open it with a program of your own.',
 }
+const refuseNotReady = (): never => {
+  throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
+}
 export const fileLost = (): HttpError => new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
 
-/** Null: they are lost. */
+/** The file for a process that asks for the places that it needs. Whoever finds out then that the bytes are gone rejects with `FileLost`, which a person hears as `fileLost`. */
+export async function openedOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<GivenBytes | null> {
+  if (kind === 'answer') return loadFile(store.objects, area, file)
+  return file.state === 'ready' ? files.opened(area, file) : refuseNotReady()
+}
+/** All of it at once. Null: they are lost. */
 export async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {
   if (kind === 'answer') return loadFile(store.objects, area, file)
-  if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
+  if (file.state !== 'ready') return refuseNotReady()
   try {
     return Buffer.concat(await Array.fromAsync(files.read(area, file)))
   } catch (err) {

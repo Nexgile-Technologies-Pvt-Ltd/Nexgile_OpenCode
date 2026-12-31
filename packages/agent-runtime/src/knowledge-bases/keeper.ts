@@ -15,7 +15,8 @@ import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
 import { type Clock, NotNow } from '../contracts/index.ts'
 import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, withoutPictures } from '../documents/index.ts'
-import type { Files } from '../files/index.ts'
+import { FileLost, type Files } from '../files/index.ts'
+import { allOf, type GivenBytes } from '../own-process/index.ts'
 import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, seenOn } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
@@ -54,7 +55,7 @@ const DAY_MS = 86_400_000
 export interface BaseKeeperParts {
   store: Store
   clock: Clock
-  files: Pick<Files, 'whenLookedAt' | 'whole'>
+  files: Pick<Files, 'whenLookedAt' | 'opened'>
   /** The areas in which knowledge bases are switched on. */
   areas(): readonly string[]
   /** Somebody has stopped the area, or everything: then nothing new answers in it. */
@@ -289,10 +290,9 @@ export class BaseKeeper {
     const isPhoto = pictures !== undefined && PICTURE_TYPES.includes(plainType(file.type))
     const why = isPhoto ? null : cannotRead(file, everyKind)
     if (why !== null) return { kind: 'unreadable', why }
-    const bytes = await files.whole(areaId, file)
-    if (bytes === null) return { kind: 'unreadable', why: 'lost' }
-    const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, fields: {}, body: bytes }
     try {
+      const bytes = files.opened(areaId, file)
+      const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(await allOf(bytes)) : { title: null, fields: {}, body: bytes }
       const whole = pictures && !isPhoto ? await this.reader.readWhole(readerTypeOf(file)!, body, signal, cutting) : null
       if (pictures && (isPhoto || (whole && papersWithPictures(whole).length > 0))) {
         const seen = await this.withPictures(pictures, areaId, file, body, whole, cutting, signal, goesOn)
@@ -306,15 +306,16 @@ export class BaseKeeper {
     } catch (err) {
       // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
       if (NotNow.is(err) || err instanceof NoRoomToRead) return { kind: 'later' }
+      if (err instanceof FileLost) return { kind: 'unreadable', why: 'lost' }
       throw err
     }
   }
 
   /** A photo (`whole`: null), or a file with pages that are pictures: their text between that of the others. */
   private async withPictures(
-    pictures: NonNullable<BaseKeeperParts['pictures']>, areaId: string, file: FileRow, bytes: Uint8Array, whole: WholeFile | null, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
+    pictures: NonNullable<BaseKeeperParts['pictures']>, areaId: string, file: FileRow, bytes: GivenBytes, whole: WholeFile | null, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
   ): Promise<{ kind: 'text'; parts: Array<{ place: string; text: string }>; left: LeftOut; seen: number } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'behind'; until: Date } | { kind: 'pictures' }> {
-    const papers = whole ? papersWithPictures(whole) : papersOfPicture(bytes)
+    const papers = whole ? papersWithPictures(whole) : await papersOfPicture(bytes)
     if (papers.length === 0) return { kind: 'unreadable', why: 'damaged' }
     const owner = { areaId, file, reading: file.reading }
     const known = await pictures.kept(owner, file.id)

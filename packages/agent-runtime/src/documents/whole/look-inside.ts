@@ -1,6 +1,7 @@
 /** What is in an archive, or attached to an email, and the text of each file in it (FIL-3). This runs only in the process of `child.ts`. */
 import type { Cutting } from '@nexgile/agent-spec/documents'
 import { ArchiveRefused, type ArchiveRefusal } from '@nexgile/file-readers/archive'
+import type { FileBytes } from '@nexgile/file-readers/bytes'
 import type { ReadableContentType } from '@nexgile/file-readers/file-types'
 import type { FileInside, WhyNotOpened } from '@nexgile/file-readers/inside'
 import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
@@ -25,7 +26,7 @@ export interface Listed extends Pick<FileInside, 'name' | 'at'> {
 /** `refused`: nothing of it is read. */
 export type FilesInside = { refused: ArchiveRefusal | 'damaged' } | { files: Listed[] }
 
-export async function listInside(bytes: Uint8Array, type: string): Promise<FilesInside> {
+export async function listInside(bytes: FileBytes, type: string): Promise<FilesInside> {
   const papers = new Map<string, { form: Paper['form']; pages: number }>()
   try {
     const files = await insideOf(bytes, type).list(async ({ at, type: kind }, content) => {
@@ -59,7 +60,7 @@ export interface InsideOrder {
 const MOST_MS = 30_000
 
 /** Reads one after the other, and says each at once: when one of them brings the process down, the others are there. */
-export async function* readInside(bytes: Uint8Array, type: string, { files, most, cutting }: InsideOrder): AsyncGenerator<WholeFile> {
+export async function* readInside(bytes: FileBytes, type: string, { files, most, cutting }: InsideOrder): AsyncGenerator<WholeFile> {
   const inside = insideOf(bytes, type)
   const end = performance.now() + MOST_MS
   let left = most

@@ -20,6 +20,7 @@
  *
  * Runs in the converter's child process only. Charts are not read.
  */
+import { type FileBytes } from './bytes.ts'
 import { DrawingReader } from './drawing-shapes.ts'
 import { flowMarkdown, labelLine } from './flow.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
@@ -93,7 +94,7 @@ class Deck {
   readonly found = { struck: 0, hidden: 0 }
 
   constructor(
-    private readonly bytes: Uint8Array,
+    private readonly bytes: FileBytes,
     readonly pictures: Pictures,
   ) {
     this.#parts = openPackage(bytes, (path) => !/^ppt\/(charts|embeddings)\//.test(path))
@@ -242,7 +243,7 @@ function edgeLines(deck: Deck, slide: XmlElement, layout: string | undefined, re
 }
 
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
-export function convertPptx(bytes: Uint8Array): Converted {
+export function convertPptx(bytes: FileBytes): Converted {
   const pictures = new Pictures()
   const deck = new Deck(bytes, pictures)
   const presentation = deck.page(deck.main)

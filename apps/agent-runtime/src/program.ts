@@ -598,7 +598,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const stops = new StoredStops({ store, record, clock })
     const { part: pageReadingPart, ring: readPagesNext } = createPageReading({
       settings, store, pieces, files, readers: pageReaders, stops, clock, log,
-      bytesOf: (area, found) => (found.kind === 'start' ? files.whole(area, found.file) : loadFile(objects, area, found.file)),
+      opened: async (area, found) => (found.kind === 'start' ? files.opened(area, found.file) : loadFile(objects, area, found.file)),
     }, options.pageReadingTimes)
     const readingTests = createReadingTests({
       settings, store, clock, log, readers: pageReaders, planOf: (area) => pageReaders.planOfTest(area), words: files.words, languagesOf: files.languagesOf,

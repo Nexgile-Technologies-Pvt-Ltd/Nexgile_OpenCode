@@ -46,7 +46,7 @@ beforeEach(async () => {
   pages = new ReadPages({ store, keys: KEYS, clock: w.clock, languagesOf: () => ({ codes: ['eng'], folder: null }), pieces, reader: { read: async (_bytes, { page }) => first(page) } })
   later = new LaterPages({
     store, pages, pieces, papers: new PapersOfFiles(createDocumentReader()), onError: (_area, _file, error) => { throw error },
-    bytesOf: async (area, found) => (found.kind === 'start' ? w.files.whole(area, found.file) : null),
+    opened: async (area, found) => (found.kind === 'start' ? w.files.opened(area, found.file) : null),
   })
   words = new WordCorrections(told)
   things = new PieceCorrections(told)

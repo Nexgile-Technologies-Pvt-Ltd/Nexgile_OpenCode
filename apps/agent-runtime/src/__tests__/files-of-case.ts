@@ -4,6 +4,7 @@ import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { containerOf, createPageReader, formOfFile, type KeptPiece, type PageAnswer, type PageReader, type PiecesAnswer } from '@nexgile/agent-runtime/recognition'
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
+import { allOf } from '@nexgile/agent-runtime/own-process'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { PieceKind } from '@nexgile/text-recognition/pieces/piece'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
@@ -63,7 +64,8 @@ const real = createPageReader()
 const wasRead = new Map<string, Promise<PageAnswer>>()
 /** The same photo is read once for all tests. */
 const reader: PageReader = {
-  read(bytes, order) {
+  async read(given, order) {
+    const bytes = await allOf(given)
     const key = `${Bun.hash(bytes)} ${JSON.stringify(order)}`
     const answer = wasRead.get(key) ?? real.read(bytes, order)
     wasRead.set(key, answer)

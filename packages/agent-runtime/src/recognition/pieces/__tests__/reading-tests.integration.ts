@@ -41,7 +41,7 @@ function reader(answer?: (page: number, signal: AbortSignal) => Promise<PiecesAn
   return {
     pages,
     async read({ bytes }, signal) {
-      const page = bytes[0]!
+      const page = (bytes as Uint8Array)[0]!
       pages.push(page)
       return answer ? answer(page, signal!) : answered([hand(3, `Note ${page}`)], costUsd)
     },
@@ -118,7 +118,7 @@ test('on an empty page nothing is asked, and what a reader makes up on a dirty o
   const here = reader(() => answered([hand(3, 'two words')]))
   const tests = testsWith({
     planOf: async () => plan({ reader: here, name: 'here', model: null, atOnce: 1 }), draw: async (number) => pages[Number(number)] ?? drawn(Number(number)),
-    words: { read: async (bytes) => ({ ok: true, read: { ...pageOf('Delivery note'), isBlank: bytes[0] === 1 } }) },
+    words: { read: async (bytes) => ({ ok: true, read: { ...pageOf('Delivery note'), isBlank: (bytes as Uint8Array)[0] === 1 } }) },
   })
   await begin(tests, 10)
   await tests.goOn('finance', never)

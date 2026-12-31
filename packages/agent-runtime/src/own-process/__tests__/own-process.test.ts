@@ -4,9 +4,10 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSyn
 import * as fs from 'node:fs/promises'
 import { getPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Readable } from '@nexgile/agent-spec/file-kinds'
 import { NotNow } from '../../contracts/index.ts'
 import { NO_ROOM_ON_DISK } from '../disk.ts'
-import { NoRoomOnDisk, ownProcess } from '../index.ts'
+import { behind, NoRoomOnDisk, ownProcess } from '../index.ts'
 import { roomInContainer } from '../memory.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'own-process-'))
@@ -209,45 +210,87 @@ export {}
   })
 })
 
-describe('bytes that come piece by piece', () => {
-  /** Says how many bytes came, and their digest. */
-  const counts = join(folder, 'counts.ts')
-  writeFileSync(counts, `const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
-console.log(bytes.length, Bun.SHA256.hash(bytes, 'hex'))
+describe('a file of which the process asks for the places that it needs', () => {
+  /** Reads these places one after the other, and says how long they are and what they are together. */
+  const asks = join(folder, 'asks.ts')
+  writeFileSync(asks, `import { givenFile } from ${JSON.stringify(join(import.meta.dir, '../asked.ts'))}
+const file = await givenFile()
+const hash = new Bun.CryptoHasher('sha256')
+let length = 0
+console.log('size', file.length)
+for (const [from, to] of JSON.parse(process.argv[2]!)) {
+  const bytes = file.subarray(from, to)
+  length += bytes.length
+  hash.update(bytes)
+}
+console.log(length, hash.digest('hex'), 'why? because')
 `)
-  const pieces = function* (count: number): Generator<Uint8Array> {
-    for (let n = 0; n < count; n++) yield new Uint8Array(MB).fill(n)
-  }
-  const streamed = (count: number, end: () => void = () => {}) => async function* (): AsyncGenerator<Uint8Array> {
-    yield* pieces(count)
-    end()
-  }
-  const reader = () => ownProcess({ child: counts, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+  const file = new Uint8Array(5 * MB + 12_345).map((_, at) => (at * 31 + (at >> 12)) & 0xff)
+  const readable = (asked: Array<[number, number]> = [], whenRead: () => void = () => {}): Readable => ({
+    size: file.length,
+    async read(from, to) {
+      asked.push([from, to])
+      whenRead()
+      return file.subarray(from, to)
+    },
+  })
+  const run = (given: Uint8Array | Readable, places: Array<[number, number?]>) =>
+    ownProcess({ child: asks, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(given, { args: [JSON.stringify(places)] })
+  const places: Array<[number, number?]> = [[0, 10], [file.length - 22], [MB - 5, MB + 5], [100, 3 * MB + 7], [0], [7, 7], [file.length, file.length + 5], [3 * MB, 3 * MB + 1]]
 
-  test('all of them arrive, in their order, also none', async () => {
-    const whole = new Uint8Array(Buffer.concat([...pieces(20)]))
-    expect(await reader().run(streamed(20))).toEqual({ ok: true, said: `${20 * MB} ${Bun.SHA256.hash(whole, 'hex')}\n` })
-    expect(await reader().run(streamed(20))).toEqual(await reader().run(whole))
-    expect(await reader().run(streamed(0))).toEqual({ ok: true, said: `0 ${Bun.SHA256.hash('', 'hex')}\n` })
+  test('they are the same as those of a file that lies there as a whole', async () => {
+    const asked: Array<[number, number]> = []
+    const whole = await run(file, places)
+    expect(whole).toMatchObject({ ok: true })
+    expect(await run(readable(asked), places)).toEqual(whole)
+    expect(asked.every(([from, to]) => to - from <= MB && to <= file.length)).toBe(true)
   }, 20_000)
 
-  test('when they cannot be read to their end, the process does not answer about a part of them', async () => {
-    const { run } = reader()
-    await expect(run(streamed(3, () => { throw new Error('the store is away') }))).rejects.toThrow('the store is away')
-    // the place is free again
-    expect((await run(streamed(1))).ok).toBe(true)
+  test('of a large file only those places are fetched, and one that was just read is not fetched again', async () => {
+    const asked: Array<[number, number]> = []
+    await run(readable(asked), [[file.length - 100], [10, 20], [30, 40], [file.length - 50]])
+    expect(asked).toEqual([[5 * MB, file.length], [0, MB]])
   }, 20_000)
 
-  test('one that ends before it has them all is said to be broken, and one that takes too long is ended', async () => {
+  test('when they cannot be read, the work ends with that, and the place is free again', async () => {
+    const lost = ownProcess({ child: asks, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+    const args = [JSON.stringify([[0]])]
+    let left = 2
+    await expect(lost.run(readable([], () => { if (left-- === 0) throw new Error('the store is away') }), { args })).rejects.toThrow('the store is away')
+    await expect(lost.run({ size: 100, read: async () => new Uint8Array(3) }, { args })).rejects.toThrow('other bytes than it said')
+    expect((await lost.run(file, { args })).ok).toBe(true)
+  }, 20_000)
+
+  test('a process that asks for what is no place of the file gets nothing', async () => {
+    for (const question of ['?0 101', '?5 5', '?-1 5', '?0 1 2', '?0', '?9999999999999999999999999999999999999999999999999999 1', `?0 ${2 * MB}`]) {
+      const child = join(folder, `asks-${++count}.ts`)
+      writeFileSync(child, `console.log(${JSON.stringify(question)})\nawait Bun.sleep(30_000)\n`)
+      const asked: Array<[number, number]> = []
+      const size = question.endsWith(String(2 * MB)) ? 4 * MB : 100
+      const answer = await ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run({ size, read: async (from, to) => (asked.push([from, to]), new Uint8Array(to - from)) })
+      expect([question, answer, asked]).toEqual([question, { ok: false, why: 'broken' }, []])
+    }
+  }, 60_000)
+
+  test('one that ends before it has read it is said to be broken, and one that takes too long is ended', async () => {
     const [gone, deaf] = [join(folder, 'gone.ts'), join(folder, 'deaf.ts')]
-    writeFileSync(gone, 'process.exit(3)\n')
+    writeFileSync(gone, 'console.log("?0 100")\nprocess.exit(3)\n')
     writeFileSync(deaf, 'await new Promise((resolve) => setTimeout(resolve, 60_000))\n')
-    expect(await ownProcess({ child: gone, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(streamed(50))).toEqual({ ok: false, why: 'broken' })
-    expect(await ownProcess({ child: deaf, atOnce: 1, mostMs: 1_000, mostMemory: 1_000 * MB }).run(streamed(50))).toEqual({ ok: false, why: 'too_much' })
+    expect(await ownProcess({ child: gone, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(readable())).toEqual({ ok: false, why: 'broken' })
+    expect(await ownProcess({ child: deaf, atOnce: 1, mostMs: 1_000, mostMemory: 1_000 * MB }).run(readable())).toEqual({ ok: false, why: 'too_much' })
     const stop = new AbortController()
     setTimeout(() => stop.abort(new Error('stopped')), 300)
-    await expect(ownProcess({ child: deaf, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(streamed(50), { signal: stop.signal })).rejects.toThrow('stopped')
+    await expect(ownProcess({ child: deaf, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(readable(), { signal: stop.signal })).rejects.toThrow('stopped')
   }, 20_000)
+
+  test('something can stand before the file', async () => {
+    const both = new Uint8Array(Buffer.concat([new Uint8Array([1, 2, 3]), file]))
+    for (const given of [file, readable()]) {
+      const one = behind(new Uint8Array([1, 2, 3]), given)
+      expect(one.size).toBe(both.length)
+      for (const [from, to] of [[0, 2], [0, 3], [1, 9], [3, 5], [7, MB]] as const) expect(await one.read(from, to)).toEqual(both.subarray(from, to))
+    }
+  })
 })
 
 /** An update of the machine, or Ctrl+C in a terminal, says "stop" to every process of the Runtime at the same moment, not to the Runtime alone. */
