@@ -25,7 +25,7 @@ import { buildDepthRestsPrompt, DEPTH_RESTS_BATCH, parseDepthRests, type Resting
 import { isSameQuestion, placesOf, wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
 import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, buildDepthSharePrompt, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, parseDepthShare, partsToRead, type SourceNote } from '@nexgile/spec-model/depth-sources'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
-import { caseApplies, mayAnswer } from '@nexgile/spec-model/requirement-cases'
+import { casesOfWords, mayAnswer } from '@nexgile/spec-model/requirement-cases'
 import { titleKeyOf } from '@nexgile/spec-model/written-pieces'
 import { TurnNotAnswered, type TurnProblem } from '../agent-jobs/turns.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
@@ -390,8 +390,8 @@ class Page {
     )
 
   private options = (r: AtWork): CourseOptions => {
-    const words = { title: r.title, story: r.story, criteria: r.criteria.map((c) => c.text) }
-    return { askOf: (id) => this.work.cases.find((c) => c.id === id)?.question ?? id, isLikely: (id) => caseApplies(id, words) }
+    const isLikely = casesOfWords({ title: r.title, story: r.story, criteria: r.criteria.map((c) => c.text) })
+    return { askOf: (id) => this.work.cases.find((c) => c.id === id)?.question ?? id, isLikely }
   }
 
   /** The page as the agents read it, with the keys that they name its criteria by. */
