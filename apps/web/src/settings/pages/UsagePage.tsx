@@ -3,6 +3,7 @@
  *
  * - The plan block (`plan.get`, every member): the plan's name, each limit with its value ("No limit" for none) and
  *   when the monthly limits reset.
+ * - While `cloud.person_budgets` is on: the budgets in money for owners and admins (`BudgetsCard.tsx`, CTL-1), and for everybody the way to their own use.
  * - For owners and admins (`usage.read`):
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
  *     marked at 80% and 100% (PLT-11's warning levels); below them, once there are any, the knowledge files that stay at
@@ -23,7 +24,11 @@ import { SettingsLoading } from '../components/SettingsLoading'
 import { roleAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink } from '../../shell/ShellLink'
+import { BudgetsCard } from '../../budgets/BudgetsCard'
+import { BUDGETS_FLAG } from '../../budgets/model'
 import { sizeWords } from '../../specs/knowledge/model'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { platform } from '../../shell/platform'
@@ -67,9 +72,11 @@ export default function UsagePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const meters = roleAllows(org.role, 'usage.read')
+  const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href="/account/usage" className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink></>}</SettingsPageHeading>
+      {meters && <BudgetsCard />}
       <PlanBlock />
       {meters && <MetersSection />}
       {meters && <DailySection />}

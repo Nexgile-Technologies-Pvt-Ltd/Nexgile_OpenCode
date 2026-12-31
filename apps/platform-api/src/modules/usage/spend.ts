@@ -1,6 +1,6 @@
 /**
  * What the work of an organisation costs (CTL-1, docs/cloud/budgets.md): one entry for each use of a model, whoever pays it, and sums of a quarter of an hour
- * for the organisation and for each person (migration 0604). Every place that records use of a model goes through `ai-use.ts`, which writes here too.
+ * for the organisation and for each person (migration 0621). Every place that records use of a model goes through `ai-use.ts`, which writes here too.
  *
  * Only for an organisation whose switch `cloud.person_budgets` is on. When it is turned on, what `usage_events` knows of the two months before is copied once,
  * so that a budget for this month counts the whole month.
