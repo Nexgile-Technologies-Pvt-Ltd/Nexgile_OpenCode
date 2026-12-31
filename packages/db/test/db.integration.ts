@@ -1,4 +1,4 @@
-/** createDb against PostgreSQL 16: pool and statement timeouts, query compilation off, the ping pool, an outage and recovery, observer hooks. */
+/** createDb against PostgreSQL 16: pool and statement timeouts, query compilation off, plans that are kept, the ping pool, an outage and recovery, observer hooks. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
@@ -72,6 +72,38 @@ describe('query compilation', () => {
       expect(await db.withOrg(ORG_A.id, jit)).toEqual(off)
       expect(await db.withUser(crypto.randomUUID(), jit)).toEqual(off)
       expect(await db.system('jobs.claim', jit)).toEqual(off)
+    } finally {
+      await db.close()
+    }
+  })
+})
+
+describe('plans', () => {
+  test('in the transactions of Specs a connection plans a statement once and keeps the plan; any other gets plans for its values', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    try {
+      const names: string[] = []
+      const ask = (name: string, id: string, isAnew = false) =>
+        db.withOrg(
+          ORG_A.id,
+          async (tx) => {
+            if (isAnew) await tx.sql`select set_config('plan_cache_mode', 'force_custom_plan', true)`
+            names.push(...(await tx.named('test.plans')<{ name: string }>`select name as name from organizations where id = ${id} and ${'planned'}::text is not null`).map((row) => row.name))
+            const [plans] = await tx.named('test.kept')<{ kept: number; anew: number }>`
+              select generic_plans::int as kept, custom_plans::int as anew from pg_prepared_statements where statement like '%from organizations%is not null%' and statement not like '%pg_prepared%'`
+            return plans
+          },
+          { name },
+        )
+      expect(await ask('route.specs.features.list', ORG_A.id)).toEqual({ kept: 1, anew: 0 })
+      expect(await ask('authz.specs.features.list', crypto.randomUUID())).toEqual({ kept: 2, anew: 0 })
+      expect(await ask('specs.contents.tree.read', ORG_A.id)).toEqual({ kept: 3, anew: 0 })
+      // one that needs a plan for its values asks for it, and the next one has the kept plan again
+      expect(await ask('specs.contents.tree.read', ORG_A.id, true)).toEqual({ kept: 3, anew: 1 })
+      expect(await ask('specs.contents.tree.read', ORG_A.id)).toEqual({ kept: 4, anew: 1 })
+      expect(names).toHaveLength(4)
+      const modes = await Promise.all(['route.orgs.audit.list', 'mcp.specs.search', 'specsheet.read'].map((name) => db.withOrg(ORG_A.id, (tx) => tx.sql<{ mode: string }>`select current_setting('plan_cache_mode') as mode`, { name })))
+      expect(modes.flat().map((row) => row.mode)).toEqual(['auto', 'auto', 'auto'])
     } finally {
       await db.close()
     }

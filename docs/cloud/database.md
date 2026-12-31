@@ -2984,6 +2984,16 @@ Channels in use:
   compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
   `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
   100 ms.
+- A transaction of Specs (its name begins with `specs.`, or `route.specs.` and `authz.specs.` for its routes) sets `plan_cache_mode` to
+  `force_generic_plan`: a connection plans a statement once, for any values, and keeps the plan. Left alone PostgreSQL plans a statement
+  anew for each of its first five runs. With row policies that takes longer than most answers: beside forty people in a project of 1,000
+  features the database planned for 88 s and answered for 64 s in one and a half minutes. With kept plans it was 10 s and 39 s, and the
+  slowest pages opened in 0.9 s in place of 3.7 s (31 December 2026). The 915 statements behind those pages were run with both kinds of
+  plan: none took longer with the kept one than with a new one and the planning of it. All other transactions leave the choice to
+  PostgreSQL (`auto`). **When you write a statement for Specs, think of the plan for any values:**
+  - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
+  - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
+    transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.

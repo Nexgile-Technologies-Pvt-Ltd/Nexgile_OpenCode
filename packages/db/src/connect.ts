@@ -9,8 +9,8 @@
  * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. When the database answers nothing for longer than the statement
  * timeout allows, the pool is replaced (pool.ts). A transaction also sets `jit` off: PostgreSQL compiles a statement whose
  * estimated cost is high, which takes 1 to 4 s for one with row policies such as `knowledge.search` and saves
- * nothing for the few rows that a request reads. The first transaction of a connection also tells the server when to take back
- * what this process has locked, for the case that its machine is gone (let-go.ts).
+ * nothing for the few rows that a request reads. And a transaction of Specs sets `plan_cache_mode` (`KEEPS_PLANS`). The first transaction
+ * of a connection also tells the server when to take back what this process has locked, for the case that its machine is gone (let-go.ts).
  *
  * Development and test: when `DATABASE_URL` connects as a superuser (the local container's user), the app pool
  * connects as `nexgile_app` instead (password `nexgile-dev`, set by `migrate.ts up`), because a superuser bypasses
@@ -63,6 +63,15 @@ const PING_SILENCE_MS = 3_000
  * of a package in another process, 25 s each at the most. Work that asks another system says how long that takes (`TxOptions.silentMs`).
  */
 const STILL_MS = 60_000
+
+/**
+ * The transactions whose statements are planned once on each connection, for any values, by their names: what Specs does itself, and its routes.
+ * By itself PostgreSQL plans a statement anew for the values of its first five runs. With row policies that takes longer than the answer, and
+ * the 900 statements behind the pages of Specs on 20 connections that live for half an hour are never past it: with forty people at work the
+ * database planned for longer than it answered (WLK-4). They were measured with both kinds of plan. Others were not, and one that filters by a
+ * value which may be left out needs a plan for its values, as `audit/search.ts` does.
+ */
+const KEEPS_PLANS = /^(?:(?:authz|route)\.)?specs\./
 
 export const DEV_APP_ROLE = 'nexgile_app'
 export const DEV_APP_PASSWORD = 'nexgile-dev'
@@ -270,7 +279,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         return (await sql.begin(async (raw) => {
           watch.answered()
           try {
-            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true),
+            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${KEEPS_PLANS.test(name) ? 'force_generic_plan' : 'auto'}, true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
             if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
             if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)

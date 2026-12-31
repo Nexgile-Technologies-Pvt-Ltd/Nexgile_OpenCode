@@ -27,6 +27,7 @@ PostgreSQL has two, and the people stay away from the core of the API.
 
 | Found | Done |
 | --- | --- |
+| PostgreSQL planned longer than it answered: it plans a statement anew for each of its first five runs on a connection, and with our row policies that costs more than most answers | A connection keeps one plan for each statement of Specs ([database.md](../../../cloud/database.md)). Under a load of twelve times that of an hour the slowest page went from 10.8 s to 3.1 s and the first page of a project from 5.5 s to 1.5 s (p95) |
 | All connections ended at the same half hour, and twenty new ones had to learn some 900 statements each at the same time | Each connection lives for a time of its own, between 15 and 30 minutes |
 | The tree of the product compared 2,300 documents with a list of 2,300 digests one by one: 99 ms | It asks for them as rows: 17 ms |
 | A change woke the event streams of all forty pages at once, and took every connection of the API for it | Four of them read at the same moment, in turn, and what comes meanwhile is read with it |
