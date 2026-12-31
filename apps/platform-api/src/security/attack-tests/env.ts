@@ -9,6 +9,8 @@ import { resolverFor } from '../../modules/sso/dns.ts'
 import { FINDINGS_FLAG } from '../findings/index.ts'
 import type { AttackTestCheck } from '@nexgile/platform-client'
 import type { AttackModel as AttackRunModel, Probe as AttackProbe, ProbeResponse as AttackProbeResponse } from './engine.ts'
+import { ATTACK_MODEL_USE, attackModelFor } from './model.ts'
+import { wikiModels } from '../../wiki/model.ts'
 
 export const ATTACK_TESTS_FLAG = 'cloud.attack_tests' as const
 
@@ -37,16 +39,18 @@ export interface AttackTestEnv {
   /** Whether a workspace can be made at all; without one a run stands still. */
   hasRunners: boolean
   /**
-   * The model that drives a run, built per run (SCN-6). A real one runs in the runner workspace; left unset here until
-   * that adapter lands, so a run stands still with `model_unavailable`. Tests pass a made-up one.
+   * The model that drives a run, built per run (SCN-6): the organisation's own model (`attackModelFor`, as the wiki asks
+   * it). The organisation having no model is found at the first step (`ModelUnavailable`), so a run then stands still with
+   * `model_unavailable`. Tests pass a made-up one; left unset, a run also stands still.
    */
-  attackModel?: (run: { address: string; checks: readonly AttackTestCheck[]; limitUsd: number }) => AttackRunModel | null
-  /** How a run's admitted request reaches the target (through the runner's egress gateway in a real run). Tests stand in for it. */
+  attackModel?: (run: { orgId: string; address: string; checks: readonly AttackTestCheck[]; limitUsd: number }) => AttackRunModel | null
+  /** How a run's admitted request reaches the target: `safe-fetch`, which refuses metadata and inner addresses even after the gateway admitted the host. Tests stand in for it. */
   attackFetch?: (probe: AttackProbe) => Promise<AttackProbeResponse>
 }
 
 export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.attackTestReach ?? {}): AttackTestEnv {
   const txt = reach?.txt ?? resolverFor(deps.config.sso)
+  const models = wikiModels(deps, ATTACK_MODEL_USE)
   return {
     db: deps.db,
     logger: deps.logger,
@@ -66,5 +70,18 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
       txt,
     },
     hasRunners: deps.runners.provider !== null,
+    attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address }),
+    attackFetch: async (probe) => {
+      const { safeFetch } = await import('../../http/safe-fetch.ts')
+      const hasBody = probe.body !== undefined && probe.method !== 'GET' && probe.method !== 'HEAD'
+      const answer = await safeFetch(`https://${probe.host}${probe.path}`, {
+        method: probe.method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD',
+        headers: { ...(hasBody ? { 'content-type': 'application/json' } : {}), ...probe.headers },
+        ...(hasBody ? { body: JSON.stringify(probe.body) } : {}),
+      })
+      const headers: Record<string, string> = {}
+      answer.headers.forEach((value, key) => { headers[key] = value })
+      return { status: answer.status, headers, text: await answer.text() }
+    },
   }
 }

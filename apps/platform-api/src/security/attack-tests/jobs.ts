@@ -15,6 +15,7 @@ import { runAttackEngine } from './engine.ts'
 import type { AttackTestEnv } from './env.ts'
 import { addRunFinding, readRun, RUN_JOB, RUN_MAX_ATTEMPTS, setRunStatus } from './store.ts'
 import { recordProbe } from './service.ts'
+import { ModelUnavailable } from './model.ts'
 
 const STOP_POLL_MS = 500
 
@@ -37,7 +38,7 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
     async (tx) => {
       const run = await readRun(tx, runId, { lock: true })
       if (!run || run.status !== 'queued') return null
-      const model = env.attackModel?.({ address: run.address, checks: run.checks, limitUsd: Number(run.limitUsd) }) ?? null
+      const model = env.attackModel?.({ orgId, address: run.address, checks: run.checks, limitUsd: Number(run.limitUsd) }) ?? null
       if (!model || !env.attackFetch) {
         // nothing to drive the run with, so it stands still until a run with a model picks it up
         await setRunStatus(tx, runId, { status: 'queued', reason: 'model_unavailable', now: nowDate() })
@@ -81,6 +82,11 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
     )
   } catch (error) {
     clearInterval(poll)
+    if (error instanceof ModelUnavailable) {
+      // the organisation has no model to drive the run: it stands still and is picked up again when one is there
+      await env.db.withOrg(orgId, (tx) => setRunStatus(tx, runId, { status: 'queued', reason: 'model_unavailable', now: nowDate() }), { name: 'attack_test.run_no_model' })
+      return
+    }
     env.logger.error('an attack-test run failed', { event: 'attack_test_run_failed', runId, error: error instanceof Error ? error.name : 'error' })
     await env.db.withOrg(orgId, (tx) => setRunStatus(tx, runId, { status: 'failed', reason: 'internal', endedAt: nowDate(), now: nowDate() }), { name: 'attack_test.run_failed' })
     return
