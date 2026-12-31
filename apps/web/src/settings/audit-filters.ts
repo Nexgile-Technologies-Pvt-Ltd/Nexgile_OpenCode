@@ -34,6 +34,7 @@ const DAY_MS = 86_400_000
  * organisation's log has the accounts that people linked for commits in their name (PRQ-6).
  */
 export const AUDIT_ACTION_FAMILIES = [
+  'address_list',
   'org',
   'member',
   'invitation',
@@ -103,6 +104,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'skills',
   'studio',
   'setup',
+  'web_editor',
 ] as const
 export type AuditActionFamily = (typeof AUDIT_ACTION_FAMILIES)[number]
 
