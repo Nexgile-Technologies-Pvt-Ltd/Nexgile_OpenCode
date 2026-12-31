@@ -1175,6 +1175,33 @@ async function roundOfJudging(bench: Bench, context: BrowserContext, { waits = f
   return { ...opened, name, round, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
 }
 
+/** Tests out of three runs (EVA-6) on the page of their set, each of them looked at. `mine`: this person has asked for the second look, and `theirs`: somebody else has. */
+async function setOfTests(bench: Bench, context: BrowserContext, is: 'draft' | 'mine' | 'theirs' = 'draft', path = '') {
+  const [area, name, id] = ['arietta', unique('desk'), crypto.randomUUID()]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const { runs } = await bench.tell('judged', { area, runs: ['lamp', 'chair', 'kettle'].map((thing) => ({ agent: name, number: unique('ticket'), question: `Where is my ${thing}? I live in room 214.` })) })
+  const made = async (send: Send, get: Get): Promise<void> => {
+    await send('POST', 'case-sets', { id, name, runs })
+    await expect.poll(async () => (await get(`case-sets/${id}`)).set.state, { timeout: 30_000 }).toBe('draft')
+    await looked(send, get)
+    if (is !== 'draft') await send('POST', `case-sets/${id}/ask`, { revision: (await get(`case-sets/${id}`)).set.revision })
+  }
+  const looked = async (send: Send, get: Get): Promise<void> => {
+    for (const test of (await get(`case-sets/${id}`)).look.tests) await send('POST', `case-sets/${id}/tests/${test}/open`)
+  }
+  if (is === 'theirs') {
+    const other = await context.browser()!.newContext()
+    await (await at(bench, other, area, 'overview', ['operator'], { first: made })).page.close()
+  }
+  const opened = await at(bench, context, area, `quality/test-sets/${id}`, ['operator'], { first: is === 'theirs' ? looked : made })
+  await expect(main(opened.page).getByText('You have looked at 3 of 3.')).toBeVisible()
+  if (path !== '') await main(opened.page).getByRole('link', { name: path }).click()
+  await settled(opened.page)
+  const set = async (): Promise<any> => (await opened.get(`case-sets/${id}`)).set
+  const named = async (words: string): Promise<number> => (await opened.get(`case-sets?search=${encodeURIComponent(words)}`)).sets.length
+  return { ...opened, id, name, runs, set, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
+}
+
 /** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
 async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
   const area = asked ? 'interlock' : 'marshalling'
@@ -1350,6 +1377,96 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, now, button } = await caseTest(bench, context, 'agreed')
       await button('Delete the test')().click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Tests from real cases' })).toBeVisible(), count: async () => ((await now()) ? 0 : 1) }
+    },
+  },
+  'runs that become tests in one go': {
+    route: 'case_sets.make',
+    hears: /^A program makes the tests now\./,
+    async open(bench, context) {
+      const [area, name, words] = ['arietta', unique('desk'), unique('Set')]
+      await bench.tell('service', { area, name, agents: { [name]: name } })
+      const { runs } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
+      const { page, get } = await at(bench, context, area, `quality/make-tests?runs=${runs[0]}`, ['operator'])
+      const written = (): Locator => main(page).getByLabel('Name of the test set')
+      await written().fill(words)
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'Make a test of 1 run' }), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeFocused(), count: async () => (await get(`case-sets?search=${encodeURIComponent(words)}`)).sets.length }
+    },
+  },
+  'something of a person in all tests of a set': {
+    route: 'case_sets.replace',
+    hears: /^It is replaced in all tests\./,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'draft', 'Test 1, you have looked at it')
+      const written = (): Locator => main(page).getByLabel('Is something of a real person still in it?')
+      await written().fill('room 214')
+      const before = (await set()).revision
+      return { page, button: press('Replace it in all tests'), written, words: 'room 214', shows: async () => (await expect(main(page).getByRole('region', { name: 'What goes into the test' })).not.toContainText('214'), await expect(written()).toHaveValue('')), count: async () => (await set()).revision - before }
+    },
+  },
+  'a test that is taken out of a set': {
+    route: 'case_sets.leave_out',
+    hears: /^The test is out of the set\./,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'draft', 'Test 1, you have looked at it')
+      await press('Take it out')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Take it out' }), shows: () => expect(main(page).locator('[data-number="left_out"]')).toHaveText(/^1\s*taken out$/), count: async () => (await set()).counts.left_out }
+    },
+  },
+  'the second look at a set of tests': {
+    route: 'case_sets.ask',
+    hears: /^You sent them for a second look on /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context)
+      await press('Send for a second look')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Send for a second look' }), shows: () => expect(press('Take it back')()).toBeVisible(), count: async () => ((await set()).state === 'asked' ? 1 : 0) }
+    },
+  },
+  'a set of tests that is taken back': {
+    route: 'case_sets.return',
+    hears: /^The tests are drafts, /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'mine')
+      await press('Take it back')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Take it back' }), shows: () => expect(press('Send for a second look')()).toBeVisible(), count: async () => ((await set()).state === 'draft' ? 1 : 0) }
+    },
+  },
+  'no to a set of tests': {
+    route: 'case_sets.return',
+    hears: /^The tests are drafts, /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'theirs')
+      const form = await inDialog(page, press('Send it back')(), 'What is not right yet', 'Send it back')
+      return { page, ...form, shows: () => expect(main(page).getByText(/ sent it back on /)).toBeVisible(), count: async () => ((await set()).state === 'draft' ? 1 : 0) }
+    },
+  },
+  'yes to a set of tests': {
+    route: 'case_sets.agree',
+    hears: /made them, and Pia-\w+ agreed on /,
+    async open(bench, context) {
+      const { page, press, set } = await setOfTests(bench, context, 'theirs')
+      await press('Agree')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree, and send it' }), shows: says(page, /They go to Studio by themselves\./), count: async () => ((await set()).state === 'agreed' ? 1 : 0) }
+    },
+  },
+  'the name of a set of tests': {
+    route: 'case_sets.change',
+    hears: /^The name is saved\./,
+    async open(bench, context) {
+      const { page, press, named } = await setOfTests(bench, context)
+      await press('Rename')().click()
+      const words = unique('Named')
+      const written = (): Locator => main(page).getByLabel('Name of the test set')
+      await written().fill(words)
+      return { page, written, words, button: press('Save the name'), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeVisible(), count: () => named(words) }
+    },
+  },
+  'a set of tests that is deleted': {
+    route: 'case_sets.delete',
+    hears: /^“.+” is deleted\./,
+    async open(bench, context) {
+      const { page, press, named, name } = await setOfTests(bench, context)
+      await press('Delete')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Tests out of many runs' })).toBeVisible(), count: async () => 1 - (await named(name)) }
     },
   },
   'an agent whose work is judged': {

@@ -35,6 +35,7 @@ export const LATE = [
   'bases.test',
   'box',
   'budgets',
+  'caseSets',
   'caseTests',
   'changes',
   'channels',

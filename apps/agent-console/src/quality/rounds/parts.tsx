@@ -7,8 +7,6 @@ import { Link } from '../../ui/Link.tsx'
 import { roundsPath } from './address.ts'
 import { leftOutOf, type Look } from './words.ts'
 
-export const CARD = 'min-w-0 rounded-lg border bg-paper px-4 py-3.5'
-
 /** The way back to the runs, and to the rounds that are there. */
 export function Ways({ area, runs }: { area: string; runs: Filter | null }) {
   const { t } = useTexts()

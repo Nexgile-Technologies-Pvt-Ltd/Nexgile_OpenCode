@@ -192,6 +192,8 @@ The page counts each of them before you begin, and the round keeps the numbers.
 
 **What the round shows**, also while it works: how many runs are judged and how long the rest takes, the average of each judge with how often it gave 1 to 5, and beside it the daily sample of the same agents in the 30 days before. A yes or no is shown in percent. **Compare with** sets another round beside it, over the runs that both have judged. **Why marks were low** puts reasons that say the same together, the most first: one press shows their runs, and each of these can become [a test](case-tests.md). With a connected Studio, [an improvement starts with them](improve.md#from-a-round-of-judging). **Save as CSV** gives a line for each run and judge.
 
+When it is over, **Make tests of these** makes [a set of tests](case-tests.md#many-at-once) out of its runs with a low mark, evenly over the reasons, in one go.
+
 **It stays apart from the daily sample.** Its marks are in no chart, no average and no warning of this page: you have chosen the runs, so they say nothing about all of them. The runs of the round do count under [what goes wrong most](improve.md#what-goes-wrong-most), because a low mark is a low mark.
 
 **The same rules hold.** A round asks the models of the area with the role `judge`, through the same checks: what [the area hides](content-checks.md) is hidden from a judge too, and a text that may go to no model is not judged, with the reason. A [stop](stops.md) of the area or of an agent holds the round, and it goes on by itself afterwards. Who may read what a judge wrote is [the same as above](#ask-for-it).

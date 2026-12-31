@@ -412,6 +412,8 @@ const QUALITY_AREAS: Record<string, string> = {
   etude: '', scherzo: ALL_JUDGED, gavotte: ALL_JUDGED, minuet: ALL_JUDGED,
   // rounds of judging that somebody asks for (EVA-4): of the target picture, with little money, with strange names, what the buttons do, a thousand of them, and without the filter of the runs
   aubade: '', serenade: '    qualityRounds: { money: "0.001" }\n', madrigal: '', motet: '', capriccio: '', partita: '',
+  // many real runs that become tests in one go (EVA-6): of the target picture, ticked runs with everything that a case can have, what the buttons do, a second person who sends them back, and where the file allows none
+  sonatina: '', bagatelle: '', arietta: '', canzona: '', passacaglia: '    testsFromCases: false\n',
   ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
   symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
 }
@@ -457,7 +459,7 @@ const TIMED_AREAS = ['equinox', 'solstice', 'zenith']
 for (const area of TIMED_AREAS) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
 WITH_RUNS.push(...TIMED_AREAS)
 // and most of those with rounds of judging, which begin in the list of the runs
-WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio')
+WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio', 'bagatelle', 'canzona')
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 MODEL_AREAS.cuisse = MODEL_AREAS.forge!
 /** Who draws for agents (FIL-6). */

@@ -106,6 +106,14 @@ The project of the package has a section **Tests from real cases** on its page [
 
 When two people work on the same test, the second one is told, and what they had written is still there when the test comes back.
 
+Many at once:
+
+- **Where it begins.** On the page **Runs**, **Make tests of these** takes what the filter finds, and the bar below ticked runs takes those. In a [round of judging](quality.md) that is over it stands beside the reasons for low marks: the box beside them makes a set in one press, and the button leads to the page with more to choose.
+- **The page before** says how many of the runs can become a test and why the others stay out, with a choice of the package, the plan, how many at most, and the name. The name goes to Studio too, so an address or a name of a person in it is refused before the set is sent for a second look.
+- **The page of the set** (`areas/<area>/quality/test-sets/<set>`) has the numbers, and each of them leads to its runs below; what the set covers; which kinds of values were replaced, how often, and what stands there now; and the ten tests to look at. One of them is open at a time, and **Look at the next one** goes through them. What you mark there is replaced in all tests of the set.
+- **Send for a second look** waits until you have opened your ten. The second person opens the same address, and gets others.
+- **Tests out of many runs** (`areas/<area>/quality/test-sets`) lists all sets, by name and by how far they are.
+
 ## Who may do it
 
 | | Operator | Auditor | Builder, approver, administrator |

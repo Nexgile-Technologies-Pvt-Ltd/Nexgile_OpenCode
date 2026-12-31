@@ -1,19 +1,20 @@
 /** Why marks of a round were low, the most first, and what somebody does with it: narrow the list below, go on in Studio, or take the file along. */
 import { useEffect, useId } from 'react'
 import { addressOf } from '../../api/client.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { makePath } from '../../case-tests/sets/address.ts'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { ButtonLink } from '../../ui/Button.tsx'
 import { FileMenu } from '../../ui/FileMenu.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { separatorFor } from '../../ui/spreadsheet.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { resultText } from '../words.ts'
-import { CARD } from './parts.tsx'
+import { CARD } from '../../ui/card.ts'
 import { workInWords } from './which.ts'
 import { improvePath, OTHERS, type RoundPage } from './words.ts'
 
@@ -91,6 +92,7 @@ export function RoundReasons({ area, page: { round, improve }, moment, zone, ask
         ))}
         {data?.isCut && <p className="mt-2 text-label text-secondary">{t('rounds.reasons.cut')}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-3">
+          {round.low > 0 && maySee({ needs: 'case_sets.make' }, area.roles) && <LinkButton look="main" to={makePath(area.id, { round: { id: round.id, reason: asked } })}>{t('rounds.makeTests')}</LinkButton>}
           {round.low > 0 && improve.studio !== null && packages.map((name) => (
             <ButtonLink key={name} href={improvePath(improve.studio!, name)} target="_blank" rel="noreferrer">
               {t(packages.length === 1 ? 'rounds.improve' : 'rounds.improve.of', { package: visible(name) })}
