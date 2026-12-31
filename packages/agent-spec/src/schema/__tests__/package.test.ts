@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'closed-tickets', 'complaints', 'contract-changes', 'credit', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'letters', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'refund', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'smallest', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'closed-tickets', 'complaints', 'contract-changes', 'countries', 'credit', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'letters', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'refund', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'smallest', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -92,7 +92,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges', 'talks', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims', 'supplier-claims', 'product-pages', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'countries', 'credit', 'judges', 'talks', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims', 'supplier-claims', 'product-pages', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>

@@ -41,6 +41,7 @@ from nexgile_adk import (
     computing,
     connection,
     data,
+    decide,
     expr,
     form,
     helper,
@@ -1328,3 +1329,42 @@ def test_a_step_at_a_workbench() -> None:
     assert says(lambda: computing.workbench("python", keep="1d", packages={"npm": ["prettier"]})).startswith(
         "`network` of a workbench is missing:"
     )
+
+
+def test_a_variant_says_only_what_is_different() -> None:
+    assert decide.variant("austria", values=["AT"]).value == {"id": "austria", "title": "Austria", "values": ["AT"], "state": "draft"}
+    # nothing about "otherwise" is something else than having none
+    assert decide.variant("austria", values=["AT"], otherwise=None).value["otherwise"] is None
+    different = decide.changed(
+        when={"amount": None, "reason": "broken"},
+        then={"who": None, "days": 2},
+        basis=decide.was(when={"amount": decide.range_of(at_most="500.00"), "reason": None}, then={"days": 5}),
+    )
+    one = decide.variant(
+        "gold", title="Gold", values=["gold", 7, True], cells={"small": different}, without=["large"], otherwise=decide.changed(then={"days": 1}),
+        rows=[decide.row("own", when={}, then={"days": 3}, before="small")], owner=role("head"),
+    )  # fmt: skip
+    assert decide.variants("customer.plan", [one], when_none="refuse").value == {
+        "by": "customer.plan",
+        "when_none": "refuse",
+        "of": [
+            {
+                "id": "gold", "title": "Gold", "values": ["gold", 7, True],
+                "cells": {
+                    "small": {
+                        "when": {"amount": None, "reason": "broken"}, "then": {"who": None, "days": 2},
+                        "basis": {"when": {"amount": {"at_most": "500.00"}, "reason": None}, "then": {"days": 5}},
+                    }
+                },
+                "rows": [{"id": "own", "when": {}, "then": {"days": 3}, "before": "small"}],
+                "without": ["large"], "otherwise": {"then": {"days": 1}}, "owner": "role:head", "state": "draft",
+            }
+        ],
+    }  # fmt: skip
+
+
+def test_only_the_test_of_a_rule_runs_over_variants() -> None:
+    made = testing.in_variants(["basis", "gold"], but={"gold": testing.in_variant(state="failed")})
+    assert made.value == {"in": ["basis", "gold"], "but": {"gold": {"state": "failed"}}}
+    with pytest.raises(WrongPackage, match='Take "variants" out of the test "one"'):
+        testing.package_test("one", a_desk(), input={}, expect=testing.expect(state="done"), variants=made)

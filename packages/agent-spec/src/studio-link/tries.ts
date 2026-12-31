@@ -284,6 +284,8 @@ export const TryStep = z.object({
     row: z.string().max(300).nullable(),
     /** Of a table in which several rows may fit: the first ones of those that did, and how many they are. */
     rows: z.object({ first: z.array(z.string().max(300)).max(MOST_ROWS_SAID), count: z.int().min(0) }).optional(),
+    /** Of a table with variants: the id of the one that decided, or null when that was the basis. */
+    variant: Id.nullable().optional(),
     output: TryValue,
   })),
   /** How an agent used what it remembers from one case for the next one. A Runtime from before #1773 does not say it. */

@@ -390,6 +390,23 @@ message Names {
   message Rule {
     string title = 1;
     map<string, string> notes = 2;
+    Variants variants = 3;
+
+    message Variants {
+      By by = 1;
+      map<string, Of> of = 2;
+
+      message By {
+        string field = 1;
+        string title = 2;
+      }
+
+      message Of {
+        string title = 1;
+        optional string note = 2;
+        map<string, string> notes = 3;
+      }
+    }
   }
 
   message Other {

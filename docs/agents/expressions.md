@@ -179,6 +179,8 @@ A `question`, a `message`, the `key` of an action and the values of `with` are n
 
 A row of a table says for each input a value, a list of values, a range, or an expression of its own: `{ expr: "contains(${input.tags}, 'vip')" }`. All conditions of a row have to be true. `fits` says what happens when several rows fit ([all ways](decision-tables.md#when-several-rows-fit)). With `fits: one`, two rows that fit are an error with the names of both. The result says which row decided, or each row that had a part in a list, a sum or a count and what it gave. An input that is missing is an error, also when another row would fit. The format of the file is in [the package format](package-format.md#rules), and the page on which people change a table is in [Decision tables in Studio](decision-tables.md).
 
+A table can also say what is different for a region, a customer or a plan ([variants](decision-tables.md#variants-for-a-region-a-customer-or-a-plan)). A field of the input chooses the variant, and its rows and the rows of the table are then one table.
+
 The check of a package also looks at the rows together ([Decision tables](checks.md#decision-tables)): two rows that fit the same case, cases that no row fits, and rows that never decide anything. It is exact, also at the edges:
 
 - An amount has up to six digits after the point. Between `at_most: "4999.99"` and `at_least: "5000.00"` lies 4999.995, and no row fits it. Write `less: "5000.00"` for the first one, so that both rows name the same number.

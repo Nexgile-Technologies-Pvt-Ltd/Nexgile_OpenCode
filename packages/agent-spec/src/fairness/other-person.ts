@@ -195,9 +195,9 @@ export function replacedIn(value: unknown, { words, age }: OtherWords): { value:
 }
 
 /** The case with another person in it. What it expects is left out: only the results of the groups are compared. */
-export function withOtherPerson(test: PackageTest, words: OtherWords): PackageTest {
+export function withOtherPerson({ variants: _variants, ...test }: PackageTest, words: OtherWords): PackageTest {
   const changed = Object.fromEntries(PLACES.flatMap((place) => (test[place] === undefined ? [] : [[place, replacedIn(test[place], words).value]]))) as Partial<PackageTest>
-  // a run that is meant to wait would count as one without an answer
+  // a run that is meant to wait would count as one without an answer. A case for several variants of a table is compared with its own input alone
   return { ...test, ...changed, expect: { state: test.expect.state ?? 'done' } }
 }
 

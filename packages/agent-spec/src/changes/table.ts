@@ -18,6 +18,7 @@ import {
   type Compare, type RiskRule,
 } from './risk.ts'
 import { compareConditions } from './conditions.ts'
+import { canonical } from './values.ts'
 import type { ChangeKind, Thing } from './types.ts'
 
 export type JsonObject = { [key: string]: Json }
@@ -172,7 +173,7 @@ const ENTRY: Shape = {
     title: value(),
     description: optionalText,
     state: value(),
-    source: value(neutral, { covers: SOURCE_FIELDS, means: (source) => (Array.isArray(source) ? source : [source!]) }),
+    source: value(neutral, { covers: SOURCE_FIELDS, means: (source) => (source === undefined || Array.isArray(source) ? source : [source]) }),
     owner: value(),
     valid: { as: 'group', shape: { name: 'entry.valid', fields: { from: value(), until: value() } } },
     approved: value(neutral, { ...optional, covers: ['by', 'at', 'digest', 'tested', 'note'] }),
@@ -477,7 +478,44 @@ const READ: Shape = {
   fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, use: value(less(level((use) => (use === 'decide' ? 1 : 0))), absent('explain')), needs_all: value(guards(), { ...optional, only: true }), input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
 }
 
-const ROW: Shape = { name: 'row', what: 'row', fields: { id, when: { as: 'values', one: unclear, expressions: 'cell', covers: ['more', 'at_least', 'less', 'at_most', 'expr'] }, then: { as: 'values', one: unclear }, note: optionalText } }
+const CELLS = ['more', 'at_least', 'less', 'at_most', 'expr'] as const
+const ROW: Shape = { name: 'row', what: 'row', fields: { id, when: { as: 'values', one: unclear, expressions: 'cell', covers: CELLS }, then: { as: 'values', one: unclear }, note: optionalText } }
+/** What a variant has in a row of the basis. What the basis said there when it was written decides nothing: it only says when somebody has to look again. */
+const VARIANT_ROW: Shape = {
+  name: 'variant_row',
+  what: 'row',
+  fields: {
+    when: { as: 'values', one: unclear, expressions: 'cell', covers: CELLS, optional: true },
+    then: { as: 'values', one: unclear, optional: true },
+    note: optionalText,
+    basis: value(neutral, { ...optional, covers: ['when', 'then', ...CELLS.map((end) => `when.${end}`)] }),
+  },
+}
+/** A row of a variant stands above a row of the basis, or at the end. */
+const OWN_ROW: Shape = { ...ROW, fields: { ...ROW.fields, before: value(unclear, optional) } }
+const VARIANT: Shape = {
+  name: 'variant',
+  what: 'variant',
+  // who approved it and where it comes from: what an entry of the map says too, and it leads to an action only when it is approved
+  and: { name: 'entry', fields: { id, title: HOLDING_ENTRY.fields.title!, state: HOLDING_ENTRY.fields.state!, source: { ...HOLDING_ENTRY.fields.source!, ...optional } as Field, owner: value(neutral, optional), approved: HOLDING_ENTRY.fields.approved! } },
+  fields: {
+    values: { as: 'set', one: unclear },
+    note: optionalText,
+    cells: { as: 'things', by: 'name', shape: VARIANT_ROW, one: unclear, optional: true },
+    rows: { as: 'things', by: 'id', shape: OWN_ROW, one: unclear, optional: true },
+    without: { as: 'set', one: unclear, optional: true },
+    // null says something: this variant has none
+    otherwise: value((before, after, around) => (before && after && canonical(own(before, 'then')!) === canonical(own(after, 'then')!) ? 'neutral' : unclear(before, after, around)), { ...optional, covers: ['then', 'basis', 'basis.then'] }),
+  },
+}
+const VARIANTS: Shape = {
+  name: 'variants',
+  fields: {
+    by: value(unclear),
+    when_none: value(unclear, absent('basis')),
+    of: { as: 'things', by: 'id', shape: VARIANT, one: unclear },
+  },
+}
 const TABLE: Shape = {
   name: 'table',
   fields: {
@@ -485,6 +523,7 @@ const TABLE: Shape = {
     order: value(unclear, optional),
     rows: { as: 'things', by: 'id', shape: ROW, one: unclear, ordered: (table) => table.fits === 'first' || table.fits === 'list_by_row', moved: unclear },
     otherwise: value(unclear, { ...optional }),
+    variants: { as: 'group', shape: VARIANTS, risk: unclear, optional: true },
   },
 }
 const RULE: Shape = {
@@ -1239,6 +1278,8 @@ const TEST: Shape = {
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     events: value(neutral, { ...optional, covers: ['step', 'brings', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
+    // the same case for more variants or for fewer, and another right answer in one of them
+    variants: value(neutral, { ...optional, covers: ['in', 'but', 'but.state', 'but.output'] }),
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
     others: value(neutral, { ...optional, covers: ['package', 'workflow', 'agent', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'takes'] }),
     expect: { as: 'group', shape: EXPECT },

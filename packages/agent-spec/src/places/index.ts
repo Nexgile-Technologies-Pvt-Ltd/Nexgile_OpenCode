@@ -877,6 +877,7 @@ export function placesOfTest(test: PackageTest, known: Known): Place[] {
       return entry && only ? [{ form: 'value', path: ['expect', 'actions', index, 'with'], value: only, types: {}, into: withoutLimits(entry.input) }] : []
     }),
     ...(test.expect.output ?? []).map((text, index): Place => ({ form: 'expression', path: ['expect', 'output', index], text, types: { input, ...asOutput(output) }, result: CONDITION })),
+    ...Object.entries(test.variants?.but ?? {}).flatMap(([id, { output: expected = [] }]) => expected.map((text, index): Place => ({ form: 'expression', path: ['variants', 'but', id, 'output', index], text, types: { input, ...asOutput(output) }, result: CONDITION }))),
     ...(test.expect.judges ?? []).flatMap(({ of }, index): Place[] => (of === undefined ? [] : [{ form: 'expression', path: ['expect', 'judges', index, 'of'], text: of, types: { input, ...typesOfJudged(test, output, known) }, result: ANYTHING, mayLack: true }])),
   ]
 }

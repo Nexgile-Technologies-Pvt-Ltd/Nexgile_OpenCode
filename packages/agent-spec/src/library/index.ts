@@ -5,7 +5,8 @@
  */
 import { same } from '../files/edit.ts'
 import { givesOf, rowOf } from '../schema/fits.ts'
-import type { Rule, Table } from '../schema/rules.ts'
+import type { Rule, Table, Variant } from '../schema/rules.ts'
+import { type JsonGroup, partsOfRuleFile, type RuleParts } from '../tables/index.ts'
 
 /** What each project decides for itself. A copy with another owner is still the table of the library. */
 const OF_PROJECT = ['state', 'approved', 'owner', 'version'] as const
@@ -14,16 +15,21 @@ const PERHAPS_OF_PROJECT = ['source', 'valid'] as const
 /** What the table decides, and the words with it. */
 const SAYS = ['title', 'description', 'input', 'output', 'table'] as const
 
+/** Of a variant too: who answers for it and whether somebody approved it is for each project to say. */
+const saidByVariants = (table: Table | undefined): unknown => (table?.variants ? { ...table, variants: { ...table.variants, of: table.variants.of.map(({ state: _state, approved: _approved, owner: _owner, ...said }) => said) } } : table)
+
 const pick = <Key extends keyof Rule>(rule: Rule, keys: readonly Key[]) => Object.fromEntries(keys.map((key) => [key, rule[key]]))
 
 /** Whether both say the same, whoever is responsible for them and whether somebody has approved them. */
-export const isSameTable = (one: Rule, other: Rule): boolean => same(pick(one, SAYS), pick(other, SAYS))
+export const isSameTable = (one: Rule, other: Rule): boolean => same({ ...pick(one, SAYS), table: saidByVariants(one.table) }, { ...pick(other, SAYS), table: saidByVariants(other.table) })
 
 /** The rule as the library keeps it: nobody has approved it for a project yet. */
 export function forLibrary(rule: Rule, name: string, version: number): Rule {
   const { approved: _, ...said } = rule
-  return { ...said, id: name, version, state: 'draft' }
+  return { ...withVariants(said, ({ approved: _approved, ...variant }) => ({ ...variant, state: 'draft' })), id: name, version, state: 'draft' }
 }
+const withVariants = <Of extends Pick<Rule, 'table'>>(rule: Of, change: (variant: Variant) => Variant): Of =>
+  rule.table?.variants ? { ...rule, table: { ...rule.table, variants: { ...rule.table.variants, of: rule.table.variants.of.map(change) } } } : rule
 
 /**
  * The file that a project gets of this version. `here` is what it has now, and `old` the version of the library that this is a copy of. An
@@ -32,8 +38,20 @@ export function forLibrary(rule: Rule, name: string, version: number): Rule {
 export function forProject(newest: Rule, here: Rule | null, old: Rule | null): Rule {
   if (!here) return { ...newest, state: 'draft' }
   const kept = Object.fromEntries(PERHAPS_OF_PROJECT.flatMap((key) => (old && same(here[key], old[key]) ? [] : [[key, here[key]]])))
-  const { approved: _, ...said } = { ...newest, ...kept, owner: here.owner }
-  const isAsBefore = isSameTable(newest, here) && PERHAPS_OF_PROJECT.every((key) => same(said[key], here[key]))
+  const { approved: _, ...whole } = { ...newest, ...kept, owner: here.owner }
+  const mine = new Map(here.table?.variants?.of.map((one) => [one.id, one]))
+  // who answers for a variant is what the project says. An approval stays only with a variant that says the same, chosen by the same field
+  const owned = withVariants(whole, ({ approved: _approved, owner, ...variant }) => {
+    const own = mine.has(variant.id) ? mine.get(variant.id)!.owner : owner
+    return { ...variant, ...(own !== undefined && { owner: own }), state: 'draft' }
+  })
+  const [now, before] = [owned, here].map((rule) => partsOfRuleFile(rule as unknown as JsonGroup)) as [RuleParts, RuleParts]
+  const isSamePart = (id: string) => same(now.variants.find(({ variant }) => variant === id)?.content, before.variants.find(({ variant }) => variant === id)?.content)
+  const said = withVariants(owned, (variant) => {
+    const was = mine.get(variant.id)
+    return was && isSamePart(variant.id) ? { ...variant, state: was.state, ...(was.approved && { approved: was.approved }) } : variant
+  })
+  const isAsBefore = same(pick(now.basis as unknown as Rule, SAYS), pick(before.basis as unknown as Rule, SAYS)) && PERHAPS_OF_PROJECT.every((key) => same(said[key], here[key]))
   return { ...said, state: isAsBefore ? here.state : 'draft', ...(isAsBefore && here.approved && { approved: here.approved }) }
 }
 
@@ -44,6 +62,8 @@ export interface TableDifference {
   /** What happens when several rows fit, or what is more important. */
   fits: boolean
   otherwise: boolean
+  /** Variants for a region, a customer or a plan. `chosen`: by another field, or another thing happens when none fits. */
+  variants: { added: number; changed: number; removed: number; chosen: boolean }
   /** The title or the description. */
   words: boolean
 }
@@ -80,6 +100,8 @@ export function differenceOf(before: Rule, after: Rule): TableDifference {
     const kept = (values: object, names: ReadonlySet<string>) => Object.fromEntries(Object.entries(values).filter(([name]) => names.has(name)))
     return { when: kept(row.when, both.when), then: kept(row.then, both.then), note: row.note }
   }
+  const variantsOf = ({ variants }: Table) => new Map(variants?.of.map(({ state: _state, approved: _approved, owner: _owner, ...said }) => [said.id, said]))
+  const [oldVariants, newVariants] = [variantsOf(was), variantsOf(is)]
   const [old, now] = [new Map(was.rows.map((row) => [row.id, row])), new Map(is.rows.map((row) => [row.id, row]))]
   const stay = is.rows.filter(({ id }) => old.has(id))
   const oldOrder = was.rows.filter(({ id }) => now.has(id)).map(({ id }) => id)
@@ -93,6 +115,12 @@ export function differenceOf(before: Rule, after: Rule): TableDifference {
     columns,
     fits: (was.fits ?? 'one') !== (is.fits ?? 'one') || !same(was.order, is.order),
     otherwise: !same(was.otherwise, is.otherwise),
+    variants: {
+      added: [...newVariants.keys()].filter((id) => !oldVariants.has(id)).length,
+      changed: [...newVariants].filter(([id, one]) => oldVariants.has(id) && !same(oldVariants.get(id), one)).length,
+      removed: [...oldVariants.keys()].filter((id) => !newVariants.has(id)).length,
+      chosen: was.variants !== undefined && is.variants !== undefined && (was.variants.by !== is.variants.by || (was.variants.when_none ?? 'basis') !== (is.variants.when_none ?? 'basis')),
+    },
     words: before.title !== after.title || before.description !== after.description,
   }
 }

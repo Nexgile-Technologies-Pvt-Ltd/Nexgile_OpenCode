@@ -288,6 +288,19 @@ export interface ActionChanges {
   what: string[]
 }
 
+/** One variant of a decision table in a test that runs over several of them. */
+export interface VariantResult {
+  /** The id of the variant, or "basis". */
+  variant: string
+  /** Null for the basis: each page has its own word for it. */
+  title: string | null
+  result: TestResult['result']
+  failures: Failure[]
+  problem: Problem | null
+  runId: string | null
+  ms: number
+}
+
 export interface TestResult {
   test: string
   title: string
@@ -300,6 +313,8 @@ export interface TestResult {
   judges?: JudgeResult[]
   /** How the groups of people were treated. Only in the first of several runs of the test: they are compared once. */
   alike?: GroupsOfTest
+  /** What came of each variant of the table, in the order of the table. Not there when the test is about one case alone. */
+  each?: VariantResult[]
   /** Why it could not run or be judged, or null. */
   problem: Problem | null
   /** The first step that went wrong. */
