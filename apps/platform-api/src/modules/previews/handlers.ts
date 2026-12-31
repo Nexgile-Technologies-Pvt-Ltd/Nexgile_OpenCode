@@ -131,7 +131,8 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
     const { reach, audiences, sets } = await reachThere(tx, kept, place, workspaceId, userId)
     if (audiences.includes(audience)) return
     const message = `Your organisation does not let you share ${reach === 'nobody' ? 'the apps of this workspace' : 'an app with so many people'}${saidBy(sets)}.`
-    throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target: { workspace_id: workspaceId }, message, details: { reason: 'preview_rules', audiences } })
+    const [action, reason] = sets.length > 0 ? ['rule_set.sharing', 'rule_set'] as const : ['preview.share', 'preview_rules'] as const
+    throw new AuthzRefusal(action, reason, 'forbidden', { target: { workspace_id: workspaceId }, message, details: { reason: 'preview_rules', audiences } })
   }
 
   /** The people an address names: at least one, each in the organisation. None for the other audiences. */

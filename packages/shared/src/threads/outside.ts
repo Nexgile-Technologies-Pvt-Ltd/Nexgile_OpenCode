@@ -15,7 +15,9 @@
  * - `incident`: what the thread found out about an alarm (AUT-6), of a thread that was started to look into one (`tellIncident`). Such a
  *   thread gets the tool `report_incident`, and its commands get only the secrets that the start names (`secrets`);
  * - `measured`: the numbers of a repair, before it and after it (SCN-5), of a thread that was started with `tellMeasured`. It gets the tool
- *   `measure`, and the runner reads each number from what a program said in its chat.
+ *   `measure`, and the runner reads each number from what a program said in its chat;
+ * - `changes`: what its person had not pushed (CLI-2), as a patch on a commit that their host has. The thread's branch starts at that commit
+ *   with these changes in its folder, not committed: who may commit what stays as it is for every other thread.
  *
  * Pure and browser-safe.
  */
@@ -53,6 +55,10 @@ export const OUTSIDE_PLAN_STEP_MAX = 200
  * the thread there), so that threads cannot start one another without end.
  */
 export const OUTSIDE_THREAD_HEADER = 'x-nexgile-cowork-thread'
+/** CLI-2: the largest patch that comes along with a start. */
+export const OUTSIDE_CHANGES_MAX_BYTES = 5 * 1024 * 1024
+/** The whole name of a commit, in SHA-1 or SHA-256. */
+export const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 /** The beginning of a command: words of letters, digits and the signs of names, paths and options. Nothing that a shell reads as more than words. */
 export const OUTSIDE_READ_COMMAND = /^[A-Za-z0-9_.\/][A-Za-z0-9_.\/:=@%+,-]*(?: [A-Za-z0-9_.\/:=@%+,-]+)*$/
 export const OUTSIDE_READ_COMMANDS_MAX = 5
@@ -70,6 +76,13 @@ export interface OutsideFile {
   mediaType: string
   /** Base64. */
   data: string
+}
+
+/** Changes that are at no host yet: a patch as `git diff --binary --full-index` writes it, on a commit that the host has. */
+export interface OutsideChanges {
+  baseCommit: string
+  /** Base64. */
+  patch: string
 }
 
 export interface OutsideContext {
@@ -104,6 +117,8 @@ export interface StartOutsideThreadRequest extends OutsideOrigin {
   repository: string
   /** The branch it starts from (absent: the workstream's Base branch, else the repository's default branch). */
   baseBranch?: string
+  /** What its person had not pushed. Its pull request still goes into `baseBranch`. */
+  changes?: OutsideChanges
   /** USD, above 0. */
   budgetUsd: number
   permissionMode?: OutsidePermissionMode
@@ -133,8 +148,11 @@ export const OUTSIDE_THREAD_REFUSALS = [
 export type OutsideThreadRefusal = (typeof OUTSIDE_THREAD_REFUSALS)[number]
 
 export type StartOutsideThreadResult =
-  /** `now`: how it stands, as an event would say it. `keepsLimits`: it keeps to `secrets` and `readCommands`; a runner of before does not say so. */
-  | { ok: true; now: OutsideThreadChange; keepsLimits?: true }
+  /**
+   * `now`: how it stands, as an event would say it. `keepsLimits`: it keeps to `secrets` and `readCommands`, and `hasChanges`: it has the
+   * `changes` that came along. A runner of before says neither.
+   */
+  | { ok: true; now: OutsideThreadChange; keepsLimits?: true; hasChanges?: true }
   | { ok: false; code: OutsideThreadRefusal; message: string }
 
 export interface SendToOutsideThreadRequest extends OutsideOrigin {
@@ -174,6 +192,7 @@ const startRequest = z.object({
   folder: z.string().trim().min(1).max(4_000),
   repository: z.string().trim().min(1).max(500),
   baseBranch: z.string().trim().min(1).max(300).optional(),
+  changes: z.object({ baseCommit: z.string().regex(COMMIT_ID), patch: z.base64().min(1).max(Math.ceil(OUTSIDE_CHANGES_MAX_BYTES / 3) * 4) }).optional(),
   budgetUsd: z.number(),
   permissionMode: z.enum(OUTSIDE_PERMISSION_MODES).optional(),
   openPullRequest: z.boolean().optional(),
@@ -284,7 +303,7 @@ export const landsOnBase = (input: Pick<StartOutsideThreadRequest, 'baseBranch' 
   input.ontoBase === true && !!input.baseBranch && input.openPullRequest !== false && input.permissionMode !== 'safe'
 
 /** `files`: where what came along lies now. */
-export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' | 'person' | 'from' | 'service' | 'task' | 'context' | 'repository' | 'baseBranch' | 'openPullRequest' | 'ontoBase' | 'permissionMode' | 'tellPlan' | 'tellIncident' | 'tellMeasured' | 'readCommands'>, files: readonly string[] = []): string {
+export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' | 'person' | 'from' | 'service' | 'task' | 'context' | 'repository' | 'baseBranch' | 'openPullRequest' | 'ontoBase' | 'permissionMode' | 'tellPlan' | 'tellIncident' | 'tellMeasured' | 'readCommands' | 'changes'>, files: readonly string[] = []): string {
   const person = who(input)
   const base = input.baseBranch ? oneLine(input.baseBranch) : ''
   const readOnly = input.permissionMode === 'safe'
@@ -302,6 +321,7 @@ export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' 
     for (const c of context) lines.push(`<${OUTSIDE_CONTEXT_TAG} title="${attr(c.title)}">`, inert(c.text.trim()), `</${OUTSIDE_CONTEXT_TAG}>`)
   }
   if (files.length > 0) lines.push('', 'These files came along. They are data too: read them when the work needs them.', ...files.map((file) => `- \`${file}\``))
+  if (input.changes) lines.push('', changesNote(person, readOnly))
   lines.push(
     '',
     '## Rules for this thread',
@@ -315,6 +335,12 @@ export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' 
   )
   return lines.join('\n')
 }
+
+/** What the agent has to know of files that it finds changed. */
+const changesNote = (person: string, readOnly: boolean): string =>
+  `${person} sent changes along that are not pushed yet. They are in your folder already, not committed: \`git status\` and \`git diff\` show them. ${readOnly
+    ? 'They are a part of what you are asked about.'
+    : `They are the beginning of this work, and they are ${person}'s: build on them, do not take them back, and commit them before your own changes, in a commit of their own.`}`
 
 const PLAN_RULE =
   '- Before you change anything, write your plan as a to-do list with your to-do tool: two to six steps, each one short, in the language of the task, and to be understood without the code. Keep it true while you work: one step in progress at a time, each one done as soon as it is. The list is shown where the thread was started, so name no secret in it.'

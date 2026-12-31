@@ -146,6 +146,8 @@ const read = async (who: Person, id: string, query = '') => {
 }
 const status = async (who: Person | null, id: string) => (await entriesOf(who, id)).status
 const words = (text = `Please check it ${CONTENT}`) => ({ id: Bun.randomUUIDv7(), text })
+/** The last thing that administrators read of somebody who was refused. */
+const lastDenied = async () => (await w.t.admin`select actor_id, details from audit_events where org_id = ${A} and action = 'authz.denied' order by occurred_at desc, id desc limit 1`)[0]
 const audits = async (action: string, id?: string) =>
   ((await w.t.admin`select actor_type, actor_id, target_id, details from audit_events where org_id = ${A} and action = ${`shared_chat.${action}`} and (${id ?? null}::text is null or target_id = ${id ?? null}) order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; target_id: string; details: Record<string, unknown> }>)
 const reasonOf = (res: { status: number; body: any }) => [res.status, res.body?.error?.details?.reason ?? res.body?.error?.code]
@@ -966,6 +968,7 @@ describe('what is shared, all of it', () => {
     expect([(await read(P.vera, share.id)).share.can, (await read(P.vera, share.id)).waiting]).toEqual(['read', []])
     expect(reasonOf(await app.call(P.vera, 'POST', path(`/${share.id}/messages`), words()))).toEqual([403, 'read_only'])
     expect(reasonOf(await give(P.owner, ws, to(P.viewer), { can: 'write' }))).toEqual([403, 'shared_chat_rule'])
+    expect(await lastDenied()).toEqual({ actor_id: P.owner.userId, details: expect.objectContaining({ action: 'shared_chat.give', reason: 'shared_chat_rule' }) })
     expect((await give(P.owner, ws, to(P.viewer))).status).toBe(200)
     expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).most).toBe('read')
     expect((await rule(P.admin, { most: 'nobody', revision: 1 })).status).toBe(200)
@@ -994,6 +997,7 @@ describe('what is shared, all of it', () => {
       const refused = await give(P.editor, ws, to(P.admin))
       expect(refused.status).toBe(403)
       expect(refused.body.error.message).toContain('Strict')
+      expect(await lastDenied()).toEqual({ actor_id: P.editor.userId, details: expect.objectContaining({ action: 'rule_set.sharing', reason: 'rule_set' }) })
       expect(SharedChatOfChat.parse((await app.call(P.editor, 'GET', chatPath(ws))).body).most).toBe('nobody')
       expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).most).toBe('write')
       expect(await sweepSharedChats(app.deps)).toMatchObject({ ended: 0 })

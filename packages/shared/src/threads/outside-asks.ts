@@ -4,7 +4,7 @@
  *
  * Nobody approves what they cannot see whole, and a chat shows less than the app. So these are answered in the app only (`inApp`):
  * - what asks each time by itself, or needs an administrator, a review or a person at their own computer;
- * - a change of a file, whose lines only the app shows;
+ * - a change of a file, whose lines only the app shows. The terminal shows them too (CLI-2, `edits`), when the ask has them all;
  * - what is too long for a chat, or holds something that looks like a secret;
  * - a merge, and whatever else no standing approval ever covers (`threadCommandNeverCovered`).
  */
@@ -16,6 +16,10 @@ import type { ThreadAsk } from './types.ts'
 export const OUTSIDE_ASKS_MAX = 10
 /** Characters of a command, or of a call with what it is called with. */
 export const OUTSIDE_ASK_MAX = 1_500
+/** Characters of the lines of an edit. */
+export const OUTSIDE_ASK_EDIT_MAX = 20_000
+/** A line of an edit that is longer comes cut (`fileChangePreview`). */
+const EDIT_LINE_MAX = 400
 const REASON_MAX = 500
 const TOOL_MAX = 200
 
@@ -27,14 +31,19 @@ export interface OutsideAsk {
   what: string
   /** Why it is asked. */
   reason?: string
+  /** All lines of an edit, for a door that shows them. `replaces`: the file has so many lines now, and none of them stays. */
+  edit?: { lines: Array<{ kind: 'added' | 'removed' | 'same' | 'gap'; text: string }>; replaces?: number }
   inApp?: true
 }
 
 /**
  * `key`: the same for the same press. Whoever did not hear what became of it asks once more, and hears the same. `project`: `id` is that of a thread of this
- * workstream, which lives in a channel (AUT-8); without it, that of a thread that came from outside.
+ * workstream, which lives in a channel (AUT-8); without it, that of a thread that came from outside. `edits`: this door shows the lines of an edit (CLI-2).
  */
-export const answerOutsideAskRequest = z.object({ id: z.string().min(1).max(200), project: z.string().min(1).max(200).optional(), askId: z.string().min(1).max(300), answer: z.enum(THREAD_ASK_ANSWERS), key: z.string().min(1).max(100).optional() })
+export const answerOutsideAskRequest = z.object({
+  id: z.string().min(1).max(200), project: z.string().min(1).max(200).optional(), askId: z.string().min(1).max(300), answer: z.enum(THREAD_ASK_ANSWERS),
+  key: z.string().min(1).max(100).optional(), edits: z.boolean().optional(),
+})
 export type AnswerOutsideAskRequest = z.infer<typeof answerOutsideAskRequest>
 /** `over`: it was answered before, or the thread asks something else by now. `in_app`: it is not answered from outside. */
 export type AnswerOutsideAskResult = { result: 'taken' | 'over' | 'in_app' }
@@ -51,21 +60,30 @@ function wholeOf(ask: ThreadAsk): string | null {
   return [whole, ...called.map(({ name, value }) => `${name}: ${value}`)].join('\n')
 }
 
-/** `isNever`: whether a command does what no standing approval covers, such as a merge. */
-export function outsideAsks(asks: readonly ThreadAsk[], isNever: (command: string) => boolean): OutsideAsk[] {
+/** The lines of an edit, all of them as they will stand in the file; undefined: a part is missing, or something in them looks like a secret. */
+function editOf({ change }: ThreadAsk): OutsideAsk['edit'] {
+  if (!change || change.more || change.lines.some(({ text }) => text.length > EDIT_LINE_MAX)) return undefined
+  const all = change.lines.map(({ text }) => text).join('\n')
+  if (all.length > OUTSIDE_ASK_EDIT_MAX || redactSecretsInText(all) !== all || all.toWellFormed() !== all) return undefined
+  return { lines: change.lines, ...(change.replaces ? { replaces: change.replaces } : {}) }
+}
+
+/** `isNever`: whether a command does what no standing approval covers, such as a merge. `edits`: the door shows the lines of an edit. */
+export function outsideAsks(asks: readonly ThreadAsk[], isNever: (command: string) => boolean, { edits = false }: { edits?: boolean } = {}): OutsideAsk[] {
   return asks.slice(0, OUTSIDE_ASKS_MAX).map((ask) => {
     const action = ACTIONS[ask.kind] ?? 'other'
     const whole = wholeOf(ask)
     const reason = threadAskReason(ask)
+    const edit = edits && action === 'edit' ? editOf(ask) : undefined
     const isShown =
-      whole !== null && (action === 'run' || action === 'use') && askCoveredByAllowForThread(ask) && whole.length <= OUTSIDE_ASK_MAX && redactSecretsInText(whole) === whole
-      && (action === 'run' ? !isNever(whole) : !/merge/i.test(ask.tool))
+      whole !== null && (action === 'run' || action === 'use' || !!edit) && askCoveredByAllowForThread(ask) && whole.length <= OUTSIDE_ASK_MAX && redactSecretsInText(whole) === whole
+      && (action === 'run' ? !isNever(whole) : action === 'edit' || !/merge/i.test(ask.tool))
     return {
       id: ask.id,
       action,
       what: isShown ? whole.toWellFormed() : cut(redactSecretsInText(threadAskLine(ask).detail), TOOL_MAX),
       ...(reason ? { reason: cut(redactSecretsInText(reason), REASON_MAX) } : {}),
-      ...(isShown ? {} : { inApp: true as const }),
+      ...(isShown ? (edit ? { edit } : {}) : { inApp: true as const }),
     }
   })
 }

@@ -66,6 +66,8 @@ When a rule keeps an agent, a terminal or a schedule from something, whoever wan
   most 20 things of one chat in an hour.
 - `threadsAtOnce` refuses nothing: the others wait, and the chat of the workstream says so. `mode`, `approvals`, `secrets` and `size` hold before the work begins or ask a person first.
 - What a rule for messages finds has [a list of its own](message-rules.md). What the platform refuses at a door has rows of its own ([threads-from-other-tools.md](threads-from-other-tools.md)).
+- A size or a sharing that the platform itself refuses because of a set stands there as `authz.denied`, with the person, the action `rule_set.size` or `rule_set.sharing`
+  and the reason `rule_set`. Where the organisation's own rules for apps, chats and published pages say no, the reason is `preview_rules`, `shared_chat_rule` or `reach`.
 - A workspace whose runner is older than this tells nothing until it starts with today's image. What it cannot send while the platform is away it sends later.
 
 ## How a workspace gets them
