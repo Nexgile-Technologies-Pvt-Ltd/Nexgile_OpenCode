@@ -1659,7 +1659,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** The query that has gone to a database for a question. The same one twice, after a start of this program, stands there once. */
-  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes }: AskedDatabase, query: AskedQuery): Promise<void> {
+  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes, brief, way }: AskedDatabase, query: AskedQuery): Promise<void> {
     const { scope, requestKey } = p.request
     const { areaId, caseId } = scope
     const recorded = recordedValues(values, asked, query)
@@ -1668,6 +1668,7 @@ export class Gateway implements ActionGateway {
     const event: RunEvent = {
       type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
       person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(question.used.partly.length > 0 && { partly: question.used.partly }),
+      ...(brief !== undefined && { brief }), ...(way && { way }),
     }
     const digest = inputDigest({ system, sql, values }).slice(0, 16)
     await this.parts.record.append({ scope, eventKey: `${requestKey}/database/${digest}`, actor: { kind: 'system' }, event })

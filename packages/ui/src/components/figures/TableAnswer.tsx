@@ -104,6 +104,9 @@ export interface HowItWasAskedProps {
   title: string
   /** `0.4 s · 24 rows · 1.1 MB read of at most 500 MB` */
   about: string
+  /** Of a question to documents: what each step did, in sentences, and all of them in one short line such as `$match  $group sku  $limit 3`. */
+  way?: string | undefined
+  brief?: string | undefined
   /** The query that ran, with a sign such as `$1` in the place of each value. */
   sql: string
   values: readonly string[]
@@ -118,13 +121,15 @@ export interface HowItWasAskedProps {
   isOpen?: boolean
 }
 
-export function HowItWasAsked({ title, about, sql, values, valuesLabel, numbers = [], facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
+export function HowItWasAsked({ title, about, way, brief, sql, values, valuesLabel, numbers = [], facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
   return (
     <details open={isOpen} className="min-w-0 rounded-md bg-sunken px-3 py-2" data-how-asked="">
       <summary className="min-h-6 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
         <span className="font-medium">{title}</span> <span className="text-label-sm text-secondary max-sm:block sm:float-end sm:mt-0.5" data-how-about="">{about}</span>
       </summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">
+        {way !== undefined && <p dir="auto" className="wrap-anywhere" data-how-way="">{way}</p>}
+        {brief !== undefined && <p dir="ltr" className="text-start font-mono text-mono-ui whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere" data-how-brief="">{brief}</p>}
         <pre tabIndex={0} dir="ltr" className="max-h-72 overflow-auto rounded-md border border-border bg-paper p-2 text-start font-mono text-mono-ui whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]" data-how-sql="">{sql}</pre>
         {values.length > 0 && (
           <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-how-values="">{valuesLabel} {values.map((value, at) => <span key={at}>{at > 0 && ', '}<code className="font-mono text-mono-ui">{value}</code></span>)}</p>

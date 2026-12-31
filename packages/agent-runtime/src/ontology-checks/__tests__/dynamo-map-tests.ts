@@ -1,7 +1,7 @@
 /** What the business map gets from a DynamoDB: the reader and the drafts, the checks and the watch. A table says its keys and nothing else, so the rest is in the documents that were looked at. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type FakeDynamo, readsOnly, startDynamo } from '../../../../../infra/dev/fake-warehouses/dynamodb.ts'
-import { checkMap } from '@nexgile/agent-ontology/checks'
+import { checkMap, ONLY_FIXED_READS } from '@nexgile/agent-ontology/checks'
 import { EMPTY_MAP } from '@nexgile/agent-ontology/entry'
 import { changesFor, databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
 import { draftFromDatabase, placeDrafts, shapeOf, type TableDescription } from '@nexgile/agent-ontology/from-sql'
@@ -119,6 +119,11 @@ export function dynamoMapTests(name: string, start: () => Promise<{ behind?: str
       const looks = await checkMap({ map, databases: new Map([['made-up', opened]]), today: TODAY })
       expect(looks.size).toBeGreaterThan(names.length)
       expect([...looks].flatMap(([entry, { results }]) => results.filter(({ outcome }) => outcome !== 'passed').map(({ name: own, outcome, note }) => [entry, own, outcome, note]))).toEqual([])
+      // it stays with fixed reads, and an object that agents may ask hears why
+      const entries = map.entries.map((entry) => (entry.kind === 'object' && entry.content.id === 'customer' ? { ...entry, content: { ...entry.content, questions: { connection: 'made-up', rows: [{ role: '*', show: 'all' }] } } } : entry)) as typeof map.entries
+      expect(entries).not.toEqual(map.entries)
+      const asked = await checkMap({ map: { ...map, entries }, databases: new Map([['made-up', opened]]), today: TODAY })
+      expect([...asked].flatMap(([entry, { results }]) => results.filter(({ outcome }) => outcome !== 'passed').map(({ name: own, outcome, note }) => [entry, own, outcome, note]))).toEqual([['object/customer', 'query', 'failed', ONLY_FIXED_READS]])
     }, 60_000)
 
     test('the checks count empty and double values, and documents without a partner', async () => {

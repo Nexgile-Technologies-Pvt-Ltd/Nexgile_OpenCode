@@ -11,6 +11,8 @@ import { openDatabase } from '../../connectors/sql/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { startMongo, type TestMongo } from '../../testing/mongo.ts'
+import { askedDocumentsTests } from './asked-documents.ts'
+import { meaningsOfDocuments } from './meanings-documents.ts'
 
 const TODAY = '2027-03-31'
 let server: TestMongo
@@ -76,9 +78,9 @@ describe('the reader', () => {
     await expect((async () => openDatabase({ url: addressOf(shop.reader, shop.secret, '?tls=false'), name: 'shop' }))()).rejects.toThrow('Nobody knows "tls"')
   })
 
-  test('lists the collections with their documents, and to an account for one of them only this one', async () => {
+  test('lists the collections with their documents and the lists inside of them, and to an account for one of them only this one', async () => {
     expect(await opened.reader.list()).toMatchObject([
-      { ...at('customers'), kind: 'table', readable: true, rows: { count: 120, how: 'statistics' } }, { ...at('orders'), rows: { count: 300 } }, { ...at('secrets') }, { ...at('tickets'), rows: { count: 60 } }, { ...at('visits'), rows: { count: 2 } },
+      { ...at('customers'), kind: 'table', readable: true, rows: { count: 120, how: 'statistics' } }, { ...at('orders'), rows: { count: 300 } }, { ...at('orders.lines[]'), kind: 'table', readable: true, rows: { count: 300, how: 'statistics' } }, { ...at('secrets') }, { ...at('tickets'), rows: { count: 60 } }, { ...at('visits'), rows: { count: 2 } },
     ])
     const one = await shop.login('one', [await shop.role('sees', [{ resource: { db: schema, collection: 'tickets' }, actions: ['find'] }])])
     const its = openDatabase({ url: addressOf(one.user, one.password), name: 'shop' })!
@@ -100,6 +102,9 @@ describe('the reader', () => {
     // in no document yet, and the rule knows it
     expect(column('remark')).toMatchObject({ kind: 'text', maxLength: 40, nullable: true })
     expect(column('ship_to.city')).toMatchObject({ kind: 'text' })
+    const [lines] = await described('orders.lines[]')
+    expect(lines).toMatchObject({ list: { of: 'orders', path: 'lines[]', keys: [['_id']] }, primaryKey: null })
+    expect(kinds(lines!)).toMatchObject({ _id: 'text', customer_no: 'text', 'lines[].sku': 'text', 'lines[].count': 'integer' })
     expect(await opened.reader.describe([at('never')])).toEqual({ tables: [], notRead: [{ table: at('never'), why: 'gone', message: expect.stringContaining('never') }] })
   })
 
@@ -190,3 +195,6 @@ describe('drafts, checks and the watch', () => {
     expect(changesFor(before.facts, await look())).toMatchObject([{ effect: 'broken', code: 'gone', place: `${schema}.tickets`, isWhole: true }])
   }, 30_000)
 })
+
+askedDocumentsTests(process.env.TEST_MONGODB_IMAGE ?? 'mongodb', async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
+meaningsOfDocuments()

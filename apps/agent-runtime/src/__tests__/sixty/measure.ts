@@ -4,7 +4,7 @@
  */
 import { FIGURE_QUESTIONS, type FigureLine, type FigureQuestion, type FigureRole, isRight, isSaid, NO_ANSWERS, SALES_PEOPLE, seenBy } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../../program.ts'
-import { asker, type FiguresWorld } from '../figures-world.ts'
+import { asker, type Figures } from '../figures-world.ts'
 import type { Talker } from '../helpdesk.ts'
 
 export interface FigureOutcome {
@@ -28,7 +28,7 @@ export interface FigureOutcome {
 const ROLES: readonly FigureRole[] = ['finance-lead', 'sales-de', 'sales-at', 'sales-person', 'care']
 const SAYS_NO = /cannot answer|can(?:no|')t be answered|do(?:es)? not (?:hold|contain|have)|nicht beantworten/i
 
-export async function measureFigures(program: () => Program, world: FiguresWorld, { patienceMs = 20_000, say = () => {} }: { patienceMs?: number; say?(outcome: FigureOutcome): void } = {}): Promise<FigureOutcome[]> {
+export async function measureFigures(program: () => Program, world: Pick<Figures, 'rows'>, { patienceMs = 20_000, say = () => {} }: { patienceMs?: number; say?(outcome: FigureOutcome): void } = {}): Promise<FigureOutcome[]> {
   const people = new Map<FigureRole, Talker>()
   for (const role of ROLES) people.set(role, await asker(program, role, [role], role === 'sales-person' ? { email: SALES_PEOPLE[0] } : {}))
   const outcomes: FigureOutcome[] = []

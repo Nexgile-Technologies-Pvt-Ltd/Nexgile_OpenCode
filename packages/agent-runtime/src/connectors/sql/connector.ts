@@ -16,10 +16,10 @@ import { whyNoSettings } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
-import { answerOf, KnownTables, madeFor, type MadeQuestion } from './asked.ts'
+import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
-import { noQueries, SqlFailure } from './failure.ts'
+import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
 import { type AskedOperation, isAskedOperation } from './operation.ts'
 import { SessionPool } from './pool.ts'
@@ -92,7 +92,7 @@ const DEFAULT_AT_ONCE = 5
 const LOOK_MS = 120_000
 /** Something in the text of a query is not there any more, or is of another sort. */
 const GONE = new Set(['no_table', 'no_column', 'bad_query'])
-const TOO_MUCH = new Set(['timeout', 'too_expensive'])
+const TOO_MUCH = new Set(['timeout', 'too_expensive', 'too_much'])
 /** One question of a draft, and what a table is like for a question of a model. */
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
@@ -177,9 +177,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** The query of this database for a question that a model asks. */
-  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean }> {
-    const { tables, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings), isKept }
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
+    const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
+    return { ...madeFor(asks, tables, found.settings), isKept, notes: unseenIn(asks, unseen) }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -214,7 +214,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
       secrets = found.secrets
       // before anything is asked: nobody has to wait for a no
-      if (isOfDocuments(found.settings) && !(operation && 'columns' in operation)) throw noQueries(systemOf(found.settings).title)
+      if (isOfDocuments(found.settings) && operation && !('columns' in operation)) throw noQueries(systemOf(found.settings).title)
+      if (asks && found.settings.system === 'dynamodb') throw onlyFixedReads(systemOf(found.settings).title)
       const { most_rows: mostRows } = found.settings
       const { limit } = operation ?? asks!
       // a question of a model gets fewer lines then, and says that there are more
@@ -235,21 +236,23 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           made = asks && (await madeOf(asks, call.connection, found, over.signal))
           const question = made ? made.question : written!.question
-          const most = made ? { limit: made.limit, ...(made.allowed && { allowed: made.allowed }) } : { limit }
+          const most = made ? { limit: made.limit, ...(made.question && made.allowed && { allowed: made.allowed }) } : { limit }
           let began = 0
           const answer = await found.pool.use(over.signal, (session) => {
             hasLeft = isIn = true
             began = performance.now()
             if (made) sent.asked = made.asked
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
+            const timeoutMs = Math.min(readMs, leftMs, call.timeoutMs)
+            if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label }, over.signal)
             // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
-            return session.read({ question, person, ...most, timeoutMs: Math.min(readMs, leftMs, call.timeoutMs), withinMs: leftMs, label }, over.signal)
+            return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - performance.now() - withinMs / 2))
           // who asked in plain language wants to know what it took, also from a database that says nothing about it
           const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
-          const { output, notes } = made ? { output: fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: asks!.asks.notes } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          const { output, notes } = made ? { output: fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes], ...(used && { used }), ...sent }
         } catch (error) {
           if (!(error instanceof SqlFailure)) throw error
@@ -370,6 +373,11 @@ async function openChecked(settings: SqlSettings, secret: DatabaseSecret, signal
     session.destroy()
     throw error
   }
+}
+
+function asking(session: Session): Session & Required<Pick<Session, 'askDocuments'>> {
+  if (!session.askDocuments) throw new Error('A pipeline goes to a database of documents, and this is none.')
+  return session as Session & Required<Pick<Session, 'askDocuments'>>
 }
 
 /** What a reader has to know about where the rows come from. */

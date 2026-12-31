@@ -1,3 +1,4 @@
+import type { WayStep } from '@nexgile/agent-ontology/questions'
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
@@ -1507,6 +1508,9 @@ interface DatabaseAsked {
   example?: string
   /** Those of `tables` of which the person may see only some rows. Not there: every row of each of them, or it was written before #1965. */
   partly?: string[]
+  /** Of documents (KNW-6): the steps of the query in one short line, and what each of them did. Not there: it is SQL, or it was written before #2160. */
+  brief?: string
+  way?: WayStep[]
 }
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */

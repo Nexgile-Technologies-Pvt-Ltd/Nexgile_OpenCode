@@ -20873,6 +20873,64 @@ export interface ApiRoutes {
         readBytes: number | null
         statedBytes: number | null
         notes: Array<string>
+        brief?: string
+        way?: Array<{
+          is: "rows" | "beside" | "perhaps_beside"
+          table: string
+        } | {
+          is: "only"
+          of: {
+            field: string
+            table?: string
+          }
+          how: "is" | "is_not" | "less" | "at_most" | "more" | "at_least" | "holds" | "begins" | "missing" | "there" | "yes" | "no"
+          value?: {
+            text: string
+            isText: boolean
+          }
+        } | {
+          is: "one_of"
+          of: {
+            field: string
+            table?: string
+          }
+          values: Array<{
+            text: string
+            isText: boolean
+          }>
+        } | {
+          is: "times"
+          of: {
+            field: string
+            table?: string
+          }
+          spans: Array<{
+            from: string
+            to: string
+          }>
+        } | {
+          is: "conditions"
+          count: number
+        } | {
+          is: "lines"
+          by: Array<{
+            of: {
+              field: string
+              table?: string
+            }
+            part?: string
+          } | {
+            is: "choice" | "number"
+          }>
+        } | {
+          is: "order"
+          column: number
+          isDescending: boolean
+        } | {
+          is: "first"
+          count: number
+        }>
+        documents?: number
         most: {
           rows: number
           bytes: number | null

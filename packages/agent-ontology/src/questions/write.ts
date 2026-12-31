@@ -35,19 +35,21 @@ export interface Asking {
   today: string
   /** Who asks. Only where rows are chosen for a person. */
   person?: { id: string; email: string | null }
+  /** So many lines an answer has at the most when the question names no number of them. */
+  most?: number
   /** The days of a column that the whole query lets through. A row of another day is never in the answer, so nobody works out its time by another clock. */
   daysOf?(path: string): DaysLeft
 }
 
 /** The parts of a day as the trees of a question name them. */
-const PARTS: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }
-const textOf = (expr: Expr): string => {
+export const PARTS: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }
+export const textOf = (expr: Expr): string => {
   if (expr.kind !== 'literal' || expr.type !== 'text') throw new NotWritten('A text has to stand here.')
   return expr.value
 }
 
-type CompareOp = Extract<Expr, { kind: 'compare' }>['op']
-const FLIPPED: Record<CompareOp, CompareOp> = { '==': '==', '!=': '!=', '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
+export type CompareOp = Extract<Expr, { kind: 'compare' }>['op']
+export const FLIPPED: Record<CompareOp, CompareOp> = { '==': '==', '!=': '!=', '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
 const SIGN: Record<Exclude<CompareOp, '!='>, string> = { '==': '=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
 const [ALWAYS, NEVER] = ['1 = 1', '1 = 0']
 
@@ -439,7 +441,7 @@ export class RowsWriter {
   }
 }
 
-const isTrue = (op: CompareOp, left: string, right: string): boolean =>
+export const isTrue = (op: CompareOp, left: string, right: string): boolean =>
   op === '==' ? left === right : op === '!=' ? left !== right : op === '<' ? left < right : op === '<=' ? left <= right : op === '>' ? left > right : left >= right
 
 const WORDS: Partial<Record<ColumnSort['kind'], string>> = { text: 'a text', integer: 'a whole number', decimal: 'a number', boolean: 'yes and no', date: 'a day', moment: 'a time', time: 'a time of the day' }

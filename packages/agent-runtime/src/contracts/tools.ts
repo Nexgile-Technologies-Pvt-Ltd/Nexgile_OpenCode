@@ -296,6 +296,8 @@ export interface ReadUse {
   readBytes: number | null
   /** From the question to its last row. */
   ms: number
+  /** So many documents were looked at, from a database that keeps documents and says it. */
+  documents?: number
 }
 
 /** The terms of a system do not allow to keep what it answered. */

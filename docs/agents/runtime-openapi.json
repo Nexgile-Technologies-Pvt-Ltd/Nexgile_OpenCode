@@ -168712,6 +168712,345 @@
                                 "type": "string"
                               }
                             },
+                            "brief": {
+                              "type": "string"
+                            },
+                            "way": {
+                              "type": "array",
+                              "items": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "enum": [
+                                          "rows",
+                                          "beside",
+                                          "perhaps_beside"
+                                        ]
+                                      },
+                                      "table": {
+                                        "type": "string",
+                                        "maxLength": 4000
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "table"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "only"
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          "table": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          }
+                                        },
+                                        "required": [
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "how": {
+                                        "type": "string",
+                                        "enum": [
+                                          "is",
+                                          "is_not",
+                                          "less",
+                                          "at_most",
+                                          "more",
+                                          "at_least",
+                                          "holds",
+                                          "begins",
+                                          "missing",
+                                          "there",
+                                          "yes",
+                                          "no"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          "isText": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "text",
+                                          "isText"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "of",
+                                      "how"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "one_of"
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          "table": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          }
+                                        },
+                                        "required": [
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "values": {
+                                        "maxItems": 100,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "text": {
+                                              "type": "string",
+                                              "maxLength": 4000
+                                            },
+                                            "isText": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "required": [
+                                            "text",
+                                            "isText"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "of",
+                                      "values"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "times"
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          "table": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          }
+                                        },
+                                        "required": [
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "spans": {
+                                        "maxItems": 100,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "from": {
+                                              "type": "string",
+                                              "maxLength": 40
+                                            },
+                                            "to": {
+                                              "type": "string",
+                                              "maxLength": 40
+                                            }
+                                          },
+                                          "required": [
+                                            "from",
+                                            "to"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "of",
+                                      "spans"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "conditions"
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "lines"
+                                      },
+                                      "by": {
+                                        "maxItems": 100,
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "of": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "field": {
+                                                      "type": "string",
+                                                      "maxLength": 4000
+                                                    },
+                                                    "table": {
+                                                      "type": "string",
+                                                      "maxLength": 4000
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "field"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "part": {
+                                                  "type": "string",
+                                                  "maxLength": 40
+                                                }
+                                              },
+                                              "required": [
+                                                "of"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "is": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "choice",
+                                                    "number"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "is"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "by"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "order"
+                                      },
+                                      "column": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "isDescending": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "column",
+                                      "isDescending"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "is": {
+                                        "type": "string",
+                                        "const": "first"
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "is",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
                             "most": {
                               "type": "object",
                               "properties": {

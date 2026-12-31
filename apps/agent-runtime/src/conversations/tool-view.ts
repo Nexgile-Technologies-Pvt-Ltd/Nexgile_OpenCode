@@ -3,12 +3,14 @@
  * the company is not for everybody who talks with it: they see what it asked and which documents it was given, and the data itself only where
  * they see it in the run too (../runs/may-see.ts).
  */
+import { namedWay } from '@nexgile/agent-ontology/questions'
 import { CALCULATED } from '@nexgile/agent-runtime/calculations'
 import type { UsedInTalk } from '@nexgile/agent-runtime/conversations'
 import type { Json, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { OWN_DOCUMENTS } from '@nexgile/agent-runtime/connectors'
 import { getAttempt, getObservations, getRunFacts, type Kept, namesOfIds, placeOfQuery, placesOfReceipts, type ReceiptPlace } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { NamedWayStep } from '@nexgile/agent-spec/studio-link'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Time } from '../http/fields.ts'
@@ -77,6 +79,10 @@ export const ToolView = z.object({
     statedBytes: z.number().nullable(),
     /** What the agent was told beside the lines, in English, such as that the database is a copy which can be some minutes behind. */
     notes: z.array(z.string()),
+    /** Of a question to documents: its steps in one short line, what each of them did, and how many documents were looked at. Not there: it is SQL. */
+    brief: z.string().optional(),
+    way: z.array(NamedWayStep).optional(),
+    documents: z.int().optional(),
     /** What it may read, and how many lines an answer has at the most. `bytes` is null for a database that does not say it before. */
     most: z.object({ rows: z.int(), bytes: z.number().nullable() }),
   }).nullable(),
@@ -145,13 +151,14 @@ async function queryView({ store, record }: Runtime, area: string, place: Receip
   if (number === null) return null
   const [asked] = await record.withNumbers({ areaId: area, runId: place.runId, numbers: [number], size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } })
   if (asked?.event.type !== 'database.asked' || asked.personalDataDeleted || asked.leftOutBytes !== undefined) return null
-  const { system, sql, values, tables, numbers, person, today, limits, example, partly } = asked.event
+  const { system, sql, values, tables, numbers, person, today, limits, example, partly, brief, way } = asked.event
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'conversations.tool')
   const used = 'used' in done ? done.used : null
   const named = (ids: readonly string[], all: Record<string, { title: string }> = {}) => ids.map((id) => ({ id, title: Object.hasOwn(all, id) ? all[id]!.title : id }))
   return {
     system, sql, values, tables: named(tables, pack?.objects), numbers: named(numbers, pack?.numbers).map((one) => ({ ...one, ...meaningOf(pack, one.id) })), ...(example !== undefined && { example: named([example], pack?.examples)[0]! }), ...(partly && { partly: named(partly, pack?.objects) }), person: { id: person, name: people[person] ?? person }, today,
     ms: used?.ms ?? null, readBytes: used?.readBytes ?? null, statedBytes: used?.statedBytes ?? null, notes: 'notes' in done ? done.notes : [], most: limits,
+    ...(brief !== undefined && { brief }), ...(way && { way: namedWay(way, pack?.objects ?? {}, values) }), ...(used && 'documents' in used && used.documents !== undefined && { documents: used.documents }),
   }
 }
 
