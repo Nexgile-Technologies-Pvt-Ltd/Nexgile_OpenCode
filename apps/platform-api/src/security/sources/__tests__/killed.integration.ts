@@ -159,7 +159,7 @@ test.each(['security.source_page', 'security.source_take'])('a copy that stood s
   const all = await list()
   expect([all.length, all.find(({ path }) => path === 'src/a0.ts')?.state, all.find(({ path }) => path === 'src/new.ts')?.state]).toEqual([231, 'repaired', 'new'])
   expect((await db()`select count(*)::int as n from security_source_pages where org_id = ${s.f.org}`)[0]).toEqual({ n: 0 })
-  expect((await db()`select e.state, count(*)::int as n from security_source_entries e where e.org_id = ${s.f.org} group by 1 order by 1`).map((row) => ({ ...(row as object) }))).toEqual([{ state: 'fixed', n: 1 }, { state: 'open', n: 230 }])
+  expect((await db()`select e.state, count(*)::int as n from security_source_entries e where e.org_id = ${s.f.org} group by 1 order by 1`).map((row: object) => ({ ...row }))).toEqual([{ state: 'fixed', n: 1 }, { state: 'open', n: 230 }])
 })
 
 test('an entry that moves to the next page while it is read comes in once, and a secret in its text is kept nowhere, not even between two pages', async () => {
@@ -197,7 +197,7 @@ test('what a person said while its scanner was read stands, although the answer 
     expect(p.issues[0]!.resolution).toBe('FALSE-POSITIVE')
   }), s.f.org, id, new Date(s.f.w.clock.now))
   expect((await list()).map(({ state }) => state)).toEqual(['not_a_problem'])
-  expect((await db()`select state from security_source_entries where org_id = ${s.f.org}`).map((row) => ({ ...(row as object) }))).toEqual([{ state: 'not_a_problem' }])
+  expect((await db()`select state from security_source_entries where org_id = ${s.f.org}`).map((row: object) => ({ ...row }))).toEqual([{ state: 'not_a_problem' }])
 })
 
 test('somebody says something else while their first word is written there: the second one is written too', async () => {
