@@ -103,6 +103,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
+    case 'machine.away':
+      return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
+    case 'machine.disk_full':
+      return { machineId: crypto.randomUUID(), name: 'build-01', percent: 88, more: 1 }
+    case 'machine.outdated':
+      return { machineId: crypto.randomUUID(), name: 'gpu-01', version: '1.0.0' }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'git.account_needed':

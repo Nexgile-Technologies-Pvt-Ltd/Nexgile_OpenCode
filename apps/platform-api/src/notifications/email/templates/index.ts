@@ -112,6 +112,19 @@ function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
+/** MCH-10: what is wrong with one of the organisation's machines, or with several. */
+function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_full' | 'machine.outdated', params: Record<string, string | number>, more = 0) {
+  const base = `${P}.${type}`
+  const subject: Msg = more > 0 ? { key: `${base}.subjectMany`, params: { ...params, count: more } } : { key: `${base}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${base}.body`, params }, { key: `${base}.what` }],
+    action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/machines` },
+    reason: reason(ctx),
+  }
+}
+
 /** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
 const budget =
   (whose: 'organization' | 'person'): EmailTemplate<'budget.organization' | 'budget.person'> =>
@@ -574,6 +587,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // MCH-10: which machine it is about and, of several, how many more
+  'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
+  'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
+  'machine.outdated': (data, ctx) => aboutMachines(ctx, 'machine.outdated', { name: data.name, version: data.version }, data.more),
   'sso.domain_lapsed': (data, ctx) => {
     const params = { orgName: ctx.orgName, domain: data.domain }
     const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }

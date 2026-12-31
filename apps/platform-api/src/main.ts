@@ -305,6 +305,7 @@ import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
+import { registerMachinesWatch } from './modules/own-machines/watch.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -1241,6 +1242,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // SRC-10: a relay that is not heard of any more
     registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
+    // MCH-10: a machine of an organisation that is away, whose disk fills up or whose program is too old
+    registerMachinesWatch(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.ownMachines.isOn(orgId) })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute

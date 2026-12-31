@@ -61,6 +61,9 @@ const TITLES_OF_MANY: Readonly<Record<string, string>> = {
   'specs.work_item.taken_back': 'web.notifications.inbox.many.takenBack',
   'specs.work_item.reworded': 'web.notifications.inbox.many.reworded',
   'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
+  'machine.away': 'web.notifications.inbox.many.machinesAway',
+  'machine.disk_full': 'web.notifications.inbox.many.machinesDisk',
+  'machine.outdated': 'web.notifications.inbox.many.machinesOutdated',
 }
 
 /** The en.json key of a type's title, with its payload that of one about several things; a type the catalogue does not know gets the generic one. */

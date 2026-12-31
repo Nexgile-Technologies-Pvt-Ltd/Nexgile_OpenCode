@@ -163,6 +163,7 @@ export function adviceOf(m: Machine, newestVersion: string | null, locale: strin
   if (notice?.kind === 'copy') out.push({ id: 'copy', tone: 'bad', key: 'web.settings.machines.advice.copy', values: { when: formatShortDateTime(notice.at, locale) ?? '' } })
   if (notice?.kind === 'clock') out.push({ id: 'clock', tone: 'bad', key: 'web.settings.machines.advice.clock' })
   if (notice?.kind === 'full') out.push({ id: 'full', tone: 'bad', key: 'web.settings.machines.advice.full' })
+  else if (m.load && !m.awaySince && m.load.disk > BUSY_PERCENT) out.push({ id: 'disk', tone: 'bad', key: 'web.settings.machines.advice.disk', values: { percent: Math.round(m.load.disk) } })
   if (m.state === 'outdated') out.push({ id: 'outdated', tone: 'bad', key: 'web.settings.machines.advice.outdated', values: { version: m.version } })
   if (!m.isReady && !m.awaySince) {
     out.push(update?.problem ? { id: 'image', tone: 'bad', key: 'web.settings.machines.advice.noImage', problem: update.problem } : { id: 'image', tone: 'info', key: 'web.settings.machines.advice.gettingReady' })

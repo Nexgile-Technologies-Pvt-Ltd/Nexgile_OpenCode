@@ -325,6 +325,10 @@ keys, tokens or anything that a workspace wrote.
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
 | `Docker here has no image`, `The sandbox … does not start` | The words after it say why. Until it is right the machine gets no work. |
 
+**You are told without looking at the page.** Whoever may look after the machines gets a notice in the app and an email, which they can switch off under their notifications, when nothing was heard of a
+machine for ten minutes, when more than 85 % of its disk is in use, and when its program is older than what we work with. Each is said once: of an absence once for each and at most once an hour, of a
+disk again after less than 80 % was in use. Nobody is told that a paused machine is away.
+
 ## Take everything off
 
 ```sh

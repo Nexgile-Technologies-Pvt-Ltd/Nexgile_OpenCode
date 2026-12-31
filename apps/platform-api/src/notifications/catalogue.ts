@@ -235,6 +235,8 @@ const HandoverPayload = z.strictObject({
   personName: Display.nullable(),
   count: z.number().int().min(1),
 })
+/** MCH-10: a machine of the organisation, and how many others the same is said of. */
+const MachineAndMore = { machineId: Id, name: Display, more: z.number().int().min(1).optional() }
 /** SAG-03 (#1308): a version of a library skill, by the skill's name. What the skill says is read on its page. */
 const SkillVersionPayload = z.strictObject({ skillId: Id, name: Display, version: z.number().int().min(1), actorName: Display.nullable() })
 
@@ -1842,6 +1844,25 @@ export const NOTIFICATION_TYPES = {
     category: 'security',
     owner: 'SRC-10',
     payload: z.strictObject({ connectionId: Id, name: Display, since: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
+  'machine.away': {
+    category: 'agents',
+    owner: 'MCH-10',
+    payload: z.strictObject({ ...MachineAndMore, since: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  'machine.disk_full': {
+    category: 'agents',
+    owner: 'MCH-10',
+    payload: z.strictObject({ ...MachineAndMore, percent: z.number().int().min(0).max(100) }),
+    defaults: { inApp: true, email: true },
+  },
+  'machine.outdated': {
+    category: 'agents',
+    owner: 'MCH-10',
+    payload: z.strictObject({ ...MachineAndMore, version: Display }),
     defaults: { inApp: true, email: true },
   },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
