@@ -318,6 +318,14 @@ export function treeKey(rows: readonly TreeRow[], id: string, { key, altKey, ctr
 /** What can still be written: in the tree, and approved by nobody. */
 export const isWaiting = (f: Pick<RecoveryFeature, 'state' | 'approvedAt'>): boolean => f.state === 'in' && f.approvedAt === null
 
+/** What can be ticked: where something can still be written, there or in a part. A family whose own page came first, with some of its parts, is still chosen for the others. */
+export function tickable(features: readonly RecoveryFeature[]): ReadonlySet<string> {
+  const byId = new Map(features.map((f) => [f.id, f]))
+  const out = new Set<string>()
+  for (const f of features) if (isWaiting(f)) for (let at: RecoveryFeature | undefined = f; at && !out.has(at.id); at = at.parentId === null ? undefined : byId.get(at.parentId)) out.add(at.id)
+  return out
+}
+
 /** Of the features that somebody ticked: each stands for everything under it. */
 export type Chosen = ReadonlySet<string>
 export type Tick = 'yes' | 'some' | 'no'
@@ -326,8 +334,10 @@ export type Tick = 'yes' | 'some' | 'no'
 export function ticks(features: readonly RecoveryFeature[], chosen: Chosen): Map<string, Tick> {
   const out = new Map<string, Tick>()
   const parts = partsOf(features)
+  const open = tickable(features)
   const visit = (f: RecoveryFeature, isUnder: boolean): boolean => {
-    const own = isUnder || chosen.has(f.id)
+    // what is written is not written again, whatever is ticked above it
+    const own = open.has(f.id) && (isUnder || chosen.has(f.id))
     // each of them, since every one has to be there
     const below = (parts.get(f.id) ?? []).map((p) => visit(p, own)).includes(true)
     out.set(f.id, own ? 'yes' : below ? 'some' : 'no')
@@ -339,7 +349,8 @@ export function ticks(features: readonly RecoveryFeature[], chosen: Chosen): Map
 
 /** After a tick. A feature whose parts are all ticked is ticked itself, and one of them taken away leaves the others. */
 export function ticked(features: readonly RecoveryFeature[], chosen: Chosen, id: string): Chosen {
-  const parts = partsOf(features.filter(isWaiting))
+  const open = tickable(features)
+  const parts = partsOf(features.filter((f) => open.has(f.id)))
   const byId = new Map(features.map((f) => [f.id, f]))
   const next = new Set(chosen)
   const path: string[] = []

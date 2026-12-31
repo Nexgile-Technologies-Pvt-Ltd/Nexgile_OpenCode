@@ -562,6 +562,33 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('after a first part the parts that a budget is enough for can be written next, also of a family whose own page is there', async () => {
+    await open('', async (page) => {
+      const { features } = await page.evaluate(() => (window as unknown as InPage).service.now)
+      const first = ['CAT', 'CAT-B', 'BSK', 'BSK-P', 'ORD', 'FUL', 'ACC', 'WEB', 'AST', 'APP', 'COM']
+      await put(page, { features: features.map((f) => (first.includes(f.code) ? { ...f, approvedAt: '2026-12-30T09:00:00.000Z', version: f.version + 1 } : f)), version: 2 })
+      await row(page, 'CAT').locator('[data-tree-approved]').waitFor()
+      await page.locator('input[id$="-amount"]').fill('6')
+      await page.locator('[data-tree-choose-within]').click()
+      await page.locator('[data-tree-choosing]').waitFor()
+      const pages = Number(await page.locator('[data-tree-will="pages"]').textContent())
+      expect(pages).toBeGreaterThan(0)
+      expect(await page.locator('[data-tree-approve]').first().innerText()).toContain(`write ${pages} page`)
+      // the box of the family works, and its written part has none to press
+      const box = (code: string) => row(page, code).locator('input[data-tree-tick]')
+      expect(await box('CAT').isChecked()).toBe(true)
+      expect([await box('CAT-B').isDisabled(), await box('CAT-B').isChecked()]).toEqual([true, false])
+      await box('CAT').click()
+      expect([await box('CAT').isChecked(), await box('CAT-S').isChecked()]).toEqual([false, false])
+      await box('CAT').click()
+      expect([await box('CAT').isChecked(), await box('CAT-S').isChecked()]).toEqual([true, true])
+      await page.locator('[data-tree-approve]').first().click()
+      await page.locator('[data-run-state="running"]').waitFor()
+      const [body] = await calls(page, 'approve') as [{ only: string[] }]
+      expect(body.only).toContain(features.find((f) => f.code === 'CAT')!.id)
+    })
+  }, 60_000)
+
   test('in words: the question goes to the agent, everybody waits for it, and what it changed is marked', async () => {
     await open('', async (page) => {
       await page.locator('[data-tree-change]').click()

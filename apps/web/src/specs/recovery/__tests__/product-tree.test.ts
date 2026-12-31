@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeFeatureChange, type RecoveryTreeRead } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, newDifferences, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, newDifferences, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, tickable, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -168,6 +168,35 @@ describe('a part first', () => {
     const half = features.map((f) => (f.code.startsWith('ORD') ? { ...f, approvedAt: '2026-12-30T09:00:00.000Z' } : f))
     expect(toWrite(half, null)).toHaveLength(19)
     expect(toWrite(half, ids('ORD'))).toEqual([])
+    expect(['ORD', 'ORD-C', 'CAT'].map((code) => tickable(half).has(by(code).id))).toEqual([false, false, true])
+  })
+  describe('of a family whose own page was written with its first part', () => {
+    const written = (...some: string[]) => (list: readonly RecoveryFeature[]) => list.map((f) => (ids(...some).has(f.id) ? { ...f, approvedAt: '2026-12-30T09:00:00.000Z' } : f))
+    const rest = written('ORD', 'ORD-P')(features)
+    test('the family is ticked for the parts that wait, and what is written gets no tick', () => {
+      expect(['ORD', 'ORD-P', 'ORD-C'].map((code) => tickable(rest).has(by(code).id))).toEqual([true, false, true])
+      expect(toWrite(rest, ids('ORD')).map((f) => f.code)).toEqual(['ORD-C', 'ORD-S'])
+      expect(['ORD', 'ORD-P', 'ORD-C', 'ORD-S'].map((code) => ticks(rest, ids('ORD')).get(by(code).id))).toEqual(['yes', 'no', 'yes', 'yes'])
+      expect(['ORD', 'ORD-P', 'ORD-C'].map((code) => ticks(rest, ids('ORD-C')).get(by(code).id))).toEqual(['some', 'no', 'yes'])
+    })
+    test('one of these taken away leaves the other, and both together are the family again', () => {
+      const without = ticked(rest, ids('ORD'), by('ORD-C').id)
+      expect(codes(without)).toEqual(['ORD-S'])
+      expect(codes(ticked(rest, without, by('ORD-C').id))).toEqual(['ORD'])
+      expect(codes(ticked(rest, ids('ORD'), by('ORD').id))).toEqual([])
+    })
+    test('also when it stands two levels down', () => {
+      const deep = written('BSK', 'ORD', 'ORD-P')(make(features, { do: 'move', id: by('ORD').id, version: 1, parentId: by('BSK').id }))
+      expect(codes(ticked(deep, ids('BSK'), by('BSK-T').id))).toEqual(['BSK-P', 'ORD'])
+      expect(toWrite(deep, ids('ORD')).map((f) => features.find((one) => one.id === f.id)!.code)).toEqual(['ORD-C', 'ORD-S'])
+    })
+    test('the families that a budget is enough for can be chosen', () => {
+      const { within } = planOf(shop, rest, null, 'strong', 18)
+      expect(within!.length).toBeGreaterThan(0)
+      const all = planOf(shop, written('CAT', 'BSK', 'WEB')(features), null, 'strong', 18).within!
+      expect(all.map((f) => f.code)).toContain('CAT')
+      for (const f of all) expect([f.code, tickable(written('CAT', 'BSK', 'WEB')(features)).has(f.id)]).toEqual([f.code, true])
+    })
   })
 })
 

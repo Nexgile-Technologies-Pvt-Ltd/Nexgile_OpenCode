@@ -33,7 +33,7 @@ import { knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { useAmountFault } from './dialogs'
 import { amountOf } from './model'
-import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, middleOf, money, newOf, oddProducts, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
+import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, middleOf, money, newOf, oddProducts, planOf, refusedBefore, releasesOf, tickable, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
 import { ProductTreeStore, type Stuck } from './product-tree-store'
 import { HowItWorks, ToDo, TREE_CARD, useWillWords, WhatItWillBe, WhatNobodyWrote, WhatWasRead, WhereTheyDiffer } from './ProductTreeCards'
 import { TreeDialog, type TreeAsk } from './ProductTreeDialogs'
@@ -153,7 +153,11 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   const budget = setsBudget ? amountOf(amountTyped) : tree.budgetUsd
   const fault = setsBudget ? (amountFault(amountTyped, tree.spentUsd) ?? (budget !== null && budget <= tree.spentUsd ? t('specs.recovery.budget.belowSpent', { spent: money(tree.spentUsd) }) : null)) : null
   // what stands in the tree by now, of what somebody ticked
-  const picked = useMemo(() => (chosen === null ? null : new Set([...chosen].filter((one) => features.some((f) => f.id === one && isWaiting(f))))), [chosen, features])
+  const picked = useMemo(() => {
+    if (chosen === null) return null
+    const open = tickable(features)
+    return new Set([...chosen].filter((one) => open.has(one)))
+  }, [chosen, features])
   const plan = useMemo(() => planOf(tree, features, picked, word, fault === null ? budget : null), [tree, features, picked, word, budget, fault])
   // TIM-2: the middle of what it may cost, by each word
   const prices = useMemo((): PriceByWord => {

@@ -18,7 +18,7 @@ import { KIND_LOOK } from '../components/KindChip'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { swallowClick, swallowClickOnRelease } from '../components/swallow-click'
 import { dropZoneAt } from '../features/tree-model'
-import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, newDifferences, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
+import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, newDifferences, tickable, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
 
 export type FeatureAct = 'show' | 'rename' | 'move' | 'join' | 'divide' | 'add_part' | 'leave_out' | 'first' | 'later' | 'into_first'
 export const featureSheetName = (id: string): string => `feature:${id}`
@@ -77,6 +77,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
   const helpId = useId()
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => treeRows(features, closed), [features, closed])
+  const open = useMemo(() => (mayChoose ? tickable(features) : null), [features, mayChoose])
   const [at, setAt] = useState<string | null>(null)
   const [menuOf, setMenuOf] = useState<string | null>(null)
   const items = useRef<HTMLUListElement>(null)
@@ -126,7 +127,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
     const row = rows.find((r) => r.feature.id === stop)!
     const { feature } = row
     const free = mayChange && isWaiting(feature) && !isUnsent(feature.id)
-    const done = treeKey(rows, stop, event, { mayChange: free, isChoosing: ticks !== null && mayChoose && isWaiting(feature) })
+    const done = treeKey(rows, stop, event, { mayChange: free, isChoosing: ticks !== null && open?.has(stop) === true })
     if (!done) return
     event.preventDefault()
     if (done.is === 'focus') return hands.focus(done.id)
@@ -155,7 +156,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
             tick={ticks?.get(row.feature.id) ?? null}
             mayChange={mayChange}
             isNew={isNew}
-            mayChoose={mayChoose}
+            mayChoose={open?.has(row.feature.id) === true}
             built={built.get(row.feature.id) ?? null}
             isShown={row.feature.id === shownId}
             isFresh={fresh.has(row.feature.id)}
@@ -180,6 +181,7 @@ interface RowProps {
   tick: Tick | null
   mayChange: boolean
   isNew: boolean
+  /** Something can still be written, there or in a part. */
   mayChoose: boolean
   /** How far the code is with the page that the project has of it; null: it has none. */
   built: BuiltState | null
@@ -260,7 +262,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
           aria-hidden="true"
           className="size-4 shrink-0 accent-[var(--color-accent)] pointer-coarse:size-6"
           checked={tick === 'yes'}
-          disabled={!mayChoose || !isWaiting(f)}
+          disabled={!mayChoose}
           ref={(box) => {
             if (box) box.indeterminate = tick === 'some'
           }}
@@ -306,7 +308,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
       {mark && <span id={`${words}-by`} hidden>{mark.said}</span>}
       {asked && <span id={`${words}-asked`} hidden>{asked.said}</span>}
       {isStop ? (
-        <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} isNew={isNew} mayChange={mayChange && !isApproved} mayChoose={mayChoose && !isApproved} hands={hands} />
+        <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} isNew={isNew} mayChange={mayChange && !isApproved} mayChoose={mayChoose} hands={hands} />
       ) : (
         <button
           type="button"
