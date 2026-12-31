@@ -17,9 +17,9 @@ export interface TryCode {
 }
 
 export const TRY_CODE: Readonly<Record<TryPlace, TryCode>> = {
-  teams_meetings: { version: 2, files: ['meetings/teams.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: '7a0e68a60adcec9f' },
-  zoom_meetings: { version: 2, files: ['meetings/zoom.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: '56484b94809e31af' },
-  google_meet: { version: 2, files: ['meetings/meet.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'c7c645ef02da586a' },
+  teams_meetings: { version: 2, files: ['meetings/teams.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'd8c586572f23b2aa' },
+  zoom_meetings: { version: 2, files: ['meetings/zoom.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'b69d5dcf6de939db' },
+  google_meet: { version: 2, files: ['meetings/meet.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: '987bc82f036b32d5' },
   recordings: { version: 2, files: ['recordings/audio.ts', 'recordings/engine.ts', 'recordings/model.ts', 'recordings/voices.ts', 'recordings/write-down.ts'], read: 'e268a099a611edab' },
   mail: { version: 2, files: ['mail/receive.ts', 'mail/sender.ts'], read: '579281a3b646c5bd' },
   slack: { version: 1, files: ['threads/slack/calls.ts', 'threads/slack/connector.ts', 'threads/slack/dialog.ts', 'threads/slack/readers.ts', 'threads/slack/signature.ts', 'threads/slack/webhook.ts'], read: 'afa9b123665f905a' },
