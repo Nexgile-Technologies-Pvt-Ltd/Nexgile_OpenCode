@@ -34,7 +34,7 @@ const wheel = (module: string, files: readonly string[]): string[] => [...files.
 const source = (module: string, files: readonly string[]): string[] => [...files.map((file) => `*/src/${module}/${file}`), ...PAPERS.map((file) => `*/${file}`), '*/pyproject.toml', '*/PKG-INFO']
 const PYTHON_CLIENT = ['__init__.py', '_line.py', 'agents.py', 'aio.py', 'api.py', 'errors.py', 'guard.py', 'memory.py', 'py.typed', 'runtime.py', 'webhooks.py'] as const
 const PYTHON_KIT = ['*.py', 'py.typed', 'worker/*.py'] as const
-const JAVA = ['Agent', 'Api', 'Area', 'Guard', 'Json', 'Line', 'Lines', 'Memory', 'NexgileException', 'NexgileRuntime', 'Remembered', 'Run', 'RunEvent', 'SentFile', 'Task', 'Webhook'] as const
+const JAVA = ['Agent', 'Api', 'Area', 'Guard', 'Json', 'Line', 'Lines', 'Memory', 'NexgileException', 'NexgileRuntime', 'Pieces', 'Remembered', 'Run', 'RunEvent', 'SentFile', 'Task', 'Webhook'] as const
 const CLIENT_PARTS = ['agents', 'api', 'errors', 'guard', 'index', 'line', 'memory', 'node', 'runtime', 'webhooks'] as const
 
 export const LIBRARIES: readonly Library[] = [
