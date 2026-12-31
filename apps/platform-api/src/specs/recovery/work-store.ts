@@ -162,6 +162,8 @@ export interface RecoveryTurn {
   withUnused: boolean
   /** SOU-1: it reads what people wrote too, and each criterion names what it rests on. */
   withSources: boolean
+  /** WHL-7: nothing of the product is built, so there is no code to read, and what people wrote is what its pages rest on. */
+  isNew: boolean
   projectId: string
   /** The area it works on (`kind` area); null when the area is gone. */
   area: { words: string[]; id: string; name: string; /** The project's connection to its repository. */ repositoryId: string | null; /** The repository itself, as the tools name it. */ gitRepositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; branch: AreaBranch | null; /** DGN-2: it is no area of code but a page of the system's design. */ page: AreaPage | null } | null
@@ -182,7 +184,7 @@ export async function modelOfAnswer(tx: OrgTx, messageId: string): Promise<WorkM
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {
   const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; gitRepositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[]; branch: AreaBranch | null; page: AreaPage | null }>`
-    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", c.git_repository_id as "gitRepositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words, a.branch,
+    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", r.is_new as "isNew", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", c.git_repository_id as "gitRepositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words, a.branch,
       case when a.page is not null then jsonb_build_object('kind', a.page, 'key', a.page_key, 'name', a.page_name) end as page
     from recovery_jobs j join recovery_runs r on r.org_id = j.org_id and r.id = j.run_id left join recovery_areas a on a.org_id = j.org_id and a.id = j.area_id
       left join spec_project_repositories c on c.org_id = a.org_id and c.id = a.repository_id
@@ -190,7 +192,7 @@ export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<Reco
   if (!row) return null
   const { areaId, name, repositoryId, gitRepositoryId, repositoryName, paths, files, words, branch, page, ...job } = row
   // a run that began with the switch goes on without it once it is off
-  return { ...job, withSources: job.withSources && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, gitRepositoryId, repositoryName, paths, files, words, branch, page } }
+  return { ...job, withSources: (job.withSources || job.isNew) && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, gitRepositoryId, repositoryName, paths, files, words, branch, page } }
 }
 
 /** A document that a chat proposed for a long run, and what became of it: a proposal still, in the project, or deleted from it. */

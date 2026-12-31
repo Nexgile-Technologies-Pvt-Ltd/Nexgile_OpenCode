@@ -192,6 +192,10 @@ than one feature, "All features in one go" is its first answer. The agent names 
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
 - **What nobody wrote** and the pages would need is listed beside the tree, and nobody makes it up.
+- **Each criterion says who asks for it.** Where a page of a program that runs names lines of code, a page of a new product names the sentence that asks for
+  the criterion: of a file in Knowledge, of a ticket, of the project's description, of a product page, or of what was answered in Get started
+  ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
+  with a criterion that has neither is refused, and the agent writes it again.
 
 ### Branches
 

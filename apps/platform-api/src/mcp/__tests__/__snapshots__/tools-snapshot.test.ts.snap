@@ -25230,6 +25230,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 255,
                 "type": "string",
               },
+              "written": {
+                "description": "In place of fileId: description, answers or page:<name>, of a new product",
+                "type": "string",
+              },
             },
             "required": [
               "anchor",
@@ -26103,6 +26107,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "ticket": {
+                "type": "string",
+              },
+              "written": {
                 "type": "string",
               },
             },

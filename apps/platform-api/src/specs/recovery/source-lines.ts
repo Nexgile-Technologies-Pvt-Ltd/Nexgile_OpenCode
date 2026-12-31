@@ -107,7 +107,7 @@ export const sourceTools = (s: Pick<SourceList, 'files' | 'moreFiles' | 'tickets
   NOTE_ONLY_ON_PAPER,
 ]
 
-function listLines(s: SourceList, order: string): string[] {
+export function listLines(s: SourceList, order: string): string[] {
   const files = fitting(s.files.map(fileLine), LIST_CHARS)
   const tickets = fitting(s.tickets.map(ticketLine), LIST_CHARS / 2)
   const more = (left: number, what: string, how: string) => (left > 0 ? [`(${left} more ${what}: ${how})`] : [])
@@ -135,11 +135,12 @@ function languagesOf(files: readonly ListedFile[]): string[] {
   return [...times].sort((a, b) => b[1] - a[1]).map(([code]) => languageName(code)).filter((name): name is string => Boolean(name)).slice(0, 5)
 }
 
-function rulesOf(s: SourceList): string[] {
-  return [`- ${SOURCE_ORDER_RULES}`, ...(s.validity ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []), ...(s.trust ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []), ...(s.outline && s.files.some((f) => f.chars > WHOLE_FILE_CHARS) ? [`- ${LONG_KNOWLEDGE_FILE_RULES}`] : [])]
+/** Whom to believe, and how to read. `order`: of a product that nobody built there is another one. */
+export function rulesOf(s: SourceList, order: string = SOURCE_ORDER_RULES): string[] {
+  return [`- ${order}`, ...(s.validity ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []), ...(s.trust ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []), ...(s.outline && s.files.some((f) => f.chars > WHOLE_FILE_CHARS) ? [`- ${LONG_KNOWLEDGE_FILE_RULES}`] : [])]
 }
 
-const readingRules = (s: SourceList): string[] => {
+export const readingRules = (s: SourceList): string[] => {
   const languages = languagesOf(s.files)
   return [
     ...(s.files.length + s.moreFiles > 0

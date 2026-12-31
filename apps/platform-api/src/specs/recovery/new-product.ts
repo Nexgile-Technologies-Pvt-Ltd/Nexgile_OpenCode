@@ -9,6 +9,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { RecoveryTreeRead } from '@nexgile/platform-client'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
@@ -20,6 +21,8 @@ export const newProducts = { isOn: false }
 /** Names for the agent: the page has its own words for them. */
 const DESCRIPTION = 'Description of the project'
 const ANSWERS = 'Answers in Get started'
+/** What a page calls the description, in the language of the project's documents; an answer is said by a person and has no name. */
+export const DESCRIPTION_NAME: Readonly<Record<SpecLanguage, string>> = { en: DESCRIPTION, de: 'Beschreibung des Projekts', fr: 'Description du projet' }
 const GET_STARTED = 'builtin/get-started'
 const PAGES = 40
 /** Messages of a person in Get started, the newest of them. */
@@ -27,9 +30,13 @@ const MESSAGES = 200
 
 export interface Written {
   source: Pick<DocumentToRead, 'kind' | 'id' | 'title'>
+  /** How an agent names it as a source of what it writes: `description`, `answers`, or `page:problem` (`written` of propose_document). */
+  key: string
   text: string
   /** The day it is from. */
   date: string | null
+  /** Of answers: when each text was said, in the order of the text. */
+  said?: ReadonlyArray<{ text: string; at: Date }>
 }
 
 const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
@@ -40,14 +47,14 @@ export async function writtenForProduct(tx: OrgTx, who: { userId: string; projec
   const out: Written[] = []
   if (wants('description')) {
     const [project] = await tx.named('specs.recovery.new_description')<{ description: string | null }>`select description from spec_projects where org_id = ${tx.orgId} and id = ${who.projectId}`
-    if (project?.description?.trim()) out.push({ source: { kind: 'description', id: who.projectId, title: DESCRIPTION }, text: project.description, date: null })
+    if (project?.description?.trim()) out.push({ source: { kind: 'description', id: who.projectId, title: DESCRIPTION }, key: 'description', text: project.description, date: null })
   }
   if (wants('page')) {
-    const pages = await tx.named('specs.recovery.new_pages')<{ id: string; title: string; markdown: string; at: Date }>`
-      select d.id, left(d.title, 200) as title, d.markdown, d.updated_at as at from spec_documents d
+    const pages = await tx.named('specs.recovery.new_pages')<{ id: string; name: string; title: string; markdown: string; at: Date }>`
+      select d.id, d.name, left(d.title, 200) as title, d.markdown, d.updated_at as at from spec_documents d
       where d.org_id = ${tx.orgId} and d.project_id = ${who.projectId} and d.spec_id is null and d.deleted_at is null and (d.kind = 'product' or (d.kind = 'steering' and d.name = 'product'))
       order by d.kind = 'product', array_position(array['problem', 'users', 'measures', 'constraints'], d.name) nulls last, d.name, d.id limit ${PAGES}`
-    for (const p of pages) if (hasOwnText(p.markdown, PRODUCT_STARTER_LINES)) out.push({ source: { kind: 'page', id: p.id, title: p.title || 'Page' }, text: p.markdown, date: dayOf(p.at) })
+    for (const p of pages) if (hasOwnText(p.markdown, PRODUCT_STARTER_LINES)) out.push({ source: { kind: 'page', id: p.id, title: p.title || 'Page' }, key: `page:${p.name}`, text: p.markdown, date: dayOf(p.at) })
   }
   if (wants('answers')) {
     // a question that chose the skill and an answer that read it both name it, so that a chat that came to it later counts as well
@@ -57,9 +64,10 @@ export async function writtenForProduct(tx: OrgTx, who: { userId: string; projec
         and exists (select 1 from spec_agent_chat_messages s join spec_documents d on d.org_id = s.org_id and d.id = any(s.skill_ids)
           where s.org_id = c.org_id and s.chat_id = c.id and d.project_id = ${who.projectId} and d.skill_source = ${GET_STARTED})
       order by m.created_at desc, m.id desc limit ${MESSAGES}`
-    if (said.length > 0) out.push({ source: { kind: 'answers', id: who.projectId, title: ANSWERS }, text: said.map((s) => s.text.trim()).reverse().join('\n\n'), date: dayOf(said[0]!.at) })
+    const inOrder = said.map((s) => ({ ...s, text: redactSecretsInText(s.text.trim()) })).reverse()
+    if (inOrder.length > 0) out.push({ source: { kind: 'answers', id: who.projectId, title: ANSWERS }, key: 'answers', text: inOrder.map((s) => s.text).join('\n\n'), date: dayOf(said[0]!.at), said: inOrder })
   }
-  return out.map((w) => ({ ...w, text: redactSecretsInText(w.text) }))
+  return out.map((w) => (w.said ? w : { ...w, text: redactSecretsInText(w.text) }))
 }
 
 export const documentsOf = (written: readonly Written[]): DocumentToRead[] => written.map((w) => ({ ...w.source, chars: w.text.length }))

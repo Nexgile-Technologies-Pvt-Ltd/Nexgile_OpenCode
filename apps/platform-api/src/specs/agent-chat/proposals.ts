@@ -43,7 +43,7 @@ import { moveFeature } from '../feature-tree.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
 import { placeAtPath, specNamed } from '../folders/for-agent.ts'
-import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, startOfProjectDoc, updateProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
@@ -80,9 +80,10 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * TRC-1: a source of a proposed document as the answer keeps it: its place in the proposed text, and what the agent
  * named. The quote is a file's own words, so it stays on the server (`shownProposals`): the person may lose the right to
  * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
- * DBR-2: a value of a configuration table is kept as it was named, with its table, row and column.
+ * DBR-2: a value of a configuration table is kept as it was named, with its table, row and column. WHL-7: words of the project itself are
+ * kept with who said them, for the answers of a chat are read by nobody but the person of the chat.
  */
-export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string })
 
 interface ProposalPlace {
   anchor: string
@@ -94,6 +95,17 @@ interface ProposalPlace {
  * are not read again when the person presses Create: only whether their repository is still connected is looked at.
  */
 export type ProposalCode = Omit<CheckedCode, 'checkedAt'> & { checkedAt: string | null }
+
+/** WHL-7: words of the project's description, of a product page or of an answer in Get started, found there when the text was proposed. */
+export interface ProposalWritten {
+  /** What it is called; `by`, `at`: who said it, and when (answers only). */
+  name: string | null
+  headings: string[]
+  quote: string
+  by: string | null
+  at: string | null
+}
+export const writtenOf = (c: CheckedSource): ProposalWritten => ({ name: c.label, headings: c.headingPath, quote: c.quote ?? '', by: c.said?.by ?? null, at: c.said?.at.toISOString() ?? null })
 
 /** PGE-7: what Create keeps beside a one-page summary: what it rests on, as it was when the agent wrote it. */
 export type OnePageProposal = NonNullable<Extract<AgentChatProposal, { kind: 'document' }>['onePage']> & { rests: StoredSource[]; comparedAt: string }
@@ -658,14 +670,14 @@ export type SourceInUse = (source: ProposalSource) => boolean
  */
 export async function sourcesOfProposals(tx: OrgTx, userId: string, projectId: string, proposals: ReadonlyArray<Pick<DocumentProposal, 'sources'>>, isInUse: SourceInUse = () => true): Promise<Array<{ sources: SourceOfText[]; lost: ProposalSource[] }>> {
   const named = proposals.map((p) => (p.sources ?? []).filter(isInUse))
-  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
   const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files) : { checked: [] }
   const connected = named.some((list) => list.some((s) => 'code' in s)) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0
   return named.map((list) => {
     const lost: ProposalSource[] = []
     const sources = list.flatMap((s) => {
-      const found = 'code' in s ? codeProposed(s.code, connected) : 'concluded' in s ? conclusionSource(s.concluded) : checked[file++]
+      const found = 'code' in s ? codeProposed(s.code, connected) : 'concluded' in s ? conclusionSource(s.concluded) : 'written' in s ? writtenSource({ ...s.written, at: s.written.at === null ? null : new Date(s.written.at) }) : checked[file++]
       if (!found) lost.push(s)
       return found ? [{ anchor: { id: s.anchor, text: s.anchorText }, checked: found }] : []
     })

@@ -1769,7 +1769,13 @@ const NamedSource = z.strictObject({
     .optional()
     .describe('The whole sentence or table row it rests on, copied word for word from what you read, at most 1000 characters'),
   cell: NamedCell.optional().describe('In place of fileId and quote: a value as read_config_tables answered it'),
-}).refine((s) => [s.fileId, s.ticket, s.point, s.cell].filter((v) => v !== undefined).length === 1, { message: 'must name one of: a file (fileId), a ticket (ticket), an assumption (point), a value of a configuration table (cell)' })
+  // a refinement, not a pattern: the list of the chat's tools has no room for it (tools-snapshot.test.ts)
+  written: z
+    .string()
+    .refine((v) => v.length <= 80 && /^(?:description|answers|page:[a-z0-9][a-z0-9-]*)$/.test(v), { message: 'must be description, answers or page:<name>' })
+    .optional()
+    .describe('In place of fileId: description, answers or page:<name>, of a new product'),
+}).refine((s) => [s.fileId, s.ticket, s.point, s.cell, s.written].filter((v) => v !== undefined).length === 1, { message: 'must name one of: a file (fileId), a ticket (ticket), an assumption (point), a value of a configuration table (cell), what the project says of itself (written)' })
   .refine((s) => s.point !== undefined || s.cell !== undefined || s.quote !== undefined, { message: 'needs the quote', path: ['quote'] })
   .refine((s) => s.comment === undefined || s.ticket !== undefined, { message: 'needs its ticket', path: ['comment'] })
 const NamedSources = z

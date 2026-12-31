@@ -9,6 +9,9 @@
  * While `specs.requirement_sources` or `specs.knowledge` is off, the text is taken without its sources, and the answer
  * says so.
  *
+ * WHL-7: in place of a file, a source may name words of the project's description, of a product page, or of what the person answered in Get
+ * started (`written`), while `specs.full_depth` is on.
+ *
  * DBR-2: in place of a file, a source may name one value of a configuration table (`cell`), as `read_config_tables` answered
  * it: a table, a row or a value that is not there refuses the call in the same way.
  *
@@ -127,7 +130,7 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
   const cells = refused.filter((r) => named.sources[r.index]?.cell).length
   const todo = [
     ...(cells > 0 ? ['Read the table with read_config_tables and name the value, the row and the column as it answers them, or leave the source out'] : []),
-    ...(sources > cells ? ['Copy each quote word for word from the file as you read it, name each place as your text writes it, or leave the source out'] : []),
+    ...(sources > cells ? ['Copy each quote word for word from the text as you read it, name each place as your text writes it, or leave the source out'] : []),
     ...(pieces > 0 ? ['Read the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out'] : []),
     ...(concluded > 0 ? ['Name each concluded rule by the id its line begins with in your text, or leave its state out'] : []),
   ].join('. ')
@@ -217,6 +220,25 @@ export function restsOnNothing(markdown: string, accounted: ReadonlySet<string>,
     ...(onlyTold.length > 0 ? [`Only what people wrote says ${names(onlyTold)}. Name the lines of code that do it. When no code does it, take it out and keep it with note_only_on_paper. When it is how people work beside the product, keep it and name it in states as concluded, with a reason such as "said by customer service, not found in the code".`] : []),
     ...(nothing.length > 0 ? [`These rest on nothing: ${names(nothing)}. Name the lines of code (evidence), or say in states that you concluded it, with the reason.`] : []),
     ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'rule has' : 'rules have'} no id: begin its line with one, so that its lines can be named.`] : []),
+    'Then propose the whole document again.',
+  ].join(' ')
+}
+
+/**
+ * WHL-7: the same for a product that nobody built yet: there is no code, so each criterion names who asks for it, or says that the agent
+ * concluded it. `accounted`: the criteria that do.
+ */
+export function askedByNobody(markdown: string, accounted: ReadonlySet<string>): string | null {
+  const rules = statementsOf(parseFeatureRules(markdown))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
+  const unnumbered = rules.filter((r) => r.ref === null).length
+  if (without.length + unnumbered === 0) return null
+  return [
+    'sources: nothing was proposed, for each criterion of a new product names who asks for it.',
+    ...(without.length > 0
+      ? [`These rest on nothing: ${without.slice(0, WITHOUT_NAMED).join(', ')}${without.length > WITHOUT_NAMED ? ` and ${without.length - WITHOUT_NAMED} more` : ''}. Name in sources the words that ask for it: of a file (fileId), of a ticket (ticket), or of the project's description, a product page or the answers (written). When nobody asks for it and the page needs it all the same, name it in states as concluded, with why.`]
+      : []),
+    ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'criterion has' : 'criteria have'} no id: begin its line with one, so that its source can be named.`] : []),
     'Then propose the whole document again.',
   ].join(' ')
 }

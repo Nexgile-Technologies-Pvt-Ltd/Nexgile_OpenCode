@@ -136,6 +136,7 @@ import {
   type NewAgentChatProposal,
   type NewDocumentProposal,
   type ProposalServices,
+  writtenOf,
   type ProposalSource,
   type TargetRef,
 } from '../../specs/agent-chat/proposals.ts'
@@ -180,7 +181,7 @@ import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { askedFlags, FLAGS_OFF_NOTE, flagsNote } from './named-flags.ts'
-import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
@@ -478,11 +479,13 @@ async function askedDocument(
     const { concluded } = states
     const places = sourceAnchorsOf(markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
     const before = so.joined ? (so.page?.proposal.sources ?? []).filter((s) => places.some((p) => p.id === s.anchor && p.text === s.anchorText)) : []
-    for (const s of before) if ('code' in s || 'concluded' in s) accounted.add(s.anchor)
+    // WHL-7: of a product that nobody built, whoever asks for a criterion is what it rests on
+    const isNew = place.turn.recovery?.isNew === true
+    for (const s of before) if (isNew || 'code' in s || 'concluded' in s) accounted.add(s.anchor)
     if (named.length + pieces.length + concluded.length === 0) {
       if (before.length > 0) return sourcesOfPieces(before, [])
       if (evidence.length === 0 && made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id) && (await followsLiveCode(tx))) {
-        const refusal = noEvidenceAtAll(markdown)
+        const refusal = isNew ? askedByNobody(markdown, new Set()) : noEvidenceAtAll(markdown)
         if (refusal) throw new McpToolFailure('invalid_input', refusal)
       }
       return {}
@@ -497,13 +500,15 @@ async function askedDocument(
     for (const place of found.slice(named.length)) accounted.add(place!.id)
     if (place.turn.recovery?.withSources) {
       const told = found.slice(0, named.length).map((anchor) => anchor!.id)
-      const refusal = made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id) ? restsOnNothing(markdown, accounted, new Set(told)) : null
+      if (isNew) for (const id of told) accounted.add(id)
+      const isFeature = made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id)
+      const refusal = !isFeature ? null : isNew ? askedByNobody(markdown, accounted) : restsOnNothing(markdown, accounted, new Set(told))
       if (refusal) throw new McpToolFailure('invalid_input', refusal)
       const withCode = new Set(found.slice(named.length, named.length + pieces.length).map((anchor) => anchor!.id))
       await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
     }
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]

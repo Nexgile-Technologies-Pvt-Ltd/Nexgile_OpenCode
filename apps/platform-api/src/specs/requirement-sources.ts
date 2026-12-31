@@ -136,6 +136,8 @@ import { insertSourceMeasurement, measurementsOf, takeMeasurementOfNow, type Mea
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { syncFeatureRules } from './feature-rules.ts'
+import { fullDepthOf } from './full-depth.ts'
+import { DESCRIPTION_NAME, writtenForProduct, type Written } from './recovery/new-product.ts'
 import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { knownDifferences, type KnownDifference } from './source-changes/known-differences.ts'
@@ -145,6 +147,7 @@ import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import { keepsSpeakerNames, pathWithoutNames } from './speaker-names.ts'
 import { isBlockHeading, spokenOf } from './spoken-sources.ts'
 import type { SpecsChangeActor } from './store.ts'
+import { projectWritingStandard } from './templates.ts'
 import { versionResource } from './versions/store.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -330,6 +333,19 @@ export function foundOr(found: FoundQuote | QuoteProblem): FoundQuote {
   return found
 }
 
+/**
+ * WHL-7: words that people wrote of the project itself as a source stores them: what somebody said, with the name of the text they stand in.
+ * `by`, `at`: who answered it in Get started, and when.
+ */
+export const writtenSource = ({ name, headings, quote, by, at }: { name: string | null; headings: readonly string[]; quote: string; by: string | null; at: Date | null }): CheckedSource => ({
+  ...EMPTY,
+  kind: 'statement',
+  label: name && cutChars(oneLine(name), L.labelChars),
+  headingPath: headingsOf(headings),
+  quote: cutChars(quote, L.quoteChars),
+  ...(at ? { said: { by, at } } : {}),
+})
+
 /** The files one call quotes, each read once (an agent names many sentences of one file). */
 export class QuotedFiles {
   private readonly texts = new Map<string, Promise<{ version: number; passages: readonly QuotePassage[]; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
@@ -462,6 +478,8 @@ export interface NamedSource {
   point?: string | undefined
   /** DBR-2: in place of a file, one cell of a configuration table, with the value that was read there. */
   cell?: CellByName | undefined
+  /** WHL-7: in place of a file, what people wrote of the project itself: `description`, `answers` (of the reader in Get started), or a product page (`page:problem`). */
+  written?: string | undefined
   section?: string | undefined
   quote?: string | undefined
 }
@@ -484,6 +502,7 @@ export class SourcesRefused extends ApiError {
  */
 export async function checkNamedSources(tx: OrgTx, reader: SourceReader, projectId: string, named: readonly NamedSource[]): Promise<{ checked: Array<CheckedSource | null>; refused: RefusedSource[] }> {
   const files = new QuotedFiles(tx, reader, projectId)
+  const written = new QuotedWritten(tx, reader, projectId)
   const checked: Array<CheckedSource | null> = []
   const refused: RefusedSource[] = []
   await files.know(named.flatMap(({ fileId }) => (fileId && UUID.test(fileId.trim()) ? [fileId.trim().toLowerCase()] : [])))
@@ -502,6 +521,10 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
         checked.push(await checkSourceTarget(tx, reader, projectId, { kind: 'ticket', ticket: source.ticket, ...(source.comment === undefined ? {} : { comment: source.comment }), quote: source.quote ?? '' }, files))
         continue
       }
+      if (source.written !== undefined) {
+        checked.push(await written.check(source.written, source.quote ?? '', source.section))
+        continue
+      }
       const id = (source.fileId ?? '').trim().toLowerCase()
       if (!UUID.test(id)) throw new SourceRefused('not_found')
       const quote = { quote: source.quote ?? '', ...(source.section ? { section: source.section } : {}) }
@@ -516,6 +539,29 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
     }
   }
   return { checked, refused }
+}
+
+/** WHL-7: what people wrote of the project itself, read once for all sources of a call. */
+class QuotedWritten {
+  private texts: Promise<Written[]> | null = null
+
+  constructor(
+    private readonly tx: OrgTx,
+    private readonly reader: SourceReader,
+    private readonly projectId: string,
+  ) {}
+
+  async check(key: string, quote: string, section?: string): Promise<CheckedSource> {
+    if (!fullDepthOf(this.tx.orgId) || !(await hasProjectRole(this.tx, this.reader, this.projectId))) throw new SourceRefused('not_found')
+    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId })
+    const written = (await this.texts).find((w) => w.key === key)
+    if (!written) throw new SourceRefused('not_found')
+    const passages = written.said ? written.said.map(({ text }) => ({ headingPath: [], text })) : attachmentPassages(written.text)
+    const found = foundOr(quoteIndex(passages).find(quote, section))
+    const said = written.said?.[found.passage]
+    const name = said ? null : written.source.kind === 'description' ? DESCRIPTION_NAME[(await projectWritingStandard(this.tx, this.projectId)).language] : written.source.title
+    return writtenSource({ name, headings: found.headingPath, quote: found.exact, by: said ? this.reader.userId : null, at: said?.at ?? null })
+  }
 }
 
 /** An open point as a source: itself while it is not settled, what holds once it is. One that was wrong or dismissed holds nothing. */

@@ -183,6 +183,102 @@ describe('each criterion names what it rests on', () => {
   })
 })
 
+describe('WHL-7: a product that nobody built yet', () => {
+  /** Its description, a page about its people, and what the editor and a colleague answered in Get started. */
+  async function written() {
+    const p = await s.project()
+    const sql = s.w.t.admin
+    await sql`update spec_projects set description = 'Invoices come by email. The key is ghp_0123456789abcdefghijklmnopqrstuvwxyz.' where id = ${p.projectId}`
+    const markdown = '# Users and journeys\n\n## The clerk\n\nA clerk keeps the list of suppliers.\n'
+    const [users] = (await sql`update spec_documents set markdown = ${markdown} where project_id = ${p.projectId} and name = 'users' and spec_id is null returning id`) as Array<{ id: string }>
+    if (!users) {
+      const res = await s.app.call(s.people.owner, 'POST', `/api/v1/orgs/${s.orgId}/spec-projects/${p.projectId}/documents`, { kind: 'product', name: 'users', title: 'Users and journeys' })
+      expect(res.status).toBe(201)
+      await sql`update spec_documents set markdown = ${markdown} where id = ${res.body.id}`
+    }
+    const [skill] = (await sql`select id from spec_documents where project_id = ${p.projectId} and skill_source = 'builtin/get-started'`) as Array<{ id: string }>
+    for (const [who, texts] of [['editor', ['Get started', 'An invoice above 5,000 EUR needs a second approval.', 'An answer about something else']], ['owner', ['The owner wants a deputy for everybody.']]] as const) {
+      const chatId = Bun.randomUUIDv7()
+      await sql`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${chatId}, ${s.orgId}, ${p.projectId}, ${s.people[who].userId}, 'Chat', now(), now())`
+      for (const [i, text] of texts.entries()) await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, seq, skill_ids, created_at) values (${Bun.randomUUIDv7()}, ${s.orgId}, ${chatId}, 'person', ${text}, 'done', ${i + 1}, ${`{${i === 0 ? skill!.id : ''}}`}::uuid[], ${new Date(Date.UTC(2026, 11, 20 + i, 10))})`
+    }
+    return p
+  }
+  const invoices = (...rules: string[]) => page(...rules).replaceAll('REQ-REF', 'REQ-INV')
+  /** One area of a run over a product without code. */
+  async function inNewProduct(p: Awaited<ReturnType<SourcesWorld['project']>>, script: Script) {
+    s.script = async (t) => (t.place ? script(t) : undefined)
+    const ids = await s.started(p, [REFUNDS])
+    await s.w.t.admin`update recovery_runs set is_new = true where id = ${ids.runId}`
+    await s.work(ids)
+    expect(s.problems).toEqual([])
+    return ids
+  }
+  const applied = async (runId: string, who: 'editor' | 'owner' = 'editor') => {
+    const [d] = (await s.w.t.admin`select m.chat_id as "chatId", d.message_id as "messageId", d.proposal_id as "proposalId" from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${runId}`) as Array<{ chatId: string; messageId: string; proposalId: string }>
+    const res = await s.app.call(s.people[who], 'POST', `/api/v1/orgs/${s.orgId}/agent-chats/${d!.chatId}/messages/${d!.messageId}/apply`, { proposalId: d!.proposalId })
+    expect([res.status, res.status === 200 ? null : res.text]).toEqual([200, null])
+    const [doc] = (await s.w.t.admin`select document_id as id from recovery_documents where run_id = ${runId}`) as Array<{ id: string }>
+    return doc!.id
+  }
+
+  test('each criterion names who asks for it: a file, the description, a page or an answer; no line of code is asked for', async () => {
+    const p = await written()
+    const fileId = await s.file(p.projectId, { name: 'Brief.md', text: 'An approver sees what waits for them.' })
+    const rules = ['An invoice comes by email.', 'A clerk keeps the suppliers.', 'An invoice above 5,000 EUR needs a second approval.', 'An approver sees their list.', 'Every step is kept.']
+    const sources = [
+      { anchor: 'REQ-INV-001', written: 'description', quote: 'Invoices come by email.' },
+      { anchor: 'REQ-INV-002', written: 'page:users', quote: 'a clerk keeps the list of suppliers' },
+      { anchor: 'REQ-INV-003', written: 'answers', quote: 'An invoice above 5,000 EUR needs a second approval.' },
+      { anchor: 'REQ-INV-004', fileId, quote: 'An approver sees what waits for them.' },
+    ]
+    const { runId } = await inNewProduct(p, async (t) => {
+      const none = await t.propose({ title: 'Invoices', markdown: invoices(...rules) })
+      expect([codeOf(none), textOf(none)]).toEqual(['invalid_input', expect.stringContaining('names who asks for it. These rest on nothing: REQ-INV-001, REQ-INV-002, REQ-INV-003, REQ-INV-004, REQ-INV-005.')])
+      const one = await t.propose({ title: 'Invoices', markdown: invoices(...rules), sources })
+      expect([codeOf(one), textOf(one)]).toEqual(['invalid_input', expect.stringContaining('These rest on nothing: REQ-INV-005.')])
+      expect(textOf(one)).not.toContain('lines of code')
+      const good = await t.propose({ title: 'Invoices', markdown: invoices(...rules), sources, concluded: { 'REQ-INV-005': 'An auditor asks who approved what.' } })
+      expect([codeOf(good), textOf(good)]).toEqual([null, expect.stringContaining('Its 4 sources go with')])
+      expect(textOf(good)).not.toContain('no evidence')
+    })
+    // the words of an answer stay with who said them, whoever creates the page
+    const documentId = await applied(runId)
+    const list = await s.app.call(s.people.viewer, 'GET', `/api/v1/orgs/${s.orgId}/documents/${documentId}/sources`)
+    const items = (list.body.items as Array<{ anchor: string; kind: string; name: string | null; quote: string; headingPath: string[] | null; said?: { byName: string | null; at: string } }>).toSorted((a, b) => (a.anchor < b.anchor ? -1 : 1))
+    expect(items.map((x) => [x.anchor, x.kind, x.name, x.quote, x.headingPath?.at(-1) ?? null, x.said?.at ?? null])).toEqual([
+      ['REQ-INV-001', 'statement', 'Description of the project', 'Invoices come by email.', null, null],
+      ['REQ-INV-002', 'statement', 'Users and journeys', 'A clerk keeps the list of suppliers', 'The clerk', null],
+      ['REQ-INV-003', 'statement', null, 'An invoice above 5,000 EUR needs a second approval.', null, '2026-12-21T10:00:00.000Z'],
+      ['REQ-INV-004', 'knowledge', 'Brief.md', 'An approver sees what waits for them.', null, null],
+      ['REQ-INV-005', 'conclusion', null, 'An auditor asks who approved what.', null, null],
+    ])
+    expect(items[2]!.said!.byName).toBeTruthy()
+  })
+
+  test('words that nobody wrote, the answers of somebody else, a page that is not there and a key are refused, and nothing while the switch is off', async () => {
+    const p = await written()
+    await inNewProduct(p, async (t) => {
+      const of = (source: Record<string, string>) => t.propose({ title: 'Invoices', markdown: invoices('A rule.'), sources: [{ anchor: 'REQ-INV-001', ...source }] })
+      for (const source of [
+        { written: 'description', quote: 'Invoices come by post.' },
+        { written: 'answers', quote: 'The owner wants a deputy for everybody.' },
+        { written: 'page:measures', quote: 'A clerk keeps the list of suppliers.' },
+        { written: 'page:tech', quote: 'A clerk keeps the list of suppliers.' },
+        { written: 'description', quote: 'The key is ghp_0123456789abcdefghijklmnopqrstuvwxyz.' },
+      ]) {
+        const said = await of(source)
+        expect([source.written, codeOf(said), textOf(said)]).toEqual([source.written, 'source_refused', expect.stringContaining('sources[0]')])
+      }
+      for (const source of [{ written: 'code', quote: 'x y z' }, { written: 'page:../secret', quote: 'x y z' }]) expect(codeOf(await of(source))).toBe('invalid_input')
+      s.isOn = false
+      expect(codeOf(await of({ written: 'description', quote: 'Invoices come by email.' }))).toBe('source_refused')
+      s.isOn = true
+      expect(codeOf(await of({ written: 'description', quote: 'Invoices come by email.' }))).toBeNull()
+    })
+  })
+})
+
 describe('only on paper', () => {
   test('a promise is kept once, with its words; another area that finds it in its code takes it away', async () => {
     const p = await s.project()
