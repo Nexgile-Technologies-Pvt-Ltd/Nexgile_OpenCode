@@ -112,6 +112,9 @@ benchmark-out/
 measured-documents/
 measured-maps/
 
+# What a run of the break-out suite of the runner found (infra/runner/breakout/run.sh)
+/breakout-report.json
+
 # Local cloud stack (OPS-01): data, logs, generated development secrets
 infra/.data/
 infra/.env.local
