@@ -1,4 +1,4 @@
--- 0242_shared_paces: how fast a system lets this whole Runtime ask it, for a system that knows us by our address on the internet and by no account, such as
+-- 0243_shared_paces: how fast a system lets this whole Runtime ask it, for a system that knows us by our address on the internet and by no account, such as
 -- arXiv (APP-3, #2148).
 --
 -- Such a system does not see areas, connections or copies of the program. arXiv wants one call at a time and three seconds between two of them, from all
