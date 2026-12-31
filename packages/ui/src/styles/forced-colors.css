@@ -55,6 +55,13 @@
     --fill-selected: transparent;
   }
 
+  /* A bar of how far something is: its ground is left out, so it has a line around it */
+  progress {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background-color: Canvas;
+  }
+
   /* The focus. What is no control and takes the focus only so that a screen reader reads on from there (a heading, the
      main part) needs no line. The line takes the room of the ring that it stands for, so nothing cuts it off. */
   :where(:not([tabindex="-1"]:not(a, button, input, select, textarea, [role]))):focus-visible {
