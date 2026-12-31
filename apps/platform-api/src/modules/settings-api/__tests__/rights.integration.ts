@@ -69,7 +69,7 @@ describe('the role of the person', () => {
   /** What the pages keep from an editor and a viewer: the money, the secrets, the invitations, the roles, the sources. */
   const HIDDEN = {
     ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage', 'single-sign-on': 'org.sso.manage' },
-    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', addresses: 'org.addresses.manage' },
+    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', 'published-pages': 'org.update', addresses: 'org.addresses.manage' },
     ...{ 'skills-library': 'skills.review', 'knowledge-connections': 'knowledge.connect', 'knowledge-sources': 'knowledge.connect', 'person-sources': 'org.update', 'publish-targets': 'knowledge.connect' },
     ...{ budgets: 'usage.read', 'group-budgets': 'usage.read', 'budget-raises': 'usage.read', 'group-choices': 'usage.read', 'agent-limits': 'org.update' },
     ...{ 'rule-sets': 'rules.manage', 'rule-places': 'rules.manage', 'message-rules': 'rules.manage', 'message-rules-for-all': 'rules.manage', 'machine-pools': 'machine.read' },

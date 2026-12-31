@@ -35,6 +35,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'network-systems': { title: 'For whom a system behind a relay is open', why: 'the systems are written in the file of the relay' },
   containers: { title: 'Whether agents may use containers in a workspace, and how large these may be' },
   previews: { title: 'How far people may share an app that runs in a workspace' },
+  'published-pages': { title: 'How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model' },
   addresses: { title: 'The network addresses from which the organisation can be reached' },
   'ai-connections': { title: 'Providers of AI models with their keys. A key can be written and never read' },
   'ai-use': { title: 'Whether the organisation uses AI at all' },

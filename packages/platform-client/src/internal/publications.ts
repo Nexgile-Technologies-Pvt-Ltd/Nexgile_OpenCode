@@ -18,8 +18,8 @@ const Sha256 = z.string().regex(/^[0-9a-f]{64}$/)
 export const PublicationsMakeArgs = z.strictObject({ creationId: CreationId, /** The page that is wanted, if it is still there. */ sha256: Sha256.optional() })
 export type PublicationsMakeArgs = z.infer<typeof PublicationsMakeArgs>
 
-/** Why there is no page: `not_built`: the app was never built. `too_large`: more than `PUBLICATION_LIMITS.pageBytes`. */
-export const PUBLICATION_MAKE_PROBLEMS = ['not_found', 'not_built', 'unreadable', 'too_large', 'disk_full'] as const
+/** Why there is no page: `not_built`: the app was never built. `too_large`: more than `PUBLICATION_LIMITS.pageBytes`. `not_allowed`: the organisation's rules keep web pages from being exported. */
+export const PUBLICATION_MAKE_PROBLEMS = ['not_found', 'not_built', 'unreadable', 'too_large', 'disk_full', 'not_allowed'] as const
 export type PublicationMakeProblem = (typeof PUBLICATION_MAKE_PROBLEMS)[number]
 
 export const PublicationMade = z.object({

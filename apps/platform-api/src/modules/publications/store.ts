@@ -48,7 +48,8 @@ const date = (value: unknown): Date => (value instanceof Date ? value : new Date
 const dateOrNull = (value: unknown): Date | null => (value === null || value === undefined ? null : date(value))
 type Raw = Record<string, unknown>
 
-const columns = (tx: OrgTx) => tx.fragment`p.id, p.workspace_id, p.creation_id, p.title, p.type, p.address_encrypted, p.audience, p.visitors_write, p.asks_model, p.version, p.rows_rev::text as rows_rev,
+/** `workspace_id`: none as soon as its workspace is being deleted, whose row stays for a while. */
+const columns = (tx: OrgTx) => tx.fragment`p.id, (select w.id from workspaces w where w.id = p.workspace_id and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted') as workspace_id, p.creation_id, p.title, p.type, p.address_encrypted, p.audience, p.visitors_write, p.asks_model, p.version, p.rows_rev::text as rows_rev,
   p.created_by, p.created_at, p.published_at, p.expires_at, p.ended_at, p.revision, p.link_visits,
   (select array_to_json(v.declares) from publication_versions v where v.org_id = p.org_id and v.publication_id = p.id and v.n = p.version) as declares,
   (select array_to_json(v.needs) from publication_versions v where v.org_id = p.org_id and v.publication_id = p.id and v.n = p.version) as needs,
@@ -214,7 +215,7 @@ export async function listPublications(tx: OrgTx, of: { at: Date; createdBy: str
   const found = tx.fragment`p.org_id = ${tx.orgId} and p.ended_at is null and p.expires_at > ${of.at} and (${of.createdBy}::uuid is null or p.created_by = ${of.createdBy}::uuid)
     and (${like}::text is null or p.title ilike ${like} or exists (select 1 from users u where u.id = p.created_by and u.display_name ilike ${like}))`
   const rows = await tx.named('publications.list')<Raw>`
-    select ${columns(tx)}, (select w.name from workspaces w where w.id = p.workspace_id and w.state <> 'deleted') as workspace_name from publications p
+    select ${columns(tx)}, (select w.name from workspaces w where w.id = p.workspace_id and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted') as workspace_name from publications p
     where ${found} and (${of.before?.id ?? null}::uuid is null or (p.published_at, p.id) < (${of.before?.at ?? null}::timestamptz, ${of.before?.id ?? null}::uuid))
     order by p.published_at desc, p.id desc limit ${of.limit}`
   const [all] = await tx.named('publications.list_count')<{ total: number }>`select count(*)::int as total from publications p where ${found}`
@@ -275,9 +276,10 @@ export async function publicationByAddress(tx: Tx, hash: Uint8Array): Promise<{ 
   return row ?? null
 }
 
-export async function organisationName(tx: OrgTx): Promise<string> {
-  const [row] = await tx.named('publications.organisation')<{ name: string }>`select name from organizations where id = ${tx.orgId}`
-  return row?.name ?? ''
+/** Null for a personal space, whose name is only a word for its owner. */
+export async function organisationName(tx: OrgTx): Promise<string | null> {
+  const [row] = await tx.named('publications.organisation')<{ name: string }>`select name from organizations where id = ${tx.orgId} and not personal`
+  return row?.name ?? null
 }
 
 export async function countPerson(tx: OrgTx, id: string, userId: string, at: Date): Promise<void> {

@@ -89,7 +89,7 @@ beforeAll(async () => {
   flagRows.set(PUBLICATIONS_FLAG, { enabled: true, percent: 100 })
   await flags.start()
   runner = createFakeRunnerCalls()
-  provider = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (req) => { asked.push(await req.json()); return answers() } })
+  provider = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (req) => { asked.push(await req.json() as (typeof asked)[number]); return answers() } })
   appWith = (config = {}) => w.app({
     config: { directModelFakeUrl: `http://127.0.0.1:${provider.port}/v1`, ...config },
     deps: { flags, objectStore: w.deps.objectStore, runnerCalls: { ...w.deps.runnerCalls, ...runner.deps }, rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => w.clock.now }) },
@@ -511,6 +511,17 @@ describe('whom it opens to', () => {
       expect((await file(who, one.name, 1)).text).toBe(creations.get(id)!.html)
     }
     expect(opened(await at(P.viewer, 'open', { name: one.name })).by).toBeTruthy()
+    // The name of a personal space says nothing to somebody else
+    const isPersonal = (personal: boolean) => w.t.admin.begin(async (sql) => {
+      await sql`set local session_replication_role = replica` // past the guard that keeps a space what it is
+      await sql`update organizations set personal = ${personal} where id = ${A}`
+    })
+    await isPersonal(true)
+    try {
+      expect(opened(await at(null, 'open', { name: one.name })).organization).toBeNull()
+    } finally {
+      await isPersonal(false)
+    }
     expect((await get(P.owner, one.id)).body.publication).toMatchObject({ linkVisits: 2, visitors: 0 })
 
     // Held back at once, for whoever comes next; and open again when it is allowed again
@@ -552,10 +563,13 @@ describe('whom it opens to', () => {
   test('the workspace is deleted: the page stays, its maker and administrators end it', async () => {
     const ws = await workspace(P.stranger)
     const one = await out(P.stranger, ws, creation())
-    await w.t.admin`delete from workspaces where id = ${ws}`
-    expect((await file(P.viewer, one.name, 1)).status).toBe(200)
-    const mine = await get(P.stranger, one.id)
-    expect([mine.body.publication.workspaceId, mine.body.may.change, mine.body.may.end]).toEqual([null, true, true])
+    // It is being deleted, then its row is gone
+    for (const step of [w.t.admin`update workspaces set desired_state = 'deleted' where id = ${ws}`, w.t.admin`delete from workspaces where id = ${ws}`]) {
+      await step
+      expect((await file(P.viewer, one.name, 1)).status).toBe(200)
+      const mine = await get(P.stranger, one.id)
+      expect([mine.body.publication.workspaceId, mine.body.may.change, mine.body.may.end]).toEqual([null, true, true])
+    }
     expect((await get(P.editor, one.id)).status).toBe(404)
     expect((await change(P.stranger, one.id, { revision: 1, audience: 'people', people: [P.viewer.userId] })).status).toBe(200)
     expect((await end(P.stranger, one.id)).status).toBe(200)
@@ -851,6 +865,14 @@ describe('a page that asks a model', () => {
     expect([a.status, a.body]).toEqual([200, { text: 'Hamburg' }])
     expect(JSON.stringify(asked.at(-1)!.messages)).toContain('Which shop sold most?')
     expect(JSON.stringify(asked.at(-1)!.messages)).toContain('Answer in one word.')
+    // As in the app: the model learns that a page asks, and gets no key
+    expect(JSON.stringify(asked.at(-1)!.messages)).toContain('<page_request>')
+    const calledTimes = asked.length
+    expect((await question(P.stranger, one.name, `Is AKIA${'Q7ZP2LMX9RTB4WNC'} still good?`)).status).toBe(400)
+    expect(asked.length).toBe(calledTimes)
+    answers = says(' ')
+    const empty = await question(P.stranger, one.name)
+    expect([empty.status, empty.body.error.details]).toEqual([503, { reason: 'empty' }])
     const used = await w.t.admin`select user_id, source from usage_events where org_id = ${A} and source = 'published_page' limit 1`
     expect(used[0]).toMatchObject({ user_id: P.owner.userId })
 

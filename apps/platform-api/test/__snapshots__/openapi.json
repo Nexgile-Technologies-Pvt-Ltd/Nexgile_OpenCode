@@ -11795,6 +11795,7 @@
                               "network-systems",
                               "containers",
                               "previews",
+                              "published-pages",
                               "addresses",
                               "ai-connections",
                               "ai-use",
@@ -12048,6 +12049,7 @@
                                   "network-systems",
                                   "containers",
                                   "previews",
+                                  "published-pages",
                                   "addresses",
                                   "ai-connections",
                                   "ai-use",
@@ -12256,6 +12258,7 @@
                               "network-systems",
                               "containers",
                               "previews",
+                              "published-pages",
                               "addresses",
                               "ai-connections",
                               "ai-use",
@@ -12499,6 +12502,7 @@
                             "network-systems",
                             "containers",
                             "previews",
+                            "published-pages",
                             "addresses",
                             "ai-connections",
                             "ai-use",
@@ -12587,7 +12591,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 83,
+                    "maxItems": 84,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -12620,6 +12624,7 @@
                         "network-systems",
                         "containers",
                         "previews",
+                        "published-pages",
                         "addresses",
                         "ai-connections",
                         "ai-use",
@@ -12791,6 +12796,7 @@
                 "network-systems",
                 "containers",
                 "previews",
+                "published-pages",
                 "addresses",
                 "ai-connections",
                 "ai-use",
@@ -12894,6 +12900,7 @@
                               "network-systems",
                               "containers",
                               "previews",
+                              "published-pages",
                               "addresses",
                               "ai-connections",
                               "ai-use",
@@ -13151,6 +13158,7 @@
                 "network-systems",
                 "containers",
                 "previews",
+                "published-pages",
                 "addresses",
                 "ai-connections",
                 "ai-use",
@@ -332768,6 +332776,315 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/config/published-pages": {
+      "get": {
+        "operationId": "settingsApi.list.published-pages",
+        "summary": "How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model: read page by page",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:read",
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:read",
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.published-pages"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/published-pages/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.published-pages",
+        "summary": "How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model: read one",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:read",
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:read",
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.published-pages"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "settingsApi.change.published-pages",
+        "summary": "How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model: change the fields that are given",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "reach": {
+                        "type": "string",
+                        "enum": [
+                          "nobody",
+                          "people",
+                          "org",
+                          "link"
+                        ]
+                      },
+                      "days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                      },
+                      "asksModel": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.published-pages"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/config/addresses": {
       "get": {
         "operationId": "settingsApi.list.addresses",
@@ -362495,6 +362812,74 @@
               "owners",
               "editors",
               "days"
+            ],
+            "additionalProperties": false
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Setting.published-pages": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "published-pages"
+          },
+          "id": {
+            "type": "string",
+            "const": "org"
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "reach": {
+                "type": "string",
+                "enum": [
+                  "nobody",
+                  "people",
+                  "org",
+                  "link"
+                ]
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              },
+              "asksModel": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "reach",
+              "days",
+              "asksModel"
             ],
             "additionalProperties": false
           },

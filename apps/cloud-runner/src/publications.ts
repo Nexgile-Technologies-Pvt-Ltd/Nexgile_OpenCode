@@ -19,6 +19,7 @@ import { PUBLICATION_LIMITS } from '@nexgile/platform-client'
 import { ArtifactExportError, ArtifactPageNotBuiltError, publishedPage, type PublishedPage } from '@nexgile/server-core/artifacts/published-page'
 import { getArtifactService } from '@nexgile/server-core/artifacts/service'
 import type { RpcServer } from '@nexgile/server-core/transport'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStoreError } from '@nexgile/shared/artifacts/store'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { personOf } from './chat-moves.ts'
@@ -39,12 +40,15 @@ export interface RunnerPublicationsOptions {
   /** A person waits for this: the workspace does not go to sleep now. */
   used: () => void
   now?: () => number
+  /** Whether the rules for creations let a web page leave the workspace, as for its export. */
+  mayLeave?: () => Promise<boolean>
   draw?: (workspace: { id: string; rootPath: string }, creationId: string) => Promise<PublishedPage>
 }
 
 interface Kept { made: PublicationMade; at: number }
 
 const NO_PERSON = 'A creation is published for a person; this call has none.'
+const pagesMayLeave = async (): Promise<boolean> => isExportFormatAllowed((await import('@nexgile/shared/config/storage')).getArtifactsPolicyState(), 'html')
 const drawPage: NonNullable<RunnerPublicationsOptions['draw']> = (workspace, creationId) => publishedPage({ workspace, service: getArtifactService() }, creationId)
 
 export class RunnerPublications {
@@ -101,6 +105,7 @@ export class RunnerPublications {
       logEvent('runner.publication_made', { result: problem, artifact_type: type, seconds: (performance.now() - started) / 1000 })
       return { state: 'none', problem }
     }
+    if (!(await (this.o.mayLeave ?? pagesMayLeave)())) return none('not_allowed')
     if (this.o.diskFull()) return none('disk_full')
     let page: PublishedPage
     try {

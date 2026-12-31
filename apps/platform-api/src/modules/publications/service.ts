@@ -187,6 +187,7 @@ const PROBLEMS: Record<PublicationMakeProblem, () => ApiError> = {
   unreadable: () => conflict('unreadable', 'This creation can not be read. Open it, repair it or go back to an earlier version, then publish it.'),
   too_large: () => conflict('too_large', `This creation is larger than ${PUBLICATION_LIMITS.pageBytes / 1024 / 1024} MB as a page. Use smaller pictures.`, { limitBytes: PUBLICATION_LIMITS.pageBytes }),
   disk_full: () => conflict('disk_full', 'The disk of the workspace is full. Delete files that are not needed, then publish it.'),
+  not_allowed: () => conflict('not_allowed', 'The rules of the organisation keep web pages from being exported from this workspace, and so from being published.'),
 }
 
 async function askRunner<T>(deps: PublishingDeps, at: At, by: Publisher, channel: string, args: unknown, answer: z.ZodType<T>, how: { timeoutMs: number; wake: boolean }): Promise<T | 'starting' | 'asleep'> {

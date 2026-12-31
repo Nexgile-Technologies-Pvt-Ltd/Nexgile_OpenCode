@@ -30,6 +30,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   guestInvite: 'web.titles.guestInvite',
   setupStep: 'web.titles.setupStep',
   preview: 'web.titles.preview',
+  publishedCreation: 'web.titles.publishedCreation',
   guestHome: 'web.titles.shared',
   // The document's own title, once it is read: GuestDocumentPage
   guestDocument: 'web.titles.sharedDocument',
@@ -65,6 +66,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   dataAnswers: 'web.titles.dataPages',
   pullRequests: 'web.titles.pullRequests',
   allWork: 'web.titles.allWork',
+  published: 'web.titles.published',
   connectChat: 'web.titles.connectChat',
   home: 'web.titles.home',
   cowork: 'web.titles.cowork',

@@ -258,7 +258,8 @@ export const PublishedPage = z.strictObject({
   publishedAt: Timestamp,
   /** Who published it, for people of the organisation; null for others, and when they left. */
   by: z.string().max(200).nullable(),
-  organization: z.string().max(200),
+  /** Null for a personal space. */
+  organization: z.string().max(200).nullable(),
   /** The capabilities that the page declares: it gets `window.nexgile` for them. */
   declares: z.array(z.string().max(32)).max(16),
   mayWrite: z.boolean(),
@@ -273,7 +274,7 @@ export type PublishedPage = z.infer<typeof PublishedPage>
 export const VisitPublicationResponse = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('open'), page: PublishedPage }),
   /** The person is in the organisation, and the page is not for them: whom to ask. */
-  z.strictObject({ state: z.literal('ask'), person: z.string().max(200).nullable(), organization: z.string().max(200) }),
+  z.strictObject({ state: z.literal('ask'), person: z.string().max(200).nullable(), organization: z.string().max(200).nullable() }),
 ])
 export type VisitPublicationResponse = z.infer<typeof VisitPublicationResponse>
 

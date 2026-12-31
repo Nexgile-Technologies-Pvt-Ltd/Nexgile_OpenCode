@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import {
   PUBLICATION_LIMITS, type PublicationReach, type PublicationRules, type PublishedPage, type PublishedRowsResponse, type PublishedRowWrite, type VisitPublicationResponse, type WritePublishedRowsResponse,
 } from '@nexgile/platform-client'
+import { artifactAiPrompt, artifactAiSystemPrompt } from '@nexgile/shared/artifacts/ai'
 import { credentialsInText } from '@nexgile/shared/artifacts/secret-patterns'
 import { randomBytes } from 'node:crypto'
 import { deniedError } from '../../authz/authorize.ts'
@@ -216,17 +217,21 @@ const ASK_MS = 90_000
 /** Asked for a person of the organisation, in the name of who published the page: their budgets count, and the models that they may use. */
 export async function ask(deps: VisitDeps, who: Visitor, body: { name: string; prompt: string; system?: string; maxTokens: number }, log: Logger, signal: AbortSignal): Promise<{ text: string }> {
   const refused = (reason: string, message: string) => new ApiError('forbidden', message, { details: { reason } })
-  const { orgId, maker } = await visit(deps, who, body.name, 'ask', async (v) => {
+  // As in the app: a prompt with a key in it goes to no model
+  if (credentialsInText(`${body.system ?? ''}\n${body.prompt}`).length > 0) throw new ApiError('validation_failed', 'The question holds something that looks like a key, so it was not asked.', { details: { reason: 'bad_request' } })
+  const { orgId, maker, title } = await visit(deps, who, body.name, 'ask', async (v) => {
     const { tx, row, rules, userId } = only(v)
     if (userId === null || !asksModelNow(row, rules) || !makerStands(row)) throw refused('no_model', 'This page asks no model here.')
     const { allowed, resetAt } = await deps.rateLimitStore.hit(`publications:ask:${row.id}`, ASKS_OF_A_DAY.limit, ASKS_OF_A_DAY.windowSeconds)
     if (!allowed) throw busy(deps, resetAt, 'asks_of_a_day')
-    return { orgId: tx.orgId, maker: row.createdBy! }
+    return { orgId: tx.orgId, maker: row.createdBy!, title: row.title }
   })
   const model = await wikiModels(deps, { work: 'other', source: 'published_page', fakeModel: 'nexgile-fake-page' }).of(orgId, null, { userId: maker })
   if (!model) throw refused('no_model', 'The organisation has no model for this page.')
   try {
-    const { text } = await model.ask({ instructions: body.system ?? '', message: body.prompt }, { signal: AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]), maxTokens: body.maxTokens })
+    const { text } = await model.ask({ instructions: artifactAiSystemPrompt(title, body.system), message: artifactAiPrompt(body.prompt) }, { signal: AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]), maxTokens: body.maxTokens })
+    // All its tokens went into thinking: a page would show an empty answer as one
+    if (text.trim() === '') throw new ApiError('unavailable', 'The model gave no answer. Ask for a shorter one, or for more tokens.', { details: { reason: 'empty' } })
     return { text }
   } catch (err) {
     if (!(err instanceof ModelRefused)) throw err

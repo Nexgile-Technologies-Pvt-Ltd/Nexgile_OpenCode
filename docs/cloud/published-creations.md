@@ -8,17 +8,20 @@ To show an app that runs, use a [preview address](previews.md); it needs the wor
 
 ## In the app
 
-**Publish** is in the menu **Share** of every creation, in the browser. It opens the page of the creation with two cards beside it:
+**Publish…** is in the menu **Export** of every creation, in the browser, for whoever may change files in the workspace. It opens
+`/o/<organisation>/agents/published/of/<workspace>/<creation>`: the page as others see it, with two cards beside it:
 
 - **Publish:** who opens it (the people of the organisation, named people, or everybody with the link), whether visitors may write into what the creation
-  keeps, for how many days, and what was found in it. The button publishes the newest version. The address stays the same from then on.
+  keeps, for how many days, and what was found in it. The button publishes the newest version. The address stays the same from then on, unless somebody
+  presses **New address**, which ends the old one at once.
 - **Versions:** the last 20 versions that were published. **Back to this** shows an earlier one. Below stand how many people opened the page, when it was
   opened last, and when it ends.
 
 **Unpublish** ends it at once: the address opens nothing any more, also not in a window that shows the page now, and the copies and what visitors wrote are
 deleted. Whoever publishes the creation again gets a new address.
 
-**Published pages** in the navigation lists one's own pages; administrators see those of everybody there and can end each. **Settings, Published pages** has
+**Published pages**, opened with the button on Cowork's first page (`/o/<organisation>/agents/published`), lists one's own pages; administrators see those of everybody
+there and can end each. Visitors see the page alone, at `/p/<name>`; whoever may manage it finds a link to its cards there. **Settings, Published pages** has
 the rules of the organisation.
 
 ## Who may what
@@ -28,7 +31,7 @@ the rules of the organisation.
 | The owner and the editors of the workspace (who may change files there) | yes | yes | their own |
 | Who published it first | yes, as long as they may change files in the organisation, also when the workspace is gone | yes | yes |
 | Administrators | only where they work in the workspace | yes | all |
-| Viewers of the workspace | no | no | they see beside the creation that it is published |
+| Viewers of the workspace | no | no | no: they open its address as everybody else |
 
 A service token publishes nothing, because a page stands for a person.
 

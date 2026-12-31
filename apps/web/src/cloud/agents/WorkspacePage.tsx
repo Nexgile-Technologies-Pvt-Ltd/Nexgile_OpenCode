@@ -71,9 +71,10 @@ import { hostDatabases } from '../data/host-databases'
 import { hostRules } from '../../rule-sets/host-rules'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
+import { hostPublishing } from '../published/host-publishing'
 import { BesideEditor } from '../web-editor/BesideEditor'
 import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
-import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
+import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
@@ -417,6 +418,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
+  // SHW-3: its creations at an address
+  const mayPublish = mayInWorkspace(knownWorkspace, 'cowork.files.change')
+  const publishing = useMemo(() => hostPublishing({ orgId: org.orgId, orgSlug: org.slug, workspaceId, isAllowed: mayPublish }), [mayPublish, org.orgId, org.slug, workspaceId])
   // CLI-6: its chats go on at the person's computer
   const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // SHW-6: the editor in the browser
@@ -527,6 +531,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         dictation={dictation}
         threadMachines={ofThreads}
         previews={previews}
+        publishing={publishing}
         computer={computer}
         webEditor={creation ? undefined : webEditor.host}
         sourceSignIns={sourceSignIns}

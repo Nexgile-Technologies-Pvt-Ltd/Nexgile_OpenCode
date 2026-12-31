@@ -978,4 +978,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
   'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
   'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
+  // SHW-3 (#2341): a page that names the people who may open it is not offered in a personal space; the others speak of the organisation whose page it is
+  'cloud.published.ask.text': 'team',
+  'cloud.published.ask.textNobody': 'team',
+  'cloud.published.gone.text': 'otherSpace',
+  'cloud.published.visit.stranger': 'otherSpace',
 }
