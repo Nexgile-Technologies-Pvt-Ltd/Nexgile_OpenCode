@@ -12,6 +12,11 @@ export interface Times {
   p99: number
   max: number
 }
+/** The kinds of things that a program keeps more of at the end than at the start, those that grew by most first: what a growth of its memory is made of. */
+export function moreOf(first: Readonly<Record<string, number>> = {}, last: Readonly<Record<string, number>> = {}, rows = 12): Array<{ kind: string; first: number; last: number }> {
+  return Object.entries(last).map(([kind, n]) => ({ kind, first: first[kind] ?? 0, last: n })).filter((one) => one.last > one.first).sort((a, b) => b.last - b.first - (a.last - a.first)).slice(0, rows)
+}
+
 export function timesOf(values: readonly number[]): Times {
   const sorted = [...values].sort((a, b) => a - b)
   const at = (p: number) => Math.round(percentile(sorted, p))
@@ -19,7 +24,8 @@ export function timesOf(values: readonly number[]): Times {
 }
 
 /** Who asked: the people of the large product, those of the other organisation, or the one who may not. */
-export type Side = 'product' | 'neighbour' | 'stranger'
+/** `all at once`: the one moment in which everybody opens the same page. It has a limit of its own, and says nothing about the pages of an hour. */
+export type Side = 'product' | 'neighbour' | 'stranger' | 'all at once'
 
 /** The times and answers of all requests, without those while a part was killed on purpose. */
 export class Book {

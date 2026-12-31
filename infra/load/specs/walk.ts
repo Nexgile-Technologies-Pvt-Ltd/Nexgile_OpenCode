@@ -12,7 +12,7 @@
 import type { Written } from './people.ts'
 import { addressOf, strangerTries, type Walker } from './people.ts'
 import { checkWritten, tellsTooMuch, type Checked } from './check-written.ts'
-import { rowsOf, slowQueries, timesOf, type Query, type Row } from './measure.ts'
+import { moreOf, rowsOf, slowQueries, timesOf, type Query, type Row } from './measure.ts'
 import { checkRuns, pagesOf, RunWatcher, type RunEnded } from './runs.ts'
 import type { World } from './world.ts'
 
@@ -48,7 +48,7 @@ export interface Walked {
   checked: Checked
   /** The long runs, how many of their pages were taken over, and what was not as it has to be. */
   runs: { ended: RunEnded[]; written: number; taken: number; tookOverMs: number; problems: string[]; missing: string[]; doubled: string[]; misplaced: string[] }
-  memory: { api: { firstMib: number | null; lastMib: number | null; growth: number | null; mostMib: number | null }; worker: { growth: number | null; mostMib: number | null } }
+  memory: { api: { firstMib: number | null; lastMib: number | null; growth: number | null; mostMib: number | null; moreOf: Array<{ kind: string; first: number; last: number }> }; worker: { growth: number | null; mostMib: number | null } }
   processors: { api: number | null; worker: number | null }
   connections: { first: number | null; last: number | null; most: number | null; mostMib: number | null }
   queries: Query[]
@@ -56,6 +56,9 @@ export interface Walked {
 }
 
 export const PAGE_BUDGET_MS = 1_000
+/** Forty people open one page at the same moment, as after a message with its address: until the last one has it. */
+export const TOGETHER_BUDGET_MS = 5_000
+const budgetOf = (name: string) => (name.startsWith('all at once: ') ? TOGETHER_BUDGET_MS : PAGE_BUDGET_MS)
 const MIB = 2 ** 20
 /** What the runs may need after everything else is over: an answer whose worker was killed is only given up when its lease ends. */
 const RUNS_REST_MS = 300_000
@@ -76,7 +79,7 @@ async function together(world: World, walkers: readonly Walker[]): Promise<Omit<
   const page = pages.find((one) => one.name === '/features/*') ?? pages[0]!
   const feature = product.featureIds[0]!
   const from = performance.now()
-  const opened = (await Promise.all(walkers.map((one) => one.open(page, { feature })))).filter(Boolean).length
+  const opened = (await Promise.all(walkers.map((one) => one.open(page, { feature }, 'all at once')))).filter(Boolean).length
   const openedMs = Math.round(performance.now() - from)
   const family = product.featureIds.filter((id) => product.parentOf.get(id) === product.parentOf.get(product.featureIds.at(-1)!)).slice(0, 12)
   const editors = walkers.filter((one) => one.mayWrite)
@@ -137,7 +140,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
   const connections = { first: watch.connections(steadyAt, steadyAt + windowMs), last: watch.connections(end - windowMs, end), most: watch.connections(from, end), mostMib: mib(watch.mostConnectionsMemory(from, end)) }
   const growthOf = (program: string) => watch.grew(program, steadyAt, end, windowMs)
   const memory = {
-    api: { firstMib: mib(first && first.heapUsedBytes + first.externalBytes), lastMib: mib(last && last.heapUsedBytes + last.externalBytes), growth: growthOf('api'), mostMib: mib(watch.most('api')) },
+    api: { firstMib: mib(first && first.heapUsedBytes + first.externalBytes), lastMib: mib(last && last.heapUsedBytes + last.externalBytes), growth: growthOf('api'), mostMib: mib(watch.most('api')), moreOf: moreOf(first?.kinds, last?.kinds) },
     worker: { growth: growthOf('worker'), mostMib: mib(watch.most('worker')) },
   }
   const processors = { api: watch.processors('api'), worker: watch.processors('worker') }
@@ -183,7 +186,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
   const apiMemory = watch.memoryByMinute('api', book.startedAt)
   const count = (kind: Written['kind']) => ledger.written.filter((one) => one.kind === kind && one.isKept).length
   return {
-    pages: rowsOf(book.pages, () => PAGE_BUDGET_MS), routes: rowsOf(book.routes, () => PAGE_BUDGET_MS),
+    pages: rowsOf(book.pages, budgetOf), routes: rowsOf(book.routes, budgetOf),
     neighboursAlone, neighboursBeside,
     requests: book.requests, failed: book.failed(), failures: book.failures.notes(), failedWhileAway: [...book.whileAway.counts.values()].reduce((sum, n) => sum + n, 0),
     leaks: book.leaks, strangerTried, logged: tellsTooMuch([...api.lines, ...worker.lines], [...walkers, ...neighbours, stranger].flatMap((one) => one.secrets)),

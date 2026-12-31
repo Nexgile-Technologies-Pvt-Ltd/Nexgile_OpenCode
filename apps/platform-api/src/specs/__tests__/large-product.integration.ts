@@ -173,7 +173,7 @@ test('what a line of automations costs in a month is there at once, also where p
   await w.t.admin`update spec_projects set created_at = ${new Date(w.clock.now - 60 * 86_400_000)} where id = ${projectId}`
   // PostgreSQL has not counted any of it yet
   const tables = ['spec_activity', 'spec_documents']
-  await lateStatistics(w.t.admin, 'empty', tables)
+  await lateStatistics(w.t.admin, 'of an empty table', tables)
   try {
     const { body } = await timed('the automations page after 6,900 edits', 2, () => get(of('/automations/overview')))
     const { cost } = body.lines.find((l: { month?: { cost: { basis: string; runs: number } } }) => l.month?.cost.basis === 'pace').month
