@@ -89,7 +89,7 @@ describe('links', () => {
   test('a pull request that an agent found in the history gets its page, and a page inside a network the one that people open', () => {
     const change = (name: string, url?: string) => {
       const { causes, times } = withPullRequestPages(
-        { ...report, causes: [{ ...report.causes[0]!, change: { name, ...(url && { url }) }, speaksFor: [{ text: 'x', source: { name: 'log of #12' } }] }], times: [{ at: report.since, text: 'live', source: { name: '#209' } }] },
+        { ...report, causes: [{ ...report.causes[0]!, change: { name, ...(url ? { url } : {}) }, speaksFor: [{ text: 'x', source: { name: 'log of #12' } }] }], times: [{ at: report.since!, text: 'live', source: { name: '#209' } }] },
         { fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app', provider: 'github' },
       )
       expect(causes[0]!.speaksFor[0]!.source).toEqual({ name: 'log of #12' })
