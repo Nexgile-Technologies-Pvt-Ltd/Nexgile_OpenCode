@@ -99,6 +99,15 @@ describe("Bitbucket's messages", () => {
     for (const word of ['Ada', 'ada@', 'secret plan']) expect(JSON.stringify(passed.content)).not.toContain(word)
   })
 
+  test('a pull request of a fork is known as one, and one from a relay of before that said its target is taken too', () => {
+    const forked = { ...MERGED, pullRequest: { ...MERGED.pullRequest, fromRef: { ...MERGED.pullRequest.fromRef, repository: { ...repository, id: 22 } } } }
+    const { content } = bitbucketPassed('pr:merged', forked as Obj)!
+    expect(contentFromRelay('bitbucket', 'pr:merged', content)).toMatchObject({ pullRequest: { number: 5, target: 'main', isFromFork: true } })
+    const { target: _target, isFromFork: _fork, ...before } = content.pullRequest as Obj
+    expect(contentFromRelay('bitbucket', 'pr:merged', { ...content, pullRequest: before })).toMatchObject({ pullRequest: before })
+    expect(contentFromRelay('bitbucket', 'pr:merged', { ...content, pullRequest: { ...before, target: '' } })).toBeNull()
+  })
+
   test('that nobody reads, and what a relay makes up, are not taken', () => {
     expect(bitbucketPassed('pr:comment:deleted', MERGED as Obj)).toBeNull()
     const good = bitbucketPassed('repo:refs_changed', REFS as Obj)!.content

@@ -80,7 +80,11 @@ const HostEventContent = z.strictObject({
   /** `KEY/slug`, so that a repository that was renamed is read under its new name at once (#1176) */
   fullName: z.string().max(401).regex(/^[^\s/]+\/[^\s/]+$/).optional(),
   refs: z.array(z.strictObject({ name: RefName, before: Commit, after: Commit, forced: z.boolean().optional() })).max(1000).optional(),
-  pullRequest: z.strictObject({ number: z.number().int().min(1), state: z.enum(['open', 'merged', 'closed']), branch: RefName, headSha: Commit, mergeCommitSha: Commit }).optional(),
+  pullRequest: z.strictObject({
+    number: z.number().int().min(1), state: z.enum(['open', 'merged', 'closed']), branch: RefName, headSha: Commit, mergeCommitSha: Commit,
+    // a relay of before the automatic review sends neither
+    target: RefName.nullish(), isFromFork: z.literal(true).optional(),
+  }).optional(),
 })
 
 /** What came from a relay, as platform-api keeps it; null: it is not of this shape. A relay runs at a customer's, so it is read as strictly as a webhook. */
