@@ -160,6 +160,17 @@ describe('joining a feature with its second page', () => {
     const before = await rowsOf()
     const { joinId } = good(await o.join(s.projectId, s.checkout, s.spec.id)).body
     expect(Object.keys(changesOf(before, await rowsOf())).length).toBeGreaterThan(10)
+    // what was said and planned there is found where it is now
+    const found = async () =>
+      (await o.w.t.admin`
+        select c.object_type as type, coalesce(d.kind, '-') as kind, (d.deleted_at is not null or s.deleted_at is not null) as gone, count(*)::int as n from spec_search_chunks c
+          left join spec_documents d on d.id = c.document_id left join specs s on s.id = c.spec_id
+        where c.project_id = ${s.projectId} and c.object_type in ('comment', 'work_item') group by 1, 2, 3 order by 1, 2`) as unknown[]
+    expect([...(await found())]).toEqual([
+      { type: 'comment', kind: 'feature', gone: false, n: 4 },
+      { type: 'comment', kind: 'system_design', gone: false, n: 1 },
+      { type: 'work_item', kind: '-', gone: false, n: 2 },
+    ])
     expect(good(await o.takeBack(s.projectId, joinId)).body).toEqual({ featureId: s.checkout, specSlug: s.spec.slug, isNew: true })
     expect([await o.markdownOf(s.checkout), await o.markdownOf(s.docs.requirements)]).toEqual([text, spec])
     good(await o.bySlug(s.projectId, s.spec.slug))
