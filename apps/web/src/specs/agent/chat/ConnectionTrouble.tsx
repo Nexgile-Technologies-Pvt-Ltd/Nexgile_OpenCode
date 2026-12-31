@@ -7,7 +7,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { AgentChatMessage, AgentReadiness } from '@nexgile/platform-client'
-import { LAST_ERROR_KEYS } from '../../../settings/ai-settings-org-model'
+import { LAST_ERROR_KEYS } from '../../../settings/ai-last-error'
 import { ShellLink } from '../../components/parts'
 import { needsSetup, useAgentReadiness, type ReadinessClient } from '../readiness'
 import { answerProblemKey } from './model'

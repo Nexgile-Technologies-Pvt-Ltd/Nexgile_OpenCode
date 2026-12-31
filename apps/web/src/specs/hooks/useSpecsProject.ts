@@ -213,13 +213,17 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
   const latest = useRef(onChange)
   latest.current = onChange
   const wasReadBefore = useRef(isReadBefore)
+  // Asked at each event: a page that has just learned which thing it shows would drop the look that is about to come if it listened anew
+  const about = useRef(isAbout)
+  about.current = isAbout
+  const knowsAbout = isAbout !== undefined
   useEffect(() => {
     if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
     let dropped = wasReadBefore.current
     wasReadBefore.current = false
     const { soon, stop } = lookSoon(() => latest.current())
     const stream = subscribe(orgId, projectId, soon, {
-      ...(isAbout ? { isAbout } : {}),
+      ...(knowsAbout ? { isAbout: (e: ProjectEvent) => about.current?.(e) ?? false } : {}),
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
         if (status === 'open' && dropped) {
@@ -232,7 +236,7 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
       stop()
       stream.close()
     }
-  }, [orgId, projectId, subscribe, isAbout])
+  }, [orgId, projectId, subscribe, knowsAbout])
 }
 
 /** For `isAbout`: sums over the whole project, such as the numbers in the menu. Each change may move them, and no single one is what the person waits for. */

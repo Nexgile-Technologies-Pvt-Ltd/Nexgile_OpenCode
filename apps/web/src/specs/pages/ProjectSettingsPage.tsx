@@ -110,7 +110,7 @@ import { canCreateProject, projectAllows, seesLess, settingsOpenedBy, visibleSet
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
 import { useProjectPeople } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
+import { ProjectLoading, WithProject, type ProjectControls } from './WithProject'
 import { VisibilityField } from './NewProjectPage'
 import { groupsOf, SETTINGS_TAB_KEYS } from './settings-groups'
 

@@ -24,7 +24,7 @@ import { hasFirstSteps } from '../first-steps/first-steps'
 import { useStepsChoice } from '../menu/menu-choices'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { ConnectionsSheet } from '../connections/ConnectionsSheet'
+import { ConnectionsHost } from '../connections/ConnectionsHost'
 import { MarkHost } from '../do-not-touch/MarkHost'
 import { useSession } from '../../shell/session'
 import { lastDay } from '../../guest/model'
@@ -117,7 +117,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   }, [isAgentAway])
   const sheet = withConnections && !(loading && !whole) && (
     <>
-      <ConnectionsSheet org={org} project={project} client={platform} mayAsk={withDrawer} />
+      <ConnectionsHost org={org} project={project} client={platform} mayAsk={withDrawer} />
       <MarkHost org={org} project={project} client={platform} />
     </>
   )

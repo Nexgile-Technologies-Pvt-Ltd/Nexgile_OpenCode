@@ -402,6 +402,14 @@ The schemas that every page loads are one file, `schemas-shell`
 lists of what is fetched with a page; those lists are bytes too, so a page with
 hundreds of files of its own is better asked for from a file of its area.
 
+What opens over or beside a page with a press (the connections of a project, a work
+item beside its list, a box of the design map, the form for an AI provider) can be as
+much code as the page itself. Such a part comes with
+`partCode` and `useOnDemand` (`apps/web/src/specs/components/on-demand.tsx`), and
+`useFetchedAhead` fetches it a moment after the page, so that the press does not wait. `specs/__tests__/first-load.test.ts` names
+these parts and shows the import that brings one of them to a page. A single helper is
+enough for that: it belongs in a small file, not in that of the part.
+
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
 23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web

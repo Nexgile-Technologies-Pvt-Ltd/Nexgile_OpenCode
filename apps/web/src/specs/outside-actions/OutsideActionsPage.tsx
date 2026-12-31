@@ -19,7 +19,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_AREA, SPECS_LABEL, SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { outsideListPath } from '../paths'
 import { Submitter } from '../submission'
 import { AccountsDialog } from './AccountDialogs'

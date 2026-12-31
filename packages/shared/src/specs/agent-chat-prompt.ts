@@ -45,6 +45,9 @@ import { flagRules, SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
+import { agentChatHeadingSlug } from './heading-slug.ts';
+
+export { agentChatHeadingSlug } from './heading-slug.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
 export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number];
@@ -80,20 +83,6 @@ export const AGENT_CHAT_PARSE_LIMITS = {
 } as const;
 
 export const AGENT_CHAT_WORK_ITEM_TYPES = ['feature', 'bug', 'chore', 'test', 'docs'] as const;
-
-/**
- * The slug of a heading's text, as citations name it and the editor finds it: lower case, letters and digits of any
- * script kept, everything else one hyphen, at most 100 characters ("Requirement 3: Account lockout" →
- * `requirement-3-account-lockout`). Empty when the text has no letter or digit.
- */
-export function agentChatHeadingSlug(text: string): string {
-  const slug = text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|(?<!-)-+$/g, '');
-  return [...slug].slice(0, 100).join('').replace(/(?<!-)-+$/, '');
-}
 
 /** The slugs of a Markdown document's ATX headings (`#` to `######`), in order, each once. */
 export function agentChatHeadingSlugs(markdown: string): string[] {
