@@ -7,6 +7,8 @@ import type { Logger } from '../../observability/logger.ts'
 import type { DomainTxtResolver } from '../../modules/sso/dns.ts'
 import { resolverFor } from '../../modules/sso/dns.ts'
 import { FINDINGS_FLAG } from '../findings/index.ts'
+import type { AttackTestCheck } from '@nexgile/platform-client'
+import type { AttackModel as AttackRunModel, Probe as AttackProbe, ProbeResponse as AttackProbeResponse } from './engine.ts'
 
 export const ATTACK_TESTS_FLAG = 'cloud.attack_tests' as const
 
@@ -34,6 +36,13 @@ export interface AttackTestEnv {
   reach: TargetReach
   /** Whether a workspace can be made at all; without one a run stands still. */
   hasRunners: boolean
+  /**
+   * The model that drives a run, built per run (SCN-6). A real one runs in the runner workspace; left unset here until
+   * that adapter lands, so a run stands still with `model_unavailable`. Tests pass a made-up one.
+   */
+  attackModel?: (run: { address: string; checks: readonly AttackTestCheck[]; limitUsd: number }) => AttackRunModel | null
+  /** How a run's admitted request reaches the target (through the runner's egress gateway in a real run). Tests stand in for it. */
+  attackFetch?: (probe: AttackProbe) => Promise<AttackProbeResponse>
 }
 
 export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.attackTestReach ?? {}): AttackTestEnv {

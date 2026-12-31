@@ -206,11 +206,12 @@ export async function insertRun(
 export async function setRunStatus(
   tx: OrgTx,
   id: string,
-  patch: { status: AttackTestStatus; reason?: AttackTestReason | null; startedAt?: Date | null; endedAt?: Date | null; stoppedBy?: string | null; report?: string | null; threadId?: string | null; now: Date },
+  patch: { status: AttackTestStatus; reason?: AttackTestReason | null; startedAt?: Date | null; endedAt?: Date | null; stoppedBy?: string | null; report?: string | null; threadId?: string | null; usd?: string | null; now: Date },
 ): Promise<void> {
   await tx.named('attack_test.run_status')`
     update attack_tests set status = ${patch.status},
       reason = ${patch.reason === undefined ? tx.fragment`reason` : tx.fragment`${patch.reason}`},
+      usd = ${patch.usd === undefined ? tx.fragment`usd` : tx.fragment`${patch.usd}`},
       started_at = ${patch.startedAt === undefined ? tx.fragment`started_at` : tx.fragment`${patch.startedAt}`},
       ended_at = ${patch.endedAt === undefined ? tx.fragment`ended_at` : tx.fragment`${patch.endedAt}`},
       stopped_by = ${patch.stoppedBy === undefined ? tx.fragment`stopped_by` : tx.fragment`${patch.stoppedBy}`},
