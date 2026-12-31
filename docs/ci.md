@@ -74,7 +74,9 @@ longer, so with several people pushing a cancelling run never finished, and the 
 report had no `main` baseline). GitHub keeps only one
 waiting run per concurrency group and cancels the older one, so not every push to `main` has a
 Cloud CI run of its own; the next one that runs holds its code. A Cloud CI run by hand
-has a group of its own and is never replaced.
+has a group of its own and is never replaced. A run by the clock has a group of its own in
+every workflow that also runs for a push (rule `own-place-for-the-clock` of `scripts/ci/workflow-rules.ts`,
+31 December 2026): in one group the next push had cancelled the run of the night, and nobody saw it.
 
 ## Agents end-to-end (`agents-e2e.yml`)
 

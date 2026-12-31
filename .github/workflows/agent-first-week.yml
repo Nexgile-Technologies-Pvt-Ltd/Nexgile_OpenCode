@@ -28,7 +28,7 @@ permissions:
 concurrency:
   # the one of the night waits and works by itself: no push ends it
   group: agent-first-week-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The assistant of Studio works in a runner container, so the stack runs as in the job "phase4" of web-e2e.yml
