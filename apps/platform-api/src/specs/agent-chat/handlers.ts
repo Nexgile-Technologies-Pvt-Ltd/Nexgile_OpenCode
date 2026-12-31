@@ -68,7 +68,7 @@ export const AGENT_CHAT_SENDS: RateLimitRule = { key: 'user', limit: 20, windowS
 export const AGENT_CHAT_STREAMS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const AGENT_CHAT_CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** One long run leaves more than a hundred pages, and those with a flag are taken over one by one (BIG-3). */
-export const AGENT_CHAT_APPLIES: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
+export const AGENT_CHAT_APPLIES: RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 300, windowSeconds: 3600 }]
 /** EDT-1: decisions on a chat's changes across documents. */
 export const AGENT_CHAT_DECIDES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** AGT-5: "read" marks (each chat opened, each answer that ends while it is shown) and Markdown downloads. */

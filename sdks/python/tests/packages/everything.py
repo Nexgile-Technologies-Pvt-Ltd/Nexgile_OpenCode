@@ -522,7 +522,9 @@ def everything(w: Steps) -> Mapping[str, Value]:
             form.number("number", help="Write one.", required=False, min=0, max="9.5"),
             form.date("day", help="Take one.", required=False, min="2027-01-01", max=date(2027, 12, 31)),
             form.text("words", help="Write some.", required=False, max_length=100),
-            form.file("file", help="Take one.", required=False, max_bytes=1_000_000, types=["application/pdf", "image/*"], reading="everything"),
+            form.file(
+                "file", help="Take one.", required=False, max_bytes=1_000_000, types=["application/pdf", "image/*"], reading="everything"
+            ),
         ],
         deadline="1h",
         stand_in=HEAD,

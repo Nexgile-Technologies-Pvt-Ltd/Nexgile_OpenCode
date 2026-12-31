@@ -371,7 +371,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `pullRequests.list` (GET /api/v1/orgs/:orgId/pull-requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.look` (POST /api/v1/orgs/:orgId/pull-requests/look) | person | 12 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.picture` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/picture) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
-| `pullRequests.readFiles` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/read-files) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.readFiles` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/read-files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.search` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/search) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `push.arrived` (POST /api/v1/push/arrived) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
@@ -508,6 +508,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sourceSignIns.callback` (GET /api/v1/oauth/source-callback) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `sourceSignIns.listSources` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `specs.activity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/activity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.attachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.attachmentPage` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
@@ -538,6 +539,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.shares` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.steps` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-1 |
 | `specs.agentChats.stopHelper` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
+| `specs.agentChats.takeBack` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.takeBack` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.unshare` (DELETE /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.update` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |

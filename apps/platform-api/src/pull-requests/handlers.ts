@@ -34,7 +34,7 @@ const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 /** Each may ask the Git host for a whole difference. */
 const CHANGES: RateLimitRule = { key: 'user', limit: 180, windowSeconds: 60 }
 const LOOKS: RateLimitRule = { key: 'user', limit: 12, windowSeconds: 60 }
-const WRITES: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
+const WRITES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each asks a model. */
 const EXPLAINS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 
