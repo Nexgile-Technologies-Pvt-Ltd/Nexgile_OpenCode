@@ -66683,7 +66683,7 @@
   "web.searches.gone.about": "Its repository is not connected any more, or you may not open it.",
   "web.searches.gone.all": "Show the other searches",
   "web.searches.gone.title": "This search is not here",
-  "web.searches.history.about": "{{kind}}, {{scope}}",
+  "web.searches.history.about": "{{kind}}: {{scope}}",
   "web.searches.history.all": "Of all repositories",
   "web.searches.history.holds_one": "{{number}} holds",
   "web.searches.history.holds_other": "{{number}} hold",

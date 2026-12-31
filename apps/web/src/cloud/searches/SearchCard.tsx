@@ -45,7 +45,7 @@ function Cost({ search }: { search: CodeSearch }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <p className="text-label-sm tabular-nums" data-cost={costUsd}>{t(expected === null ? 'web.searches.cost.soFar' : 'web.searches.cost.ofAbout', values)}</p>
-      <progress aria-label={t('web.searches.cost.label')} className="h-1.5 w-full accent-[var(--accent)]" max={expected ?? limitUsd} value={Math.min(costUsd, expected ?? limitUsd)} />
+      <progress aria-label={t('web.searches.cost.label')} className="h-1.5 w-full appearance-none overflow-hidden rounded-full border-0 bg-border [&::-moz-progress-bar]:bg-accent-solid [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-accent-solid forced-colors:appearance-auto" max={expected ?? limitUsd} value={Math.min(costUsd, expected ?? limitUsd)} />
     </div>
   )
 }

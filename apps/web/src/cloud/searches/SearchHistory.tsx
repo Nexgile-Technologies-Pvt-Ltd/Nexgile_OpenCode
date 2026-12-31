@@ -57,7 +57,7 @@ export function SearchHistory({ client, orgId, repositoryId, shownId, news, href
       {error !== null && <div className="px-4 pb-4"><NotRead error={error} reading={rows.reading} onRetry={again} /></div>}
       {items === null && error === null && <div className="px-4 pb-4"><LoadingRows label={t('web.searches.history.reading')} /></div>}
       {items?.length === 0 && !rows.isOther && <p className="border-t border-border px-4 py-5 text-label text-secondary" data-no-history="">{t(isOfAll ? 'web.searches.history.noneAtAll' : 'web.searches.history.none')}</p>}
-      {items && items.length > 0 && <ul role="list" aria-busy={rows.isOther || undefined} className={`flex flex-col ${rows.isOther ? 'opacity-60' : ''}`}>{items.map((row) => <Entry key={row.id} row={row} href={hrefOf(row)} isShown={row.id === shownId} withRepository={isOfAll} />)}</ul>}
+      {items && items.length > 0 && <ul role="list" aria-busy={rows.isOther || undefined} className={`flex flex-col ${rows.isMore ? '' : '[&>li:last-child]:rounded-b-[0.6875rem] [&>li:last-child_a]:after:rounded-b-[0.6875rem]'} ${rows.isOther ? 'opacity-60' : ''}`}>{items.map((row) => <Entry key={row.id} row={row} href={hrefOf(row)} isShown={row.id === shownId} withRepository={isOfAll} />)}</ul>}
       {rows.isMore && !rows.isOther && (
         <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
           <SecondaryButton onClick={rows.more} disabled={rows.reading} data-more="">{t('web.searches.history.more')}</SecondaryButton>
