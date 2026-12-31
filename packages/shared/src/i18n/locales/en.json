@@ -69011,7 +69011,7 @@
   "web.wiki.settings.model": "AI model",
   "web.wiki.settings.modelHint": "A cheaper model costs less for each page.",
   "web.wiki.settings.modelOfOrg": "The one of the organisation",
-  "web.wiki.settings.modelOfOrg_personalSpace": "The one that I chose for everything",
+  "web.wiki.settings.modelOfOrg_personalSpace": "The one that you chose for everything",
   "web.wiki.settings.money": "At most in a month",
   "web.wiki.settings.moneyHint": "US dollars. When they are used, the pages wait for the next month.",
   "web.wiki.settings.moneyWrong": "Write an amount from {{min}} to {{max}}.",
