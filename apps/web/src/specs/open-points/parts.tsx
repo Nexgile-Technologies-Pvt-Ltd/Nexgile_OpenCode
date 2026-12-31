@@ -9,12 +9,12 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { documentPath } from '../agent/chat/answer-changes'
-import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { openPointPath, specPath } from '../paths'
-import { roleThatCounts } from '../permissions'
+import { roleThatCounts, WORK_ITEM_EDITORS } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
 import { workItemHref } from '../sources/work-item-href'
@@ -198,12 +198,16 @@ export function useMembers(org: CurrentOrg, projectId: string, client: SpecsClie
   return useProjectMembers(client, org.orgId, projectId)
 }
 
-/** Who has a point settled. A person who may not assign others can take it or leave it. Beside the name of a Viewer stands that role: they are asked, and cannot settle it. */
+/** Who has a point settled. A person who may not assign others can take it or leave it. Beside the name of who is asked but cannot settle it, a Commenter or a Viewer, stands their role. */
 export function OwnerOptions({ members, me, value, valueName, others, nobody = true }: { members: Members; me: string; value: string; valueName?: string | null; others: boolean; nobody?: boolean }) {
   const { t } = useTranslation()
   const unnamed = t('specs.members.unnamed')
   const rest = others ? members.filter((m) => m.userId !== me && !m.accountDeleted) : []
-  const nameOf = (m: Members[number]) => (m.role && roleThatCounts({ role: m.role, countsAs: m.countsAs }) === 'viewer' ? t('specs.openPoints.owner.withRole', { name: m.displayName ?? unnamed, role: t('specs.members.role.viewer') }) : m.displayName ?? unnamed)
+  const nameOf = (m: Members[number]) => {
+    const name = m.displayName ?? unnamed
+    const role = m.role && roleThatCounts({ role: m.role, countsAs: m.countsAs })
+    return role && !WORK_ITEM_EDITORS.includes(role) ? t('specs.openPoints.owner.withRole', { name, role: t(ROLE_KEYS[role]) }) : name
+  }
   return (
     <>
       {nobody && <option value="">{t('specs.openPoints.owner.nobody')}</option>}

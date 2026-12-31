@@ -97,7 +97,7 @@ function decorationsOf(marks: readonly CheckMark[], mapping: Mapping, doc: Prose
   for (const { from, to, checks } of ranges.values()) {
     checks.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
     const severity = checks[0]!.severity
-    const text = checks.map((c) => c.text).join('\n')
+    const text = saidOnce(checks).map((c) => c.text).join('\n')
     decos.push(
       Decoration.inline(
         from,
@@ -267,6 +267,25 @@ export interface CheckAt {
   severity: SpecCheckSeverity
   code: string
   text: string
+}
+
+/** The vague words of a criterion in one line, as `EARS005` says them, and one of them, as the analysis says it. */
+const VAGUE_WORDS = /Vague terms?: (.+?)\.(?= Say what)/
+const VAGUE_WORD = /uses the vague term "([^"]+)"/
+
+/**
+ * What a person reads of the findings on one text: two of the checks look for vague words, and "quickly" was said twice under the line. One
+ * line has all of them, in the form that is written, and what to do. The list of the checks keeps both, each with its code.
+ */
+export function saidOnce(checks: readonly CheckAt[]): CheckAt[] {
+  const line = checks.find((c) => c.code === 'EARS005' && VAGUE_WORDS.test(c.text))
+  if (!line) return [...checks]
+  const written = checks.filter((c) => c.code === 'ANALYZE_AMBIGUITY').flatMap((c) => VAGUE_WORD.exec(c.text)?.[1]?.toLowerCase() ?? [])
+  const listed = VAGUE_WORDS.exec(line.text)![1]!.split(', ').map((word) => word.replace(/\.$/, ''))
+  // the list has the form of its own ("appropriate"), the analysis the one that is written ("appropriately")
+  const words = [...new Set([...written, ...listed.filter((word) => !written.some((one) => one.startsWith(word)))])]
+  const text = line.text.replace(VAGUE_WORDS, () => `Vague ${words.length === 1 ? 'term' : 'terms'}: ${words.join(', ')}.`)
+  return checks.filter((c) => c.code !== 'ANALYZE_AMBIGUITY' || !VAGUE_WORD.test(c.text)).map((c) => (c === line ? { ...c, text } : c))
 }
 
 /** The findings underlined at `pos` (the caret), most severe first. */
