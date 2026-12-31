@@ -307,7 +307,7 @@ result, the lines of code with an address that opens them, and the designs. A bo
 
 **Somebody with a role on a part of the project** ([areas](areas.md)) cannot open the designs. They get their features, and in `part` the map as far as they may know it: the parts that their features live on by
 name, and a box without a word for each other part, so that they see where theirs stand in the whole. What goes over an arrow is said only between two parts of theirs. Such a box has a number for an id; lines of
-code, designs, the way of a request and who said where a feature lives are not answered.
+code, designs, the way of a request and who said where a feature lives are not answered. That a feature is built is.
 
 ### What is written on the map
 
@@ -764,7 +764,7 @@ several parts use, the designs of the features, the decisions, and what must not
   - **Say where it lives**, for whoever may edit the page: carry the mark with the mouse to another part, or from the line under the picture that has the features that are not on the map yet; or tick
     the parts in a list, which is also the way with the keys and with a finger (a finger moves the map). A note says what changed, with **Undo**.
   - The list has the features under each row, the text a section "What lives where", and the picture that is saved or printed the same marks.
-  - When the features cannot be read, the parts are there with a note and Try again.
+  - When the features cannot be read, the parts are there with a note and Retry; when they take longer than a moment, the parts are drawn before them.
 - **On a phone** the bar has the name of the page and one menu, with Map, List and Text, what can be taken away, and **Update from the code**.
 - **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
   all of them. In the list the items stand under their row.

@@ -73,7 +73,7 @@ import { MapList } from './MapList'
 import { MapPicture, type PictureFeatures } from './MapPicture'
 import { documentHref, MapTree } from './MapTree'
 import { SYSTEM, useMapLevel } from './useDesignMap'
-import { useMapAbout, useMapFeatures } from './useMapFeatures'
+import { useIsLate, useMapAbout, useMapFeatures } from './useMapFeatures'
 import './map.css'
 
 /** On less than this the picture would be too small to read. */
@@ -131,8 +131,10 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const { index } = features
   const hasFeatures = index !== null && index.items.length > 0
   const about: MapShow = place.show === 'features' ? (index && !hasFeatures ? 'state' : 'features') : system.map && !system.map.shows.includes(place.show) ? 'state' : place.show
-  // while they are on their way nothing is drawn that would move when they are there
-  const isWaiting = inDepth === 'wait' || (about === 'features' && index === null && features.problem === null)
+  // while they are on their way nothing is drawn that would move when they are there, unless they take long
+  const waitsForThem = isFull && about === 'features' && index === null && features.problem === null
+  const isLate = useIsLate(waitsForThem && system.map !== null)
+  const isWaiting = inDepth === 'wait' || (waitsForThem && !isLate)
   const look = about === 'features' && place.feature !== null && index?.byId.has(place.feature) ? place.feature : null
   const shown = useMemo(() => (system.map && !isWaiting ? shownMap(system.map, part.map, place, about, isFull, index && { index, look }) : null), [system.map, part.map, place, about, isFull, index, look, isWaiting])
   const measure = useMeasure()
@@ -344,10 +346,10 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   )
   const level = open && part.map ? part.map : system.map
   const onShow = (show: MapShow) => go({ show, feature: null, on: null }, { isStep: false })
-  const shows: readonly MapShow[] = [...(hasFeatures || features.problem ? ['features' as const] : []), ...(system.map?.shows ?? [])]
+  const shows: readonly MapShow[] = [...(hasFeatures || features.problem || isLate ? ['features' as const] : []), ...(system.map?.shows ?? [])]
   // on a phone the list begins at the top of the page
   const isListOnPhone = isSmall && view === 'list'
-  const legend = system.map && shown && <MapLegend map={shown} shows={shows} onShow={onShow} isBare={isListOnPhone} release={system.map.release} waits={!system.isOther ? null : system.problem ? 'failed' : 'reading'} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
+  const legend = system.map && shown && <MapLegend map={shown} shows={shows} onShow={onShow} isBare={isListOnPhone} release={system.map.release} waits={system.isOther ? (system.problem ? 'failed' : 'reading') : isLate ? 'reading' : null} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
   const first = level && <MapFirstLine orgId={org.orgId} at={at} project={project} client={client} level={level} />
   const card = system.map && index && (lookedAt
     ? <FeatureCard system={system.map} feature={lookedAt} index={index} at={at} read={cardAbout} locale={locale} focus={cardFocus} onClose={closeCard} onPlace={mayPlace ? () => setPlacing(lookedAt.id) : null} />

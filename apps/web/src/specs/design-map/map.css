@@ -128,6 +128,7 @@
   }
   /* Somebody looks at one feature: the parts that it does not touch step back */
   & [data-strong=false] { opacity: .28; }
+  & .map-feature[data-strong=false] { opacity: .5; &:is(:hover, :focus-visible) { opacity: 1; } }
   & .map-box[data-strong=true] .map-outline { stroke: var(--accent-solid); stroke-width: 2.5; }
   & .map-arrow[data-strong=true] {
     & > .map-arrow-line { stroke: var(--accent-solid); stroke-width: 2; }

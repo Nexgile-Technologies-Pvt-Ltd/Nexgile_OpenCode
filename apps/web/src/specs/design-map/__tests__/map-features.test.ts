@@ -99,6 +99,11 @@ describe('looking at one feature', () => {
     const as = shownAs(shownOf({}, null, index, map))
     expect(as.get('name:part39')).toBe('group:service')
   })
+  test('a box that is to stand by itself is not joined either', () => {
+    const map = many(40)
+    const alone = (keep?: ReadonlySet<string>) => inOrder(shownMap(map, null, { part: null, groups: [] }, 'features', false, { index: indexOfFeatures([]), look: null, ...(keep && { keep }) })).some((i) => i.id === 'name:part39')
+    expect([alone(), alone(new Set(['name:part39']))]).toEqual([false, true])
+  })
 })
 
 describe('the chips on a box', () => {
@@ -133,6 +138,7 @@ describe('the chips on a box', () => {
   })
   test('there are none while the map says something else', () => {
     const shown = shownMap(SHOP, null, { part: null, groups: [] }, 'state', false, { index: PLACES, look: null })
+    expect(shown.items.flatMap((i) => i.features)).toEqual([])
     expect(sceneOfMap(shown, (item) => boxWords(t, item, shown.about), estimate).boxes.flatMap((b) => b.chips)).toEqual([])
   })
   test('500 features on 40 parts are laid out in a moment', () => {
