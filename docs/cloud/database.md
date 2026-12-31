@@ -2404,6 +2404,8 @@ The base tables:
   `page_take_pages`: its pages in their order, what each became, why one was left out or could not be taken back, and what it takes to take it back; a partial
   unique index gives each page of an answer to one press. `page_sends`: a page of an answer that waits for somebody else to read it, one person at a time. All go
   with the project; what a page was goes with its chat and its document (`forgetTakenPages`). Expand only: new tables.
+- `0668_past_work_again_days.sql` (PAS-3, [the work that is already done](../specs/work-items.md#correct-it-and-take-it-over)) lets the trigger of `0598` take the days of the past from an item
+  together with its mark, when somebody works on it again: they said when it was built, and work of today would be overdue by them. A day that a person set stays. Expand only: a function is replaced.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

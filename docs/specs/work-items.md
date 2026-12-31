@@ -509,7 +509,8 @@ them meanwhile, you are told who it was about, and nothing is overwritten. What 
   A tracker pairs none of them with a ticket.
 - **They never count as work of today.** No number, chart, limit or report has them: they are on the board and in the lists when somebody opens them, at their
   feature and what hangs together with it, in the search, and in **Features by year**. A project has room for as many items and phases from the past as for planned ones.
-- **Work on it again** and it is work of today: an item that is opened again loses the mark, and counts from that day.
+- **Work on it again** and it is work of today: an item that is opened again loses the mark, and counts from that day. The days of the past go with the
+  mark, so that nothing is overdue that nobody planned; a day that somebody set on the item stays.
 - **Agents know them.** Asked whether something was tried before, an agent finds the item with its day and its pull request; the brief of new work on the
   same feature names what was done there before, what comes nearest first.
 

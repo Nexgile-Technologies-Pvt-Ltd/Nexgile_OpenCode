@@ -464,8 +464,21 @@ describe('taken over', () => {
     await takenOver(s)
     const { key } = titled(await items(s), 'Prices').workItem!
     const item = await workItem(key)
+    expect(item).toMatchObject({ startDate: '2023-03-01', dueDate: '2023-03-01' })
     ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${key}`, { version: item.version, status: 'in_progress' }))
     expect((await workItem(key)).fromPast).toBeUndefined()
+    // its days said when it was built: as days of a plan it would be overdue from this moment (PAS-3)
+    expect(await workItem(key)).toMatchObject({ startDate: null, dueDate: null })
+    // a day that somebody set stays, set before it is opened again or together with it
+    const keep = await workItem(titled(await items(s), 'Keep').workItem!.key)
+    const planned = ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${keep.key}`, { version: keep.version, dueDate: '2031-05-01' })) as Json
+    ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${keep.key}`, { version: planned.version, status: 'ready' }))
+    expect(await workItem(keep.key)).toMatchObject({ startDate: null, dueDate: '2031-05-01' })
+    const search = await workItem(titled(await items(s), 'Search').workItem!.key)
+    ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${search.key}`, { version: search.version, status: 'in_progress', startDate: '2031-04-01', dueDate: '2031-04-20' }))
+    expect(await workItem(search.key)).toMatchObject({ startDate: '2031-04-01', dueDate: '2031-04-20' })
+    // the page of the past still says when it was
+    expect(titled(await items(s), 'Prices')).toMatchObject({ from: expect.stringContaining('2023-03-01') })
     const done = await workItem(key)
     ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${key}`, { version: done.version, status: 'done' }))
     expect((await workItem(key)).fromPast).toBeUndefined()

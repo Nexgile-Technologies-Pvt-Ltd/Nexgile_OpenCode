@@ -1307,7 +1307,7 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **What is new** (`follow.ts`, job `specs.rule_reasons.follow`, every 15 minutes, system task `rule_reasons.follow`): at most once an hour for a project.
 - **Events** `specs.rule_reasons.changed`: counts and codes. Switch `specs.full_depth`. Tests: `rule-reasons/__tests__/`, `packages/spec-model/src/__tests__/rule-reasons*.test.ts`.
 
-**The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`).**
+**The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`, `0668_past_work_again_days.sql`).**
 What people read about it: [docs/specs/work-items.md](../../docs/specs/work-items.md#the-work-that-is-already-done). All paths are under
 `/spec-projects/:projectId/past-work`.
 

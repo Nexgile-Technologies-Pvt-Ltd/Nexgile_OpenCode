@@ -235,8 +235,8 @@ const SHOWS: Record<string, string> = {
   'specs.workItems.list': 'the list of all items, after those of today; the board asks for it only when somebody opens the past',
   'specs.phases.list': 'the phases of the past, each marked; a list to choose from leaves them out',
 }
-/** What differs from call to call: the record of what was done. */
-const RECORDS = new Set(['audit.list', 'specs.activity.list'])
+/** What differs from call to call: the record of what was done, and how much of it is not sealed yet. */
+const RECORDS = new Set(['audit.list', 'audit.seal', 'specs.activity.list'])
 const without = (d: Map<string, string[]>) => Object.fromEntries([...d].filter(([name]) => !RECORDS.has(name)))
 const ok = <T>(res: { status: number; body: T }): T => {
   expect([res.status, res.status < 300 ? null : res.body]).toEqual([res.status < 300 ? res.status : 200, null])
