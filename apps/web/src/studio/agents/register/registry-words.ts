@@ -1,7 +1,7 @@
 /** The words for how an agent is, who answers for it, and what the service refused (LIB-1). Without React. */
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { StudioRegistryConflict, type StudioAgentDoes, type StudioAgentSign, type StudioAgentState, type StudioOwner, type StudioRegistryItem, type StudioRegistrySort } from '@nexgile/platform-client'
+import { StudioRegistryConflict, type StudioAgentDoes, type StudioAgentSign, type StudioAgentState, type StudioOwner, type StudioRegistryItem, type STUDIO_REGISTRY_SORTS } from '@nexgile/platform-client'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, formatRelative, numberFormat } from '../../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf } from '../../../shell/errors'
 import { studioProblem, type StudioProblem } from '../../studio-errors'
@@ -23,8 +23,8 @@ export const STATE_WORDS: Readonly<Record<StudioAgentState, { label: string; dot
   not_asked: { label: 'studio.registry.state.not_asked', dot: 'border-[1.5px] border-current' },
 }
 
-export const SORT_WORDS: Readonly<Record<StudioRegistrySort, string>> = {
-  name: 'studio.registry.sort.name', used: 'studio.registry.sort.used', runs: 'studio.registry.sort.runs', failed: 'studio.registry.sort.failed', cost: 'studio.registry.sort.cost', owner: 'studio.registry.sort.owner',
+export const SORT_WORDS: Readonly<Record<(typeof STUDIO_REGISTRY_SORTS)[number], string>> = {
+  name: 'studio.registry.sort.name', used: 'studio.registry.sort.used', runs: 'studio.registry.sort.runs', failed: 'studio.registry.sort.failed', cost: 'studio.registry.sort.cost', owner: 'studio.registry.sort.owner', made: 'studio.registry.sort.made', changed: 'studio.registry.sort.changed', version: 'studio.registry.sort.version',
 }
 
 export const nameOfItem = (item: StudioRegistryItem): string => written(item.kind === 'own' ? item.agent.title ?? item.agent.id : item.outside.name)
