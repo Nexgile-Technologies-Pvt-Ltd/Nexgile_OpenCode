@@ -126,7 +126,8 @@ last thirty changes can be taken back, one after another, whoever made them.
 and they never touch what somebody changed meanwhile or what is approved. One person at a time asks, and nobody approves while the agent works.
 
 **What it will be** follows each change: pages, requirements, criteria, time and cost as ranges, from the files of each feature or from the
-number of requirements that the agent expects of it.
+number of requirements that the agent expects of it. Of the design it counts one page for each feature, and [the pages of the
+system](#the-pages-of-the-design) that this run will write: a second run leaves out those whose code did not change (`designPages` of the tree).
 
 **One press approves it.** The features are approved, the run gets its areas from them and works on them, as the person who pressed. Who
 presses names the version of the tree that they see, so nobody approves a tree that somebody else changed since. The same press a second

@@ -324,6 +324,8 @@ export const RecoveryTree = z.strictObject({
   closed: Count,
   leftOut: z.array(RecoveryTreeLeftOut).max(L.leftOut),
   shared: z.array(RecoveryTreeShared).max(L.shared),
+  /** DGN-2: so many pages of the design of the system are still to be written, the overview among them. Absent: the run draws no map, so nobody knows. */
+  designPages: Count.optional(),
   /** WHL-7: the product has no code: the tree was made of what people wrote for it. With it, the questions that change the tree, and what nobody wrote. */
   isNew: z.literal(true).optional(),
   /** So many pages of the product itself are to be written before its features: those that nobody wrote yet. */

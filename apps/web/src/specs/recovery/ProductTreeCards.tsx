@@ -115,7 +115,7 @@ export function useWillWords() {
 }
 
 export interface WhatItWillBeProps {
-  tree: Pick<RecoveryTree, 'rates' | 'spentUsd' | 'isNew'>
+  tree: Pick<RecoveryTree, 'rates' | 'spentUsd' | 'isNew' | 'designPages'>
   plan: TreePlan
   /** Something several features share gets a page of design, and the map comes, only with the whole. */
   isWhole: boolean
@@ -149,7 +149,7 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
     // the map is drawn from code
-    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
+    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && tree.designPages !== 0 && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]

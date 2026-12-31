@@ -179,6 +179,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     read: beside.read,
     leftOut: beside.leftOut,
     shared: beside.shared,
+    ...(run.mapState !== null && !run.isNew ? { designPages: run.hasPages ? 0 : run.pagesToWrite } : {}),
     ...(run.isNew ? { isNew: true as const, productPages: await productPagesLeft(tx, run), questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
     ...(orders.length > 0 ? { orders } : {}),
     ...(toCompare > 0 ? { toCompare } : {}),

@@ -277,6 +277,8 @@ describe('a long run writes the design of the system (DGN-2)', () => {
       await x.w.t.admin`update recovery_readings set state = 'done', answer = '{}', started_at = ${now}, ended_at = ${now} where run_id = ${id}`
       await x.w.t.admin`update recovery_runs set state = 'planned', planned_at = ${now}, read_at = ${now}, budget_usd = 100 where id = ${id}`
       const toCome = (await runOf(p, id)).pages?.waiting ?? 0
+      // whoever approves the tree is told the same number, with what it will cost
+      expect((await x.ok(P.editor, 'GET', `${at(p)}/${id}/tree`)).designPages).toBe(toCome)
       agent.turns = []
       await x.ok(P.editor, 'POST', `${at(p)}/${id}/tree/approval`, { version: 1 })
       return { id, toCome }
