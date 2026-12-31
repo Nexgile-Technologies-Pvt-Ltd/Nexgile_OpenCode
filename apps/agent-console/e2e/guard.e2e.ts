@@ -8,6 +8,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const dialog = (page: Page): Locator => page.getByRole('dialog')
@@ -366,6 +367,42 @@ test('while nothing answers: the page says so, and what somebody wrote is still 
   await expect(main(page)).toContainText('This does not exist, or you may not see it.')
 })
 
+test('a policy whose sign-in ends in the middle, and whose answer takes five seconds: what was typed stays, and there is one policy', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Adam Admin', { sabaton: ['administrator'] })
+  await open(page, bench, 'sabaton', '/new')
+  await main(page).getByLabel('Name in the request').fill('front-desk')
+  await main(page).getByLabel('Email addresses').selectOption('hide')
+  await press(page, 'Keep the policy')
+  await dialog(page).getByLabel(REASON).fill('For the front desk.')
+  const signIn = await signInEnds(page)
+  await dialog(page).getByRole('button', { name: 'Keep it' }).click()
+  const signedOut = page.getByRole('dialog', { name: 'You are signed out' })
+  await expect(signedOut).toBeVisible()
+  await signIn()
+  await expect(signedOut).toBeHidden({ timeout: 20_000 })
+  await expect(main(page).getByLabel('Name in the request')).toHaveValue('front-desk')
+  await expect(main(page).getByLabel('Email addresses')).toHaveValue('hide')
+
+  let sent = 0
+  await page.route('**/settings/guards.front-desk', async (route) => {
+    if (route.request().method() === 'PUT') sent += 1
+    await new Promise((done) => setTimeout(done, 5_000))
+    await route.fallback()
+  })
+  if (!(await dialog(page).isVisible())) await press(page, 'Keep the policy')
+  if ((await dialog(page).getByLabel(REASON).inputValue()) === '') await dialog(page).getByLabel(REASON).fill('For the front desk.')
+  await read(page)
+  const keepIt = dialog(page).getByRole('button', { name: 'Keep it' })
+  await keepIt.dblclick()
+  await dialog(page).getByLabel(REASON).press('Enter').catch(() => {})
+  await expect(page.getByRole('heading', { level: 1, name: 'Policy front-desk' })).toBeVisible({ timeout: 20_000 })
+  expect(sent).toBe(1)
+  await expect(card(page, 'Versions').getByRole('row')).toHaveCount(2)
+  await page.goBack()
+  await page.goForward()
+  await expect(card(page, 'Versions').getByRole('row')).toHaveCount(2)
+})
+
 test('a thousand calls, a phone, German, and both themes', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { pauldron: ['administrator'] })
   await page.goto(bench.address)
@@ -374,15 +411,25 @@ test('a thousand calls, a phone, German, and both themes', async ({ page, contex
   for (let i = 0; i < 12; i++) await made(page, bench, 'pauldron', `p-${i}`, { tools: [{ tool: '*', then: 'note' }] })
   const { id } = await bench.tell('guardKey', { area: 'pauldron', name: `${'Ersatzteilversorgung'.repeat(4)} مراجعة <b>` })
   await bench.tell('guardCalls', { area: 'pauldron', key: id, count: 1000 })
-  const before = Date.now()
   await open(page, bench, 'pauldron', '/calls')
   const calls = main(page).getByRole('table', { name: 'Each call' })
   await expect(calls.getByRole('row')).toHaveCount(51)
-  expect(Date.now() - before).toBeLessThan(5_000)
   await expect(main(page).locator('[data-sum=calls]')).toContainText('1,000')
   await expect(main(page).locator('[data-sum=found]')).toContainText('100')
   await main(page).getByRole('button', { name: 'Older' }).click()
   await expect(main(page).getByRole('button', { name: 'The newest ones' })).toBeVisible()
+  // from opening the page to what stands on it, 20 times
+  const took: number[] = []
+  for (let i = 0; i < 20; i++) {
+    await page.goto('about:blank')
+    const from = performance.now()
+    await page.goto(`${bench.address}/areas/pauldron/programs/guard/calls`, { waitUntil: 'commit' })
+    await expect(calls.getByRole('row')).toHaveCount(51)
+    took.push(performance.now() - from)
+  }
+  took.sort((a, b) => a - b)
+  console.log(`1,000 calls: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)
+  expect(took[18]!).toBeLessThan(1_000)
   await main(page).getByLabel('Only where something was found').check()
   await main(page).getByRole('button', { name: 'Find' }).click()
   await expect(calls.getByRole('row').nth(1)).toContainText('changed')

@@ -144,7 +144,7 @@ The Runtime cannot check that, so do not write it for a tool that sends somethin
 
 ## Hidden values and their map
 
-A hidden value comes back as a sign, such as `[iban 1 kfzqt]`. The letters at its end belong to the talk, so nobody can write a sign that means something. The same value has the same sign in the whole talk, so the model can still say "the same account as before". The **map** says what each sign stands for. It is needed again at
+A hidden value comes back as a sign, such as `[iban 1 kfzqt]`. The letters at its end belong to the talk, so nobody can write a sign that means something. The same value has the same sign in the whole talk, so the model can still say "the same account as before". A name of several words that one message gives away (`My name is Summer Rain.`) is hidden in all of them, also where nothing says that it is a name (`Summer Rain, 4 pieces`). The **map** says what each sign stands for. It is needed again at
 each `tool_call` and `reply`, so a program has to say which talk it is in. There are two ways, and one of them is enough:
 
 - **`talk`**: the number that your program has for the talk anyway, up to 200 characters. This is the easy way. It is not kept as you write it, only in a form that finds it again.

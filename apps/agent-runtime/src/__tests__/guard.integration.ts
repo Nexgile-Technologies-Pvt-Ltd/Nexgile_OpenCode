@@ -344,6 +344,19 @@ describe('who may do what', () => {
     expect((await api({ id: '', headers: { authorization: `Bearer nxr_${made.body.key.slice(4)}` } }, 'GET', '/guard/policies')).status).toBe(401)
   })
 
+  test('a policy has a limit of its own for each key, and the other policies go on', async () => {
+    await put('seldom', { rules: { data: [{ kinds: ['card'], then: 'hide' }] }, perMinute: 2 })
+    const statuses: number[] = []
+    for (let i = 0; i < 6; i++) statuses.push((await api(chat, 'POST', '/guard', { kind: 'prompt', text: 'Hello', policies: ['seldom'] })).status)
+    // the minute can end in between
+    expect(statuses.filter((status) => status === 200).length).toBeLessThanOrEqual(4)
+    expect(statuses).toContain(429)
+    expect((await api(chat, 'POST', '/guard', { kind: 'prompt', text: 'Hello', policies: ['shop'] })).status).toBe(200)
+    // another key has its own two
+    const second = await addKey(program, 'finance', 'guard', { name: 'A second chat' })
+    expect((await api(second, 'POST', '/guard', { kind: 'prompt', text: 'Hello', policies: ['seldom'] })).status).toBe(200)
+  })
+
   test('without the part there is nothing at these addresses', async () => {
     await program.stop()
     const own = await t.start({}, t.settings((text) => text.replaceAll('features: [organization_rules, settings]', 'features: [settings]')))

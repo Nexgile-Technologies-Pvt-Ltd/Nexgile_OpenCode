@@ -62,9 +62,26 @@ describe('a prompt', () => {
     // and in a later call of the same talk, also in what a tool gives
     const later = await ask({ kind: 'tool_answer', tool: { name: 'log', answer: { lines: ['08:15 Zoltan Qworpek/ok', 'Zoltan Qworpeks'] } } }, { values: kept })
     expect(later.given!.tool!.answer).toMatchObject({ lines: [`08:15 ${sign}/ok`, expect.anything()] })
+    // alone, nobody would take these words for a name
+    expect((await ask({ kind: 'prompt', text: 'Summer Rain, 4 pieces' })).result).toBe('go_on')
+    const talk = values()
+    const both = await ask({ kind: 'prompt', messages: ['Summer Rain, 4 pieces', 'My name is Summer Rain.'].map((text) => ({ role: 'user' as const, text })) }, { values: talk })
+    expect(both.given!.messages!.map(({ text }) => text)).toEqual(['[person 1 kfzqt], 4 pieces', 'My name is [person 1 kfzqt].'])
+    expect(found(both)).toEqual([['value', 'name', 'hide', 'medium', 2, '/messages/1/text', '/messages/0/text']])
+    expect((await ask({ kind: 'tool_answer', tool: { name: 'log', answer: ['Summer Rain, 5 pieces'] } }, { values: talk })).given!.tool!.answer).toEqual(['[person 1 kfzqt], 5 pieces'])
+    // also where only one of the two looks at a prompt hides names
+    const input = policy('input', { rules: { data: [{ kinds: ['name'], places: ['input'], then: 'hide' }] } })
+    const once = await ask({ kind: 'prompt', policies: [input], messages: ['Summer Rain, 4 pieces', 'My name is Summer Rain.'].map((text) => ({ role: 'user' as const, text })) })
+    expect(once.given!.messages![0]!.text).toBe('[person 1 kfzqt], 4 pieces')
     // where names go on as they are, nobody looks for one
     const open = policy('open', { rules: { data: [{ kinds: ['iban'], places: ['input'], then: 'hide' }] } })
     expect((await ask({ kind: 'prompt', policies: [open], text: 'Zoltan Qworpek' }, { values: kept })).result).toBe('go_on')
+  })
+  test('a rule for what comes from outside holds for what a tool gave, and not for the user', async () => {
+    const outside = policy('outside', { rules: { data: [{ kinds: ['iban'], places: ['from_outside'], then: 'refuse' }] } })
+    const text = 'IBAN DE89 3704 0044 0532 0130 00'
+    const as = async (role: 'user' | 'tool') => (await ask({ kind: 'prompt', policies: [outside], messages: [{ role, text }] })).result
+    expect([await as('user'), await as('tool')]).toEqual(['go_on', 'blocked'])
   })
   test('what the program itself says to its model is no order from outside, and what a tool gave is', async () => {
     const orders = policy('orders', { rules: { orders_wait: true } })

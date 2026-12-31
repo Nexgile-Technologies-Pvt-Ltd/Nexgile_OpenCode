@@ -75,6 +75,9 @@ describe('an address', () => {
   test.each(['https://good.example\\@evil.example/', 'https://a@b@evil.example/', 'https://exa mple/', 'https://%zz/', 'https:\\\\evil.example'])('%p can be read in two ways or in none, so it is held', (text) => {
     expect(held({ note: text }, no).length).toBe(1)
   })
+  test('one that some programs read as an address of the forbidden server and others as one of another is held too', () => {
+    for (const note of ['https://good.example\\@evil.example/', 'https://good.example@a@evil.example/']) expect(held({ note }, { to: ['good.example'] }).length).toBe(1)
+  })
   test('a value that is named as an address: the name of a server alone counts, and what is none is held', () => {
     const only = { value: 'url', notTo: ['.good.example'] }
     for (const url of ['good.example', 'www.good.example/path', 'https://good.example:8443/', 'www.good.example:80', 'kim@good.example']) expect(held({ url }, only)).toEqual([])
