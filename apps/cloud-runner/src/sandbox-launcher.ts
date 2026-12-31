@@ -28,7 +28,7 @@ import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
-import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 
 /** Not below `/run/nexgile`, which is small and lets nothing be started. */
@@ -95,9 +95,11 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
 }
 
 /** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
-export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
+export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[] = trustedFiles(process.env)): Record<string, string> {
+  const hidden = runnerHiddenPaths(paths)
+  const certificates = trusted.filter(file => !hidden.some(path => file === path || file.startsWith(`${path}/`)))
   return {
-    [SANDBOX_EXTRA_HIDDEN_ENV]: runnerHiddenPaths(paths).join(':'),
+    [SANDBOX_EXTRA_HIDDEN_ENV]: hidden.join(':'),
     [SANDBOX_EXTRA_BINDS_ENV]: [paths.gitCredentialSocket, ...(paths.toolFolders ?? [])].filter(Boolean).join(':'),
     ...(paths.sessionGitDir && paths.gitCredentialSocket ? { [SESSION_GIT_ENV]: `${paths.sessionGitDir}:${paths.gitCredentialSocket}` } : {}),
     ...(paths.bashEnvFile ? { [SANDBOX_BASH_ENV_ENV]: paths.bashEnvFile } : {}),
@@ -105,6 +107,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
     ...(paths.systemsFolder ? { [SANDBOX_SYSTEMS_ENV]: paths.systemsFolder } : {}),
     ...(paths.dockerFolder ? { [SANDBOX_DOCKER_ENV]: paths.dockerFolder } : {}),
     ...(paths.systemFolder ? { [SANDBOX_SYSTEM_ENV]: paths.systemFolder } : {}),
+    ...(paths.systemFolder && certificates.length > 0 ? { [SANDBOX_TRUSTED_ENV]: certificates.join(':') } : {}),
   }
 }
 

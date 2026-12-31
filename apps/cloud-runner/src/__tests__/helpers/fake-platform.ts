@@ -452,6 +452,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       workspace: workspaceInfo(),
       platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
       settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: opts.idleStopMinutes ?? 30 },
+      ...(heartbeatExtra.containers ? { containers: heartbeatExtra.containers } : {}),
     }, noStore)
   })
   defaults.set('POST /internal/v1/runner/refresh', withSession(() => Response.json(newSession(), noStore)))

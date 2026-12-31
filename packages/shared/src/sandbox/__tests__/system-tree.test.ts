@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSandboxPlan, detectSandboxBackend, SessionSandbox, type SandboxPlanInput, type SessionSandboxOptions } from '../index.ts'
 import { normalizeSandboxSettings } from '../settings.ts'
-import { SANDBOX_SYSTEM_ENV, systemTree, systemTreeArgs } from '../system-tree.ts'
+import { describeSystemTree, SANDBOX_SYSTEM_ENV, SANDBOX_TRUSTED_ENV, systemTree, systemTreeArgs, trustedFiles } from '../system-tree.ts'
 
 const TREE = { folder: '/data/system', opt: ['/opt/node'], live: ['/etc/hosts'], run: [{ path: '/run/docker.sock', target: '/tmp/.nexgile-docker/shared/docker.sock' }] }
 const input = (more: Partial<SandboxPlanInput> = {}): SandboxPlanInput => ({
@@ -35,6 +35,34 @@ describe('the mounts', () => {
     for (const bind of ['/data/system/usr /usr', '/data/system/opt /opt', '/opt/node /opt/node', '/usr /opt/nexgile/image/usr', '/etc/hosts /etc/hosts']) expect(binds).toContain(`--ro-bind ${bind}`)
     // The image's own folders in /opt come after what covers /opt
     expect(binds.indexOf('--ro-bind /opt/node /opt/node')).toBeGreaterThan(binds.indexOf('--ro-bind /data/system/opt /opt'))
+  })
+
+  it('have the certificates that a machine of the customer brings', () => {
+    const folder = mkdtempSync('/tmp/nx-system-')
+    const before = process.env[SANDBOX_TRUSTED_ENV]
+    const live = (files: string) => {
+      process.env[SANDBOX_TRUSTED_ENV] = files
+      return describeSystemTree(folder).live.filter(file => !['/etc/resolv.conf', '/etc/hosts', '/etc/hostname'].includes(file))
+    }
+    try {
+      // /etc/passwd stands for a file that is there on every machine
+      expect(live('/etc/passwd')).toEqual([])
+      mkdirSync(join(folder, 'etc'))
+      writeFileSync(join(folder, 'etc/passwd'), '')
+      expect(live('/etc/passwd:/etc/gone.pem')).toEqual(['/etc/passwd'])
+      expect(live('')).toEqual([])
+    } finally {
+      if (before === undefined) delete process.env[SANDBOX_TRUSTED_ENV]
+      else process.env[SANDBOX_TRUSTED_ENV] = before
+      rmSync(folder, { recursive: true })
+    }
+  })
+
+  it('take only certificates that were mounted into the container, in folders that a workspace has of its own', () => {
+    const env = { NODE_EXTRA_CA_CERTS: '/etc/ssl/a.pem', SSL_CERT_FILE: '/etc/ssl/a.pem', PIP_CERT: '/run/b.pem', CURL_CA_BUNDLE: '/data/c.pem', GIT_SSL_CAINFO: '/etc/d.pem:/etc/shadow', PATH: '/usr/bin' }
+    expect(trustedFiles(env, () => true)).toEqual(['/etc/ssl/a.pem', '/run/b.pem'])
+    expect(trustedFiles(env, file => file.startsWith('/run/'))).toEqual(['/run/b.pem'])
+    expect(trustedFiles({ SSL_CERT_FILE: '/etc/gone.pem' })).toEqual([])
   })
 
   it('are there once the runner says that they are ready', () => {

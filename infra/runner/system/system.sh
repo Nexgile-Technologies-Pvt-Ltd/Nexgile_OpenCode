@@ -180,11 +180,16 @@ copy() {
 mounts=()
 fake=()
 mounted() {
-  local folder entry lib
+  local folder entry lib name
   [ ${#mounts[@]} -gt 0 ] && return
   for folder in usr etc var opt; do mounts+=(--bind "$tree/$folder" "/$folder"); done
   # what the image has in /opt, each a mount of its own in the command's sandbox
   while read -r _ _ _ _ entry _; do case "$entry" in /opt/*/*) ;; /opt/*) mounts+=(--ro-bind "$entry" "$entry") ;; esac; done < /proc/self/mountinfo
+  # The certificates that a machine of the customer brings are a file mounted into the image's folders. The workspace's
+  # copy of it may be older, or made anew by "update-ca-certificates"
+  for name in NODE_EXTRA_CA_CERTS SSL_CERT_FILE CURL_CA_BUNDLE GIT_SSL_CAINFO REQUESTS_CA_BUNDLE PIP_CERT; do
+    [ -z "${!name:-}" ] || ! grep -qF " $image${!name} " /proc/self/mountinfo || export "$name=$image${!name}"
+  done
   lib=("$image"/usr/lib/*-linux-gnu/libfakeroot/libfakeroot-tcp.so)
   fake=("$image/usr/bin/fakeroot-tcp" -l "${lib[0]}" -f "$image/usr/bin/faked-tcp" --)
 }
@@ -240,6 +245,7 @@ apt() {
   case "$verb" in clean | autoclean | remove | purge | autoremove | autopurge) ;; *) reachable ;; esac
   copy
   alone
+  mounted
   [ -n "${SSL_CERT_FILE:-}" ] && options+=(-o "Acquire::https::CaInfo=$SSL_CERT_FILE")
   if [ ! -t 0 ]; then
     export DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-noninteractive}"
