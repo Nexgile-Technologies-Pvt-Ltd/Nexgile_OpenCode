@@ -189,6 +189,26 @@ export interface HostAnswerHandoff {
   run(text: string): void
 }
 
+/** Where a run of a scheduled task is: a thread of its project, or a chat. */
+export interface HostTaskRun {
+  projectSlug: string | null
+  threadId: string | null
+  sessionId: string | null
+}
+
+/**
+ * What starts a scheduled task from outside (AUT-1, docs/cloud/start-a-task.md): the platform's part of a task's page. The page gives
+ * each part its place and opens a run; what stands in the parts is the host's.
+ */
+export interface HostTaskStarts {
+  /** A React hook: whether the person has it here now. Without it the page is as it always was. */
+  useOn(): boolean
+  /** Below **When**: the address that starts the task. */
+  Address: ComponentType<{ taskId: string }>
+  /** Beside it: what came in, and what became of it. */
+  CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -243,6 +263,8 @@ export interface AppHost {
   PullRequestReview?: ComponentType<HostPullRequestReviewProps>
   /** A React hook: where the newest answer can go on, for this person now. Not set on desktop, which has no such place in its window. */
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
+  /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
+  taskStarts?: HostTaskStarts
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

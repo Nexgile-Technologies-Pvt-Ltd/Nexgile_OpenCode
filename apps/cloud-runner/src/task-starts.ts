@@ -23,7 +23,7 @@ export const TASK_STARTS_FEATURE = 'cloud.task_starts'
 export const TASK_START_EVENT = 'task_start.changed'
 
 const EVERY_MS = 5 * 60_000
-const AFTER_CHANGE_MS = 1_000
+const AFTER_CHANGE_MS = 200
 /** After an answer that did not come. */
 const AGAIN_MS = 30_000
 /** A platform that does not know the route yet. */

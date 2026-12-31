@@ -76,6 +76,7 @@ import { takeChatConnection } from './chat-launch'
 import { forgetTrustReturn, goBackAfterTrust, useTrustReturn } from './trust-return'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
+import { hostTaskStarts } from '../tasks/host-task-starts'
 
 /**
  * The start the page asked for was refused: the environment runs as many runners as it may (OPS-13), or a limit of the plan
@@ -384,6 +385,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, role: org.role }), [org.orgId, org.slug, org.role])
   // PRQ-1: what the automatic review found, on the cards of pull requests
   const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, role: org.role }), [org.orgId, org.role])
+  const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -489,6 +491,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               libraryOrganisation={libraryOrganisation}
               PullRequestReview={PullRequestReview}
               useAnswerHandoffs={useAnswerHandoffs}
+              taskStarts={taskStarts}
             />
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}

@@ -139,7 +139,7 @@ A message waits for up to a day, in the order in which it came, and starts by it
 | Reason | What to do |
 | --- | --- |
 | The workspace wakes up | Nothing: about a minute |
-| All workspaces of the plan are busy | Nothing: it is in [the line](workspaces-and-runners.md#the-line) |
+| As many workspaces run as the plan allows | Nothing: it is in [the line](workspaces-and-runners.md#the-line) |
 | The runner minutes are used up | An administrator raises the limit ([usage and quotas](usage-and-quotas.md)) |
 | A budget in money is used up, of the person in whose name the runs are or of the organisation | It goes on with the next day, week or month of the budget, or when an administrator raises it ([budgets in money](budgets.md)) |
 | Switched off by the organisation or the operator | Ask an administrator |
