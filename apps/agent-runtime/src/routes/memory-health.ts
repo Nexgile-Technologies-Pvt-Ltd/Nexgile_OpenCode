@@ -41,6 +41,8 @@ export const memoryHealthRoutes = [
       isLooking: z.boolean(),
       /** The model has not answered, and the look goes on then. Null: it does not rest. */
       restsUntil: Time.nullable(),
+      /** Somebody has stopped the area: nobody looks while that holds. */
+      isStopped: z.boolean(),
       nextAt: Time.nullable(),
       /** What the settings of the area say: an entry that no agent has ever read is old after so many days, and a model may cost so many US dollars in one night. Null: nobody looks in this area. */
       rules: z.object({ at: z.string(), days: z.number(), usd: z.number() }).nullable(),

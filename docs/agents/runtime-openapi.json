@@ -138070,6 +138070,9 @@
                         }
                       ]
                     },
+                    "isStopped": {
+                      "type": "boolean"
+                    },
                     "nextAt": {
                       "anyOf": [
                         {
@@ -138120,6 +138123,7 @@
                     "why",
                     "isLooking",
                     "restsUntil",
+                    "isStopped",
                     "nextAt",
                     "rules",
                     "timeZone"
@@ -139346,6 +139350,9 @@
                         }
                       ]
                     },
+                    "isStopped": {
+                      "type": "boolean"
+                    },
                     "timeZone": {
                       "type": "string"
                     }
@@ -139355,6 +139362,7 @@
                     "mostUsd",
                     "why",
                     "job",
+                    "isStopped",
                     "timeZone"
                   ],
                   "additionalProperties": false
@@ -139647,6 +139655,9 @@
                         }
                       ]
                     },
+                    "isStopped": {
+                      "type": "boolean"
+                    },
                     "timeZone": {
                       "type": "string"
                     }
@@ -139656,6 +139667,7 @@
                     "mostUsd",
                     "why",
                     "job",
+                    "isStopped",
                     "timeZone"
                   ],
                   "additionalProperties": false

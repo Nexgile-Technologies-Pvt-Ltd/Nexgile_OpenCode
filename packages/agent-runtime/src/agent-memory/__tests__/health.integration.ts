@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { addAccessKey, deactivatePerson, listMemoryFindings, listPairsToAsk, noteMemoryUse, putPerson, revokeAccessKey, type Store, addSignIn } from '../../store/index.ts'
 import { NoDraft } from '../../knowledge-bases/drafts.ts'
-import { nextLook } from '../index.ts'
+import { nextLook, NO_KIND_RULE } from '../index.ts'
+import { writeEntry } from '../memory.ts'
 import { type CustomerOfSet, FIRST_HALF } from './alike-set.ts'
 import { CUSTOMERS, DAY_MS, type HealthWorld, healthWorld, NIGHT, OLGA, OPERATOR, pairsIn, rightAnswer } from './health-world.ts'
 
@@ -50,8 +51,10 @@ describe('two that are alike', () => {
     expect(one.model.calls).toBe(0)
     expect(await found('same')).toEqual([])
     expect(sorted(await found('against'))).toEqual(sorted([['Does not want any calls about offers.', 'Wants to be called about offers.'], ['The payment term is 30 days.', 'The payment term is 45 days.']]))
-    const { undecided } = await one.repairs().now('finance', OPERATOR)
+    const { undecided, why } = await one.repairs().now('finance', OPERATOR)
     expect(undecided).toBeGreaterThan(50)
+    // nothing was used up: nobody wanted to spend anything
+    expect(why).toBeNull()
     // from the night on in which the settings allow money, they are decided without being compared again
     expect(await night()).toBe('done')
     expect(one.model.pairs).toBe(undecided)
@@ -70,10 +73,29 @@ describe('two that are alike', () => {
     expect(one.model.seen.slice(before).every(([a, b]) => `${a} ${b}`.includes('45 days'))).toBe(true)
     // the entry is put right: the pair is over at once, and not only in the next night
     const [entry] = await one.owner`select version from agent_memory_state where memory_id = ${id} and number = 1`
-    await one.inFinance((tx) => tx && import('../memory.ts').then(({ writeEntry }) => writeEntry(tx, id, { text: 'The payment term is 45 days, as in the contract.', by: { person: 'olga', reason: 'r' }, at: one.w.clock.now(), until: new Date(one.w.clock.at + DAY_MS * 400) }, { number: 1, version: (entry as { version: number }).version })))
+    await one.inFinance((tx) => writeEntry(tx, id, { text: 'The payment term is 45 days, as in the contract.', by: { person: 'olga', reason: 'r' }, at: one.w.clock.now(), until: new Date(one.w.clock.at + DAY_MS * 400) }, { number: 1, version: (entry as { version: number }).version }))
     expect(await found('against')).toEqual([])
     await night()
     expect((await one.owner`select count(*)::int as n from agent_memory_findings where version <> 2 and memory_id = ${id} and number = 1`)[0]).toEqual({ n: 0 })
+  })
+
+  test('an entry that somebody changes while it is compared is compared again, with what it says now', async () => {
+    const { id } = await one.fill({}, ['The payment term is 30 days.', 'Wants mails.'])
+    await one.fill({ package: '', agent: '', field: '@customer' }, ['The payment term is 45 days.'])
+    const { store } = one.w.t
+    let isChanged = false
+    // between what the look has read and what it writes down
+    const inArea: Store['inArea'] = async (area, work, name) => {
+      if (name === 'memory.look_step' && !isChanged && (await state()).step === 'compare' && (await state()).compared_by !== null) {
+        isChanged = true
+        await one.inFinance((tx) => writeEntry(tx, id, { text: 'The payment term is 60 days.', by: { person: 'olga', reason: 'r' }, at: one.w.clock.now(), until: new Date(one.w.clock.at + 400 * DAY_MS) }, { number: 1, version: 1 }))
+      }
+      return store.inArea(area, work, name)
+    }
+    expect(await night(one.health({ store: Object.create(store, { inArea: { value: inArea } }) as Store }))).toBe('done')
+    expect([isChanged, await found('against')]).toEqual([true, []])
+    await night()
+    expect(await found('against')).toEqual([['The payment term is 45 days.', 'The payment term is 60 days.']])
   })
 
   test('an entry without its vector is compared by its words, and once more when it has one', async () => {
@@ -389,6 +411,15 @@ describe('stopped at any place', () => {
     expect((await found('same')).length + (await found('against')).length).toBe(10)
   })
 
+  test('another program has taken it over: nothing of what this one has found by then is written down', async () => {
+    await one.fillSet(FIRST_HALF)
+    await one.health().look('finance', signal)
+    one.w.clock.at += 120_000
+    const late = one.health({ isStopped: async () => (await one.owner`update agent_memory_looks set held_by = 'another one' where compared_by is not null`, false) })
+    expect(await late.look('finance', signal)).toBeNull()
+    expect((await one.owner`select count(*)::int as n from agent_memory_findings`)[0]).toEqual({ n: 0 })
+  })
+
   test('another program has it by now: what this one still writes is thrown away', async () => {
     await one.fillSet(FIRST_HALF)
     await one.health().look('finance', signal)
@@ -420,7 +451,9 @@ describe('what a person has said stays', () => {
     expect(await keep('against')).toBe('done')
     await night()
     expect(await found('against')).toEqual([])
-    const { writeEntry } = await import('../memory.ts')
+    // with other settings everything is compared again, and what a person has said about these two holds
+    await night(one.health({ rules: { ofKind: { contact: NO_KIND_RULE } } }))
+    expect(await found('against')).toEqual([])
     await one.inFinance((tx) => writeEntry(tx, id, { text: 'The payment term is 60 days.', by: { person: 'olga', reason: 'r' }, at: one.w.clock.now(), until: new Date(one.w.clock.at + 400 * DAY_MS) }, { number: 1, version: 1 }))
     await night()
     expect(await found('against')).toEqual([['The payment term is 45 days.', 'The payment term is 60 days.']])

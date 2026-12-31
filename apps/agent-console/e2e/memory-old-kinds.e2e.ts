@@ -149,6 +149,28 @@ test('the model does not answer: the page says when it is asked again', async ({
   await expect(card(page)).toContainText('3 entries have no kind')
 })
 
+test('somebody has stopped the area: the page says that the work waits for this', async ({ context, bench }) => {
+  await kept(bench)
+  const page = await open(bench, context)
+  const stops = `${bench.address}/api/v1/areas/${AREA}/stops`
+  const headers = { origin: new URL(bench.address).origin }
+  const made = await page.request.post(stops, { headers, data: { covers: 'area', form: 'pause', reason: 'A test' } })
+  expect(await made.text()).toContain('stopId')
+  const { stop } = (await made.json()) as { stop: { stopId: string } }
+  try {
+    await begin(page, '1')
+    const waits = card(page, 'Entries get a kind')
+    await expect(waits).toContainText('This waits, because this area is stopped. It goes on when somebody lifts that.')
+    await expect(waits).toContainText('0 of 4 entries are looked at.')
+    await expectAccessible(page)
+    await settled(page)
+    await waits.getByRole('button', { name: 'End it' }).click()
+    await expect(card(page)).toContainText('4 entries have no kind')
+  } finally {
+    await page.request.delete(`${stops}/${stop.stopId}`, { headers, data: { reason: 'The test is over' } })
+  }
+})
+
 test('it waits when the money is used up, and goes on for more; with another reason it goes on as it was', async ({ context, bench }) => {
   await listen(context)
   await kept(bench)

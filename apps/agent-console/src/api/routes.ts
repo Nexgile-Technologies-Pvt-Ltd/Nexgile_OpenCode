@@ -17123,6 +17123,7 @@ export interface ApiRoutes {
       why: "no_money" | "no_price" | "no_model" | "away" | null
       isLooking: boolean
       restsUntil: string | null
+      isStopped: boolean
       nextAt: string | null
       rules: {
         at: string
@@ -17274,6 +17275,7 @@ export interface ApiRoutes {
         begunAt: string
         endedAt: string | null
       } | null
+      isStopped: boolean
       timeZone: string
     }
   }
@@ -17311,6 +17313,7 @@ export interface ApiRoutes {
         begunAt: string
         endedAt: string | null
       } | null
+      isStopped: boolean
       timeZone: string
     }
   }

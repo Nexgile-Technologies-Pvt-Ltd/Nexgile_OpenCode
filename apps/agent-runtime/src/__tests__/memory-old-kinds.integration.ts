@@ -67,10 +67,10 @@ async function remember(value: string, texts: readonly string[]): Promise<void> 
 const over = (state = 'done') => until(`the work is ${state}`, async () => (await get()).job?.state === state)
 
 test('what it costs is said before, and the kinds are there afterwards, once and for all', async () => {
-  expect(await get()).toEqual({ entries: 0, mostUsd: null, why: null, job: null, timeZone: 'Europe/Berlin' })
+  expect(await get()).toEqual({ entries: 0, mostUsd: null, why: null, job: null, isStopped: false, timeZone: 'Europe/Berlin' })
   expect(await send({ does: 'begin', mostUsd: 1 })).toEqual([409, 'none'])
   await remember('K-1', ['Pays within 45 days.', 'Wants letters on paper.', 'ok', 'Has 2 years of warranty.'])
-  expect(await get()).toEqual({ entries: 4, mostUsd: '0.01', why: null, job: null, timeZone: 'Europe/Berlin' })
+  expect(await get()).toEqual({ entries: 4, mostUsd: '0.01', why: null, job: null, isStopped: false, timeZone: 'Europe/Berlin' })
   const begun = await send({ does: 'begin', mostUsd: 0.25 })
   expect(begun.job).toMatchObject({ number: 1, entries: 4, mostUsd: '0.25', by: { id: who.ann.id, name: 'Ann' } })
   await over()
@@ -132,6 +132,23 @@ test('it waits for a person when the model does not answer, and is ended or goes
   expect((await send({ does: 'stop' })).job).toMatchObject({ state: 'stopped', why: null, endedAt: expect.any(String) })
   expect((await get()).entries).toBeGreaterThan(0)
 }, 60_000)
+
+test('while somebody has stopped the area nothing is asked, and it says that it waits for this', async () => {
+  await remember('K-6', ['Wants no calls.'])
+  const STOPS = `${AREA}/stops`
+  const { stop } = (await call(program, who.ann, 'POST', STOPS, { covers: 'area', form: 'pause', reason: 'A test' })).body
+  expect(await get()).toMatchObject({ entries: 1, isStopped: true })
+  expect((await send({ does: 'begin', mostUsd: 1 })).job.state).toBe('open')
+  await call(program, who.ann, 'POST', `${AREA}/memory-health/look`)
+  await Bun.sleep(300)
+  expect(await get()).toMatchObject({ entries: 1, isStopped: true, job: { state: 'open', byModel: 0 } })
+  expect(await get(`${AREA}/memory-health`)).toMatchObject({ isStopped: true, isLooking: false, lookedAt: null })
+  expect(model.calls).toBe(0)
+  expect((await call(program, who.ann, 'DELETE', `${STOPS}/${stop.stopId}`, { reason: 'The test is over' })).status).toBeLessThan(300)
+  expect(await get()).toMatchObject({ isStopped: false })
+  expect(await get(`${AREA}/memory-health`)).toMatchObject({ isStopped: false })
+  await send({ does: 'stop' })
+})
 
 test('who sees and does what, and never from another area', async () => {
   await remember('K-5', ['Wants no calls.'])

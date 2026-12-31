@@ -8,9 +8,10 @@ export const isAtIt = ({ isLooking, restsUntil, nextAt, rules }: Health, now: nu
 
 /** When somebody has looked, and when it happens again. */
 export function lookText({ t, language }: Pick<Texts, 't' | 'language'>, health: Health, now: number): string {
-  const { rules, isLooking, restsUntil, lookedAt, nextAt, timeZone } = health
+  const { rules, isLooking, restsUntil, isStopped, lookedAt, nextAt, timeZone } = health
   const moment = (at: string): string => momentIn(language, Date.parse(at), timeZone)
   if (rules === null) return t('memoryRepair.look.off')
+  if (isStopped && (isLooking || isAtIt(health, now))) return t('memoryRepair.look.stopped')
   if (restsUntil !== null) return t('memoryRepair.look.rests', { time: clockIn(language, Date.parse(restsUntil), timeZone) })
   if (isLooking) return t('memoryRepair.look.now')
   if (isAtIt(health, now)) return t('memoryRepair.look.soon')

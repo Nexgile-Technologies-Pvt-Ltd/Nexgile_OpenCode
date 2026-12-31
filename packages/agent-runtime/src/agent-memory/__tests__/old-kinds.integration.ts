@@ -49,7 +49,7 @@ const sorter = ({ rules = AREA_RULES, ...over }: Partial<KindSorterParts> & { ru
   store: one.w.t.store, clock: { now: one.w.clock.now, waitUntil: (_time, stop) => new Promise((_, reject) => stop?.addEventListener('abort', () => reject(stop.reason as Error), { once: true })) },
   areas: () => ['finance'], rulesOf: () => rules, drafts, isStopped: async () => false, log: { info() {}, warn() {} }, ...over,
 })
-const desk = ({ most = '0.002' as Decimal | NoDraft, rules = AREA_RULES, ring = () => {} } = {}) => new KindDesk({ store: one.w.t.store, clock: one.w.clock, rulesOf: () => rules, drafts: { mostFor: async () => most }, ring })
+const desk = ({ most = '0.002' as Decimal | NoDraft, rules = AREA_RULES, ring = () => {} } = {}) => new KindDesk({ store: one.w.t.store, clock: one.w.clock, rulesOf: () => rules, drafts: { mostFor: async () => most }, isStopped: async () => false, ring })
 const begin = (usd = 1) => desk().begin('finance', usd, OLGA)
 const job = async () => (await desk().now('finance')).job!
 const kinds = async () => new Map(((await one.owner`select e.text, s.kind, s.kind_by from agent_memory_state s join agent_memory_entries e using (area_id, memory_id, number, version)`) as Array<{ text: string; kind: string | null; kind_by: string | null }>).map((row) => [row.text, [row.kind, row.kind_by]] as const))
@@ -62,7 +62,7 @@ const events = async () => ((await one.owner`select type, details::text as detai
 describe('entries that nobody has looked at', () => {
   test('get the kind that a person would give them, the words of the area for nothing and a model for the others, and nobody is asked twice', async () => {
     await fillSet()
-    expect(await desk().now('finance')).toEqual({ entries: 200, mostUsd: 0.03, why: null, job: null })
+    expect(await desk().now('finance')).toEqual({ entries: 200, mostUsd: 0.03, why: null, job: null, isStopped: false })
     expect(await begin()).toMatchObject({ number: 1, state: 'open', step: 'words', entries: 200, begunBy: 'olga' })
     expect(await desk().now('finance')).toMatchObject({ entries: 200, mostUsd: null, why: null, job: { state: 'open' } })
     expect(await sorter().sort('finance', signal)).toBe('done')
@@ -184,7 +184,7 @@ describe('what it costs', () => {
 
   test.each([['no_price', 'no_price'], ['no_model', 'no_model']] as const)('%s: it says so before, and waits when it is so in the middle', async (fails, why) => {
     await fillSet()
-    expect(await desk({ most: new NoDraft(fails, '') }).now('finance')).toEqual({ entries: 200, mostUsd: null, why, job: null })
+    expect(await desk({ most: new NoDraft(fails, '') }).now('finance')).toEqual({ entries: 200, mostUsd: null, why, job: null, isStopped: false })
     model.fails = fails
     await begin()
     expect(await sorter().sort('finance', signal)).toBe('paused')
@@ -198,7 +198,7 @@ describe('what it costs', () => {
     await fill(['Likes tea.'])
     expect(await desk({ most: '0.0001' }).now('finance')).toMatchObject({ mostUsd: 0.01 })
     const asked: Array<{ text: string; maxOutputTokens: number }> = []
-    const long = new KindDesk({ store: one.w.t.store, clock: one.w.clock, rulesOf: () => AREA_RULES, ring() {}, drafts: { mostFor: async (_of, what) => (asked.push(what), '0.5') } })
+    const long = new KindDesk({ store: one.w.t.store, clock: one.w.clock, rulesOf: () => AREA_RULES, isStopped: async () => false, ring() {}, drafts: { mostFor: async (_of, what) => (asked.push(what), '0.5') } })
     await fill(Array.from({ length: 39 }, (_, at) => `${at} `.padEnd(400, 'long ')), 'C-2')
     expect(await long.now('finance')).toMatchObject({ entries: 40, mostUsd: 1.1 })
     // two calls with half of all letters each, and four more for the number of each entry

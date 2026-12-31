@@ -78,7 +78,7 @@ export async function healthWorld(): Promise<HealthWorld> {
       content: contentWith(policy, over.store), rulesOf: () => ({ ...RULES, ...rules }), areas: () => ['finance'], healthOf: () => (settings === null ? null : { ...USUAL_HEALTH, usd: 1, ...settings }), timeZoneOf: () => 'Europe/Berlin', modelOf: () => MODEL,
       agentsOf: async () => [{ package: 'refunds', agent: 'helper' }, { package: 'letters', agent: 'reader' }], drafts, isStopped: async () => false, log: { info() {}, warn() {} }, ...over,
     }),
-    repairs: ({ rules, settings } = {}) => new MemoryRepairs({ store: w.t.store, clock: w.clock, rulesOf: () => ({ ...RULES, ...rules }), healthOf: () => (settings === null ? null : { ...USUAL_HEALTH, ...settings }), timeZoneOf: () => 'Europe/Berlin', ring() {} }),
+    repairs: ({ rules, settings } = {}) => new MemoryRepairs({ store: w.t.store, clock: w.clock, rulesOf: () => ({ ...RULES, ...rules }), healthOf: () => (settings === null ? null : { ...USUAL_HEALTH, ...settings }), timeZoneOf: () => 'Europe/Berlin', isStopped: async () => false, ring() {} }),
     async fill({ package: name = 'refunds', agent = 'helper', field = 'customer', subject = 'C-1' }, texts, more = () => ({})) {
       return inFinance(async (tx) => {
         const { id } = (await holdMemory(tx, { package: name, agent, field, subjects: [field === null ? '' : subject], tryCase: null }, newMemoryId()))!
