@@ -231,9 +231,39 @@ With 128 MB of memory, all of it was used after 66,000 vectors. From there on, P
 ```sh
 bun run models:fetch && bun run models:fetch sorting
 TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/search/__tests__/questions.integration.ts
+TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/knowledge-bases/group/__tests__/questions.integration.ts
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts [--parts 100000] [--without-pgvector]
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
 ```
+
+### Several bases as one
+
+[Several knowledge bases](knowledge-bases.md#several-bases-as-one) that are searched as one: 14 made-up bases of one company in German and English, whose subjects overlap on purpose, and 400 questions that each have their answer in one of them (`packages/agent-runtime/src/knowledge-bases/group/__tests__/fourteen-bases.ts`). For each question, eight of the fourteen are asked. How often is the right one of them, and how often is the right part among the first five?
+
+| Questions | Right base asked | Right part, all as one | The same, sorted again | Right part, in the right base alone |
+| --- | --- | --- | --- | --- |
+| The first 100. With these and the next 200 it was settled how bases are chosen and joined | 99 | 97 | 97 | 99 |
+| The second 100 | 99 | 89 | 92 | 94 |
+| The third 100 | 99 | 94 | 94 | 98 |
+| The last 100, written when everything was settled | **96** | **92** | **95** | **99** |
+| **All 400** | **393** | **372** | **378** | **390** |
+
+- Only the last 100 say how it goes with questions that nobody has seen before. The first try with new questions was worse: with five bases in place of eight, the right one was asked for 94 of the second 100, and the right part was found for 86. That is why more are asked now, and why it counts how well a base fits.
+- With the [model that sorts](#the-model-that-sorts), four right parts of the last 100 are lost by not knowing the base, and seven without it. An area that has many bases as one does well to have it.
+- The right part is the first one for 78 of the last 100, for 81 when it is sorted again, and for 87 in the right base alone.
+- What was not found are questions that say little ("The customer needs it tomorrow morning"), and those whose words belong to another base ("How much money can a school in our town get from us?" is one for the press, and not for the discounts of schools). An example question in the right base helps with the second kind.
+
+**How long does it take?** 95 of 100 searches with new questions, in one base and in the fourteen as one, on the machine above with one process for the vectors and one that sorts:
+
+| People who search at the same time | One base | Fourteen as one | One base, sorted again | Fourteen, sorted again |
+| --- | --- | --- | --- | --- |
+| 1 | 64 ms | 77 ms | 138 ms | 181 ms |
+| 4 | 165 ms | 185 ms | 402 ms | 651 ms |
+| 16 | 634 ms | 655 ms | 1,496 ms | 2,389 ms |
+
+The vector of the question is made once for all bases, and takes the most of it. To sort again takes longer over the fourteen, because these bases are small: one alone has often fewer than the ten parts that the model reads.
+
+**What does the agent read?** One tool over 14 bases is 395 letters for a model, a tool for each of them 4,787, and those of two bases 685.
 
 ## What stays open
 

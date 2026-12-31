@@ -5,6 +5,7 @@ import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { agentProblem, type AgentRequestInput, agentRequests } from '../index.ts'
 import { DEFAULTS, inDollars, toolNames } from '../from-package.ts'
+import { FOURTEEN } from '../../knowledge-bases/group/__tests__/fourteen-bases.ts'
 import type { OtherHelper } from '../other-helper.ts'
 import { buildInstructions } from '../prompt.ts'
 
@@ -60,6 +61,30 @@ describe('a tool that works for the person of the run (FIN-7)', () => {
     expect(given({ id: 'mia', name: 'Mia Member', email: null })).toMatchObject({ data: { who: 'Mia Member' } })
     expect(given()).toMatchObject({ data: {} })
     expect(JSON.stringify(given())).not.toContain('null')
+  })
+})
+
+describe('several knowledge bases as one (KNW-8)', () => {
+  const question = { type: 'object', properties: { question: { type: 'string', title: 'What somebody wants to know', minLength: 1, maxLength: 500 } }, required: ['question'], additionalProperties: false }
+  /** What a model reads of the tools, with one tool for each of these. */
+  const wordsOfTools = (tools: ReadonlyArray<{ id: string; title: string; description: string }>): number => {
+    const pkg = changed({ tools: tools.map(({ id }) => `read:${id}`) }, ({ reads, connections }) => {
+      for (const { id, ...said } of tools) {
+        reads[id] = { ...structuredClone(reads['get-invoice']!), ...said, id, connection: id, call: { search: '${input.question}' }, input: structuredClone(question) } as (typeof reads)[string]
+        connections!.connections[id] = { kind: 'knowledge', base: id, title: said.title, access: 'itself' } as (typeof connections & {})['connections'][string]
+      }
+    })
+    const given = requestFor(input(pkg)).agent.tools
+    expect(given.map(({ name }) => name)).toEqual(tools.map(({ id }) => id))
+    return given.reduce((sum, { name, description, input: fields }) => sum + `${name} ${description} ${JSON.stringify(fields)}`.length, 0)
+  }
+  const each = FOURTEEN.map(({ id, title, about }) => ({ id, title, description: about }))
+
+  test('one tool over fourteen bases takes a fifth at the most of what a tool for each of them takes, and less than the tools of two', () => {
+    const asOne = wordsOfTools([{ id: 'search-company', title: 'Search in the rules of the company', description: 'Travel, leave, pay, computers, purchasing, data protection, safety, customers, prices and the press. One question at a time, in a few plain words.' }])
+    console.log('[tools] letters for a model: one tool over 14 bases', asOne, '- a tool for each of them', wordsOfTools(each), '- for two of them', wordsOfTools(each.slice(0, 2)))
+    expect(asOne * 5).toBeLessThanOrEqual(wordsOfTools(each))
+    expect(asOne).toBeLessThanOrEqual(wordsOfTools(each.slice(0, 2)))
   })
 })
 

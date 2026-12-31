@@ -501,6 +501,7 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 - What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
 - Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
 - **Test a search** keeps the question out of the address and out of the storage of the browser, because it can hold a name. It is remembered while the Console is open, and no longer (`TestSearch.tsx`). The numbers of a measurement are said in `testing.ts`, whose tests count them against lists made by hand.
+- **Several bases as one** are a page of their own under the list (`TestAsOne.tsx`), and a choice in the field **Search in** of **Test a search**. What both show is said in `together.ts`. The address names the group, and never the question. `e2e/knowledge-base-together.e2e.ts` tries it.
 
 ## Memory
 

@@ -12969,7 +12969,7 @@ export interface ApiRoutes {
       seen: string
     }
   }
-  /** Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, up to eight bases are asked, and each answer says why. */
+  /** Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, all of them are asked, up to 20 at once, and each answer says why. */
   'knowledge_groups.set_choosing': {
     params: {
       area: string

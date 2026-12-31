@@ -220,7 +220,7 @@ export const knowledgeGroupRoutes = [
     path: `${GROUPS}/choosing`,
     who: { kind: 'roles', roles: ['administrator'] },
     feature,
-    summary: 'Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, up to eight bases are asked, and each answer says why.',
+    summary: 'Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, all of them are asked, up to 20 at once, and each answer says why.',
     params: AreaPath,
     body: z.strictObject({ by: z.enum(CHOOSING), mostUsd: z.number().min(0.01).max(1_000).default(1), /** `seen` of the answer that the caller has looked at. */ seen: z.string().max(64).optional() }),
     answer: Choosing,

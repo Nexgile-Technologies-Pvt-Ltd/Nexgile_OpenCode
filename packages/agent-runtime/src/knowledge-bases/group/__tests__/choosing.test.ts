@@ -16,8 +16,8 @@ const SIX = TOPICS.map((topic) => base(topic, `What holds for a ${topic}`, [`Who
 const SCALE = { from: 0.3, to: 0.95, alike: 0.9 }
 const many = (count: number): AboutBase[] => Array.from({ length: count }, (_, i) => base(`base-${String(i).padStart(2, '0')}`))
 
-test('up to four are all asked, and of more a third, never fewer than four and never more than eight', () => {
-  expect([1, 4, 5, 12, 13, 14, 24, 50].map(askedOf)).toEqual([1, 4, 4, 4, 5, 5, 8, 8])
+test('up to four are all asked, and of more a half and one more, never fewer than four and never more than eight', () => {
+  expect([1, 4, 5, 12, 13, 14, 24, 50].map(askedOf)).toEqual([1, 4, 4, 7, 7, 8, 8, 8])
 })
 
 test('a description is compared as a whole, by each thing that it names, and with its examples', () => {
