@@ -106,6 +106,19 @@ describe('the answer', () => {
     for (const check of ['npm test', 'npx tsc --noEmit', 'python -m pytest tests/unit -q', 'go build ./...', 'test -d node_modules && npm test']) expect(read(`steps: [npm ci]\ncheck: ${JSON.stringify(check)}`).ok).toBe(true)
   })
 
+  test('no answer turns off the check of what is downloaded', () => {
+    const lines = [
+      'npm ci --no-strict-ssl', 'npm config set strict-ssl false && npm ci', 'npm ci --strict-ssl=false', 'curl -fsSLk https://go.dev/x.tgz -o x.tgz', 'curl --insecure https://go.dev/x.tgz', 'wget --no-check-certificate https://go.dev/x.tgz',
+      'pip install --trusted-host pypi.org -r requirements.txt', 'git config --global http.sslVerify false', 'uv sync --allow-insecure-host pypi.org', 'mvn -Dmaven.wagon.http.ssl.insecure=true compile', 'composer config disable-tls true',
+      'NODE_TLS_REJECT_UNAUTHORIZED=0 npm ci', 'GOSUMDB=off go mod download',
+    ]
+    for (const line of lines) expect([line, why(read(`steps: [${JSON.stringify(line)}]\ncheck: npm test`))]).toEqual([line, expect.stringMatching(/turns off a check/)])
+    for (const [name, value] of [['NODE_TLS_REJECT_UNAUTHORIZED', '0'], ['npm_config_strict_ssl', 'false'], ['GIT_SSL_NO_VERIFY', '1'], ['BUNDLE_SSL_VERIFY_MODE', 'none']]) {
+      expect(why(read(`${FILE}\nvariables:\n  ${name}: "${value}"`))).toMatch(/turns off a check/)
+    }
+    for (const line of ['curl -fsSL https://go.dev/x.tgz -o kit.tgz', 'npm ci --ignore-scripts', 'npm config set strict-ssl true', 'curl -o task https://go.dev/task-k']) expect([line, read(`steps: [${JSON.stringify(line)}]\ncheck: npm test`).ok]).toEqual([line, true])
+  })
+
   test('a secret only when it is for builds and a file of the repository uses it: a sentence in a README cannot ask for others', () => {
     expect(read(`${FILE}\nsecrets: [NPM_TOKEN]`).ok).toBe(true)
     expect(why(read(`${FILE}\nsecrets: [AWS_SECRET_ACCESS_KEY]`))).toMatch(/AWS_SECRET_ACCESS_KEY.*Only these can/)

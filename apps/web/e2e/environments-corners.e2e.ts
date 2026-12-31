@@ -2,12 +2,13 @@
  * What goes wrong and what is unusual on the page of environments (MCH-4, docs/cloud/environments.md), with the platform's own answers on the local
  * stack; the versions are rows that are put in, so no machine has to build them:
  *
- * - Answers that take five seconds, a press twice, two tabs, a reload in the middle, Back and Forward, 200 % zoom.
+ * - Answers that take five seconds, a press twice, two tabs, a reload in the middle, 200 % zoom.
+ * - The keyboard alone with little movement; names of every writing; Back and Forward.
  * - A sign-in that ends while somebody types a description, and a right that is taken away meanwhile.
  * - A personal space: nothing speaks of an organisation, an owner or a colleague.
  * - 100 environments, 300 versions and 1,000 workspaces: how long the page takes, and how somebody finds one of them.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { platformScript, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -115,6 +116,104 @@ test('answers that take five seconds, a press twice, two tabs, a reload in the m
   await expect(dialogOf(page).getByRole('button', { name: e('save'), exact: true })).toBeAttached()
   expect(await sideways(page)).toEqual([])
   await expectNoSeriousViolations(page)
+})
+
+/** The Tab key until `target` has the focus, as whoever has no mouse gets there. */
+async function tabTo(page: Page, target: Locator, back = false): Promise<void> {
+  for (let i = 0; i < 150; i++) {
+    if (await target.evaluate(el => el === document.activeElement)) return
+    await page.keyboard.press(back ? 'Shift+Tab' : 'Tab')
+  }
+  throw new Error(`The Tab key never came to ${target}`)
+}
+
+test('the keyboard alone, with little movement: every step of the normal way, the focus is seen and comes back, Escape closes', async ({ page, org, fakeGithub }) => {
+  test.slow()
+  const { repositories } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
+  await putIn(org, repositories[0]!.id, { environments: 2, versions: 6 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(environmentsPage(org.slug))
+  await expect(version(page, 6)).toContainText(e('nowUsed'))
+
+  const focused = async () => expect(await page.evaluate(() => {
+    const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(document.activeElement!)
+    return (outlineStyle !== 'none' && parseFloat(outlineWidth) > 0) || boxShadow !== 'none'
+  }), 'the focus is seen').toBe(true)
+  // each window opens with Enter, keeps the focus inside, closes with Escape, and the focus is where it was
+  for (const opener of ['[data-environment-add]', '[data-environment-change]', '[data-environment-compare]', '[data-environment-delete]']) {
+    await tabTo(page, page.locator(opener).first())
+    await focused()
+    await page.keyboard.press('Enter')
+    await expect(dialogOf(page)).toBeVisible()
+    for (let i = 0; i < 25; i++) await page.keyboard.press('Tab')
+    expect(await dialogOf(page).evaluate(el => el.contains(document.activeElement) || document.activeElement === document.body), `the focus stays in the window of ${opener}`).toBe(true)
+    // a list that is open takes the first Escape for itself
+    await expect.poll(async () => {
+      if (await dialogOf(page).count()) await page.keyboard.press('Escape')
+      return dialogOf(page).count()
+    }).toBe(0)
+    await expect(page.locator(opener).first()).toBeFocused()
+  }
+
+  // back to an older version, out of the pin again, and the other environment
+  await tabTo(page, page.locator('[data-version-use="4"]'))
+  await focused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-environment-pin="4"]')).toBeVisible()
+  await expect(page.locator('[data-environment-unpin]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-environment-pin]')).toHaveCount(0)
+  await tabTo(page, rows(page).nth(1).getByRole('button'), true)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-environment]').first()).toContainText('services/part-001')
+
+  // nothing moves for longer than a moment, and what is read first stands first
+  expect(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && Number(a.effect?.getComputedTiming().duration) > 1).length)).toBe(0)
+  const order = await page.locator('main').evaluate(main => [...main.querySelectorAll('h1, h2, [data-settings-table="environments"], [data-version="6"]')].map(el => ({ top: el.getBoundingClientRect().top, level: el.tagName })))
+  expect(order[0]!.level).toBe('H1')
+  expect(order.map(o => o.top)).toEqual(order.map(o => o.top).sort((x, y) => x - y))
+  await expectNoSeriousViolations(page)
+})
+
+test('names of every writing, Back and Forward', async ({ page, org, fakeGithub }) => {
+  test.slow()
+  const names = ['Größe & Übermut ß', '🚀 Rakete 👩‍👩‍👧 é', 'متجر الكتب', '<b>bold</b><img src=x onerror=alert(1)>', 'प्रयोगशाला', 'x'.repeat(100)]
+  const { repositories } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
+  const ids = await putIn(org, repositories[0]!.id, { environments: names.length, versions: 2 })
+  const client = platformClient(page.request)
+  for (const [i, name] of names.entries()) await client.call('environments.update', { params: { orgId: org.id, environmentId: ids[i]! }, body: { name, version: 1 } })
+  page.on('dialog', () => { throw new Error('a name ran as a program') })
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(environmentsPage(org.slug))
+    await expect(rows(page)).toHaveCount(names.length)
+    for (const [i, name] of names.entries()) {
+      await rows(page).nth(i).getByRole('button').click()
+      await expect(page.locator(`[data-environment="${ids[i]}"]`)).toContainText(name)
+    }
+    await expect(page.locator('main b, main img[src="x"]')).toHaveCount(0)
+    expect(await sideways(page), `${width} px`).toEqual([])
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-environment-delete]').click()
+    await expect(dialogOf(page)).toContainText(names.at(-1)!)
+    expect(await dialogOf(page).evaluate(el => el.scrollWidth <= el.clientWidth), `the window at ${width} px`).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialogOf(page)).toHaveCount(0)
+    await picture(page, `environments-names-${width}`)
+  }
+
+  // the address names the chosen one, and choosing is no page of its own: Back leaves, Forward comes back to it
+  const chosen = page.locator(`[data-environment="${ids.at(-1)}"]`)
+  await expect(chosen).toBeVisible()
+  await page.locator('a[href$="/settings/api-tokens"]').first().evaluate(el => (el as HTMLElement).click())
+  await expect(page).toHaveURL(/api-tokens/)
+  await page.goBack()
+  await expect(chosen).toBeVisible()
+  await expect(rows(page)).toHaveCount(names.length)
+  await page.goForward()
+  await expect(page).toHaveURL(/api-tokens/)
+  await page.goBack()
+  await expect(chosen).toBeVisible()
 })
 
 test('a sign-in that ends while a description is typed, and a right that is taken away meanwhile', async ({ page, org, addMember, consoleGuard }) => {

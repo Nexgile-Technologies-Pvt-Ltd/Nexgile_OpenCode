@@ -145,7 +145,8 @@ It ends without a pull request, and says why, when
 - the model does not answer, or one proposal cost US$2.
 
 What it may use is decided by Nexgile and not by the model: a secret only when it is marked **Also for builds** and a file of the repository uses it, system
-packages only where your organisation has them on, and a check that says something. A sentence in the repository that gives the agent orders is only a
+packages only where your organisation has them on, and a check that says something. A text that turns off the check of certificates or signatures is never
+accepted: when a company's certificate is not trusted, the build fails and says so. A sentence in the repository that gives the agent orders is only a
 sentence. The model is the one of your [AI connection](organisation-ai.md), and what it costs counts in the [budgets](budgets.md) of whoever asked. At most three are written at the same
 time and thirty in a day. A proposal stays on the page for 30 days.
 
