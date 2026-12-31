@@ -260,7 +260,7 @@ export class Check {
           this.guard(action, input)
           const judged = await this.changes(action, input, how)
           this.owns(judged.output, input)
-          return judged.end === 'bad_input' && how?.mayBeOver ? { ...judged, state: 'not_tried', why: 'thing_missing', differences: [] } : judged
+          return judged.end === 'bad_input' && how?.elseMissing ? { ...judged, state: 'not_tried', why: 'thing_missing', about: how.elseMissing, differences: [] } : judged
         }))
       },
       ours: (found, field) => {

@@ -98,7 +98,13 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', text: markOf(does) }),
   },
   linear: { secret: linearKey('eddie') },
-  hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
+  hubspot: {
+    secret: deskToken('hubspot', 'mia'),
+    person: (apps, does) => {
+      const [mail] = /[\w-]+@example\.com/.exec(does.words.en) ?? []
+      return mail === undefined ? apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) : apps.do('hubspot', 'send_form', { values: { email: mail, message: 'Please help.' } })
+    },
+  },
   'microsoft-365': {
     service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: OFFICE_FIELDS, given: OFFICE, before: officeBefore, finds: officeFinds,
     token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...OFFICE_AT.graph),
