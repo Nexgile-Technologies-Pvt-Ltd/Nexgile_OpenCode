@@ -97,6 +97,8 @@ export interface PrWatcherHost {
   resolveThread(workspaceId: string, projectId: string, threadId: string): Promise<unknown>
   /** PRQ-11: puts the description of a PR that the thread opened under the team's template; `base`: the branch it goes into. */
   followTemplate?(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void>
+  /** Looks for the PR of a thread whose lookup after its report did not come to its end. */
+  lookUpPr?(workspaceId: string, projectId: string, threadId: string): Promise<void>
   /** The thread's PR was merged or closed: a Merge it grant for it ends. */
   endMergeGrant?(thread: ThreadRecord): void
   changed(workspaceId: string, projectId: string): void
@@ -234,6 +236,9 @@ export class ThreadPrWatcher {
     let threads: ThreadRecord[]
     try {
       threads = readThreadsIndex(root, config.slug).threads
+      const missed = only === undefined && this.host.lookUpPr ? threads.filter(th => th.prLookup !== undefined && !th.resolvedAt) : []
+      for (const { id } of missed) await this.host.lookUpPr!(workspaceId, config.id, id)
+      if (missed.length > 0) threads = readThreadsIndex(root, config.slug).threads
     } catch (error) {
       this.host.log?.warn(`[threads] ${config.slug}: PR watch could not read the threads: ${errorText(error)}`)
       return

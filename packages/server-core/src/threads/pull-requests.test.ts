@@ -25,6 +25,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { checksOf, ThreadGitHub, threadPrOf, type CommandRunner } from './github'
 import type { ThreadGitHost } from './git-host'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
+import { ThreadPrWatcher } from './pr-watcher'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { isHostedRemote, ThreadWorktrees } from './worktrees'
 
@@ -627,6 +628,76 @@ describe('RUN-19: a host that opens the merge requests', () => {
     open()
     await hostRunner.settled()
     expect(told).toEqual(['finished with !1'])
+  })
+
+  /** The PR watcher of a program that has just started, over what is on the disk. */
+  function restarted(project: { id: string }) {
+    const resolve = (_ws: string, idOrSlug: string) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!
+    const next = new ThreadRunner({ sessions: sessions.api, settings: () => DEFAULT_THREADS_SETTINGS, changed: () => {}, isFolderTrusted: () => true, worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }), github: host }, resolve)
+    return new ThreadPrWatcher({
+      projects: () => [{ workspaceId: 'ws', projectId: project.id }], resolve, pollMinutes: () => 2,
+      place: (p, thread) => next.prPlaceOf(p, thread), notifyThread: () => true, resolveThread: async () => {}, changed: () => {},
+      lookUpPr: (ws, projectId, threadId) => next.lookUpMissedPr(ws, projectId, threadId),
+    }, host, { setInterval: () => 1, clearInterval: () => {} })
+  }
+  async function reported(): Promise<{ project: ReturnType<typeof createProject>; id: string }> {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+    sessions.end('s1', 'Login works again.')
+    return { project, id: th.id }
+  }
+
+  for (const at of ['before it looked', 'while it looked', 'before the request was opened', 'after it was opened'] as const) {
+    it(`killed after the report, ${at}: the next start finds or opens the request, once (PRQ-11)`, async () => {
+      const real = { prForBranch: host.prForBranch.bind(host), branchOnRemote: host.branchOnRemote.bind(host), prCreate: host.prCreate.bind(host) }
+      let isThere = () => {}
+      const reached = new Promise<void>(resolve => { isThere = resolve })
+      const never = () => { isThere(); return new Promise<never>(() => {}) }
+      if (at === 'before it looked') host.prForBranch = never
+      if (at === 'while it looked') host.branchOnRemote = never
+      if (at === 'before the request was opened') host.prCreate = never
+      if (at === 'after it was opened') host.prCreate = async (cwd, o) => { await real.prCreate(cwd, o); return never() }
+      const { project, id } = await reported()
+      await reached
+      expect(get(project.slug, id)).toMatchObject({ prLookup: 0 })
+      expect(get(project.slug, id).pr).toBeUndefined()
+
+      Object.assign(host, real)
+      const watcher = restarted(project)
+      await watcher.tick()
+      expect(get(project.slug, id).pr?.number).toBe(1)
+      expect(get(project.slug, id).prLookup).toBeUndefined()
+      const looked = host.calls.filter(c => c.startsWith('prForBranch')).length
+      await watcher.tick()
+      expect(host.calls.filter(c => c.startsWith('prForBranch'))).toHaveLength(looked)
+      expect(host.mrs).toHaveLength(1)
+      expect(readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')).toHaveLength(1)
+    })
+  }
+
+  it('a host that is away when the thread reports is asked again, and not for ever (PRQ-11)', async () => {
+    const find = host.prForBranch.bind(host)
+    let asked = 0
+    host.prForBranch = async () => { asked++; throw new Error('HTTP 502') }
+    const { project, id } = await reported()
+    await hostRunner.settled()
+    expect(get(project.slug, id).prLookup).toBe(1)
+    const watcher = restarted(project)
+    await watcher.tick()
+    expect(get(project.slug, id).prLookup).toBe(2)
+    host.prForBranch = find
+    await watcher.tick()
+    expect(get(project.slug, id).pr?.number).toBe(1)
+    expect(get(project.slug, id).prLookup).toBeUndefined()
+
+    updateThreads(root, project.slug, threads => { const th = threads.find(t => t.id === id)!; th.pr = undefined; th.prLookup = 0 })
+    host.prForBranch = async () => { asked++; throw new Error('HTTP 502') }
+    asked = 0
+    for (let i = 0; i < 30; i++) await watcher.tick()
+    expect(asked).toBe(20)
   })
 
   it('shows what a request says, with the template it follows, for the requests of the thread alone (PRQ-11)', async () => {

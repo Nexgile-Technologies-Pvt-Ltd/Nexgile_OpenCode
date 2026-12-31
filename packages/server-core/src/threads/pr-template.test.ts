@@ -171,6 +171,12 @@ describe('the description of a pull request that the app opens', () => {
     expect(log).toEqual(['the template for pull requests could not be looked for: HTTP 502'])
   })
 
+  it('does not wait long for a host that does not answer', async () => {
+    const log: string[] = []
+    expect(await descriptionFor(host(() => new Promise(() => {})), repo, thread, { title: 'Voucher' }, text => { log.push(text) }, 20)).toBe(own)
+    expect(log).toEqual(['the template for pull requests could not be looked for: it took too long'])
+  })
+
   it('says why a template that is there was not used', async () => {
     expect(await descriptionFor(host(async () => { throw new TemplateProblem('The template `x.md` was not used: it is not text.') }), repo, thread, { title: 'Voucher' }, () => {})).toBe(`${own}\n\nThe template \`x.md\` was not used: it is not text.`)
   })

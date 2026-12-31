@@ -396,6 +396,8 @@ const SUBTASK_CHECK_MS = 5000
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
+/** How often the PR watcher looks for the pull request of a report whose lookup failed: every 30 seconds, so for ten minutes. */
+const PR_LOOKUPS = 20
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
 const REQUEST_OPENED_WITHIN_MS = 20_000
 /** The sentence on a run's pull request (CWK-7) holds its last step up no longer than this, for each model that is asked. */
@@ -3156,14 +3158,30 @@ export class ThreadRunner {
   }
 
   private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
-    const own = await this.lookUpOwnPr(workspaceId, project, threadId)
+    const report = this.recordOf(project, threadId)?.lastReport?.at
+    const failed: unknown[] = []
+    const own = await this.lookUpOwnPr(workspaceId, project, threadId, failed)
     // THR-13: the PRs of its other repositories, and the links between them all.
-    if (!own?.repos?.length) return own
-    return this.lookUpRepoPrs(workspaceId, project, own)
+    const thread = own?.repos?.length ? await this.lookUpRepoPrs(workspaceId, project, own, failed) : own
+    // not for a report that came while this one looked: that one looks again
+    if (thread?.prLookup === undefined || thread.lastReport?.at !== report) return thread
+    return this.patch(project, threadId, (th) => {
+      const tries = (th.prLookup ?? 0) + 1
+      th.prLookup = failed.length > 0 && tries < PR_LOOKUPS ? tries : undefined
+    })
+  }
+
+  /** PRQ-11: looks again for the PR of a thread whose lookup a restart cut short, or its host did not answer. Nothing while one looks. */
+  async lookUpMissedPr(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
+    if (!this.prRefresh.has(`${this.resolve(workspaceId, projectIdOrSlug).config.id}/${threadId}`)) await this.refreshPr(workspaceId, projectIdOrSlug, threadId)
+  }
+
+  private recordOf(project: LoadedProject, threadId: string): ThreadRecord | undefined {
+    return readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
   }
 
   /** THR-13: each other repository's PR (from its branch there), new ones carded; then they are linked. */
-  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord, failed: unknown[]): Promise<ThreadRecord> {
     const { workspaceRootPath: root, config } = project
     for (const repo of thread.repos ?? []) {
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
@@ -3190,6 +3208,7 @@ export class ThreadRunner {
           }
         }
       } catch (error) {
+        failed.push(error)
         this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${repo.branch} in ${repo.folder}: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
@@ -3229,9 +3248,9 @@ export class ThreadRunner {
     if (done) this.linkedPrs.add(key)
   }
 
-  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
+  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string, failed: unknown[]): Promise<ThreadRecord | undefined> {
     const { config } = project
-    const thread = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(th => th.id === threadId)
+    const thread = this.recordOf(project, threadId)
     if (!thread?.branch) return thread
     const cwd = this.prPlace(project, thread)
     if (!cwd || !existsSync(cwd) || !(await this.worktrees.hasHostedRemote(cwd))) return thread
@@ -3256,6 +3275,7 @@ export class ThreadRunner {
       this.host.changed(workspaceId, config.id)
       return saved
     } catch (error) {
+      failed.push(error)
       this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${thread.branch}: ${error instanceof Error ? error.message : String(error)}`)
       return thread
     }
@@ -4896,6 +4916,8 @@ export class ThreadRunner {
       th.allowAll = undefined
       th.lastActivityAt = at
       th.lastReport = { at, report }
+      // its lookup may be cut short: the PR watcher makes up for it
+      th.prLookup = (th.branch && !th.pr) || th.repos?.some(r => !r.pr) ? 0 : undefined
       th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}) } : undefined
       // THR-10: a report ends what it waited on.
       th.waitFailed = undefined

@@ -20,8 +20,8 @@ import { cleanError } from './thread-pr-action'
 const NO_PREVIEWS = new Set(['markdown-preview', 'html-preview', 'pdf-preview', 'image-preview'] as const)
 
 const openAddress = (address: string): void => { if (/^https?:\/\//i.test(address)) void window.electronAPI.openUrl(address) }
-/** As large as the words around them, as the card is small. */
-const HEADINGS = '[&_:is(h1,h2,h3,h4)]:mt-2 [&_:is(h1,h2,h3,h4)]:mb-0.5 [&_:is(h1,h2,h3,h4)]:text-label [&>:first-child]:mt-0 [&>:last-child]:mb-0'
+/** The card is small: headings as large as its words, and close to what stands under them. */
+const SMALL = '[&_:is(h1,h2,h3,h4)]:mt-2.5 [&_:is(h1,h2,h3,h4)]:mb-0 [&_:is(h1,h2,h3,h4)]:text-label [&_:is(p,ul,ol)]:my-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0'
 
 export function PrText({ pr, read }: { pr: Pick<ThreadPr, 'number' | 'url'>; read: () => Promise<ShownPrText> }) {
   const { t } = useTranslation()
@@ -69,7 +69,7 @@ export function ShownText({ shown, url, title }: { shown: ShownPrText | { error:
     <div className="space-y-1.5">
       <div role="region" tabIndex={0} aria-label={title} className="max-h-96 overflow-auto rounded-md px-2.5 py-2 text-label break-words inset-ring inset-ring-border focus:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="pr-text-body">
         <MarkdownLinkScope onUrlClick={openAddress} picturesAsLinks>
-          <Markdown mode="minimal" rawHtml={false} disablePreviewBlocks={NO_PREVIEWS} className={HEADINGS}>{shown.text}</Markdown>
+          <Markdown mode="minimal" rawHtml={false} disablePreviewBlocks={NO_PREVIEWS} className={SMALL} lineBreaks>{shown.text}</Markdown>
         </MarkdownLinkScope>
       </div>
       {shown.isCut && <div className="text-label-sm text-secondary">{t('threads.pr.text.cut', { host: requestHostName(url) })}</div>}

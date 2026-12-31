@@ -133,13 +133,18 @@ test.describe('why a check failed, on GitLab @gitlab', () => {
       await expect(failed).not.toContainText('browsers')
       const unit = failed.locator('[data-failed-job="test / unit"]')
       await expect(unit.getByTestId('pr-job-link')).toHaveAttribute('href', /\/-\/jobs\/\d+$/)
-      await unit.getByTestId('pr-job-log-toggle').click()
-      await expect(unit.getByTestId('pr-job-log')).toContainText(REASON, { timeout: 30_000 })
+      const toggle = unit.getByTestId('pr-job-log-toggle')
+      const showLog = async () => {
+        await expect(toggle).toBeVisible()
+        if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+        await expect(unit.getByTestId('pr-job-log')).toContainText(REASON, { timeout: 30_000 })
+      }
+      await showLog()
       await expect(unit.getByTestId('pr-job-log')).not.toContainText(password)
       await expect(unit.getByTestId('pr-job-log')).not.toContainText(ESC)
       // open at the failure, not at the tests that went well before it
       await expect(unit.getByTestId('pr-job-log').getByText('× price > takes the voucher off')).toBeInViewport()
-      await pictures(page, card, testInfo, 'failed-jobs')
+      await pictures(page, card, testInfo, 'failed-jobs', showLog)
 
       // 3. Told by itself, with the reason; more with the tool; repaired without a run of its own
       await expect.poll(() => commands.filter(c => c.startsWith('git push')).length, { timeout: 120_000, message: 'the thread pushed its repair' }).toBe(2)

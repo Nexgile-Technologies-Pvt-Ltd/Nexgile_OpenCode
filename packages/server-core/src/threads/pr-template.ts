@@ -45,7 +45,8 @@ async function git(run: CommandRunner, cwd: string, args: readonly string[]): Pr
   return code === 0 && bytes <= OUTPUT_MAX ? (chunks.length ? Buffer.concat(chunks) : Buffer.from(stdout)) : null
 }
 
-const isBranch = (name: string | undefined): name is string => !!name && !name.startsWith('-') && !/[\s:~^?*[\\]|\.\./.test(name)
+/** Every use of a name has `origin/` or `refs/heads/` before it, so that none is an option of git. */
+const isBranch = (name: string | undefined): name is string => !!name && !/[\s:~^?*[\\]|\.\./.test(name)
 
 /** The default branch as the checkout knows it: `origin/main`. */
 async function defaultRef(run: CommandRunner, cwd: string): Promise<string | undefined> {
@@ -126,12 +127,12 @@ type TemplateReader = Pick<ThreadGitHost, 'prTemplate' | 'requestsBy'>
 type Log = (text: string) => void
 
 /** The template of the repository at `cwd`. Whatever goes wrong, the pull request is opened: with the reason where a template is there. */
-async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log: Log): Promise<AskedTemplate> {
+async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log: Log, waitMs = TEMPLATE_MS): Promise<AskedTemplate> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const template = await Promise.race([
       host.prTemplate?.(cwd, change),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), TEMPLATE_MS) }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), waitMs) }),
     ])
     return template && !isEmptyTemplate(template.text) ? { template } : {}
   } catch (error) {
@@ -144,8 +145,8 @@ async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log
 }
 
 /** The description of a pull request that the app opens for a thread. */
-export async function descriptionFor(host: TemplateReader, cwd: string, thread: Pick<ThreadRecord, 'title' | 'lastReport' | 'workItem' | 'verification'>, change: TemplateFor, log: Log): Promise<string> {
-  const template = await asked(host, cwd, change, log)
+export async function descriptionFor(host: TemplateReader, cwd: string, thread: Pick<ThreadRecord, 'title' | 'lastReport' | 'workItem' | 'verification'>, change: TemplateFor, log: Log, waitMs?: number): Promise<string> {
+  const template = await asked(host, cwd, change, log, waitMs)
   const by = (await host.requestsBy?.(cwd).catch(() => undefined)) ?? 'agent'
   const git = template.template ? await changeFacts(cwd, change).catch(() => ({})) : {}
   return threadPrDescription(thread, template, git, by === 'agent' || by === 'none' ? 'github' : by)
