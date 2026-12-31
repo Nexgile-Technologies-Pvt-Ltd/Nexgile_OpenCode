@@ -23,7 +23,7 @@ database: it gets rows only.
 ## Connect one
 
 1. Make an account in the database for this purpose alone, with the right to read the tables that chats may ask, and no other right.
-2. Open **Settings**, **Data**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
+2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
 3. Choose the kind, and enter where it is and how the account signs in. The connection is encrypted, and the certificate of the server is checked. A
    server with a certificate of your own needs the certificate of its authority in **Certificate authority**.
 4. The connection is checked. It ends with **Only reading, proven**, or with the step that did not work.

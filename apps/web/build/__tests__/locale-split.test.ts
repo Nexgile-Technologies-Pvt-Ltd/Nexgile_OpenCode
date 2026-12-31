@@ -206,19 +206,21 @@ describe('shellModules', () => {
       .toEqual([...SETTINGS_BOUNDARIES].sort())
   })
 
-  test('Security, the searches, the wikis, the card of Share and what a workspace shows of a person\'s own sign-ins are loaded with their strings, and no other page of the shell loads a module of them or names a text of them', () => {
+  test('Security, the searches, the wikis, the databases, the card of Share and what a workspace shows of a person\'s own sign-ins are loaded with their strings, and no other page of the shell loads a module of them or names a text of them', () => {
     const src = resolve(import.meta.dir, '../../src')
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
     // The card of Share is loaded by its button (SHW-2)
     const share = readFileSync(resolve(src, 'cloud/previews/ShareApp.tsx'), 'utf8').replace("import('./", "import('../cloud/previews/")
     // … and these by the card in a chat and by the page of a source (CTL-7)
     const signIns = readFileSync(resolve(src, 'cloud/source-sign-ins/host-source-sign-ins.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/source-sign-ins/")
-    const loads = [...`${routes}${share}${signIns}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    // The databases that a chat can ask are a page among the settings (WIS-4)
+    const settings = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8').replaceAll("import('../../", "import('../")
+    const loads = [...`${routes}${settings}${share}${signIns}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
-    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|searches|wiki)\//.test(name) && !name.includes('__tests__'))
+    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|searches|wiki|data)\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
-      return /['"`]web\.(?:security|searches|wiki)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|searches|wiki)\//m.test(code)
+      return /['"`]web\.(?:security|searches|wiki|data)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|searches|wiki|data)\//m.test(code)
     })
     expect(wrong).toEqual([])
   })

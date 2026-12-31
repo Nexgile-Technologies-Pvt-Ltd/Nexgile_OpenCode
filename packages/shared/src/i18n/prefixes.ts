@@ -564,6 +564,22 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
+  // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
+  'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  'web.data.ways.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  'web.data.wrong.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.reason.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.shown.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.hidden.only.*': 'apps/web/src/cloud/data/words.ts',
+  'web.data.check.step.*': 'apps/web/src/cloud/data/CheckCard.tsx',
+  'web.data.check.answer.*': 'apps/web/src/cloud/data/CheckCard.tsx',
+  'web.data.seen.part.*': 'apps/web/src/cloud/data/SeenCard.tsx',
+  'web.data.tables.state.*': 'apps/web/src/cloud/data/SeenCard.tsx',
+  'web.data.limits.field.*': 'apps/web/src/cloud/data/LimitsCard.tsx',
+  'web.data.people.of.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
+  'web.data.people.hint.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
+  'web.data.record.state.*': 'apps/web/src/cloud/data/RecordCard.tsx',
   'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
   // EVR-1: the kinds of messages, what a message shows, and a device by what it is, what became of it and why it was taken off.
   'web.notifications.push.kinds.*': 'apps/web/src/account/push/KindsCard.tsx',

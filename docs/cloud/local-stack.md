@@ -931,6 +931,23 @@ gitlab fail -d '{"status":503,"times":3}'                          # the next th
 
 The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
 
+## A made-up shop to ask
+
+[Databases that a chat can ask](data-connections.md) need a database. This makes one in the PostgreSQL of the stack: customers, orders, articles
+and one table that nobody should see, all made up. It prints the server, the database, an account that can only read, one that can write,
+and their password. Local platforms may ask databases on `127.0.0.1` (`PLATFORM_ALLOW_PRIVATE_DATA_HOSTS`), which no other platform does.
+
+```sh
+cd apps/platform-api
+shop="bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts"
+$shop make demo --tables 2000            # 2,000 empty tables more, to see the page with many
+$shop sql demo "alter table sales.customers rename column email to mail_address"
+$shop questions <id of the connection> 2000
+$shop drop demo
+```
+
+Connect it under Settings, Databases as PostgreSQL, with **Without encryption** under More settings.
+
 ## Fake document systems
 
 `infra/dev/fake-documents.ts` (port 4140) answers as fifteen systems that hold made-up documents, tickets and designs, for the

@@ -520,7 +520,7 @@ export const FLAGS = [
   {
     key: 'cloud.data_agent',
     description:
-      'Databases and warehouses of the organisation that a chat can ask (WIS-4): Snowflake, BigQuery, Databricks, Amazon Redshift, PostgreSQL and SQL Server under Settings, Data. The platform asks them, reading only, with limits, hidden columns and a record of every question; a workspace gets rows and never the password. Off: nothing can be connected, asked or read there, a chat has no tools for it, and no database is called; the connections stay.',
+      'Databases and warehouses of the organisation that a chat can ask (WIS-4): Snowflake, BigQuery, Databricks, Amazon Redshift, PostgreSQL and SQL Server under Settings, Databases. The platform asks them, reading only, with limits, hidden columns and a record of every question; a workspace gets rows and never the password. Off: nothing can be connected, asked or read there, a chat has no tools for it, and no database is called; the connections stay.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,

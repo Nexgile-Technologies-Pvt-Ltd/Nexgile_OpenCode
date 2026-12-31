@@ -81,8 +81,8 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/parts/PartsPage.tsx',
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
-/** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the searches (SCN-2) and the wikis (WIS-3) of repositories,, the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx']
+/** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the searches (SCN-2) and the wikis (WIS-3) of repositories, the databases that a chat can ask (WIS-4), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx']
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
  * the settings are here too: the shell's links to them come from the list that also loads them (`settings/pages/index.ts`), so they would
@@ -98,8 +98,8 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/MembersPage.tsx',
   '/apps/web/src/settings/pages/GuestsPage.tsx',
   '/apps/web/src/settings/pages/WorkspacesPage.tsx',
-  '/apps/web/src/settings/pages/GitPage.tsx',
   '/apps/web/src/settings/pages/automatic-review/ReviewPage.tsx',
+  '/apps/web/src/settings/pages/GitPage.tsx',
   '/apps/web/src/settings/pages/SecretsPage.tsx',
   '/apps/web/src/settings/AiSettingsOrgPage.tsx',
   '/apps/web/src/settings/pages/NetworkAccessPage.tsx',

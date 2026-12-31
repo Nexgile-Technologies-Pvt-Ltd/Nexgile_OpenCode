@@ -5,10 +5,10 @@
  * of the navigation and the default order.
  *
  * A page made of the Specs area's parts loads the area's strings with it (`withSpecsStrings`), so that nobody who only
- * signs in loads them. A page of Studio does the same (`withStudioStrings`).
+ * signs in loads them. A page of Studio does the same (`withStudioStrings`), and one of Cowork that opens late (`withCoworkStrings`).
  */
 import { i18n } from '@nexgile/shared/i18n'
-import { withSpecsStrings, withStudioStrings } from '../../app-strings'
+import { withCoworkStrings, withSpecsStrings, withStudioStrings } from '../../app-strings'
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 
 // What is left to set up, in any order, and handing a step to a colleague (docs/cloud/setup.md)
@@ -26,6 +26,8 @@ registerOrgSettingsPage({ id: 'workspaces', group: 'agents', titleKey: 'web.sett
 registerOrgSettingsPage({ id: 'environments', group: 'agents', titleKey: 'web.settings.environments.title', flag: 'cloud.environments', load: () => import('./EnvironmentsPage') })
 // MCH-9: the organisation's own machines, on which workspaces can run. Owners and admins; a personal space can have some too
 registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settings.machines.title', action: 'machine.read', minRole: 'admin', flag: 'cloud.own_machines', load: withSpecsStrings(i18n, () => import('./MachinesPage')) })
+// WIS-4: the databases and warehouses that a chat can ask. Whoever may ask sees those that are open for them; owners and admins connect them (`data.manage`)
+registerOrgSettingsPage({ id: 'databases', group: 'agents', titleKey: 'web.settings.databases.title', order: 38, action: 'data.ask', flag: 'cloud.data_agent', load: withCoworkStrings(i18n, () => import('../../cloud/data/DataPage')) })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
 // install callback lands here with ?installed=1 or ?error=<code>.
 registerOrgSettingsPage({ id: 'git', group: 'agents', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })

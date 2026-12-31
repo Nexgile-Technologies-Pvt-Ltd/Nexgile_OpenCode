@@ -104,6 +104,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.setup.step_ending.description': 'team',
   'web.security.settings.acceptNeedsAdmin': 'team',
   'web.setupStep.asked': 'team',
+  // WIS-4: whoever has a personal space connects the databases there, and nobody else could ask them, so it has no card for people
+  'web.data.list.noneAsker': 'team',
+  'web.data.people.hint.everyone': 'team',
+  'web.data.people.hint.people': 'team',
+  'web.data.refused.notAllowed': 'team',
   'web.wiki.first.askAdmin': 'team',
   'web.wiki.settings.audienceExample': 'team',
   'web.setupStep.finished.anonymous': 'team',

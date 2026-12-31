@@ -90,8 +90,8 @@ function failed(error: unknown, statedBytes: number | null, limit: number): NoAn
 
 const notReady = (row: store.ConnectionRow): string | null => {
   if (row.isPaused) return 'This connection is paused.'
-  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. An administrator sees why under Settings, Data.'
-  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. An administrator checks it under Settings, Data.' : null
+  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. An administrator sees why under Settings, Databases.'
+  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. An administrator checks it under Settings, Databases.' : null
 }
 
 /** What the check of a statement has to know: every table that it can be about. */
@@ -111,8 +111,8 @@ function whyClosed(tables: readonly store.TableRow[]): NoAnswer | null {
   if (!closed) return null
   const name = `${closed.schema}.${closed.name}`
   return closed.state === 'look_at_view'
-    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. An administrator looks at it first, under Settings, Data.`)
-    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. An administrator says which, under Settings, Data.`)
+    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. An administrator looks at it first, under Settings, Databases.`)
+    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. An administrator says which, under Settings, Databases.`)
 }
 
 interface Read {
@@ -153,7 +153,7 @@ async function stated(env: DataEnv, orgId: string, { row, sql, paths }: Read, si
 
 /** Whether it fits into the limits of a question. The day is looked at where the question is written down. */
 function overQuestion({ limits }: store.ConnectionRow, bytes: number | null): NoAnswer | null {
-  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. An administrator can allow it under Settings, Data.')
+  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. An administrator can allow it under Settings, Databases.')
   return bytes > limits.bytes ? new NoAnswer('over_limit', 'bytes', `This question would read ${bytesInWords(bytes)}, and the limit of the connection for one question is ${bytesInWords(limits.bytes)}. It was not asked. Ask for fewer days or fewer columns.`, bytes) : null
 }
 function overDay({ limits }: store.ConnectionRow, before: number, bytes: number | null): NoAnswer | null {

@@ -1005,6 +1005,8 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   }
   // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
   if (parsed.localDb) apiEnv.PLATFORM_PUSH_TEST_ORIGIN = local(ep.documents)
+  // WIS-4: a chat can ask a database of this machine. Never with staging's: what is written there is asked from staging's own servers
+  if (parsed.localDb) apiEnv.PLATFORM_ALLOW_PRIVATE_DATA_HOSTS = [apiEnv.PLATFORM_ALLOW_PRIVATE_DATA_HOSTS, '127.0.0.1/32'].filter(Boolean).join(',')
   apiEnv.NEXGILE_DEV_SHARED_FLY = parsed.sharedFly ? '1' : '0'
   start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)

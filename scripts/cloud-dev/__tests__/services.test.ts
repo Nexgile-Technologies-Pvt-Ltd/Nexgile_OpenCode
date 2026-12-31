@@ -166,6 +166,12 @@ describe('skip when no dev script, start once it exists', () => {
     expect(parseFlags(['up']).gitlab).toBe('off')
   })
 
+  it('a database of this machine can be asked by a chat (WIS-4), and the ranges of the developer stay', () => {
+    const own = ctx(checkout())
+    expect(serviceById('platform-api').env(own).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('127.0.0.1/32')
+    expect(serviceById('platform-api').env({ ...own, env: { ...own.env, PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
+  })
+
   it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {
     // `vite build` plus the frames build took 90 to 115 s on 4 cores (GitHub's runners, a cloud container):
     // Cloud CI's security job stopped at the dev server's 90 s on every run of 2026-12-02.
