@@ -29,7 +29,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, isInDepth, specsPaths, test } from './support/specs-fixtures.ts'
 import { tool } from './support/own-bar.ts'
 import { connectModel } from './support/connect-model.ts'
 
@@ -267,7 +267,9 @@ test('the text of a document is on its way: the page shows that it waits, says w
   /** What stands for the text begins under the line of facts, where the text will begin. */
   const isUnderFacts = async (what: Locator) => {
     const facts = area.locator('[data-under-title]')
-    await expect(facts).toContainText(/\S/)
+    // in full depth the page begins with its text, and the facts stand beside it (EAS-1): nothing stands in the line
+    if (await isInDepth(shop.team)) await expect(facts).toBeAttached()
+    else await expect(facts).toContainText(/\S/)
     await expect.poll(async () => {
       const [above, line, own] = [await facts.boundingBox(), await area.locator('[data-under-title] ~ p').first().boundingBox(), await what.boundingBox()]
       return above && line && own ? own.y >= above.y + above.height && Math.abs(own.y - line.y) <= 3 : 'not drawn'
