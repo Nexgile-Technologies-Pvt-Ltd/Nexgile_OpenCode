@@ -129,7 +129,7 @@ import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/r
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
-import { handOnReviews, registerReviewJobs, reviewEnv, subscribeReviewDeliveries } from './review/index.ts'
+import { handOnReviews, registerReviewJobs, reviewEnv, subscribeReviewDeliveries, watchFixes } from './review/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSpecsOrgExportPart } from './specs/org-export.ts'
@@ -572,6 +572,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // below), and one stops as soon as the person whom it works for lost the workspace
   const removeCoworkThreadHooks = registerCoworkThreadHooks()
   deps.lifecycle.onShutdown('cowork_threads.hooks', async () => removeCoworkThreadHooks())
+  // PRQ-1: what stands on the code host under a finding follows the thread that repairs it
+  const stopWatchingFixes = watchFixes()
+  deps.lifecycle.onShutdown('review.fixes', async () => stopWatchingFixes())
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -1005,7 +1008,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPrSyncJobs(registry)
     // SAG-06: drift.pull_request (one pull request head) and drift.github_write (one check run or comment write); SYNC-6: drift.command (a /nexgile drift comment)
     registerDriftJobs(registry, () => driftEnv(deps))
-    // PRQ-1: review.pull_request, review.run, review.show and the daily review.retention; reviews that this instance works on go on in another one
+    // PRQ-1: review.pull_request, review.run, review.show, review.fix_command, review.fix_show and the daily review.retention; reviews that this instance works on go on in another one
     const review = reviewEnv(deps)
     registerReviewJobs(registry, () => review)
     deps.lifecycle.onShutdown('review.runs', () => handOnReviews())

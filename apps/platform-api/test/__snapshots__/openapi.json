@@ -26918,6 +26918,94 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "fix": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "threadId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued",
+                                      "starting",
+                                      "working",
+                                      "needs_you",
+                                      "finished",
+                                      "failed",
+                                      "stopped"
+                                    ]
+                                  },
+                                  "link": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "pullRequest": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "url": {
+                                            "type": "string",
+                                            "maxLength": 2000
+                                          },
+                                          "number": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "draft",
+                                              "merged",
+                                              "closed"
+                                            ]
+                                          },
+                                          "checks": {
+                                            "type": "string",
+                                            "enum": [
+                                              "none",
+                                              "pending",
+                                              "passing",
+                                              "failing"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "url",
+                                          "number",
+                                          "state",
+                                          "checks"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "threadId",
+                                  "state",
+                                  "link",
+                                  "pullRequest"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -26937,7 +27025,8 @@
                           "status",
                           "statusAt",
                           "solvedSha",
-                          "url"
+                          "url",
+                          "fix"
                         ],
                         "additionalProperties": false
                       }

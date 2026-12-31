@@ -2277,6 +2277,9 @@ The base tables:
   reviewed; `pull_request_reviews`, one row for a pull request and commit with where its work stands, who holds it and what it cost; and
   `pull_request_review_findings`, what was found and where its comment stands. They go with the repository. `workspaces.kind` may be `review_agent` too (the new
   check is `not valid`, so no row is read under the lock). Expand only.
+- `0621_review_fixes.sql` (PRQ-1) adds three columns to `pull_request_review_findings`: `fix_thread_id`, the newest thread from outside (`cowork_threads`) that
+  repairs the finding, and `fix_asked_in` and `fix_reply_id`, the comment on the code host that asked for it and our answer there. Its index is built concurrently in
+  `0622_review_fixes_index.sql`.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

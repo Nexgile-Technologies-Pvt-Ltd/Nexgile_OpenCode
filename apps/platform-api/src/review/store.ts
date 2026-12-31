@@ -138,12 +138,16 @@ export interface FindingRow {
   solvedShown: boolean
   /** Who closed it in Nexgile; null when it was closed on the host. */
   closedBy: string | null
+  /** The newest thread that somebody asked to repair it (fix.ts); the comment on the host that asked, and our answer to it. */
+  fixThreadId: string | null
+  fixAskedIn: number | null
+  fixReplyId: number | null
   createdAt: Date
 }
 
 const findingColumns = (tx: OrgTx) => tx.fragment`
   id, repository_id as "repositoryId", pr_number as "prNumber", review_id as "reviewId", path, side, line, start_line as "startLine", said_line as "saidLine", code, anchor, severity, category, certainty, title, reason,
-  failure, suggestion, status, status_at as "statusAt", written, comment_id::float8 as "commentId", solved_sha as "solvedSha", solved_shown as "solvedShown", closed_by as "closedBy", created_at as "createdAt"`
+  failure, suggestion, status, status_at as "statusAt", written, comment_id::float8 as "commentId", solved_sha as "solvedSha", solved_shown as "solvedShown", closed_by as "closedBy", fix_thread_id as "fixThreadId", fix_asked_in::float8 as "fixAskedIn", fix_reply_id::float8 as "fixReplyId", created_at as "createdAt"`
 const worst = (tx: OrgTx) => tx.fragment`array_position(array['open', 'solved', 'closed'], status), array_position(array['must', 'should', 'note'], severity), created_at, id`
 
 export async function findingsOf(tx: OrgTx, repositoryId: string, prNumber: number, limit = 500): Promise<FindingRow[]> {
@@ -208,6 +212,8 @@ export async function reviewRepository(tx: OrgTx, repositoryId: string): Promise
 
 export const RUN_JOB = 'review.run'
 export const SHOW_JOB = 'review.show'
+/** Our answer under a finding that a thread repairs (fix-command.ts). */
+export const FIX_SHOW_JOB = 'review.fix_show'
 export const RUN_MAX_ATTEMPTS = 5
 export const SHOW_MAX_ATTEMPTS = 6
 
@@ -228,6 +234,10 @@ export async function enqueueRun(tx: OrgTx, reviewId: string, tag: string, runAt
 /** Shows the state of the review on the host as its check; with a finding that a person closed or opened: its conversation and the summary change too. */
 export async function enqueueShow(tx: OrgTx, reviewId: string, tag: string, findingId: string | null = null): Promise<void> {
   await IN_TX.enqueue({ kind: SHOW_JOB, payload: { reviewId, findingId }, dedupeKey: `review-show:${reviewId}:${tag}`, maxAttempts: SHOW_MAX_ATTEMPTS }, tx)
+}
+
+export async function enqueueFixShow(tx: OrgTx, findingId: string, tag: string): Promise<void> {
+  await IN_TX.enqueue({ kind: FIX_SHOW_JOB, payload: { findingId }, dedupeKey: `review-fix-show:${findingId}:${tag}`, maxAttempts: SHOW_MAX_ATTEMPTS }, tx)
 }
 
 /** What an agent used, also one that was stopped: it was paid for. */

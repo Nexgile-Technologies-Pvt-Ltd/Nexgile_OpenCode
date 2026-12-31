@@ -18,6 +18,7 @@ import { personRepositoryAccess } from '../modules/git/person-access.ts'
 import { cut } from '../modules/identity/store.ts'
 import { reviewEnv, type ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
+import { fixesOf, fixJson, startFix, type FixThread } from './fix.ts'
 import { canBeReviewed, pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
 import { enqueueShow, findingsOf, newestReview, readFinding, reviewRepository, setFindingStatus, type FindingRow, type ReviewRepositoryRow, type ReviewRow } from './store.ts'
@@ -25,7 +26,7 @@ import { countsNow } from './summary.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-/** Each one costs what a review costs. */
+/** Each one costs what a review costs, or a thread. */
 const AGAIN: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const OWN_AUDIT = 'the review module writes its own audit rows in the same transaction as the change'
 const NOT_READ_SHOWN = 300
@@ -139,7 +140,8 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
             const row = await newestReview(tx, repository.id, query.number)
             const findings = await findingsOf(tx, repository.id, query.number)
             const shown = findings.filter((f) => isShown(f, row))
-            return { repositoryId: repository.id, isOn: repository.isOn && !repository.isRemoved, review: row && reviewJson(row, shown), findings: shown.map((f) => findingJson(f, repository)) }
+            const fixes = await fixesOf(tx, shown.flatMap((f) => f.fixThreadId ?? []))
+            return { repositoryId: repository.id, isOn: repository.isOn && !repository.isRemoved, review: row && reviewJson(row, shown), findings: shown.map((f) => findingJson(f, repository, fixes, env().publicUrl)) }
           },
           { name: 'review.get' },
         )
@@ -190,10 +192,24 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
               const newest = await newestReview(tx, before.repositoryId, before.prNumber)
               if (newest) await enqueueShow(tx, newest.id, `finding:${before.id}:${body.status}:${at.getTime()}`, before.id)
             }
-            return findingJson((await readFinding(tx, before.id))!, repository)
+            return withFix(tx, (await readFinding(tx, before.id))!, repository, env().publicUrl)
           },
           { userId, name: 'review.finding_status' },
         )
+      },
+    },
+
+    'reviews.findings.fix': {
+      authz: { action: 'workspace.create', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: AGAIN,
+      audit: { none: 'startThread records cowork_thread.requested in the transaction that starts the thread' },
+      async handle(ctx, { params }) {
+        const userId = signedIn(ctx)
+        const known = await deps.db.withOrg(params.orgId, (tx) => readFinding(tx, params.findingId), { userId, name: 'review.finding' })
+        if (!known) throw new ApiError('not_found')
+        const repository = await readable(ctx, params.orgId, { repositoryId: known.repositoryId })
+        const finding = await startFix(env(), params.orgId, repository, known.id, { userId, request: sourceOf(ctx) })
+        return deps.db.withOrg(params.orgId, (tx) => withFix(tx, finding, repository, env().publicUrl), { userId, name: 'review.finding_fix' })
       },
     },
   }
@@ -217,9 +233,14 @@ function reviewJson(r: ReviewRow, findings: readonly FindingRow[]): z.input<type
   }
 }
 
-function findingJson(f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>): z.input<typeof ReviewFinding> {
+async function withFix(tx: OrgTx, f: FindingRow, repository: ReviewRepositoryRow, publicUrl: string): Promise<z.input<typeof ReviewFinding>> {
+  return findingJson(f, repository, await fixesOf(tx, f.fixThreadId ? [f.fixThreadId] : []), publicUrl)
+}
+
+function findingJson(f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>, fixes: ReadonlyMap<string, FixThread>, publicUrl: string): z.input<typeof ReviewFinding> {
+  const fix = f.fixThreadId ? fixes.get(f.fixThreadId) : undefined
   return {
     id: f.id, path: f.path, side: f.side, line: f.line ?? f.saidLine, startLine: f.startLine, code: f.code, severity: f.severity, category: f.category, certainty: f.certainty, title: f.title, reason: f.reason, failure: f.failure,
-    suggestion: f.suggestion, status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null,
+    suggestion: f.suggestion, status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixJson(fix, publicUrl) : null,
   }
 }

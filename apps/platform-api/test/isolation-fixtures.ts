@@ -5887,6 +5887,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'reviews.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, query: { repositoryId: r.repoId, number: '7' } })),
   'reviews.again': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, number: 7 } })),
   'reviews.findings.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId }, body: { status: 'closed' } })),
+  'reviews.findings.fix': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId } })),
   'repositories.list': {
     setup: async (ctx) => {
       const inst = await aInstallation(ctx)

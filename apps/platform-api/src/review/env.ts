@@ -67,6 +67,8 @@ export interface ReviewEnv {
     /** Null when the App is not configured: nothing is reviewed. */
     tokens: Pick<InstallationTokenService, 'installationToken'> | null
     botLogin(): Promise<string | null>
+    /** The address of its pages. */
+    webUrl: string
   }
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createReviewWorkspace' | 'retireReviewWorkspaces' | 'retireUnusedReviewWorkspaces'> & Partial<Pick<RunnerServices, 'line'>>
@@ -98,6 +100,7 @@ export function reviewEnv(deps: AppDeps): ReviewEnv {
             bot = null
             return null
           })),
+      webUrl: deps.git.github.webUrl,
     },
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,

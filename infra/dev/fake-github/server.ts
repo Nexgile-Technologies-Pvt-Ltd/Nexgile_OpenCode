@@ -830,7 +830,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))
         if (!p) return notFound()
-        return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
+        // by when they were written; `direction` counts only beside `sort`
+        const list = p.reviewComments.map(c => reviewCommentJson(state, p, c, b))
+        return paged(url.searchParams.get('sort') && url.searchParams.get('direction') === 'desc' ? list.reverse() : list)
       }
       // PRQ-1: reviews with comments beside the lines (reviews.ts)
       const reviews = await reviewsRoute(state, actor, req, repo.fullName, rest, b, paged)

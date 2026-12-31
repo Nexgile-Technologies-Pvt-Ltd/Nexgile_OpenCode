@@ -78,9 +78,10 @@ export interface ThreadsWorld {
   close(): Promise<void>
 }
 
-export async function threadsWorld(tag: string): Promise<ThreadsWorld> {
-  const w = await orgsWorld()
-  const c = await twoOrgs(w, tag)
+/** `on`: two organisations that a test has already; they stay when this world closes. */
+export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgContext }): Promise<ThreadsWorld> {
+  const w = on?.w ?? (await orgsWorld())
+  const c = on?.c ?? (await twoOrgs(w, tag))
   const A = c.orgA.id
   const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
   const P: ThreadsPeople = {
@@ -254,7 +255,7 @@ export async function threadsWorld(tag: string): Promise<ThreadsWorld> {
     async close() {
       configureCoworkThreads(null)
       for (const remove of removers) remove()
-      await w.close()
+      if (!on) await w.close()
     },
   }
   return world

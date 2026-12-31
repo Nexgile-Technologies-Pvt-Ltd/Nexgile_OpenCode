@@ -7,7 +7,8 @@
  */
 import type { FindingCounts } from './store.ts'
 import type { ReviewCategory, ReviewCertainty, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
-import { findingMark, SUMMARY_MARK, type CheckState } from './host.ts'
+import type { CoworkThread } from '@nexgile/platform-client'
+import { findingMark, fixMark, SUMMARY_MARK, type CheckState } from './host.ts'
 import { NOTHING_TO_READ, type NotReadWhy } from './reading.ts'
 
 /** GitHub takes 65,536 characters in a comment. */
@@ -91,6 +92,23 @@ const short = (sha: string): string => sha.slice(0, 7)
 export function solvedComment(f: FindingWords, sha: string): string {
   return [`**Solved in ${short(sha)}**`, `<details><summary>${plainText(f.title)}</summary>`, plainText(f.reason), ...(f.failure ? [`How it went wrong: ${plainText(f.failure)}`] : []), '</details>', findingMark(f.id)].join('\n\n')
 }
+
+/** Our answer under a finding that somebody gave to an agent. It says how that thread stands, and changes with it. */
+export function fixAnswer(commentId: number, thread: Pick<CoworkThread, 'state' | 'link' | 'pullRequest' | 'error'>): string {
+  const open = thread.link ? ` [Open the thread](${thread.link})` : ''
+  const { state, pullRequest } = thread
+  const repair = pullRequest && /^https?:\/\/[^\s()<>]+$/.test(pullRequest.url) ? `[#${pullRequest.number}](${pullRequest.url})` : null
+  const said =
+    state === 'finished' ? (repair ? `**Finished.** The repair is in ${repair}, which goes into the branch of this pull request. Look at it before you merge it.` : '**Finished,** without a change to the code. The thread says why.')
+    : state === 'failed' ? `**It was not repaired.** ${plainText(withEnd(thread.error?.message || 'The agent could not do it'))}`
+    : state === 'stopped' ? '**Stopped.** The agent works on it no more.'
+    : state === 'needs_you' ? '**The agent needs a person.** Answer in the thread, and it goes on.'
+    : 'An agent works on it.'
+  return [`${said}${open}`, fixMark(commentId)].join('\n\n')
+}
+
+/** Why no agent works on it: one line. */
+export const fixRefusal = (commentId: number, sentence: string): string => [plainText(withEnd(sentence)), fixMark(commentId)].join('\n\n')
 
 // ── the summary and the check ───────────────────────────────────────────────
 

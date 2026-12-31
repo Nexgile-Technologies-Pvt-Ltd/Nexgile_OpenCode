@@ -8,11 +8,15 @@
  *   one whose line is refused stands at its file (`subject_type: file`), and one whose file is refused stands only in the summary.
  * - The summary is one comment of the pull request, found again by its hidden line and its author.
  * - A solved finding keeps its comment with "Solved in <commit>" above it, and its conversation is closed.
+ * - Whoever writes `/nexgile fix` under a finding sees that it was read by a pair of eyes at the comment
+ *   (https://docs.github.com/en/rest/reactions/reactions#create-reaction-for-a-pull-request-review-comment) and gets one answer in the conversation
+ *   (https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment), which changes as the work goes on.
  */
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, type GitHubClient } from '../modules/git/github/client.ts'
 import type { PermissionSetName } from '../modules/git/github/permission-sets.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { graphqlUrl, splitRepo } from '../specs/github/queries.ts'
+import { mayWrite } from '../drift/command.ts'
 import { pullRequestDataOf } from '../drift/pull-request-job.ts'
 import type { ChangedFile } from './diff.ts'
 import { FINDING_MARK, HostTrouble, REVIEW_CHECK_NAME, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewHost, type WrittenHow } from './host.ts'
@@ -22,6 +26,8 @@ export const GITHUB_MAX_FILES = 3_000
 const PAGE = 100
 const THREAD_PAGES = 10
 const COMMENT_PAGES = 30
+/** Our answer is looked for among the newest comments: it was written minutes ago, if at all. */
+const ANSWER_PAGES = 3
 const STATUSES = new Set(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
 
 export interface GitHubReviewHostOptions {
@@ -217,6 +223,65 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
       }),
 
     setConversation: (_number, comment, closed) => guarded(closed ? 'resolve' : 'unresolve', () => setConversation(comment, closed)),
+
+    readComment: (commentId) =>
+      guarded('comment_read', async () => {
+        try {
+          const c = await call<{ body?: unknown; in_reply_to_id?: unknown; user?: { login?: unknown; id?: unknown; type?: unknown } | null }>('comment_read', 'GET', `${repo}/pulls/comments/${commentId}`)
+          const { user } = c
+          return {
+            body: typeof c.body === 'string' ? c.body : '',
+            conversation: typeof c.in_reply_to_id === 'number' ? c.in_reply_to_id : null,
+            writer: user && user.type === 'User' && typeof user.login === 'string' && typeof user.id === 'number' ? { login: user.login, accountId: user.id } : null,
+          }
+        } catch (err) {
+          if (err instanceof GitHubNotFoundError) return null
+          throw err
+        }
+      }),
+
+    mayWrite: (login) =>
+      guarded('permission', async () => {
+        try {
+          return mayWrite(await call<unknown>('permission', 'GET', `${repo}/collaborators/${encodeURIComponent(login)}/permission`))
+        } catch (err) {
+          // nobody whom GitHub knows
+          if (err instanceof GitHubNotFoundError) return false
+          throw err
+        }
+      }),
+
+    markSeen: (commentId) =>
+      guarded('seen', async () => {
+        await call('seen', 'POST', `${repo}/pulls/comments/${commentId}/reactions`, { json: { content: 'eyes' } }).catch((err: unknown) => {
+          // it says nothing that the answer does not say
+          if (err instanceof GitHubRateLimitError) throw err
+        })
+      }),
+
+    answer: (number, conversation, answerId, mark, body) =>
+      guarded('answer', async () => {
+        try {
+          if (answerId !== null) {
+            await call('answer_update', 'PATCH', `${repo}/pulls/comments/${answerId}`, { json: { body } })
+            return answerId
+          }
+          const bot = await o.botLogin()
+          for (let page = 1; page <= ANSWER_PAGES; page++) {
+            const list = await call<Array<{ id: number; body?: string | null; in_reply_to_id?: number; user?: { login?: string } | null }>>('answer_find', 'GET', `${repo}/pulls/${number}/comments`, { query: { sort: 'created', direction: 'desc', per_page: PAGE, page } })
+            const ours = list.find((c) => c.in_reply_to_id === conversation && c.body?.includes(mark) && sameLogin(c.user?.login, bot))
+            if (ours) {
+              await call('answer_update', 'PATCH', `${repo}/pulls/comments/${ours.id}`, { json: { body } })
+              return ours.id
+            }
+            if (list.length < PAGE) break
+          }
+          return (await call<{ id: number }>('answer_create', 'POST', `${repo}/pulls/${number}/comments/${conversation}/replies`, { json: { body } })).id
+        } catch (err) {
+          if (err instanceof GitHubNotFoundError) return null
+          throw err
+        }
+      }),
 
     writeSummary: (number, commentId, body) =>
       guarded('summary', async () => {

@@ -873,6 +873,7 @@ describe('the registry', () => {
       'machines.update',
       // PRQ-1: the automatic review of pull requests
       'reviews.again',
+      'reviews.findings.fix',
       'reviews.findings.update',
       'reviews.get',
       'reviews.repositories.list',

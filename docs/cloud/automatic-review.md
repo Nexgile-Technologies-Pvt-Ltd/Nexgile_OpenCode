@@ -35,6 +35,21 @@ A first agent reads the change. A second one tries to disprove each finding. Onl
 - A finding that the commit repairs is marked "Solved in" with the commit, and its conversation is closed.
 - A conversation that a person closed is not opened again, and the finding is not written a second time. **Not a problem** in Nexgile does the same.
 
+## Let an agent fix it
+
+- **Let an agent fix it** at a finding in Nexgile, or a comment `/nexgile fix` under it at GitHub, gives the finding to a thread in Cowork. What stands after
+  the words, or below them, goes along: `/nexgile fix with an empty text as the default`.
+- The thread starts from the branch of the pull request, checks whether the finding holds, repairs it and offers the repair as a pull request **into that
+  branch**. It writes nothing into the branch itself, and only a person merges.
+- It works for the person who asked, in a workspace of theirs that has the repository (a new one is made when there is none), and counts in the limits of
+  [threads from outside](threads-from-outside.md). The switch `cloud.start_outside` has to be on.
+- At GitHub, Nexgile puts eyes at the comment that it read and answers once in the conversation. That answer changes: an agent works on it, it needs a
+  person, it is finished and the repair is there, or why it was not repaired.
+- Whoever writes `/nexgile fix` needs the right to write to the repository at GitHub, and their GitHub account linked in Nexgile (**Account**, **Git
+  accounts**), with the role of an editor or above. Without the right at GitHub there is no answer: on a public repository anybody can write there.
+- One thread at a time repairs a finding. Who asks while one works is shown that one. Not for a finding that is solved or closed, for a pull request that is
+  closed, or for a branch in a fork.
+
 ## What it does not read
 
 Lock files, generated files, pictures and other files that are not text, and lines that only moved have nothing to read. A change that is larger than one review
@@ -55,7 +70,7 @@ come with [PRQ-2](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCo
 - Keys, tokens and passwords in the code are cut down to their first signs before a model, a table or GitHub gets a finding.
 - What an agent writes reaches GitHub as plain text: no picture, no link, nobody is called by name.
 - Everybody in the organisation can read the findings, except where people see only the repositories that they can open at the Git host
-  ([Settings, Git](github-app.md#a-persons-github-account)). Editors and above ask for another review and close a finding. Owners and Admins turn it on and off.
+  ([Settings, Git](github-app.md#a-persons-github-account)). Editors and above ask for another review, close a finding and give it to an agent. Owners and Admins turn it on and off.
 
 ## When something goes wrong
 
@@ -81,6 +96,7 @@ Everything is in `apps/platform-api/src/review`. A code host is one implementati
 | A finding gets its line; the same finding is known again | `findings.ts` |
 | Keys and passwords are cut down | `secrets.ts` |
 | Words on the code host | `texts.ts`, `summary.ts`, `show.ts` |
+| A thread that repairs a finding | `fix.ts` (`startFix`), `fix-command.ts` (`/nexgile fix`) |
 | Rows | `store.ts`, `finish.ts`, `retention.ts` |
 
 - **One review for a pull request and commit.** The row is made under a lock, so what GitHub sends again adds nothing. Each comment, the summary and the check
