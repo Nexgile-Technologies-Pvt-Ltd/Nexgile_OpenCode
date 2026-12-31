@@ -1934,10 +1934,18 @@ export interface ElectronAPI {
   /** PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place */
   updateProjectSchedule(input: UpdateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
   /** THR-20: Run now: one run of a scheduled task at once; its next run stays. A project's starts a thread while Threads is on. */
-  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string; skipped?: string }>
+  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string; skipped?: string; limit?: { by: import('@nexgile/shared/automations/task-limits').TaskLimitName; until: string | null; waits: boolean } }>
+  /** AUT-5: what a task may use at most and what it used; null when it is gone */
+  getTaskLimits(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null>
+  /** AUT-5: `from`: the limits the person saw; others have changed them since when it fails with TASK_LIMITS_CHANGED */
+  setTaskLimits(workspaceId: string, taskId: string, limits: import('@nexgile/shared/automations/task-limits').TaskLimits, from: import('@nexgile/shared/automations/task-limits').TaskLimits): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
+  /** AUT-5: "Raise for today"; null ends it */
+  raiseTaskLimits(workspaceId: string, taskId: string, raised: import('@nexgile/shared/automations/task-limits').RaisedLimits | null): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void
+  /** AUT-5: what a task used, or whether it is full, changed */
+  onTaskLimitsChanged(callback: (workspaceId: string, taskId: string) => void): () => void
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
   listHooks(workspaceId: string, workingDirectory?: string): Promise<HooksListResult>

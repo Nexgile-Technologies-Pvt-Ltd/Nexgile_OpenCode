@@ -57,7 +57,8 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
-import type { SendMessageOptions } from '@nexgile/shared/protocol'
+import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
+import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
@@ -1612,13 +1613,14 @@ export class ThreadRunner {
   /**
    * The person's **Approve** or **Deny** for a thread at its budget. Approve lets it spend as much
    * again as it was given and it goes on (with what was written to it meanwhile); Deny stops it
-   * (Stopped at its budget).
+   * (Stopped at its budget). AUT-5: more for a run of a task is above the task's limit, which only an owner raises.
    */
-  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<ThreadRecord> {
+  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean, by?: { mayRaiseTaskLimits: boolean }): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { config } = project
     const thread = this.threadOf(project, threadId)
     if (!thread.budget?.ask) throw new Error('This thread is not waiting on its budget.')
+    if (approve && thread.scheduled && by?.mayRaiseTaskLimits === false) throw new CodedError('FORBIDDEN_ROLE', ONLY_OWNERS_RAISE)
     const before = thread.budget
     if (!approve) {
       this.patch(project, threadId, th => {

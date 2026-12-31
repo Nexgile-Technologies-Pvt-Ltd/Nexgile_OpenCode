@@ -8,6 +8,7 @@
 
 import { parseReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { mayRaiseTaskLimits } from '../task-limit-rights'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
@@ -257,6 +258,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get taskRunChanged() {
       return sessionRuntimeHooks.taskRunChanged
     },
+    // AUT-5: a run may have ended or cost more: its task may have room again
+    tasksChanged: (workspaceId, projectId) => deps.sessionManager.threadsOfTasksChanged?.(workspaceId, projectId),
     // DOR-1: the changes of a thread from outside the app, for the platform, and whether such work is switched off there
     get outsideChanged() {
       return sessionRuntimeHooks.outsideThreadChanged
@@ -294,6 +297,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
         ...(input.event ? { event: input.event } : {}),
         ...(input.start ? { start: input.start } : {}),
         ...(input.runMode ? { runMode: input.runMode } : {}),
+        ...(input.runUsd !== undefined ? { runUsd: input.runUsd } : {}),
+        ...(input.waited ? { waited: input.waited } : {}),
       })
     },
     // AUT-1: the thread that a start from outside has already, and whether that thread has it for good.
@@ -580,13 +585,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     return getThreadsService().runner.prJobLog(workspace.id, projectIdOrSlug, threadId, readCardJob(job))
   })
 
-  // THR-10: only the person's answer moves a budget.
-  server.handle(RPC_CHANNELS.threads.ANSWER_BUDGET, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, approve: unknown) => {
+  // THR-10: only the person's answer moves a budget. AUT-5: that of a task's run is one of the task's limits.
+  server.handle(RPC_CHANNELS.threads.ANSWER_BUDGET, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, approve: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof approve !== 'boolean') throw new Error('Approve or Deny')
-    return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve)
+    return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve, { mayRaiseTaskLimits: mayRaiseTaskLimits(ctx) })
   })
   // THR-22: only the person answers what a thread asks (no tool reaches this).
   server.handle(RPC_CHANNELS.threads.ANSWER_ASK, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, askId: unknown, answer: unknown) => {
