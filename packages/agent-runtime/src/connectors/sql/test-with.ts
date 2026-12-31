@@ -77,6 +77,7 @@ export async function testWith(system: DatabaseSystem, settings: SqlSettings, se
     const canWrite = isOfDocuments(settings) && report.canChange !== null ? false : await session.tryToWrite(table, signal)
     const change = canWrite ? `it could make the table ${table}, which was taken away again` : report.canChange
     if (change === null) set('no_write', 'yes', 'It can only read. The server refused to make a table.')
+    else if (canWrite && report.canChange === null && system.whenNothingIsChecked) set('no_write', 'no', `The account has only rights to read, and still ${change}. ${system.whenNothingIsChecked}`, 'too_many_rights')
     else set('no_write', 'no', refusalWith(system, settings, { ...report, canChange: change }) ?? `The account can change something (${change}). ${howToReadWith(system, settings)}`, 'too_many_rights')
   } catch (error) {
     const failure = failureIn(error, testMs)
