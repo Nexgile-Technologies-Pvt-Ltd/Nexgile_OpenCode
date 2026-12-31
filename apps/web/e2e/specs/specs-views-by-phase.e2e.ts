@@ -493,6 +493,43 @@ test.describe('the work items by phase', () => {
     expect((await seen(page)).find((g) => g.includes('SHOP-6'))!.startsWith(stored === all.payments.id ? 'Payments' : 'Saved baskets')).toBe(true)
   })
 
+  test('a phase that somebody deletes while another writes an item in it: the words stay, and become an item without a phase', async ({ browser, page, specsTeam }) => {
+    const all = await threePhases(await specsTeam(browser, [TEAM[0]!]))
+    const eddie = all.team.people[EDDIE]!.page
+    all.team.people[EDDIE]!.consoleGuard.allow(/status of (400|404|409|422)/)
+    await openShown(eddie, all.team, all.path, list(eddie))
+    await newIn(eddie, all.payments.id).click()
+    await title(eddie).fill('Pay by inv')
+    await all.client.call('specs.phases.delete', { params: { ...all.org, phaseId: all.payments.id } })
+    await expect(eddie.locator(`[data-list-group="${all.payments.id}"]`)).toHaveCount(0)
+    // Whoever writes goes on writing, and reads what became of the phase
+    await expect(title(eddie)).toHaveValue('Pay by inv')
+    await expect(title(eddie)).toBeFocused()
+    await expect(eddie.locator('[data-list-new-elsewhere]')).toHaveText(en('specs.views.list.newElsewhere'))
+    await eddie.keyboard.type('oice')
+    await eddie.keyboard.press('Enter')
+    await expect(list(eddie).locator('[data-work-item-title]', { hasText: 'Pay by invoice' })).toBeVisible()
+    await expect(title(eddie)).toHaveValue('')
+    await expect(eddie.locator('[data-list-new-elsewhere]')).toHaveCount(0)
+    const { items } = await all.client.call('specs.workItems.list', { params: all.at, query: {} })
+    expect(items.find((item) => item.title === 'Pay by invoice')?.phaseId ?? null).toBeNull()
+
+    // Deleted in the moment of the press: the server refuses it, and one press makes the item without the phase
+    await newIn(eddie, all.baskets.id).click()
+    await title(eddie).fill('Say when a basket is old')
+    await eddie.route(/\/events(\?|$)/, (route) => route.abort())
+    await eddie.route(/\/work-items$/, async (route) => {
+      if (route.request().method() === 'POST') await all.client.call('specs.phases.delete', { params: { ...all.org, phaseId: all.baskets.id } }).catch(() => undefined)
+      await route.continue()
+    })
+    await title(eddie).press('Enter')
+    await expect(eddie.locator('[data-list-written="refused"]')).toContainText('Say when a basket is old')
+    await expect(eddie.locator(`[data-list-group="${all.baskets.id}"]`)).toHaveCount(0)
+    await eddie.locator('[data-list-written-again]').click()
+    await expect(list(eddie).locator('[data-work-item-title]', { hasText: 'Say when a basket is old' })).toBeVisible()
+    await expect(eddie.locator('[data-list-written]')).toHaveCount(0)
+  })
+
   test('several at once: chosen in two phases, moved with the bar, and the whole group with the menu of its heading', async ({ browser, page, specsTeam }) => {
     const all = await threePhases(await specsTeam(browser, []))
     await openShown(page, all.team, all.path, row(page, 'SHOP-5'))

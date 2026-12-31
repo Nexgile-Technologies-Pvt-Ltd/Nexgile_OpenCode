@@ -46940,6 +46940,7 @@
   "specs.views.list.makePhases": "Make phases",
   "specs.views.list.moveToPhase": "Move to phase",
   "specs.views.list.moved": "Moved {{key}} to {{name}}.",
+  "specs.views.list.newElsewhere": "The phase was deleted. The item will have no phase.",
   "specs.views.list.newHint": "What has to be done? Enter saves it and starts the next one",
   "specs.views.list.newIn": "New item: {{group}}",
   "specs.views.list.newTitle": "Title of the new item",

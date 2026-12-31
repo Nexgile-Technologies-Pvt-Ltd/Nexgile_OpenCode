@@ -113,6 +113,8 @@ export function useWorkList(options: WorkListOptions) {
   const isPart = project !== null && onPartsOnly(project)
   const people = lookups.assignees ?? lookups.people
   const groups = useMemo(() => (isOn ? listGroups(sections, group, phases, { today, isFiltered, isPastFolded }) : []), [isOn, sections, group, phases, today, isFiltered, isPastFolded])
+  const groupsNow = useRef(groups)
+  groupsNow.current = groups
   const lines = useMemo(() => {
     const finished = finishedNow(folds, groups, isFiltered, isPastFolded)
     return linesOf(groups, { isGrouped: group !== null, folded: new Set([...folded, ...finished.folded]), isFinishedOpen: finished.isOpen, canAdd: (section) => canEdit && mayBeginIn(group, section, { statuses, phases, people, isPart }) })
@@ -227,8 +229,11 @@ export function useWorkList(options: WorkListOptions) {
   const onNewAgain = useCallback((id: string) => {
     const one = waiting.find((w) => w.id === id)
     if (!one) return
-    setWaiting((all) => all.map((w) => (w.id === id ? { ...w, problem: null } : w)))
-    make({ ...one, problem: null })
+    // Its phase was deleted meanwhile: the item is made without one. It is another question then, so it has a key of its own
+    const isGroupThere = latest.current.group !== 'phase' || groupsNow.current.some((g) => g.section.id === one.sectionId)
+    const again: Waiting = isGroupThere ? { ...one, problem: null } : { id: createIdempotencyKey(), title: one.title, problem: null, sectionId: NONE, body: { title: one.title } }
+    setWaiting((all) => all.map((w) => (w.id === id ? again : w)))
+    make(again)
   }, [waiting, make])
   const onNewDrop = useCallback((id: string) => setWaiting((all) => all.filter((w) => w.id !== id)), [])
   const written = useMemo(() => Map.groupBy(waiting, (w) => w.sectionId) as ReadonlyMap<string, readonly Written[]>, [waiting])
