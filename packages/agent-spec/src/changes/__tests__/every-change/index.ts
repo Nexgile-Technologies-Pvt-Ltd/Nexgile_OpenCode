@@ -1,4 +1,5 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
+import { INFORMATION_CLASSES } from '../../../classes/schemes.ts'
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
 import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
@@ -47,7 +48,7 @@ const LIKE: [RegExp, string[]][] = [
   [/\$\{(?!person\.).*[<>=]|[<>=].*\$\{(?!person\.)|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
 ]
 /** Words of which one can stand where another one does. */
-const GROUPS = [
+const GROUPS: readonly (readonly string[])[] = [
   ['json', 'table', 'itself'],
   ['low', 'medium', 'high', 'critical'], ['note', 'warn', 'ask', 'refuse'],
   ['email', 'name', 'id'],
@@ -55,7 +56,7 @@ const GROUPS = [
   ['person', 'itself'], ['everything', 'itself'], ['person', 'vault'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['from_start', 'from_failed_step'], ['system_away', 'time_up', 'any'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'], INFORMATION_CLASSES,
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
