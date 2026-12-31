@@ -19425,6 +19425,7 @@
   "specs.differences.opinion.unsure": "it cannot tell.",
   "specs.differences.person.choose": "Choose a person.",
   "specs.differences.person.hint": "Type the name of somebody who can answer in this project.",
+  "specs.differences.person.mayNot": "This person cannot answer in this project any more. Choose somebody else.",
   "specs.differences.person.noMatch": "Nobody who can answer in this project has this name. A Viewer, a Commenter or a guest cannot be asked.",
   "specs.differences.person.nobody": "Nobody else can answer in this project yet. Add somebody under Settings, Members.",
   "specs.differences.place.code": "The lines of {{path}}",

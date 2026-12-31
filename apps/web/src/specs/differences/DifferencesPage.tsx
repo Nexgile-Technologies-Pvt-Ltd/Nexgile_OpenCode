@@ -40,6 +40,7 @@ import { JobCards } from './JobCards'
 import { LineCards } from './LineCards'
 import { cardsOf, choiceOf, chosenIn, GROUPED_BY, listAddressOf, listSearchOf, MOST_TOGETHER, NOTHING_CHOSEN, orderOf, SHOWN, type GroupedBy, type ListAddress, type Shown } from './list-model'
 import { leftWords, checkedParts } from './list-words'
+import { personProblem } from './PersonForm'
 import { openInTurn } from './queue'
 import { useOverview } from './useOverview'
 
@@ -115,7 +116,7 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
       setOutcome({ answer, result })
       letGo()
     } catch (error) {
-      const why = answer === 'text_wrong' ? agentProblem(error) : specsProblem(error)
+      const why = answer === 'text_wrong' ? agentProblem(error) : personProblem(error)
       if (!why.silent) setRefused(why)
       const { gone, notAllowed } = specsProblem(error)
       if (gone || notAllowed) await reload()
