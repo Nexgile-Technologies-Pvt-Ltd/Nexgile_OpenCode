@@ -126,6 +126,8 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
   await test.step('one press: the others see the run at once, and somebody who was slower is told', async () => {
     await owner.getByRole('checkbox', { name: /Old plan\.md/ }).click()
     // the page of the editor does not hear of it before they press
+    // what their page was still loading is cut, and whoever presses before it has heard of the run gets the answer that there is one
+    team.people[EDDIE]!.consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to fetch dynamically imported module|status of 409 \(Conflict\)/)
     await eddie.context().setOffline(true)
     await owner.locator('[data-start-go]').click()
     await expect(form(owner)).toHaveCount(0, { timeout: 30_000 })
