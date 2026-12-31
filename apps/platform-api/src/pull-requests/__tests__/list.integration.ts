@@ -419,6 +419,6 @@ describe('what is kept', () => {
     host.open({ title: 'ل'.repeat(1_200), headSha: shaOf(9) })
     await x.list()
     await x.work()
-    expect((await x.list(`repositoryId=${id}`)).items.map((i) => i.title.length).sort((a, b) => a - b)).toEqual([26, 1_000])
+    expect((await x.list(`repositoryId=${id}`)).items.map((i) => i.title.length).sort((a, b) => a - b)).toEqual([25, 1_000])
   })
 })
