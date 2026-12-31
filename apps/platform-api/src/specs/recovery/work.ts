@@ -260,7 +260,9 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const rules = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   // DPH-5: a second agent looks at what its answers wrote
   const depth = await checksOfRun(tx, run.id, at)
-  const checks = { left: rules.left || depth.running > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + depth.running }
+  // one that waits for room in the budget begins as soon as something ends, so the run waits for it, too
+  const looks = depth.running + depth.putOff
+  const checks = { left: rules.left || looks > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + looks }
   // it costs nothing, so no budget and no limit of the day holds it up
   if (map === 'draw') return { ...plan, draws: true }
   const isWritten = !map && waiting.length === 0 && running.length === 0

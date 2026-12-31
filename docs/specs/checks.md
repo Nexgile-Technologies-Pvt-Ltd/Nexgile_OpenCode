@@ -361,8 +361,9 @@ criterion that this check wrote because it follows from another one of the page 
 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
 writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
-requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
-did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
+requirements usually cost with the model of the run, also when that is more than one agent job may cost. When what works in the run holds the rest of the budget,
+the check waits until some of it ended, and the run doesn't end before it: only when nothing works any more and less than US$0.05 is left it says that the budget is
+used up. The answer says what it did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
 which it waits for a free place on the machine of the workspace, because the agents of a long run write there, does not count, up to 20 minutes. A check that ended early,
 for example because the day's limit was reached or its time was over, says why, and what it did not look at, and the gaps that it did not come to, can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
 when the check never began because the budget of a run was used up, and [the report](recovery-runs.md#the-report) names these pages under **What is missing**.

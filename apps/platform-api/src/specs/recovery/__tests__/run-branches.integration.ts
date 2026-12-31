@@ -18,6 +18,8 @@ import { branchWorld, writesAll, type BranchScript, type BranchTurn, type Branch
 import { allTitles, families, type MadeFeature } from '../../../../test/helpers/tree-run.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { assignPlan } from '../../../modules/usage/plans.ts'
+import { DEPTH_START_JOB } from '../../depth/check-queue.ts'
+import { checksOfRun } from '../../depth/check-store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { putMember } from '../../store.ts'
 
@@ -317,6 +319,26 @@ describe('the money of six branches (WHL-3)', () => {
     expect(second!.startedAt.getTime() - first!.finishedAt!.getTime()).toBeLessThan(60_000)
     expect(first!.max).toBeCloseTo(2.91, 6)
     expect(second!.max).toBeCloseTo(2.91 - first!.cost - 0.3, 6)
+  })
+
+  test('#2287: a check of what was written that waits for room in the budget: the run holds money for it, and does not end before it began', async () => {
+    const waits = async () => {
+      await b.w.t.admin`update jobs set status = 'failed', last_error = 'What works in the run holds its money', run_at = ${new Date(b.w.clock.now + 86_400_000)} where org_id = ${b.A} and kind = ${DEPTH_START_JOB} and status = 'queued'`
+      return false
+    }
+    b.agent.script = writesAll({ minutes: 1, costUsd: 0.1 })
+    const ids = await started(families(2, 2), 6)
+    // of every answer the check is put off as soon as it is asked for
+    await b.go(ids, { minutes: 90, until: waits })
+    await isWhole(ids, families(2, 2))
+    expect(await b.run(ids)).toMatchObject({ state: 'running' })
+    const held = await b.w.t.db.withOrg(b.A, (tx) => checksOfRun(tx, ids.runId, new Date(b.w.clock.now)))
+    expect(held.putOff).toBeGreaterThan(1)
+    expect(held).toEqual({ running: 0, coming: held.putOff, putOff: held.putOff, reservedUsd: expect.closeTo(0.3 * held.putOff, 6) })
+    // each began or found out that nothing is left
+    await b.w.t.admin`update jobs set status = 'done' where org_id = ${b.A} and kind = ${DEPTH_START_JOB} and status = 'failed'`
+    await b.go(ids)
+    expect(await b.run(ids)).toMatchObject({ state: 'done' })
   })
 
   test('the money of a day ends in the middle: the run goes on by itself on the next day', async () => {
