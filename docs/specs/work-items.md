@@ -242,6 +242,10 @@ has. The list keeps its filters, order, groups and place.
 - The address of the list with the open item (`…/items?sheet=item:SHOP-2`) can be copied. The item's own address opens its page, as before,
   where **Open in the list** leads to the sheet. On a phone the sheet is a page.
 
+**One item after the other on its page.** Whoever opens the page of an item from the sheet has the arrows, **4 of 23**, and J and K there too: they go
+through the list as it was shown, also after a reload. What was begun in one item is there again when you come back to it. An item that is opened by its
+address stands alone, because it is in many lists.
+
 **What stands where in an item.** On its page and in the sheet alike:
 
 - The line at the top has the key and the state. A press on the state lists the states: those that come next first, then the others. Blocked asks for the

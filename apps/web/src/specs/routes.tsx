@@ -325,7 +325,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
     case 'pastWork':
       return <PastWorkPage key={`${route.key}/past-work`} projectKey={route.key} />
     case 'item':
-      return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+      // one page for all: it goes from one to the next (EAS-3)
+      return <WorkItemPage key={`${route.key}/item`} projectKey={route.key} itemKey={route.itemKey} />
     case 'itemRun':
       return <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} />
     case 'tests':
@@ -385,7 +386,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
     case 'difference':
       return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} number={route.number} />
     case 'openPoint':
-      return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
+      // one page for all: it goes from one to the next (EAS-3)
+      return <OpenPointPage key={`${route.key}/open-point`} projectKey={route.key} number={route.number} />
     case 'parity':
       return <ParityPage key={`${route.key}/parity`} projectKey={route.key} />
     case 'merge':

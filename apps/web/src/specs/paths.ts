@@ -1232,8 +1232,9 @@ export function differencePath(orgSlug: string, key: string, number: number): st
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */
-export function openPointPath(orgSlug: string, key: string, number: number): string {
-  return `${openPointsPath(orgSlug, key)}/OP-${number}`
+/** `search`: the list that it is gone through in (EAS-3, `open-points/walk.ts`). */
+export function openPointPath(orgSlug: string, key: string, number: number, search = ''): string {
+  return `${openPointsPath(orgSlug, key)}/OP-${number}${search}`
 }
 
 /** The project's sources to check (TRC-2), or those of one document. */
@@ -1702,9 +1703,9 @@ export function feedbackPath(orgSlug: string, key: string, search = ''): string 
   return `${projectPath(orgSlug, key)}/feedback${search}`
 }
 
-/** A feedback item (`FB-12`). */
-export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
-  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+/** A feedback item (`FB-12`); `search` says which list it is gone through in (EAS-3, `feedback/walk.tsx`), without it all that are new. */
+export function feedbackItemPath(orgSlug: string, key: string, itemKey: string, search = ''): string {
+  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}${search}`
 }
 
 /** Connect (BTN-3): where feedback comes from; `search` says which sender is shown and what is open (`feedback/connect/model.ts`). */

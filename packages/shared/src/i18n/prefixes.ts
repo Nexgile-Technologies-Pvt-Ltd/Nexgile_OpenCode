@@ -496,6 +496,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   meanwhile: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',
+  // EAS-3: the steps through a list, one thing after the other.
+  walk: 'specs',
 }
 
 /**

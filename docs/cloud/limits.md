@@ -910,6 +910,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.alarm` (POST /api/v1/feedback/alarms/:secret) | IP address | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-4 |
+| `specs.feedback.around` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-around) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.completeAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.forgetSender` (DELETE /api/v1/orgs/:orgId/feedback/:itemId/sender) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-3 |
 | `specs.feedback.form` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |

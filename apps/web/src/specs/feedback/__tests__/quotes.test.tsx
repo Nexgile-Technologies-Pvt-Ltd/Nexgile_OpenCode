@@ -118,7 +118,7 @@ describe('quotes on an item and on a theme', () => {
   })
 
   test('an Editor gets Quote in theme and Remove; a Viewer sees the quotes without them; no quotes and no form: no section', () => {
-    const form = <QuoteForm body={body} themes={[theme(1), theme(2, { status: 'archived' }), theme(3, { title: 'Basket is slow' })]} picked={null} busy={false} problem={null} onQuote={noop} />
+    const form = <QuoteForm itemId="0197" body={body} themes={[theme(1), theme(2, { status: 'archived' }), theme(3, { title: 'Basket is slow' })]} picked={null} busy={false} problem={null} onQuote={noop} />
     const editor = itemView({ item: withQuote, quoteForm: form })
     expect(editor).toContain('data-quote-form')
     expect(editor.match(/data-quote-remove/g)?.length).toBe(2)
@@ -132,13 +132,13 @@ describe('quotes on an item and on a theme', () => {
   })
 
   test('with only archived themes the form says to make a theme first and the button is off', () => {
-    const html = render(<QuoteForm body={body} themes={[theme(1, { status: 'archived' })]} picked={null} busy={false} problem={null} onQuote={noop} />)
+    const html = render(<QuoteForm itemId="0197" body={body} themes={[theme(1, { status: 'archived' })]} picked={null} busy={false} problem={null} onQuote={noop} />)
     expect(html).toContain('data-quote-no-themes')
     expect(/<button[^>]*disabled=""[^>]*data-quote-submit/.test(html)).toBe(true)
   })
 
   test('selected words fill the field', () => {
-    const html = render(<QuoteForm body={body} themes={[theme(1)]} picked={{ text: 'Please fix.', start: body.indexOf('Please'), end: body.length }} busy={false} problem={null} onQuote={noop} />)
+    const html = render(<QuoteForm itemId="0197" body={body} themes={[theme(1)]} picked={{ text: 'Please fix.', start: body.indexOf('Please'), end: body.length }} busy={false} problem={null} onQuote={noop} />)
     expect(html).toMatch(/<textarea[^>]*data-quote-words=""[^>]*>Please fix.<\/textarea>/)
   })
 
