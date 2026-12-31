@@ -152,7 +152,8 @@ export const takeChange = (env: PageTakesEnv, orgId: string, take: Taking, page:
   })
 })
 
-const words = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '')
+/** The letters of a text, without the numbers of requirements: the platform may have given others meanwhile. */
+const words = (text: string) => text.replace(/\b(?:REQ|AC)-[A-Z][A-Z0-9-]*-\d+(?:\.\d+)?\b/gi, '').replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** Whether the words of the change stand on the page, and wait for nobody. */
 async function isInText(env: PageTakesEnv, orgId: string, now: Pick<Now, 'documentId' | 'changes'> & { ids: readonly string[] }): Promise<boolean> {

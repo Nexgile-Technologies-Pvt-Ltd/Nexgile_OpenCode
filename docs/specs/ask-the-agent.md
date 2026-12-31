@@ -195,7 +195,8 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   reason, and **Try again** goes on with it. The pages with a flag stay in the list, one opens after the other.
 - **Undo for a day.** The green bar takes back what this one press did, for 24 hours: the pages are gone from the tree, the search, the counts and the open
   points, and wait for you again. What somebody worked with since stays, and is named with the reason: its text, its name or its place was changed, somebody commented on it, a work item, a test
-  or a run belongs to it, a page under it stays, or another part of the project uses it. After a day a page is deleted like any other.
+  or a run belongs to it, a page under it stays, or another part of the project uses it. After a day a page is deleted like any other. The numbers that
+  requirements get by themselves a moment after the page was made are nobody's work and keep no page.
 - **Changes of pages that exist** stand in the same list ("Change of a page that exists, 2 places"), with what stands there now and what would stand there. The press
   takes them over with the pages, and **Undo** takes them out again. A page that somebody else changed in the last day has a flag with their name.
 - **Send to somebody.** Give some of the pages to another person who may create pages in the project: those with a flag, all, or the ones that you tick. They get a

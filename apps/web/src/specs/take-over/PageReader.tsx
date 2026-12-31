@@ -105,7 +105,7 @@ export function PageReader(props: ReaderProps) {
           </ShellLink>
           <SaidLine said={props.pages.said} place={place} />
           <SentLine said={props.sending.said} />
-          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{t('specs.takeOver.missing')}</p>}
+          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{t('sent' in props.of ? 'specs.takeOver.send.notHere' : 'specs.takeOver.missing')}</p>}
         </div>
       </div>
     </div>
@@ -250,10 +250,10 @@ function Foot({ of, place, before, after, children, words }: FootProps) {
   return (
     <div className="@container sticky bottom-0 z-10 -mx-1 flex min-w-0 flex-col gap-2 border-t border-border bg-background px-1 py-3" data-page-foot="">
       {words}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-end gap-2">
         {step(before, t('specs.takeOver.before'), t('specs.takeOver.beforeOf', { title: before?.title ?? '' }), <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />, 'before')}
         {step(after, t('specs.takeOver.after'), t('specs.takeOver.afterOf', { title: after?.title ?? '' }), <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />, 'after')}
-        <div className="ms-auto flex min-w-0 items-center gap-2">{children}</div>
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</div>
       </div>
     </div>
   )

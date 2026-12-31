@@ -1,6 +1,6 @@
 /** RUL-1: writing the ids of a feature's rules, and settling the ids of a text an agent wrote. */
 import { describe, expect, test } from 'bun:test'
-import { droppedRuleIds, highestNumbers, idsOfPassage, misplacedRequirements, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '../feature-rule-ids.ts'
+import { droppedRuleIds, highestNumbers, idsOfPassage, isTextButNumbers, misplacedRequirements, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '../feature-rule-ids.ts'
 import { parseFeatureRules } from '../feature-rules.ts'
 import { newFeatureMarkdown } from '../features.ts'
 
@@ -135,5 +135,26 @@ describe('a requirement outside the sections of rules (DPH-7)', () => {
     expect(misplacedRequirements('', `# Basket\n\n\`\`\`md\n${REQUIREMENT}\`\`\`\n`)).toEqual([])
     expect(misplacedRequirements(`# Basket\n\n${REQUIREMENT}`, `# Basket\n\n${REQUIREMENT}\nMore words.\n`)).toEqual([])
     expect(misplacedRequirements('', '# Basket\n\n## Overview\n\nSee REQ-BSK-001: it says how.\n\n- REQ-BSK-001: how\n\n### What a requirement is\n')).toEqual([])
+  })
+})
+
+describe('the same text but for the numbers that the platform gives', () => {
+  const page = (heading: string, more = '') => `# Basket\n\n## Requirements\n\n### ${heading}\n\nSee REQ-PAY-001.\n\n#### Acceptance Criteria\n\n1. WHEN somebody leaves THE SYSTEM SHALL keep it.\n1. AC-BSK-001.1 IF it is empty THEN THE SYSTEM SHALL say so, see AC-BSK-001.1.\n${more}`
+  const given = page('REQ-BSK-007: Keep it').replace('\n1. AC-BSK-001.1 IF', '\n2. AC-BSK-007.1 IF').replace('see AC-BSK-001.1', 'see AC-BSK-007.1')
+
+  test('a heading that had none, one of a change, or one twice; what names it below goes with it, and the list counts on', () => {
+    for (const was of ['Keep it', 'Requirement 3: Keep it']) expect(isTextButNumbers(page(was).replaceAll('AC-BSK-001.1', 'the first'), page('REQ-BSK-007: Keep it').replaceAll('AC-BSK-001.1', 'the first').replace('\n1. the', '\n2. the'))).toBe(true)
+    expect(isTextButNumbers(page('REQ-BSK-001: Keep it'), given)).toBe(true)
+    expect(isTextButNumbers(given, given)).toBe(true)
+    // a criterion that had the number of another one
+    expect(isTextButNumbers('- AC-BSK-001.1 WHEN one', '- AC-BSK-001.2 WHEN one')).toBe(true)
+  })
+
+  test('any word, another number that a text names, a line more, a heading that lost its number: somebody wrote', () => {
+    const was = page('REQ-BSK-001: Keep it')
+    for (const now of [given.replace('leaves', 'goes'), given.replace('REQ-PAY-001', 'REQ-PAY-002'), page('REQ-BSK-007: Keep all of it'), `${given}\nMore.\n`, given.replace('#### ', '### '), page('Keep it'), given.replace('see AC-BSK-007.1', 'see AC-BSK-007.2')])
+      expect(isTextButNumbers(was, now)).toBe(false)
+    expect(isTextButNumbers('1. One', '1) One')).toBe(false)
+    expect(isTextButNumbers('1. One', '- One')).toBe(false)
   })
 })
