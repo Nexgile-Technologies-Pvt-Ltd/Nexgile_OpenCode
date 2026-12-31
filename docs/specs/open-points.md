@@ -135,7 +135,7 @@ lists it and asks once: **Start anyway**.
 
 ### Asked in a chat
 
-With `specs.full_depth` a question of the agent has **I do not know: ask somebody** ([one question at a
+A question of the agent has **I do not know: ask somebody** ([one question at a
 time](getting-started.md#one-question-at-a-time), EAS-2). You choose who may know it from the people of the project, and can write a sentence to
 them. The question then waits for them as an assumption:
 

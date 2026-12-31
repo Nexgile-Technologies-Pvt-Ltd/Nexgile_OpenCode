@@ -47208,6 +47208,7 @@
   "specs.whatChanged.unsaidMore_other": "and {{number}} more",
   "specs.whatChanged.unsaid_one": "The agent could not say whether {{number}} rule is still right. Please check it:",
   "specs.whatChanged.unsaid_other": "The agent could not say whether {{number}} rules are still right. Please check them:",
+  "specs.whatsNew.help": "What is new in Specs",
   "specs.wholeProduct.addText": "Add documents to Knowledge",
   "specs.wholeProduct.again.new": "Go on with what is new",
   "specs.wholeProduct.again.newSays": "The last run ended on {{day}}. What it wrote stays. This one looks for what is new since then, in the code and in the documents.",

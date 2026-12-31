@@ -3328,7 +3328,7 @@ export const FLAGS = [
       'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, how complete each page is, one run over the whole product from one approval, sources and flags at each sentence, and each automation offered at the moment when it would have helped. Off: pages, runs, offers and the agent work as before; what was written with it stays readable.',
     owner: OWNER,
     killSwitch: false,
-    defaultOn: false,
+    defaultOn: true,
     needsAi: true,
     created: '2026-12-30',
     expires: '2027-06-25',

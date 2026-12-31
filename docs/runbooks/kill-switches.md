@@ -1324,7 +1324,9 @@ organisations are sent.
 
 ### specs.full_depth
 
-Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by default. While it is on for an organisation:
+The plan "Specs in full depth" (#2219): **on for every organisation** (WLK-5, #2287), with the old way behind it until the flag expires. It is not listed as a kill
+switch, because it goes away with the code of before, but it is turned off like one: for one organisation, or for all, in seconds and without a deploy.
+Nothing that somebody wrote is lost by it, in either direction. While it is on:
 
 - **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
   several repositories, and says which repositories the person may not open and which build files do not read
@@ -1393,10 +1395,16 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   page at hand. What was changed everywhere can still be taken back (`specs.valueChanges.back`). What changed while it was off is not looked at
   afterwards.
 
-- **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
-- **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.
-- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable.
-- **Back on**: `set specs.full_depth --enabled true --allow-org <slug>`.
+- **At the release that brings it**: look first with `get specs.full_depth`, because a rule with `enabled: false` keeps it off, then run
+  `set specs.full_depth --enabled true --percent 100`. The servers of before and the new ones then agree while both run. Without it, a job that a server of
+  before takes in these minutes ends with "not available", and **Try again** starts it again (measured with two servers for five minutes: nothing was lost).
+- **When to turn it off**: what it adds is wrong, or costs more than it should, and the narrower switches (`specs.recovery_runs`, `specs.agent_chat`,
+  [`specs.agent_writes`](#specsagent_writes), `specs.word_changes`) do not stop it.
+- **For one organisation**: `set specs.full_depth --deny-org <slug>`. **For all**: `kill specs.full_depth`. It is off as well where `cloud.ai` is.
+- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable, and what is
+  at work ends as each part above says. Pages of a press on **Accept all** that are left are named with the reason, and **Try again** makes them once it is on.
+- **Back on**: `set specs.full_depth --remove-deny-org <slug>`, or `set specs.full_depth --enabled true` after `kill`. An `--allow-org` rule from the
+  rollout changes nothing for the others any more; `--remove-allow-org <slug>` tidies it up.
 
 ### specs.gitlab_code
 

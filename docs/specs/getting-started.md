@@ -183,7 +183,7 @@ then still opens its page.
 Three tools had no tab, and are in All tools as well: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
-With the switch `specs.full_depth`, the pages that you reached by the tiles below the list of the features are in All tools too, each
+The pages that you reached by the tiles below the list of the features are in All tools too, each
 with a line that says what it is for. The ones that you opened in the last month, three at most, also stand above that list
 ([What there is and what is open](features.md#what-there-is-and-what-is-open)).
 
@@ -207,7 +207,7 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 | **Automation** | Work that the agent does by itself, at a set time or when something happens |
 | **Skill** | Instructions that tell the agent how your team does one kind of work |
 
-Where a feature has [one page](features.md#one-page-for-each-feature) (`specs.full_depth`), the card of the requirement page says: "The page of a feature says what it does. A
+A feature has [one page](features.md#one-page-for-each-feature), so the card of the requirement page says: "The page of a feature says what it does. A
 change says what will be different."
 
 - **The card opens by itself** where the first one is made: on a page that is still empty, in the dialog for a new criterion, and
@@ -235,14 +235,14 @@ guest and somebody with a part of the project do not see them.
 | Add documents ("or a recording", where the organisation takes [recordings](knowledge.md)) | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
-| Write a requirement | a spec has requirements or a bug report of its own, or approved ones. With `specs.full_depth` a feature with requirements counts too | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
+| Write a requirement | a spec has requirements or a bug report of its own, or approved ones. A feature with requirements counts too | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
 | Agree on the design | the design of a spec is approved, or a written design document belongs to a spec | the design of that spec, with a first sentence in the agent's box |
 | Make the work items | the project has a work item that is not canceled | the button that makes work items from the plan, or the plan and a first sentence in the agent's box |
 | Let Cowork build one | a run of Cowork is finished or has made a pull request, or a pull request is linked to a work item | **Run in cloud** of the first work item that can be built |
 
 - **The project decides, not the button.** A step that a colleague, the agent or a program does through the API is ticked for
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
-- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order. With `specs.full_depth`, while the agent can
+- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order. While the agent can
   [plan a product with you](#start-with-the-agent) that is new, **Connect your code** is next only before the first build, and **Write a requirement** leads to
   **Start planning** on the home (WLK-1). When somebody begins the first page without that plan, the order is the usual one again, at once and in every window.
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
@@ -282,7 +282,7 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
-- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code or documents of its own and no feature has a page,
+- **Nothing says yet what this product does.** While the project has code or documents of its own and no feature has a page,
   Editors and above see here **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product. In a project with
   code it stands in the place of **Start planning**. With documents only, **Start planning** stands before it: that way asks you first what the documents
   leave open.
@@ -292,7 +292,7 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   | Button | Shows when | For |
   | --- | --- | --- |
   | **Write the product overview** | No product or steering document has text of its own yet: each still holds only its starter text. | Editors and above |
-  | **Write the first spec** | The project has no spec. With `specs.full_depth`: and no feature either. | Editors and above |
+  | **Write the first spec** | The project has no spec and no feature. | Editors and above |
   | **Connect a repository** | No repository is connected. It opens **Settings**, **Repositories**. | Owners and admins |
   | **Plan the work items with no phase** | The project has phases, and an open work item has none. | Editors and above |
   | **Design the approved requirements** | Among the 20 newest specs, one has its requirements (or bugfix) approved and a design that is still starter text. | Editors and above |
@@ -304,7 +304,7 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
 - **Recent activity**, at the end, says who did what, newest first. Entries that follow each other and say the same
-  are one line with their number. With `specs.full_depth`, more than three things that somebody added or changed in one go, such as
+  are one line with their number. More than three things that somebody added or changed in one go, such as
   the files of a folder, are one line too: it names the newest and says how many more there are.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
@@ -436,8 +436,7 @@ the team from what the project already knows to the first work items, one step a
 
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
    whether this is a new product, an existing one with code, or partly built, partly new. An existing product is
-   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)), or with `specs.full_depth` to
-   [the one start](recovery-runs.md#the-start) of the whole product; for the third answer see
+   pointed to [the one start](recovery-runs.md#the-start) of the whole product; for the third answer see
    [Partly built, partly new](#partly-built-partly-new).
 2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
    success, Constraints and non-goals) and suggests the text of each section.
@@ -452,18 +451,15 @@ the team from what the project already knows to the first work items, one step a
    work items, one proposal per phase, each item with the requirements it is for. **Create** makes them in their phase (a phase that does not exist yet is made
    too), assigned to the people you chose.
 
-One page for each feature is there where the switch `specs.full_depth` is on for your organisation. While it is off, step 4 proposes a feature document and a spec of the
-same name, whose requirements are approved before the design, and whose design is approved before the work items.
-
-With `specs.full_depth` the way on stands where you are (WLK-1). **Start planning** is also on **Knowledge**, once the first files of a project without code are
-read. While a plan is under way the button stays, until the first feature is written, and reads **Go on with the plan**; it also stands on **Take over** once every
-page that the agent wrote for the plan is in the project. When a chat of yours waits for your answer, it opens that chat, and the agent does not ask again.
+The way on stands where you are. **Start planning** is also on **Knowledge**, once the first files of a project without code are read. While a plan is under
+way the button stays, until the first feature is written, and reads **Go on with the plan**; it also stands on **Take over** once every page that the agent
+wrote for the plan is in the project. When a chat of yours waits for your answer, it opens that chat, and the agent does not ask again.
 
 It asks with a question card before each step, and writes nothing before you answer. Everything it writes is a
 suggestion you accept or reject in the document, or a proposal you **Create**: nothing changes before a person
 decides, and it never approves a phase or accepts a suggestion for you.
 
-- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec (with `specs.full_depth`: and no feature) and none of
+- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec, no feature, and none of
   its product or steering documents holds text of its own (each holds only its starter text, or the project has
   none). Viewers do not see it. Once a spec exists, or a product document has text of its own, the button no longer
   shows; a spec deleted later brings it back. A run that finished takes it away for good. A Commenter answers the
@@ -487,7 +483,7 @@ decides, and it never approves a phase or accepts a suggestion for you.
 
 ### One question at a time
 
-With `specs.full_depth` the agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
+The agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
 the project, and asks only what is not written there. A long file that it did not read to its end, and files that it did not open, are searched
 before the first question: what page 150 of a handbook says is not asked. So a project with a full brief gets one or two questions, and an
 empty one six to ten. The same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
@@ -545,8 +541,7 @@ decided. A project with nothing in it begins with one open question, what the pr
 ### All features in one go
 
 In step 3 the agent can offer a shorter way for a new product with more than one feature: **All features in one go**. One tree of the whole
-product is approved once, and several agents write every page at the same time, each as deep as if it were the only one. *It is there where
-the depth of the specification (`specs.full_depth`) is on for your organisation.*
+product is approved once, and several agents write every page at the same time, each as deep as if it were the only one.
 
 ![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
 
@@ -623,7 +618,7 @@ menu of a folder and on **Requirements** (editors and above). It opens `/o/<shor
    project can read them, and are read before the agent answers.
 2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
    feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the
-   card offers to change that one instead of making a second. With `specs.full_depth` a new feature gets [one page](features.md#one-page-for-each-feature) with everything
+   card offers to change that one instead of making a second. A new feature gets [one page](features.md#one-page-for-each-feature) with everything
    it does, and words about a feature that is built or approved get a change below it.
 3. Press **Yes, make it**. The page is made now, and not before. It opens with the agent beside it, which asks three questions at most
    and writes the first draft as suggestions that you accept.
@@ -642,7 +637,7 @@ The rules stand in the section "A new change" of the project's skill [Get starte
 Three quiet ways stand below the field:
 
 - **Write it myself** opens a page at once, with your words in it. The page takes its name from the first of them, and you change it on
-  the page. When there is a page about it, you are asked first. What you write this way is a change; with `specs.full_depth` you begin the page of a new feature under
+  the page. When there is a page about it, you are asked first. What you write this way is a change; you begin the page of a new feature under
   **Features**, **New feature**.
 - **Read it from existing code** lets the agent read a repository of the project, or one folder of it, and write down what it does today.
 - **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
