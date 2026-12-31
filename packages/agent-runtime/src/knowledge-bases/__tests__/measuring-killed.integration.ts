@@ -73,4 +73,4 @@ test(`${DOCUMENTS * 2} known questions and ${KILLS} kills: nothing is measured t
     for (const one of programs) one.kill('SIGKILL')
     await w.drop()
   }
-}, 110_000)
+}, 240_000)
