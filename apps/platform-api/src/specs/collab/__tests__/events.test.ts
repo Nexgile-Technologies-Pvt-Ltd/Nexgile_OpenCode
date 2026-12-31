@@ -7,7 +7,7 @@ import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SpecsProjectEvent } from '@nexgile/platform-client'
-import { ownAccessEvent, parseMembershipChange, ReadRows, streamObjectType, ToldLately, toProjectEvent } from '../events.ts'
+import { ownAccessEvent, parseMembershipChange, ReadRows, streamObjectType, ToldLately, toProjectEvent, Turns } from '../events.ts'
 
 const ROOT = join(import.meta.dir, '../../../../../..')
 
@@ -107,5 +107,41 @@ describe('the rows a stream has read', () => {
   it('remembers a limited number of rows and gives up the lowest ones first', () => {
     const rows = new ReadRows(0n, [5n, 1n, 9n, 100n], 60_000, 2)
     expect([rows.floor, rows.above]).toEqual([5n, '{9,100}'])
+  })
+})
+
+describe('turns', () => {
+  const gate = () => {
+    let open = () => {}
+    const passed = new Promise<void>((resolve) => (open = resolve))
+    return { passed, open: () => open() }
+  }
+
+  it('lets so many work at once, and the others in the order in which they came', async () => {
+    const turns = new Turns(2)
+    const gates = Array.from({ length: 4 }, gate)
+    const began: number[] = []
+    const all = gates.map((one, n) => turns.run(async () => {
+      began.push(n)
+      await one.passed
+      return n
+    }))
+    await Bun.sleep(0)
+    expect(began).toEqual([0, 1])
+    gates[1]!.open()
+    await all[1]
+    await Bun.sleep(0)
+    expect(began).toEqual([0, 1, 2])
+    for (const one of gates) one.open()
+    expect(await Promise.all(all)).toEqual([0, 1, 2, 3])
+  })
+
+  it('goes on after one that failed, and forgets nobody', async () => {
+    const turns = new Turns(1)
+    const failed = turns.run(() => Promise.reject(new Error('the database is away')))
+    const next = turns.run(async () => 'read')
+    await expect(failed).rejects.toThrow('the database is away')
+    expect(await next).toBe('read')
+    expect(await turns.run(async () => 'again')).toBe('again')
   })
 })

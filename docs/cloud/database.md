@@ -2749,7 +2749,7 @@ that nobody needed for 30 s ends (`packages/db/src/pool.ts`).
 ### The memory of a connection
 
 A connection of the app pool keeps every statement that it has run ready, with its plan and the row rules in it, about 160 KB each, for
-as long as it lives (30 minutes at most, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
+as long as it lives (15 to 30 minutes, each one for a time of its own, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
 the time gets to about 200 MB after 8 minutes and 280 MB after 20; one of the system pool stays near 20 MB. New connections start at a
 few MB.
 

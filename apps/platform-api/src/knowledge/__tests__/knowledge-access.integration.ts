@@ -1104,7 +1104,11 @@ describe('files with a confidentiality label', () => {
 
   for (const { what, rule, connections, on, gets } of CASES) {
     describe(what, () => {
-      beforeAll(() => setRule(rule, connections))
+      beforeAll(async () => {
+        // a file by itself is shown for a minute after its source was asked: a slow computer needs longer for the tests above
+        await readBy()
+        await setRule(rule, connections)
+      })
 
       for (const [name, entry] of named(TOOLS, 'about')) {
         const { about, ask, reader } = entry as About<Args>
@@ -1143,6 +1147,7 @@ describe('files with a confidentiality label', () => {
       }
       return got
     }
+    await readBy()
     await setRule('allow')
     const before = await all()
     await setRule('search_only')
@@ -1169,6 +1174,7 @@ describe('a file of a source that is shared with another project alone', () => {
     const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
     other = await w.t.db.withOrg(A, async (tx) => (await createProject(tx, sctx, actor, { name: 'Sorting', key: 'SORT', description: 'SRC-8', visibility: 'private' })).id, { userId: P.owner.userId })
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor, other, P.editor.userId, 'editor'), { userId: P.owner.userId })
+    await readBy()
     // the reader took one of these away above
     const linked = await app.call(P.editor, 'POST', `${org()}/documents/${place.requirements}/knowledge-links`, { fileId: secret.plan.id })
     secret.link = { id: linked.body.link.id as string, externalId: '' }

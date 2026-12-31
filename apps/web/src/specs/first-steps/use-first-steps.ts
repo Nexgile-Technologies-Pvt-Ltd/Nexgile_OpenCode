@@ -1,9 +1,9 @@
 /**
  * HLP-1: the six steps of one project, read once for the entry in the side menu and the drawer, and what the person does with them.
  *
- * - They are read when the person goes to another page, when something changes in the project (its live events), and while the drawer
- *   shows every four seconds, because not everything that ends a step is an event of the project (a file that was read, a run of Cowork
- *   that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
+ * - They are read when the person goes to another page and once a minute. While the drawer shows they are read when something changes in
+ *   the project (its live events), and every four seconds, because not everything that ends a step is an event of the project (a file that
+ *   was read, a run of Cowork that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
  * - Whether the drawer is open is kept in this browser (`menu/menu-choices.ts`), so it is the same on every page, after a reload and in
  *   a second tab. It hides for a while where something else needs its room: the agent's drawer below 1680 px, a side sheet as long as that needs it.
  * - Beside a document it waits below 1680 px: the text and its panel come first, and the steps do not come back into a review by themselves.
@@ -109,7 +109,8 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const ask = useCallback(() => reader.current?.ask(), [])
   // also the first time: declared after the effect that makes the reader
   useEffect(ask, [ask, readsFor, page, isOpen])
-  useProjectEvents(orgId, readsFor, ask)
+  // while only the menu shows how many are done, forty open pages would ask for it after every change of anybody (WLK-4)
+  useProjectEvents(orgId, isOpen ? readsFor : null, ask)
   usePeriodicRefresh(ask, isOpen ? SHOWN_MS : HIDDEN_MS)
   const known = answer !== null && answer.projectId === projectId ? answer : null
   const now = known?.now ?? null
