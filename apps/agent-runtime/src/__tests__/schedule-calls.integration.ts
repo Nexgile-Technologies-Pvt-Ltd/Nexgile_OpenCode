@@ -48,8 +48,15 @@ describe('a call', () => {
     expect(starts).toMatchObject([{ by: { name: 'Otto' }, run: { state: 'failed' }, calls: [{ status: 503, problem: 'system_away', begins: '{"error":"The export is closed","token":"•••"}' }] }])
     const seen = await w.history(w.rita)
     expect([seen.showsAnswers, seen.starts[0].calls[0]]).toMatchObject([false, { status: 503, problem: 'system_away', begins: null }])
-    // neither the record nor the log has it
-    for (const text of [JSON.stringify(await w.run(started.body.runId)), JSON.stringify(w.t.lines), JSON.stringify(await w.t.owner`select * from run_events`), JSON.stringify(await w.t.owner`select * from schedule_calls`)]) expect(text).not.toContain('made-up-token')
+    // neither has it the record, the log or any table, and the secret of the connection is nowhere either
+    const marks = ['made-up-token', STOCK_SECRET]
+    const texts: Array<[string, string]> = [['the run', JSON.stringify(await w.run(started.body.runId))], ['the log', JSON.stringify(w.t.lines)]]
+    for (const { table } of await w.t.owner<Array<{ table: string }>>`select format('%I.%I', schemaname, tablename) as table from pg_tables where schemaname not in ('pg_catalog', 'information_schema') order by 1`) {
+      texts.push([table, (await w.t.owner.unsafe<Array<{ row: string }>>(`select x::text as row from ${table} x`)).map(({ row }) => row).join('\n')])
+    }
+    expect(texts.length).toBeGreaterThan(100)
+    expect(texts.find(([table]) => table.endsWith('.schedule_calls'))![1]).toContain('The export is closed')
+    expect(texts.filter(([, text]) => marks.some((mark) => text.includes(mark))).map(([where]) => where)).toEqual([])
   })
 
   test('that failed is tried again: reading always, with one key where the service can get it twice, and else not before a person has looked', async () => {
