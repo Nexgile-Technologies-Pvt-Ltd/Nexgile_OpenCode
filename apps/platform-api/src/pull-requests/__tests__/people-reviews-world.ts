@@ -7,6 +7,7 @@ import type { CommitIdentity, PullRequestOwnReviewAnswer, PullRequestPlace, Pull
 import type { TalkingHost } from '../../../test/helpers/talking.ts'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import type { PersonAccess, PersonAccount } from '../../modules/git/person/service.ts'
+import { HostAccessError } from '../../specs/repo-sync/host-error-types.ts'
 import type { ModelAnswer, WikiModels } from '../../wiki/model.ts'
 import type { PullRequestsEnv } from '../env.ts'
 import { answer } from '../ask/run.ts'
@@ -34,6 +35,9 @@ export async function peopleReviewsWorld() {
     /** What the organisation's model answers. */
     model: (_message: string): ModelAnswer | Promise<ModelAnswer> => ({ text: '{"answer":"Yes."}', usd: 0.01, tokensIn: 100, tokensOut: 20, isCut: false }),
     asked: [] as Array<{ message: string; instructions: string }>,
+    /** The files of the repository, as its host gives them to somebody who asks; null: it does not answer. */
+    files: {} as Record<string, string | Uint8Array> | null,
+    read: [] as Array<[path: string, commit: string]>,
     branch: { isInFork: false } as { isInFork: boolean } | null,
     mayStart: true,
   }
@@ -59,6 +63,19 @@ export async function peopleReviewsWorld() {
       who.get(`${userId}:${baseUrl}`)!.needs = needs
     },
   } as unknown as PeopleReviewsEnv['people']
+  const given = () => {
+    if (!state.files) throw new HostAccessError('github', 'token_refused', 'no')
+    return state.files
+  }
+  const files = {
+    getCommit: async (_ref: unknown, sha: string) => (given(), { sha, treeSha: 'tree' }),
+    readTreeListing: async () => ({ entries: Object.keys(given()).map((path) => ({ path, type: 'blob' })), isCut: false }),
+    readFileAt: async (_ref: unknown, commit: string, path: string) => {
+      state.read.push([path, commit])
+      const file = given()[path]
+      return file === undefined ? null : { bytes: typeof file === 'string' ? new TextEncoder().encode(file) : file }
+    },
+  }
   const models: WikiModels = {
     names: async () => ['made-up'],
     of: async () => ({ name: 'made-up', mostUsd: () => 0.1, ask: async (question) => (state.asked.push(question), state.model(question.message)) }),
@@ -66,7 +83,7 @@ export async function peopleReviewsWorld() {
   let sender!: Sender
   const makeApp = (over: Partial<PeopleReviewsEnv> = {}) => x.makeApp({}, (deps, own: PullRequestsEnv) => {
     const env: PeopleReviewsEnv = {
-      ...peopleReviewsEnv(deps), ...own, people, answers: models, mayStart: () => state.mayStart, branchOf: async () => state.branch,
+      ...peopleReviewsEnv(deps), ...own, people, answers: models, files: () => files as never, mayStart: () => state.mayStart, branchOf: async () => state.branch,
       hosts: {
         talk: (_org, { id }) => talking.get(id)!.talk,
         voice: (_org, { id, baseUrl }, as) => {

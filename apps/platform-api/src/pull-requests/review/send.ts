@@ -96,16 +96,13 @@ export async function sendReview(sender: Sender, orgId: string, id: string, sign
       details: { pr_number: held.number, decision: held.decision, as_person: held.asPerson, comments: there, ...(problem === null ? {} : { problem }) }, ip: null, userAgent: null, requestId: null,
     }, tx)
   }
-  const forget = () => talk.forget(orgId, held.repositoryId, held.number)
   try {
     await deliver(sender, orgId, held, signal)
     await throughOutage(() => inOrg('review_end', async (tx) => {
       const there = await store.endReview(tx, held, new Date(env.now()))
       if (there !== null) await over(tx, there, null)
     }))
-    forget()
   } catch (err) {
-    forget()
     if (err instanceof store.NotHeld) return
     const ends = endOf(err)
     const problem = ends?.problem ?? 'internal'
@@ -188,7 +185,7 @@ async function write({ env, reader, talk }: Sender, orgId: string, held: store.H
 
   let isDecided = false
   if (row.bodyTriedAt || row.decisionTriedAt || drafts.some((d) => d.triedAt)) {
-    const there = thereAlready(await talk.read(orgId, repository, { number, head, url: request.url }, true), {
+    const there = thereAlready(await talk.read(orgId, repository, { number, head, url: request.url }, new Date(env.now())), {
       isMine: (author) => account === null || isOneOf([account], repository, author), textOf: (body) => safeWords(repository, asWritten(body)), drafts, spotOf, row, decision,
     })
     if (there.comments.length > 0 || there.body) await inOrg('review_stands', (tx) => store.noteStands(tx, held, there, until()))
@@ -215,7 +212,7 @@ async function write({ env, reader, talk }: Sender, orgId: string, held: store.H
   })
 }
 
-const sameText = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+$/gm, '').trim()
+export const sameText = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+$/gm, '').trim()
 
 /** Which parts of a review stand at the host already, after a try of which nobody knows how it ended. */
 export function thereAlready(

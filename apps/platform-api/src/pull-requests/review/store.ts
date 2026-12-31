@@ -205,6 +205,12 @@ export async function stopReview(tx: OrgTx, held: Hold, { problem, part, words, 
   return done?.there ?? null
 }
 
+/** When somebody last wrote at the host from here. */
+export async function lastSentAt(tx: OrgTx, pullRequestId: string): Promise<Date | null> {
+  const [row] = await tx.named('pull_requests.last_sent')<{ at: Date | null }>`select max(done_at) as at from pull_request_own_reviews where org_id = ${tx.orgId} and pull_request_id = ${pullRequestId}`
+  return row?.at ?? null
+}
+
 /** It waits for its next try. */
 export async function letReviewGo(tx: OrgTx, held: Hold): Promise<void> {
   await tx.named('pull_requests.review_let_go')`update pull_request_own_reviews set state = 'waiting', held_until = null where ${isHeld(tx, held)}`

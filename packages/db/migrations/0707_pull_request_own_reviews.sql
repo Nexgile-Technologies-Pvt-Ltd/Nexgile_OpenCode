@@ -26,7 +26,7 @@ create table pull_request_own_reviews (
   pull_request_id uuid not null,
   user_id uuid not null,
   body text not null default '' check (char_length(body) <= 20000),
-  version integer not null default 1 check (version > 0),
+  version integer not null default 0 check (version >= 0),
   state text not null default 'writing' check (state in ('writing', 'waiting', 'sending', 'sent', 'stopped')),
   decision text check (decision in ('comment', 'approve', 'ask_for_changes')),
   as_person boolean,

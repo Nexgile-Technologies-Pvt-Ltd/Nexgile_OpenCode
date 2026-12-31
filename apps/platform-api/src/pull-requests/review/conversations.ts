@@ -12,6 +12,8 @@ import type { PeopleReviewsEnv } from './env.ts'
 
 /** Pages that are open ask again and again: together they ask the host once in so long. */
 const KEPT_MS = 10_000
+/** The clocks of two machines agree this well. */
+const CLOCKS_MS = 2_000
 /** How a repository lets people merge changes hardly ever. */
 const WAYS_KEPT_MS = 5 * 60_000
 const KEPT_MOST = 500
@@ -29,14 +31,15 @@ export class Conversations {
   private readonly ways = new Map<string, { at: number; ways: PullRequestMergeWay[] }>()
   constructor(private readonly env: Pick<PeopleReviewsEnv, 'hosts' | 'now' | 'log'>, private readonly reader: Pick<PullRequestReader, 'other'>) {}
 
-  /** `isFresh`: what was read a moment ago is not enough. */
-  async read(orgId: string, repository: RepositoryRow, of: { number: number; head: string; url: string }, isFresh = false): Promise<Talk> {
+  /** `since`: something was written there then, perhaps by another copy of the service, and what was read before that is not enough. */
+  async read(orgId: string, repository: RepositoryRow, of: { number: number; head: string; url: string }, since: Date | null = null): Promise<Talk> {
     const key = `${orgId}:${repository.id}:${of.number}:${of.head}`
     const before = this.kept.get(key)
-    if (!isFresh && before && before.at > this.env.now() - KEPT_MS) return before
+    const enough = Math.max(this.env.now() - KEPT_MS, since ? since.getTime() + CLOCKS_MS : 0)
+    if (before && before.at > enough) return before
     return this.asked(orgId, repository, async () => {
       const at = this.env.now()
-      const found = await this.reader.other(orgId, repository, `${of.number}:${of.head}:talk${isFresh ? `:${at}` : ''}`, () => this.env.hosts.talk(orgId, repository).conversations(of.number, of.head, of.url))
+      const found = await this.reader.other(orgId, repository, `${of.number}:${of.head}:talk:${since?.getTime() ?? 0}`, () => this.env.hosts.talk(orgId, repository).conversations(of.number, of.head, of.url))
       const talk = { ...found, at }
       this.kept.delete(key)
       this.kept.set(key, talk)
@@ -60,11 +63,6 @@ export class Conversations {
       this.env.log.info('A Git host does not say how a repository is merged', { event: 'pull_requests.no_ways', org_id: orgId, repository_id: repository.id, error: err instanceof Error ? err.name : 'unknown' })
       return before?.ways ?? []
     }
-  }
-
-  /** Something was just written there. */
-  forget(orgId: string, repositoryId: string, number: number): void {
-    for (const key of this.kept.keys()) if (key.startsWith(`${orgId}:${repositoryId}:${number}:`)) this.kept.delete(key)
   }
 
   private async asked<T>(orgId: string, repository: RepositoryRow, run: () => Promise<T>): Promise<T> {

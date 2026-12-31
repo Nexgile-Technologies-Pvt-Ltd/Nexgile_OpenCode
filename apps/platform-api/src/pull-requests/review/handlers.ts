@@ -94,8 +94,9 @@ export function pullRequestReviewHandlers(
         const userId = reads(ctx)
         const repository = await repositoryFor(env, { orgId, userId }, repositoryId)
         const { row, request } = await reader.at(orgId, repository, number, head)
+        const since = await inOrg(orgId, userId, 'last_sent', (tx) => store.lastSentAt(tx, row.id))
         const [found, ways] = await Promise.all([
-          talk.read(orgId, repository, { number, head, url: request.url }), request.state === 'open' && may(ctx, 'cowork.merge') ? talk.waysOf(orgId, repository, number) : [],
+          talk.read(orgId, repository, { number, head, url: request.url }, since), request.state === 'open' && may(ctx, 'cowork.merge') ? talk.waysOf(orgId, repository, number) : [],
         ])
         const around = await inOrg(orgId, userId, 'talk', async (tx): Promise<Around> => ({
           accounts: userId ? (await ownAccounts(tx, userId, env.gitHubUrl)).accounts : [], findings: await findingsAmong(tx, repository.id, number, found),
@@ -146,11 +147,11 @@ export function pullRequestReviewHandlers(
       async handle(ctx, { params, body }) {
         const { userId, mine } = await opened(ctx, params)
         return inOrg(params.orgId, userId, 'review_save', async (tx) => {
-          const before = await store.reviewOf(tx, mine, true)
-          if (before && isOnItsWay(before)) throw beingSent()
-          if ((before?.version ?? 0) !== body.version) throw changedElsewhere()
-          const row = await store.lockReview(tx, mine, new Date(env.now()))
-          return { version: await store.saveBody(tx, row.id, body.body, new Date(env.now())) }
+          const at = new Date(env.now())
+          const row = await store.lockReview(tx, mine, at)
+          if (isOnItsWay(row)) throw beingSent()
+          if (row.version !== body.version) throw changedElsewhere()
+          return { version: await store.saveBody(tx, row.id, body.body, at) }
         })
       },
     },
@@ -263,7 +264,6 @@ export function pullRequestReviewHandlers(
           await noteChanged(tx, shown.row.id)
           await env.audit.record({ action: 'review.merged', orgId, actor: { type: 'user', id: userId }, target: { type: 'repository', id: repository.id }, outcome: 'success', details: { pr_number: number, way, state }, ...meta(ctx) }, tx)
         }))
-        talk.forget(orgId, repository.id, number)
         // the lists show it at once; when the host does not answer now, the next look does
         await after().catch(() => {})
         return { state }
