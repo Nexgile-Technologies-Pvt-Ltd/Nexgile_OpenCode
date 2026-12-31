@@ -61,10 +61,10 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
     'studio.registry.note': {
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { body }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const by = actorOf(ctx)
         const projects = body.agents.flatMap((ref) => ('projectId' in ref ? [ref.projectId] : []))
-        await requireInProjects(tx, 'studio.package.edit', projects, { userId: by.userId, role })
+        await requireInProjects(tx, 'studio.package.edit', projects, { ...standing, userId: by.userId })
         return note(env, tx, by, body)
       },
     },

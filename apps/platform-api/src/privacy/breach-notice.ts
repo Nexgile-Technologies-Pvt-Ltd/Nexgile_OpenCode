@@ -13,6 +13,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
+import { orgOwners } from '../authz/own-roles.ts'
 import type { Notifier } from '../notifications/notify.ts'
 
 export const BREACH_DATA_KINDS = ['personal', 'customer-content', 'credential'] as const
@@ -54,8 +55,7 @@ export class BreachNoticeOrgNotFound extends Error {
 async function ownersOf(tx: OrgTx, orgId: string): Promise<string[] | null> {
   const org = await tx.named('breach_notice.org')<{ id: string }>`select id from organizations where id = ${orgId}`
   if (!org[0]) return null
-  const rows = await tx.named('breach_notice.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${orgId} and role = 'owner' order by user_id`
-  return rows.map((r) => r.user_id)
+  return orgOwners(tx, orgId)
 }
 
 export async function sendBreachNotice(deps: BreachNoticeDeps, notice: BreachNotice): Promise<BreachNoticeResult[]> {

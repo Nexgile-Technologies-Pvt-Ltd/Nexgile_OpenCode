@@ -9,7 +9,7 @@ import { testConfig } from '../../../../config.ts'
 import { mintToken } from '../../../../../test/helpers/api-tokens.ts'
 import { uniqueEmail, type Person } from '../../../../../test/helpers/two-orgs.ts'
 import type { Principal } from '../../../../http/context.ts'
-import { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from '../../access.ts'
+import { WORKSPACE_ACCESS_CHANNEL, placeFor, workspaceGrantResolver } from '../../access.ts'
 import { recordRunnerSeconds } from '../../../usage/runner-seconds.ts'
 import { createUsageRecorder } from '../../../usage/record.ts'
 import { setSuspension } from '../../../../admin/suspension.ts'
@@ -342,7 +342,7 @@ describe('rights', () => {
     const { editor, viewer } = x.ctx.members.A
     const ws = await x.workspace()
     const { id } = await x.start(ws, 'connect')
-    const role = (who: Person, workspaceId = id) => x.w.t.db.withOrg(A(), (tx) => workspaceRoleFor(tx, workspaceId, who.userId), { name: 'test' })
+    const role = (who: Person, workspaceId = id) => x.w.t.db.withOrg(A(), async (tx) => (await placeFor(tx, workspaceId, who.userId))?.role ?? null, { name: 'test' })
     expect(await role(owner())).toBe('owner')
     expect(await role(editor)).toBeNull()
     const told: Array<{ workspace_id: string; user_id: string; role: string | null }> = []

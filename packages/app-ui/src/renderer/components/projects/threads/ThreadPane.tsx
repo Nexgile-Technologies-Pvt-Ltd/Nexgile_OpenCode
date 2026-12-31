@@ -40,7 +40,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
-import { threadMachinesOfHost } from '@/host'
+import { threadMachinesOfHost, useRightsAllow } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -81,6 +81,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { NoStartRight } from '@/components/NoStartRight'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 const STATE_COLORS: Record<ReturnType<typeof threadState>, BadgeColor> = {
@@ -547,6 +548,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const mayWrite = useRightsAllow('threads:sendToThread')
   // A resolved thread takes words too: they reopen it (its placeholder says so)
   const resolved = !!thread.resolvedAt
   const locked = !!readOnly
@@ -564,6 +566,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
     }
   }
   const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t(thread.stopped ? 'threads.pane.stoppedUnstarted' : 'threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
+  if (!mayWrite) return <NoStartRight />
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">
       {/* The chat's message box (shared ComposerCard): the words and Send in the card, the

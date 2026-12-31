@@ -4,32 +4,32 @@
  * that this organisation connected.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ChatMoveTargets, WorkspaceState } from '@nexgile/platform-client'
+import { canWorkInWorkspaces, type ChatMoveTargets, type WorkspaceState } from '@nexgile/platform-client'
 import { isSameRepository, repositoryAddress } from '@nexgile/shared/chat-moves/addresses'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
+import { mayThereRow } from '../runners/access.ts'
 
 const WORKSPACES_MOST = 100
 /** Of a name that many repositories have. */
 const NAMESAKES_MOST = 200
 
-interface TargetRow { id: string; name: string; state: WorkspaceState; role: 'owner' | 'editor'; clone_urls: string[] | string | null }
+interface TargetRow { id: string; name: string; state: WorkspaceState; clone_urls: string[] | string | null }
 
 const listed = (value: TargetRow['clone_urls']): string[] => (typeof value === 'string' ? (JSON.parse(value) as string[]) : (value ?? []))
 
 export async function moveTargets(tx: OrgTx, by: { userId: string; standing: Standing }, remotes: readonly string[], mayMake: boolean): Promise<ChatMoveTargets> {
   const isWanted = (cloneUrl: string) => remotes.some((remote) => isSameRepository(remote, cloneUrl))
   const rows = await tx.named('chat_moves.targets')<TargetRow>`
-    select w.id, w.name, w.state, a.role,
+    select w.id, w.name, w.state,
       (select json_agg(r.clone_url) from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading and r.removed_at is null) as clone_urls
-    from workspaces w join workspace_access a on a.workspace_id = w.id and a.user_id = ${by.userId}
-    where w.org_id = ${tx.orgId} and w.kind = 'interactive' and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and a.role in ('owner', 'editor')
+    from workspaces w join workspace_access a on a.workspace_id = w.id and a.user_id = ${by.userId} join memberships m on m.org_id = w.org_id and m.user_id = a.user_id
+    where w.org_id = ${tx.orgId} and w.kind = 'interactive' and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
+      and ${mayThereRow(tx, 'cowork.threads.start')} and ${mayThereRow(tx, 'cowork.files.change')}
     order by w.last_active_at desc nulls last, w.created_at desc limit ${WORKSPACES_MOST}`
-  // As `workspaceRoleFor`: whoever is a viewer in the organisation is one in every workspace
-  const mayWork = by.standing.role !== 'viewer'
-  const workspaces = mayWork ? rows.map((w) => ({ id: w.id, name: w.name, state: w.state, hasRepository: listed(w.clone_urls).some(isWanted) })) : []
+  const workspaces = rows.map((w) => ({ id: w.id, name: w.name, state: w.state, hasRepository: listed(w.clone_urls).some(isWanted) }))
   return {
     workspaces: workspaces.toSorted((a, b) => Number(b.hasRepository) - Number(a.hasRepository)),
-    repository: mayWork ? await connectedRepository(tx, remotes, isWanted) : null,
+    repository: canWorkInWorkspaces(by.standing) ? await connectedRepository(tx, remotes, isWanted) : null,
     mayCreate: mayMake && memberAllows(by.standing, 'workspace.create'),
   }
 }

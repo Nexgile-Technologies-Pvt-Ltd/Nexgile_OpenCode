@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { WaitsForOthers } from '@/components/WaitsForOthers'
 
 /**
  * Decision card anatomy (design spec §7.6, mockup `.decision`): a raised card with a status ring,
@@ -123,11 +124,15 @@ export function DecisionPreview({ className, region, children }: { className?: s
   )
 }
 
+/** Whether the person may answer the card: false for somebody whose own roles do not let them (CTL-3), who reads that in the place of its buttons. */
+export const MayDecideContext = React.createContext(true)
+
 export function DecisionActions({ className, children }: { className?: string; children: React.ReactNode }) {
+  const mayDecide = React.useContext(MayDecideContext)
   return (
     <div className={cn('flex shrink-0 flex-wrap items-center gap-2 px-3.5 pt-3 pb-3', className)}>
       <div className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-2', INDENT)}>
-        {children}
+        {mayDecide ? children : <WaitsForOthers />}
       </div>
     </div>
   )

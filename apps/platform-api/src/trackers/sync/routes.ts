@@ -6,7 +6,7 @@
 import { TRACKER_SYNC_LIMITS, type SPECS_TRACKER_SYNC_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope, type ResourceRef } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -84,8 +84,8 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        return { sync: await view(tx, params.orgId, params.trackerId, roleAllows(role, 'knowledge.connect')) }
+        const { tx, standing } = orgScope(ctx)
+        return { sync: await view(tx, params.orgId, params.trackerId, memberAllows(standing, 'knowledge.connect')) }
       },
     },
 

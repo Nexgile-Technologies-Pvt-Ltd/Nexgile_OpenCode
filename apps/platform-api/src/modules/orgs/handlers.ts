@@ -50,7 +50,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { mayGiveRole, memberAllows, type OrgRole, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { standingHere, standingIn } from '../../authz/own-roles.ts'
+import { standingIn } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -198,9 +198,9 @@ export function orgHandlers(
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const org = await store.getOrg(tx)
-        return { org: orgJson(org), myRole: role, memberCount: org.memberCount }
+        return { org: orgJson(org), myRole: standing.role, memberCount: org.memberCount }
       },
     },
 
@@ -464,7 +464,7 @@ export function orgHandlers(
       audit: null,
       async handle(ctx, { query }) {
         const { tx } = orgScope(ctx)
-        const caller = standingHere(orgScope(ctx))
+        const caller = orgScope(ctx).standing
         const byEmail = memberAllows(caller, 'member.role.update')
         const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -479,7 +479,7 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        const caller = standingHere(orgScope(ctx))
+        const caller = orgScope(ctx).standing
         if (body.role !== undefined) await store.updateRole(tx, actorOf(ctx), caller, params.userId, body.role)
         if (body.endsOn != null && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.project_guests' } })
         if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), caller, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
@@ -504,7 +504,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        await store.removeMember(orgScope(ctx).tx, actorOf(ctx), standingHere(orgScope(ctx)), params.userId)
+        await store.removeMember(orgScope(ctx).tx, actorOf(ctx), orgScope(ctx).standing, params.userId)
         return undefined
       },
     },
@@ -520,7 +520,7 @@ export function orgHandlers(
           if (ctx.principal.kind !== 'user') throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.start', message: 'is chosen by a person in a browser, not with a token' }] })
           await checkInvitationStart(tx, deps, ctx.principal.userId, body.start)
         }
-        if (!mayGiveRole(standingHere(orgScope(ctx)), body.role)) throw notTheirsToGive('member.invite', body.role)
+        if (!mayGiveRole(orgScope(ctx).standing, body.role)) throw notTheirsToGive('member.invite', body.role)
         await invitationQuota(deps, tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const made = await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role, ...(body.start ? { start: body.start } : {}) })
@@ -534,9 +534,9 @@ export function orgHandlers(
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return invitationStarts(tx, deps, { userId: signedInUser(ctx).userId, role }, query)
+        return invitationStarts(tx, deps, { ...standing, userId: signedInUser(ctx).userId }, query)
       },
     },
 
@@ -570,7 +570,7 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         await invitationQuota(deps, tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await sendInvitation(deps, tx, await store.resendInvitation(tx, actorOf(ctx), standingHere(orgScope(ctx)), params.invitationId)))
+        return withLink(await sendInvitation(deps, tx, await store.resendInvitation(tx, actorOf(ctx), orgScope(ctx).standing, params.invitationId)))
       },
     },
 

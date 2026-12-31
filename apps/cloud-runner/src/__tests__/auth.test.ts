@@ -73,6 +73,27 @@ describe('a person token', () => {
     expect(lines.join('\n')).not.toContain('eyJ')
   })
 
+  it('has the rights that the signed header names, and all of its place where the header names none (CTL-3)', async () => {
+    const { verify } = verifierAt()
+    expect(await verify(await personToken(platform, {}, { header: { nexgile_rights: ['cowork.threads.start', 'cowork.approve'] } }))).toMatchObject({ role: 'editor', rights: ['cowork.threads.start', 'cowork.approve'] })
+    expect(lastHandshake()).toMatchObject({ result: 'accepted', rights: 2 })
+    expect(await verify(await personToken(platform, {}, { header: { nexgile_rights: [] } }))).toMatchObject({ rights: [] })
+    expect(await verify(await personToken(platform))).not.toHaveProperty('rights')
+    // what cannot be read gives nobody everything
+    for (const nexgile_rights of ['all', null, [1], [['cowork.merge']], { merge: true }, Array.from({ length: 101 }, () => 'x')]) {
+      await expectRefused(verify, await personToken(platform, {}, { header: { nexgile_rights } }), 'malformed')
+    }
+  })
+
+  it('refuses a header whose rights were changed after the signing (signature)', async () => {
+    const { verify } = verifierAt()
+    const [header, ...rest] = (await personToken(platform, {}, { header: { nexgile_rights: ['cowork.approve'] } })).split('.')
+    const read = JSON.parse(Buffer.from(header!, 'base64url').toString())
+    for (const changed of [{ ...read, nexgile_rights: ['cowork.merge'] }, { ...read, nexgile_rights: undefined }]) {
+      await expectRefused(verify, [Buffer.from(JSON.stringify(changed)).toString('base64url'), ...rest].join('.'), 'signature')
+    }
+  })
+
   it('accepts an exp up to 30 s in the past and refuses one further back (expired)', async () => {
     const { verify } = verifierAt()
     const now = Math.floor(Date.now() / 1000)

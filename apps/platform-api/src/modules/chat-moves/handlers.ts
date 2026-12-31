@@ -44,10 +44,10 @@ export function chatMoveHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<(t
       authz: { action: 'workspace.list', orgFrom: 'params.orgId' }, rateLimit: ASKS,
       audit: { none: 'it reads which workspaces the person may work in, and changes nothing' },
       handle: (ctx, { params, body }) => {
-        const { tx, role, standing } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const by = moverOf(ctx)
         const mayMake = deps.flags.isEnabled('cloud.workspace.create', { orgId: params.orgId, userId: by.userId })
-        return moveTargets(tx, { userId: by.userId, standing: standing ?? { role } }, body.remotes, mayMake)
+        return moveTargets(tx, { userId: by.userId, standing }, body.remotes, mayMake)
       },
     },
     'chatMoves.ask': {

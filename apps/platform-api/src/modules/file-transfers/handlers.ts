@@ -35,14 +35,7 @@
  * `file_transfer_claimed` and `file_transfer_failed` carry ids and reason codes only: never a file name, a path or a
  * signed URL.
  */
-import {
-  FILE_TRANSFERS_IN_FLIGHT_PER_PERSON,
-  FILE_TRANSFERS_PER_WORKSPACE_HOUR,
-  WORKSPACE_DOWNLOAD_MAX_BYTES,
-  WORKSPACE_UPLOAD_MAX_BYTES,
-  type FileTransferState,
-  type ROUTES,
-} from '@nexgile/platform-client'
+import { FILE_TRANSFERS_IN_FLIGHT_PER_PERSON, FILE_TRANSFERS_PER_WORKSPACE_HOUR, type FileTransferState, mayThere, type ROUTES, WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import {
   CONTENT_SHA256_HEADER,
   TRANSFER_CONTENT_TYPE,
@@ -60,7 +53,7 @@ import type { RequestContext, RunnerPrincipal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { bodyBytesMoved } from '../storage/body-gc.ts'
@@ -142,7 +135,7 @@ export function fileTransferHandlers(deps: AppDeps): {
 
   return {
     'fileTransfers.create': {
-      // Any member reaches the handler; the workspace role (D11) is checked there, on the same transaction.
+      // Any member reaches the handler; the place in the workspace (D11) is checked there, on the same transaction.
       authz: { action: 'workspace.list', orgFrom: 'params.orgId' },
       rateLimit: CREATES_PER_PERSON,
       audit: { none: 'creating a transfer stores nothing yet: the upload is audited as object.uploaded when storage.verify passes it and as workspace.file_uploaded when the runner writes it into the workspace' },
@@ -154,10 +147,10 @@ export function fileTransferHandlers(deps: AppDeps): {
         const target = { workspace_id: params.workspaceId }
         const ws = await getWorkspace(tx, params.workspaceId)
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting' || ws.desiredState === 'deleted') throw new ApiError('not_found')
-        const role = await workspaceRoleFor(tx, params.workspaceId, userId)
+        const place = await placeFor(tx, params.workspaceId, userId)
         // Not on the access list (an organisation admin who was not added too): the workspace is not theirs to see.
-        if (!role) throw new AuthzRefusal('workspace.connect', 'not_workspace_member', 'not_found', { target })
-        if (role === 'viewer') throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Viewers cannot add files to this workspace.' })
+        if (!place) throw new AuthzRefusal('workspace.connect', 'not_workspace_member', 'not_found', { target })
+        if (!mayThere(place, 'cowork.files.change') && !mayThere(place, 'cowork.threads.start')) throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Viewers cannot add files to this workspace.' })
         if (body.sizeBytes > WORKSPACE_UPLOAD_MAX_BYTES) {
           metrics.transfers.inc({ direction: 'upload', outcome: 'refused_too_large' })
           throw new ApiError('payload_too_large', `A file can be at most ${WORKSPACE_UPLOAD_MAX_BYTES} bytes.`, { details: { maxBytes: WORKSPACE_UPLOAD_MAX_BYTES } })
@@ -334,7 +327,7 @@ export function fileTransferHandlers(deps: AppDeps): {
         }
         const id = Bun.randomUUIDv7()
         // Any D11 role: a viewer may download what they can read.
-        const member = await deps.db.withOrg(p.orgId, (tx) => workspaceRoleFor(tx, p.workspaceId, body.requestedBy), { name: 'file_transfers.create_download_role' })
+        const member = await deps.db.withOrg(p.orgId, (tx) => placeFor(tx, p.workspaceId, body.requestedBy), { name: 'file_transfers.create_download_role' })
         if (!member) throw new ApiError('forbidden', "This person is not on the workspace's access list.")
         const upload = await objects().beginServerUpload({ orgId: p.orgId, class: 'workspace_download', contentType: TRANSFER_CONTENT_TYPE })
         try {

@@ -18,6 +18,7 @@ import {
   type CoworkThreadState,
   type CoworkThreadWorkspaceChoice,
 } from '@nexgile/platform-client'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
 
 /** Starts the threads that wait for a place, as soon as there is one. */
 export const ROOM_JOB = 'cowork_threads.room'
@@ -339,6 +340,13 @@ export async function openThreadsOf(tx: OrgTx, userId: string, workspaceId: stri
     select id from cowork_threads where org_id = ${tx.orgId} and acts_for = ${userId} and workspace_id = ${workspaceId}
       and state in ('queued', 'starting', 'working', 'needs_you') order by id`
   return rows.map((r) => r.id)
+}
+
+/** The workspaces with threads of these people that go on, or whose news they still get. */
+export async function followedOf(tx: OrgTx, userIds: readonly string[]): Promise<Array<{ userId: string; workspaceId: string }>> {
+  return tx.named('cowork.threads.followed_of')<{ userId: string; workspaceId: string }>`
+    select distinct acts_for::text as "userId", workspace_id::text as "workspaceId" from cowork_threads
+    where org_id = ${tx.orgId} and acts_for = any(${uuidArray(userIds)}::uuid[]) and workspace_id is not null and (is_followed or state in ('queued', 'starting', 'working', 'needs_you')) order by 1, 2`
 }
 
 /** The threads in a workspace that have not ended. */

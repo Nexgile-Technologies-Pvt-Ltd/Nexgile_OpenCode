@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
 import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
+import { memberAllows, type Spec, SPEC_STARTER_TEMPLATES, type SpecProjectDetail } from '@nexgile/platform-client'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
@@ -580,7 +580,7 @@ function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject 
 /** For somebody who may not make a page: who can give them that role. */
 function NotYours({ org, project, client }: OfProject) {
   const { t } = useTranslation()
-  return org.role === 'viewer' && !org.guest
+  return !org.guest && !memberAllows(org, 'specs.work')
     ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.here')} /></div>
     : <AskManagers org={org} project={project} client={client} />
 }

@@ -6,7 +6,7 @@
  * - PLT-05's install callback lands on `/o/<slug>/settings/git` with `?installed=1`, or `?error=<code>` (and
  *   `&account=` for `already_attached`): the page says so once, then takes the query out of the address.
  */
-import { GIT_INSTALL_ERRORS, roleAllows, type GitConnection, type GitInstallation, type GitInstallError, type OrgRole } from '@nexgile/platform-client'
+import { GIT_INSTALL_ERRORS, memberAllows, type GitConnection, type GitInstallation, type GitInstallError, type MemberStanding } from '@nexgile/platform-client'
 import { reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
@@ -70,8 +70,8 @@ export interface GitControls {
   canManage: boolean
 }
 
-export function gitControls(role: OrgRole): GitControls {
-  return { canManage: roleAllows(role, 'git.installation.manage') }
+export function gitControls(who: MemberStanding): GitControls {
+  return { canManage: memberAllows(who, 'git.installation.manage') }
 }
 
 /** How much of Bitbucket a connection has. */

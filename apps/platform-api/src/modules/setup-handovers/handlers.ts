@@ -4,9 +4,10 @@
  * Handing over, 7 more days and taking back need the right that the step itself needs, so nobody gives away what they do not
  * have. The two routes with the link's token answer 404 for anything that is not an open handover, whatever the reason.
  */
-import { roleAllows as mayDo, type ROUTES, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { type ROUTES, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { AuthzRefusal, orgScope, type OrgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -53,8 +54,8 @@ export function setupHandoverHandlers(deps: AppDeps): {
   const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
 
   /** `org.update` let them in; the step may need more (the company sign-in is the owners'). */
-  const requireStep = ({ role }: Pick<OrgScope, 'role'>, step: SetupHandoverStepName) => {
-    if (!mayDo(role, STEP_ACTIONS[step])) throw new AuthzRefusal(STEP_ACTIONS[step], 'role')
+  const requireStep = ({ standing }: Pick<OrgScope, 'standing'>, step: SetupHandoverStepName) => {
+    if (!memberAllows(standing, STEP_ACTIONS[step])) throw new AuthzRefusal(STEP_ACTIONS[step], 'role')
   }
 
   /** What giving the step to somebody takes, for 7 days or for 7 more. */

@@ -152,7 +152,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     try {
       const { items, everywhere, open, retirements, earlier, skipped } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
         const placeId = input.place === undefined || projectId === undefined ? undefined : await placeOf(tx, projectId, input.place, ctx.principal.userId)
-        const viewer = { userId: ctx.principal.userId, orgRole: org.role }
+        const viewer = { userId: ctx.principal.userId, who: org.standing }
         const asked = { q: input.query, ...(projectId ? { projectId } : {}), ...(input.type ? { type: input.type } : {}), ...(placeId ? { placeId } : {}), limit: limit - said.length, partly }
         const everywhere: EverywhereAnswer | null = everywhereOn(deps, ctx, org.id)
           ? await searchEverywhere(tx, viewer, { ...asked, tab: null, ofKind: asked.limit }, reachOf(deps.app, { orgId: org.id, userId: viewer.userId }, { knowledge: { viewerId: viewer.userId, retriever: knowledgeRetrieverOf(deps.app, 'mcp') } }))

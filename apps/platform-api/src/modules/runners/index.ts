@@ -16,7 +16,7 @@
  * - the `runner_image` platform setting (image.ts; OPS-03 writes it with `scripts/settings.ts`);
  * - `createAgentWorkspace`, `createStudioWorkspace`, `transferAgentWorkspace` and `setAgentWorkspaceRepositories` (agent-workspace.ts, SAG-01), on
  *   these services;
- * - the `workspace` resource grant resolver, `workspaceRoleFor` (the `role` claim) and the `workspace_access`
+ * - the `workspace` resource grant resolver, `placeFor` (the claims of the runner's token) and the `workspace_access`
  *   notification (access.ts; PLT-08); `registerRunnerHooks` (hooks.ts: organisation deleted, member removed,
  *   repositories removed);
  * - the tables of migration 0011 (PLT-11 meters `runner_instances`).
@@ -670,7 +670,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   return services
 }
 
-export { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from './access.ts'
+export { WORKSPACE_ACCESS_CHANNEL, placeFor, workspaceGrantResolver } from './access.ts'
 export { AGENT_WORKSPACE_ACTOR, type AgentWorkspaceInput } from './agent-workspace.ts'
 export { ownerLeftConflict, quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict, WorkspaceUnavailableError } from './errors.ts'
 export { markWorkspaceActive } from './store.ts'

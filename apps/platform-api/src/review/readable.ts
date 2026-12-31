@@ -1,6 +1,7 @@
 /** Who may read what the reviews of a repository say (PRQ-1, PRQ-2): one place for all routes. */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { type Who } from '../authz/own-roles.ts'
+import { memberAllows } from '../authz/policy.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -51,13 +52,13 @@ async function idByName(tx: OrgTx, fullName: string): Promise<string | null> {
 }
 
 /**
- * The repositories whose numbers somebody sees: owners and admins all of them; everybody else those of the workspaces that they may open, and of these only the
+ * The repositories whose numbers somebody sees: whoever says which repositories are reviewed (`git.installation.manage`) all of them; everybody else those of the workspaces that they may open, and of these only the
  * ones that they can open on the code host, where the organisation says that the host decides (BRN-4). A service token stands for the organisation; where
  * the host decides there is nobody whom it could ask about, so only public ones are left.
  */
-export async function numberedRepositories(deps: AppDeps, ctx: RequestContext, orgId: string, role: OrgRole): Promise<OpenRepositories> {
+export async function numberedRepositories(deps: AppDeps, ctx: RequestContext, orgId: string, who: Who): Promise<OpenRepositories> {
   const person = personOf(ctx)
-  if (person !== null && (role === 'owner' || role === 'admin')) return { ids: null, problem: null }
+  if (person !== null && memberAllows(who, 'git.installation.manage')) return { ids: null, problem: null }
   const ids = await deps.db.withOrg(
     orgId,
     async (tx) => {

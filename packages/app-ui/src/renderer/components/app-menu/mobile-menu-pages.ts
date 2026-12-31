@@ -39,6 +39,8 @@ export interface MobileMenuPage {
 
 interface BuildOptions {
   hasNewWindow: boolean
+  /** False for somebody whose own roles do not let them start work (CTL-3); absent: they may */
+  mayStart?: boolean
   isDebugMode: boolean
   /** The settings rows the host offers (`useSettingsMenuItems`, FND-03); all of them when left out */
   settingsItems?: readonly SettingsMenuItem[]
@@ -56,15 +58,16 @@ interface BuildOptions {
  * Adding a new help link requires only an addition to `HELP_LINKS`. Adding a new
  * settings page requires only an addition to `SETTINGS_PAGES`. Both fan out here.
  */
-export function buildMobileMenuPages({ hasNewWindow, isDebugMode, settingsItems = SETTINGS_ITEMS }: BuildOptions): MobileMenuPage[] {
-  const rootRows: MobileMenuRow[] = [
-    {
+export function buildMobileMenuPages({ hasNewWindow, mayStart = true, isDebugMode, settingsItems = SETTINGS_ITEMS }: BuildOptions): MobileMenuPage[] {
+  const rootRows: MobileMenuRow[] = []
+  if (mayStart) {
+    rootRows.push({
       id: ROOT_MENU.newChat.id,
       iconName: 'SquarePen',
       labelKey: ROOT_MENU.newChat.labelKey,
       action: { kind: 'callback', key: 'newChat' },
-    },
-  ]
+    })
+  }
   if (hasNewWindow) {
     rootRows.push({
       id: ROOT_MENU.newWindow.id,

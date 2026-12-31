@@ -56,8 +56,7 @@ export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
 export function standingIn(ctx: RequestContext): ProjectStanding {
   // also on a route with `transaction: 'authz-only'`, whose handler has no transaction yet
   if (!ctx.org?.studioProject) throw new Error('this route is about no project of Studio')
-  const { role, studioApprover, studioProject } = ctx.org
-  return { role, studioApprover, studioProject }
+  return { ...ctx.org.standing, studioProject: ctx.org.studioProject }
 }
 
 export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {

@@ -276,13 +276,18 @@ export interface AppHost {
    */
   workspaceAccess?: WorkspaceAccess
   /**
+   * CTL-3: what the person may do in this workspace by the roles that their organisation put together itself (`CLOUD_RIGHTS`). Not set where
+   * `workspaceAccess` alone decides, as for everybody with one of the built-in roles.
+   */
+  workspaceRights?: readonly string[]
+  /**
    * The person as the workspace's runner knows them (WEB-08): the gateway's `sub`, the platform user id. The Browser
    * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). On desktop it is set
    * while the window shows a cloud workspace (HND-05).
    */
   memberId?: string
   /**
-   * Called when `workspaceAccess` or `memberId` changed: the desktop's window goes from one workspace to another
+   * Called when `workspaceAccess`, `workspaceRights` or `memberId` changed: the desktop's window goes from one workspace to another
    * without a new page. Not set where they never change (the web app).
    */
   onMemberChanged?: (callback: () => void) => () => void

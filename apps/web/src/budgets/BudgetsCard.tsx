@@ -11,7 +11,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Trash2, Wallet } from 'lucide-react'
-import { BUDGET_PEOPLE_PAGE, roleAllows, type Budget, type BudgetList, type PersonBudget } from '@nexgile/platform-client'
+import { BUDGET_PEOPLE_PAGE, memberAllows, type Budget, type BudgetList, type PersonBudget } from '@nexgile/platform-client'
 import { budgetEndWords } from '@nexgile/shared/budgets'
 import { formatList, formatNumber, zoneName } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -46,7 +46,7 @@ function Loaded() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
-  const mayManage = roleAllows(org.role, 'budget.manage')
+  const mayManage = memberAllows(org, 'budget.manage')
   const params = { orgId: org.orgId }
   const [search, setSearch] = useState('')
   const asked = useSettled(search.trim(), 250)

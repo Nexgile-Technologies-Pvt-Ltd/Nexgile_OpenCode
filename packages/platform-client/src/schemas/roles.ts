@@ -154,7 +154,10 @@ export const mayChangeMember = (who: OrgRole | MemberStanding, member: OrgRole |
   BUILT_IN_ONLY_ACTIONS.every((action) => !memberAllows(standingOf(member), action) || memberAllows(standingOf(who), action))
 
 /** An Owner: the only one who can make another, and whose rights no own role holds. */
-export const isOwner = (who: OrgRole | MemberStanding | null | undefined): boolean => !!who && standingOf(who).role === 'owner'
+export const isOwner = (who: OrgRole | MemberStanding | null | undefined): who is 'owner' | (MemberStanding & { role: 'owner' }) => !!who && standingOf(who).role === 'owner'
+
+/** The role that somebody who had `role` gets when they come back by themselves: an Owner comes back as an Admin, and an Owner makes them one again. */
+export const roleToGiveAgain = (role: OrgRole): InvitableRole => (role === 'owner' ? 'admin' : role)
 
 /** Whether they came in with the view-only role, whatever an own role gives them on top. For words and defaults, never for a decision. */
 export const isViewOnly = (who: OrgRole | MemberStanding | null | undefined): boolean => !!who && standingOf(who).role === 'viewer'

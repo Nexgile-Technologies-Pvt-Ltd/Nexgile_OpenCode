@@ -12,7 +12,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { areasOf, hasParts } from './areas/store.ts'
-import { allowedSpecsActions, combineRoles, type SpecsRole } from './authz.ts'
+import { allowedSpecsActions, combineRoles, type SpecsRole, worksInSpecs } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
 import { switchedOffJson } from './parity/closing/switched-off.ts'
@@ -121,7 +121,7 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
 
 export function memberJson(m: MemberView) {
   // whoever deleted their account can be given nothing any more, as somebody who may only look
-  const countsAs = m.gone ? 'viewer' : m.orgRole === 'viewer' ? combineRoles(m.orgRole, m.role, 'private') : null
+  const countsAs = m.gone ? 'viewer' : m.who && !worksInSpecs(m.who) ? combineRoles(m.who, m.role, 'private') : null
   return { userId: m.userId, displayName: m.displayName, role: m.role, ...(countsAs && countsAs !== m.role ? { countsAs } : {}), ...(m.gone ? { accountDeleted: true as const } : {}), addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
 }
 

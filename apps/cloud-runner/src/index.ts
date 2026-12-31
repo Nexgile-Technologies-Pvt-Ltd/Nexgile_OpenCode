@@ -530,7 +530,7 @@ if (orgPolicyFile) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, keepTurnPersonsIn, turnPersonOf, sessionModelNow, setSessionPlatform, setSessionRuntimeHooks, setTurnBudgets, setTurnTimeLimit, watchIdleAgents },
+  { SessionManager, keepTurnPersonsIn, personsBehind, turnPersonOf, sessionModelNow, setSessionPlatform, setSessionRuntimeHooks, setTurnBudgets, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor, setDictationPlace, setVoiceMeter },
   { getCredentialManager },
@@ -576,6 +576,8 @@ const [
   { createSpecsConnection, turnPersonsStore },
   { startPersonGit },
   { createPersonSources },
+  { createWorkspacePeople, STALE_MS },
+  { personRefusal, setPersonRights },
   { createRepositoryWiki },
   { createDatabases },
   { EnvironmentBuilds },
@@ -630,6 +632,8 @@ const [
   import('./specs-connection.ts'),
   import('./person-git/start.ts'),
   import('./person-sources/start.ts'),
+  import('./workspace-people.ts'),
+  import('@nexgile/shared/agent/person-rights'),
   import('./repository-wiki.ts'),
   import('./databases.ts'),
   import('./environment/channels.ts'),
@@ -643,9 +647,26 @@ const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 const specsConnection = platformApi && session
   ? createSpecsConnection({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 3_000, backoffMs: 250 * cfg.timeScale }), token: session.token, configDir: cfg.configDir })
   : null
+// CTL-3: what the agent does for somebody only with their right; the heartbeat says what each of them may do here
+const people = createWorkspacePeople({ hasPlatform: !!platformApi, staleMs: STALE_MS * cfg.timeScale })
+const askersOf = (sessionId: string): string[] => {
+  const managed = browserSessions?.sessions.get(sessionId)
+  return managed ? personsBehind(managed) : []
+}
+setPersonRights({
+  behind: askersOf,
+  refusal: (asked, act) => people.refusal(asked, act),
+  known: () => people.known(),
+  mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
+})
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
-  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() } })
+  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
+      if (who !== 'idle' && who.kind === 'person') return people.refusal([who.id], 'merge')
+      const asked = askersOf(id)
+      // a shell in which several people typed is no session: nobody knows whose command it is
+      return people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
+    } })
   : null
 // CTL-7: the sources that each person signs in to with their own account; a turn waits for its answers too
 const personSources = platformApi && session && !building
@@ -1231,6 +1252,7 @@ const browserHost = await createHeadlessBrowserHost({
   ...(process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS !== undefined ? { allowedDomains: process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS } : {}),
   ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
   memberOf: sessionId => browserSessions?.sessions.get(sessionId)?.startedBy ?? null,
+  signInsRefusal: ({ sessionId, member }) => (sessionId ? personRefusal(sessionId, 'sign_ins') : people.refusal(member ? [member] : people.everybody(), 'sign_ins')),
   projectFolderOf: (sessionId, workspaceId) => {
     const sm = browserSessions
     const managed = sm?.sessions.get(sessionId)
@@ -2000,6 +2022,7 @@ if (platformApi && session) {
     onAnswer: async answer => {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
+      people.onHeartbeat(answer)
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})

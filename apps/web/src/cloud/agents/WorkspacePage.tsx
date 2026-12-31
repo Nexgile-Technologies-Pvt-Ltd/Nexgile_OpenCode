@@ -37,14 +37,13 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
-import { roleAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
+import { memberAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { hostFeatureFlags } from '../../host/feature-flags'
-import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
-import type { WorkspaceAccess } from '@/host/types'
+import { roleChanged, standingKey, workspaceAccessOf } from '../../host/shared-app-host'
 import * as storage from '@/lib/local-storage'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
@@ -364,31 +363,32 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   }, [visible, wantApp, connected, host, phase, workspace, creation, sessionScope])
 
-  // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
+  // 5: the role and the rights, as the platform last answered them here; a change after the shared app ran loads the page again
   const knownWorkspace = workspace ?? watchSnap.workspace
   const access = workspaceAccessOf(knownWorkspace?.myAccess)
-  const mountedAccess = useRef<WorkspaceAccess | undefined | null>(null)
+  const standing = standingKey(knownWorkspace)
+  const mountedAccess = useRef<string | null>(null)
   useEffect(() => {
     if (phase !== 'app') return
     if (mountedAccess.current === null) {
-      mountedAccess.current = access
+      mountedAccess.current = standing
       return
     }
-    if (roleChanged(mountedAccess.current, access, knownWorkspace !== null)) {
-      log(`[cloud-connect] the role changed (${mountedAccess.current ?? 'none'} to ${access ?? knownWorkspace?.myAccess ?? 'none'}): loading the page again`)
+    if (roleChanged(mountedAccess.current, standing, knownWorkspace !== null)) {
+      log(`[cloud-connect] the role changed (${mountedAccess.current || 'none'} to ${standing || knownWorkspace?.myAccess || 'none'}): loading the page again`)
       window.location.reload()
     }
-  }, [phase, access, knownWorkspace])
+  }, [phase, standing, knownWorkspace])
 
   // WEB-08: the runner names a cloud browser's holder by the platform user id
   const chat = useHomeChatEntry()
   // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
-  const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
-  const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, role: org.role }), [org.orgId, org.slug, org.role])
+  const libraryOrganisation = useMemo(() => (memberAllows(org, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org])
+  const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, who: org }), [org])
   // PRQ-1: what the automatic review found, on the cards of pull requests
-  const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, role: org.role }), [org.orgId, org.role])
+  const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, who: org }), [org])
   const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
   // EVR-3: dictation at the workspace's own connections
   const dictation = useMemo(() => workspaceDictation(org.orgId, access), [org.orgId, access])
@@ -417,7 +417,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     const menu = createWorkspaceMenu({
       orgId: org.orgId,
       orgSlug: org.slug,
-      role: org.role,
+      who: org,
       currentId: workspaceId,
       store,
       accountHref: '/account',
@@ -426,7 +426,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     menu.sessionScope = sessionScope
     menu.onSessionShown = sessionId => finishHomeChat(workspacePath(org.slug, workspaceId), sessionId)
     return menu
-  }, [org.orgId, org.slug, org.role, workspaceId, store, sessionScope])
+  }, [org, workspaceId, store, sessionScope])
 
   if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <NotFoundPage />
 
@@ -468,7 +468,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         return (
           <Overlay kind={screen}>
             <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">
-              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} onOpen={retry} onRunning={retry} startProblem={watchSnap.refusedStart && agentsProblem(watchSnap.refusedStart, { onWorkspace: true })} />
+              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} who={org} workspaceId={workspaceId} onOpen={retry} onRunning={retry} startProblem={watchSnap.refusedStart && agentsProblem(watchSnap.refusedStart, { onWorkspace: true })} />
             </div>
           </Overlay>
         )
@@ -499,6 +499,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               view={view}
               workspaceMenu={workspaceMenu}
               workspaceAccess={access}
+              workspaceRights={knownWorkspace?.myRights}
               memberId={memberId}
               featureFlags={featureFlags}
               libraryOrganisation={libraryOrganisation}
@@ -527,7 +528,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {t('cloud.workspace.startup.allWorkspaces')}
       </a>}
       {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-      <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={onReady} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
+      <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} who={org} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={onReady} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
     </div>
   )
   return (

@@ -253,7 +253,7 @@ export default function AuditPage() {
         <div className="min-w-0 flex-1 basis-72">
           <SettingsPageHeading title={t('web.settings.audit.title')}>
             {t(isOverviewOn ? 'web.settings.audit.overview.intro' : 'web.settings.audit.description')}
-            {!org.personal && mayGiveRights(org.role) && (
+            {!org.personal && mayGiveRights(org) && (
               <span className="mt-1 block">
                 {t('web.settings.audit.whoReads')} <ShellLink href={settingsPath(org.slug, 'members')} className="font-medium text-accent underline underline-offset-2">{t('web.settings.audit.chooseAuditor')}</ShellLink>
               </span>

@@ -19,6 +19,7 @@
  *   14 days, then 3, notifies them `git.token_expiring` (dedupe keys `git-token-expiring:<id>:14` and `…:3`).
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Gauge, MetricsRegistry } from '../../observability/metrics.ts'
 import { SafeFetchError } from '../../http/safe-fetch.ts'
@@ -57,12 +58,6 @@ function connectionsGauge(registry: MetricsRegistry): Gauge {
     gauges.set(registry, g)
   }
   return g
-}
-
-async function ownersAndAdmins(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('git_tokens.managers')<{ user_id: string }>`
-    select user_id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
-  return rows.map((r) => r.user_id)
 }
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10)
@@ -157,7 +152,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
       }
       // a host that does not say when the credential ends (Azure DevOps, Bitbucket): the day that was given, or the certificate's
       const expiresAt = verdict.state === 'valid' ? (verdict.tokenExpiresAt === undefined ? credential.tokenExpiresAt : verdict.tokenExpiresAt) : null
-      const recipients = became || expiresAt ? await ownersAndAdmins(tx) : []
+      const recipients = became || expiresAt ? await peopleWho(tx, 'git.installation.manage') : []
       if (became) {
         await deps.auditSink.record(
           {

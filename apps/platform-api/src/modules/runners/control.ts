@@ -73,6 +73,7 @@ import {
   type CredentialKind,
   type CredentialRow,
 } from './credentials.ts'
+import { peopleForRunner } from './access.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -489,7 +490,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, containers, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -513,6 +515,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
       ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
+      ...(out.people ? { people: out.people } : {}),
     }
   }
 

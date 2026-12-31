@@ -8,7 +8,7 @@ import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { personBehind, withAuthor } from '../handlers/message-author'
 import type { Principal } from '../transport/types'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { actsForOf, gitPersonOf, keepTurnPersonsIn, nobodySince, setWorksFor, spendingOf, throughService, turnPersonOf, worksForOf, type KeptTurnPersons } from './session-manager/turn-persons'
+import { actsForOf, gitPersonOf, keepTurnPersonsIn, nobodySince, personsBehind, setWorksFor, spendingOf, throughService, turnPersonOf, worksForOf, type KeptTurnPersons } from './session-manager/turn-persons'
 
 const ana: Principal = { sub: 'ana', orgId: 'org', workspaceId: 'ws', role: 'owner', name: 'Ana', kind: 'person', tokenId: 't1' }
 const ben: Principal = { ...ana, sub: 'ben', role: 'editor', name: 'Ben' }
@@ -56,6 +56,27 @@ describe('for whom the agent works', () => {
     return managed
   }
   const send = (id: string, options?: SendMessageOptions) => sm.sendMessage(id, 'build SHOP-2', undefined, undefined, options)
+
+  it('everybody behind a turn is named, for what needs a right of theirs: each once, and nobody where nobody known asked (CTL-3)', async () => {
+    const managed = chat('one', { steers: true })
+    const seen: string[][] = []
+    during = () => { seen.push(personsBehind(managed)) }
+    await send('one', from(ana))
+    await send('one', { sender: 'github' })
+    during = async () => {
+      if (seen.length === 2) { await send('one', from(ben)); await send('one', from(ben)) }
+      seen.push(personsBehind(managed).sort())
+    }
+    await send('one', from(ana))
+    expect(seen).toEqual([['ana'], ['ana'], ['ana', 'ben']])
+    const night = chat('two')
+    during = () => { seen.push(personsBehind(night)) }
+    await send('two')
+    expect(seen.at(-1)).toEqual([])
+    // work of a service for somebody is theirs
+    await send('two', from(platform))
+    expect(seen.at(-1)).toEqual(['ana'])
+  })
 
   it('is whoever wrote the message, and stays theirs while the app goes on with it', async () => {
     chat('one')

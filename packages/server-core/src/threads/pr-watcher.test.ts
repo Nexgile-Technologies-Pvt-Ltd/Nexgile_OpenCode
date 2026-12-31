@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { forgetThreadSessions, getThreadMergeGrant } from '@nexgile/shared/agent'
+import { setPersonRights } from '@nexgile/shared/agent/person-rights'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { THREAD_MERGE_GRANT_MS, prNewsKey, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
@@ -450,6 +451,46 @@ describe('Merge when ready', () => {
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     expect(get(th.id).resolvedAt).toBeDefined()
+  })
+
+  it('merges only while whoever turned it on may merge here (CTL-3)', async () => {
+    const th = threadWithPr()
+    github.view.reviewDecision = 'REVIEW_REQUIRED'
+    await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'mia')
+    await runner.settled()
+    expect(get(th.id).pr).toMatchObject({ mergeWhenReady: true, mergeWhenReadyBy: 'mia' })
+    const asked: string[] = []
+    let known = false
+    let may = false
+    setPersonRights({ behind: () => [], refusal: (people, act) => { asked.push(`${people.join()}:${act}`); return may ? undefined : 'no' }, known: () => known })
+    try {
+      // nobody knows: it waits without a word, and asks again at the next read
+      github.view.reviewDecision = 'APPROVED'
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      expect([github.merges.length, news().filter(n => n === 'merge_failed').length]).toEqual([0, 0])
+      // the right was taken away: said once
+      known = true
+      for (let i = 0; i < 2; i++) {
+        await watcher.poll('ws', projectId, th.id)
+        await runner.settled()
+      }
+      expect(github.merges).toHaveLength(0)
+      expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here.' }])
+      expect(new Set(asked)).toEqual(new Set(['mia:merge']))
+      // somebody with the right turns it on
+      may = true
+      await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+      expect(asked.at(-1)).toBe('ana:merge')
+      // off: nobody's name is kept
+      await watcher.setMergeWhenReady('ws', projectId, th.id, false)
+      expect(get(th.id).pr).not.toHaveProperty('mergeWhenReadyBy')
+    } finally {
+      setPersonRights(null)
+    }
   })
 
   it('says once when GitHub refuses the merge, and tries again when the PR changes', async () => {

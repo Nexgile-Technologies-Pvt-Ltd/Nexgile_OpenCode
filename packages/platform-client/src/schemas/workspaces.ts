@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { COWORK_RIGHTS } from './rights.ts'
 
 export const WORKSPACE_STATES = ['pending', 'provisioning', 'starting', 'running', 'stopping', 'stopped', 'failed', 'deleting', 'deleted'] as const
 export type WorkspaceState = (typeof WORKSPACE_STATES)[number]
@@ -181,6 +182,11 @@ export const Workspace = z.strictObject({
   lastActiveAt: Timestamp.nullable(),
   createdAt: Timestamp,
   myAccess: z.enum(WORKSPACE_ACCESS_LEVELS),
+  /**
+   * CTL-3: what the caller may do in it (`COWORK_RIGHTS`), only where the organisation's own roles let them do less than `myAccess` does.
+   * Absent: everything that `myAccess` allows.
+   */
+  myRights: z.array(z.enum(COWORK_RIGHTS)).max(50).optional(),
   /** `specs_agent` only: the spec project whose agent works in it. All of them have the same name. */
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }).nullable().optional(),
   line: WorkspacePlace.optional(),
@@ -275,7 +281,7 @@ export const WorkspaceAccessEntry = z.strictObject({
 export const WorkspaceAccessList = z.strictObject({ items: z.array(WorkspaceAccessEntry).max(WORKSPACE_ACCESS_MAX) })
 
 export const SetWorkspaceAccessBody = z.strictObject({
-  /** An organisation member whose role is `viewer` can only be a workspace `viewer` (403 otherwise). */
+  /** An organisation member whose role is `viewer` can only be a workspace `viewer` (403 otherwise), unless one of their own roles works in workspaces (CTL-3). */
   role: z.enum(WORKSPACE_MEMBER_ROLES),
 })
 

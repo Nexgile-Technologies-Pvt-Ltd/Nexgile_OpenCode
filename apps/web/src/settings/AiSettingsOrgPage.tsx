@@ -130,7 +130,7 @@ function AiSettings() {
   const org = useCurrentOrg()
   const fullDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
   const locale = i18n.language || 'en'
-  const controls = aiPageControls(org.role)
+  const controls = aiPageControls(org)
   const presets = useMemo(() => orgPresetOptions(), [])
   const limit = useRef(AI_CONNECTIONS_PER_ORG)
   const [snapshot, list] = usePagedList<AiConnection>(`ai-connections:${org.orgId}`, async () => {

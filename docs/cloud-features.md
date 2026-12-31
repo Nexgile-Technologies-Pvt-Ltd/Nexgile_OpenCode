@@ -11,6 +11,8 @@ The web app shows the same screens as the desktop app. Each screen talks to the 
 
 Roles are the workspace roles: a **viewer** reads and watches; an **editor** works on the workspace's content (chats, threads, files, artifacts, pages, specs, git); an **owner** changes what applies to every member (AI connections, settings, sources and MCP servers, permissions, hooks, automations). A higher role may do everything a lower one may.
 
+Behind "with" stand the rights that the roles of a person in the organisation have to give for it (`cowork.merge`, ...). The roles Editor, Admin and Owner of an organisation have all of them; a role that an organisation put together itself may not ([Roles and rights](cloud/roles.md#in-a-workspace)). Some calls need more, depending on what they ask for: `callNeeds` in `packages/protocol/src/cloud-rights.ts` says which.
+
 A **planned** channel is not answered yet; the issue named next to it delivers it.
 
 ## Summary
@@ -67,34 +69,34 @@ Works in the cloud:
 | `sessions:getUnreadSummary` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:markAllRead` | Served by runner | editor and up | What is unread is kept once for the workspace, not per person: a viewer cannot clear it for the others, as with "Mark as read" of one chat. |
 | `sessions:unreadSummaryChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override). |
-| `sessions:delete` | Served by runner | editor and up | Also ends what the session's commands left running, RUN-09 (runner override). |
+| `sessions:create` | Served by runner | editor and up, with `cowork.threads.start` | Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override). |
+| `sessions:delete` | Served by runner | editor and up, with `cowork.threads.start` | Also ends what the session's commands left running, RUN-09 (runner override). |
 | `sessions:getMessages` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getMetadata` | Served by runner | viewer and up | As on the desktop. |
-| `sessions:sendMessage` | Served by runner | editor and up | Starts a turn on the workspace's AI connection. |
-| `sessions:cancel` | Served by runner | editor and up | Stop; also ends what the session's commands left running, RUN-09 (runner override). |
-| `sessions:killShell` | Served by runner | editor and up | As on the desktop. |
+| `sessions:sendMessage` | Served by runner | editor and up, with `cowork.threads.start` | Starts a turn on the workspace's AI connection. |
+| `sessions:cancel` | Served by runner | editor and up, with `cowork.threads.start` | Stop; also ends what the session's commands left running, RUN-09 (runner override). |
+| `sessions:killShell` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `sessions:getBackgroundTaskOutput` | Served by runner | viewer and up | As on the desktop. |
-| `sessions:stopBackgroundTask` | Served by runner | editor and up | As on the desktop. |
-| `sessions:respondToPermission` | Served by runner | editor and up | As on the desktop. |
-| `sessions:respondToCredential` | Served by runner | editor and up | As on the desktop. |
-| `sessions:respondToElicitation` | Served by runner | editor and up | As on the desktop. |
-| `sessions:respondToUserQuestion` | Served by runner | editor and up | As on the desktop. |
-| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path with "Copy path" and "Download" (WEB-09). A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `sessions:stopBackgroundTask` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `sessions:respondToPermission` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `sessions:respondToCredential` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `sessions:respondToElicitation` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `sessions:respondToUserQuestion` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `sessions:command` | Served by runner | editor and up, with `cowork.threads.start` | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path with "Copy path" and "Download" (WEB-09). A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `sessions:getPendingPlanExecution` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getPermissionModeState` | Served by runner | viewer and up | As on the desktop. |
 | `session:event` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `session:getModel` | Served by runner | viewer and up | As on the desktop. |
-| `session:setModel` | Served by runner | editor and up | As on the desktop. |
+| `session:setModel` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `sessions:getFiles` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getNotes` | Served by runner | viewer and up | As on the desktop. |
-| `sessions:setNotes` | Served by runner | editor and up | As on the desktop. |
+| `sessions:setNotes` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | As on the desktop. |
 | `sessions:watchFiles` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:unwatchFiles` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:searchContent` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:export` | Served by runner | viewer and up | Returns the export to the tab; nothing is written on the person's computer. |
-| `sessions:import` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
+| `sessions:import` | Served by runner | editor and up, with `cowork.threads.start` | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
 
 Not offered:
 
@@ -125,22 +127,22 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `tasks:validate` | Served by runner | editor and up | As on the desktop. |
-| `tasks:create` | Served by runner | editor and up | As on the desktop; a task's cwd is only a folder inside the checkouts folder or the temporary folder (runner override). |
-| `tasks:generate` | Served by runner | editor and up | As on the desktop. |
+| `tasks:validate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:create` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop; a task's cwd is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `tasks:generate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `tasks:generated` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `tasks:run` | Served by runner | editor and up | As on the desktop. |
-| `tasks:pause` | Served by runner | editor and up | As on the desktop. |
-| `tasks:resume` | Served by runner | editor and up | As on the desktop. |
-| `tasks:stop` | Served by runner | editor and up | As on the desktop. |
+| `tasks:run` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:pause` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:resume` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:stop` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `tasks:get` | Served by runner | viewer and up | As on the desktop. |
 | `tasks:list` | Served by runner | viewer and up | As on the desktop. |
 | `tasks:getResults` | Served by runner | viewer and up | As on the desktop. |
 | `tasks:listWorkflows` | Served by runner | viewer and up | As on the desktop. |
 | `tasks:getWorkflowRun` | Served by runner | viewer and up | As on the desktop. |
-| `tasks:startWorkflow` | Served by runner | editor and up | As on the desktop. |
-| `tasks:decideApproval` | Served by runner | editor and up | As on the desktop. |
-| `tasks:installRecipe` | Served by runner | editor and up | As on the desktop. |
+| `tasks:startWorkflow` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:decideApproval` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `tasks:installRecipe` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 
 ### workspaces
 
@@ -201,14 +203,14 @@ Works in the cloud:
 | `file:readPreviewDataUrl` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:readBinary` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:stat` | Served by runner | viewer and up | A file's size, change time and kind, which the browser checks against the read limit before reading (WEB-09). Only paths inside the workspace's folders or the temporary folder (runner override). |
-| `file:openDialog` | Served by runner | editor and up | Asks the tab (client:openFileDialog), which uploads the picked files and answers with their runner paths (WEB-02 step 4). |
+| `file:openDialog` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Asks the tab (client:openFileDialog), which uploads the picked files and answers with their runner paths (WEB-02 step 4). |
 | `file:readAttachment` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `file:readUserAttachment` | Served by runner | editor and up | Only files inside <workspace root>/.nexgile/uploads/ (runner override); today's handler reads any absolute path. |
-| `file:storeAttachment` | Served by runner | editor and up | Stores an attachment in the session's folder. |
+| `file:readUserAttachment` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Only files inside <workspace root>/.nexgile/uploads/ (runner override); today's handler reads any absolute path. |
+| `file:storeAttachment` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
-| `file:importTransfer` | Served by runner | editor and up | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting. |
+| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
+| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting. |
 | `file:exportTransfer` | Served by runner | viewer and up | A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace's folders (runner override). |
 
 Not offered:
@@ -247,9 +249,9 @@ Works in the cloud:
 | `theme:broadcastPreferences` | Served by web host | any signed-in member | Pushes to every client; the web app keeps the person's theme per browser. |
 | `theme:preferencesChanged` | Served by web host | sent to clients | The web app keeps the person's theme per browser. |
 | `theme:getWorkspaceColorTheme` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
-| `theme:setWorkspaceColorTheme` | Served by runner | owner and up | The workspace's theme is a setting of the shared workspace. |
+| `theme:setWorkspaceColorTheme` | Served by runner | owner and up, with `cowork.settings` | The workspace's theme is a setting of the shared workspace. |
 | `theme:getAllWorkspaceThemes` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
-| `theme:broadcastWorkspaceTheme` | Served by runner | owner and up | The workspace's theme is a setting of the shared workspace. |
+| `theme:broadcastWorkspaceTheme` | Served by runner | owner and up, with `cowork.settings` | The workspace's theme is a setting of the shared workspace. |
 | `theme:workspaceThemeChanged` | Served by runner | sent to clients | Pushed to the workspace's tabs when its theme changes. |
 | `theme:setFrameTheme` | Served by web host | any signed-in member | Frames on the frames origin keep the theme the viewer gives them; a browser cannot set one frame's colour scheme, so it answers false (WEB-13). |
 | `theme:collectFrameFormState` | Served by web host | any signed-in member | Typed values are not kept across versions in the browser yet; it answers no state, which the viewer handles (WEB-13). |
@@ -300,8 +302,8 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `output:list` | Served by runner | owner and up | The workspace's MCP server and hook output (Settings → Output), redacted as the runner's log lines are; it holds every member's activity. |
-| `output:clear` | Served by runner | owner and up | Clears an output channel of the workspace. |
+| `output:list` | Served by runner | owner and up, with `cowork.settings` | The workspace's MCP server and hook output (Settings → Output), redacted as the runner's log lines are; it holds every member's activity. |
+| `output:clear` | Served by runner | owner and up, with `cowork.settings` | Clears an output channel of the workspace. |
 
 Not offered:
 
@@ -429,11 +431,11 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `onboarding:getAuthState` | Served by runner | viewer and up | Whether the workspace has an AI connection yet. |
-| `onboarding:startClaudeOAuth` | Served by runner | owner and up | Claude Pro or Max sign-in: the address the client opens; the person pastes the code back. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
-| `onboarding:exchangeClaudeCode` | Served by runner | owner and up | Stores the tokens of the pasted code, for the client that started the sign-in. Refused as onboarding:startClaudeOAuth is (runner override). |
+| `onboarding:startClaudeOAuth` | Served by runner | owner and up, with `cowork.settings` | Claude Pro or Max sign-in: the address the client opens; the person pastes the code back. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
+| `onboarding:exchangeClaudeCode` | Served by runner | owner and up, with `cowork.settings` | Stores the tokens of the pasted code, for the client that started the sign-in. Refused as onboarding:startClaudeOAuth is (runner override). |
 | `onboarding:hasClaudeOAuthState` | Served by runner | viewer and up | Whether the caller has a Claude sign-in waiting for its code. |
-| `onboarding:clearClaudeOAuthState` | Served by runner | owner and up | Ends the caller's Claude sign-in that waits for its code. |
-| `onboarding:deferSetup` | Served by runner | owner and up | Skips the first-run setup for the workspace. |
+| `onboarding:clearClaudeOAuthState` | Served by runner | owner and up, with `cowork.settings` | Ends the caller's Claude sign-in that waits for its code. |
+| `onboarding:deferSetup` | Served by runner | owner and up, with `cowork.settings` | Skips the first-run setup for the workspace. |
 
 Not offered:
 
@@ -453,16 +455,16 @@ Works in the cloud:
 | `LLM_Connection:list` | Served by runner | viewer and up | As on the desktop. |
 | `LLM_Connection:listWithStatus` | Served by runner | viewer and up | As on the desktop. |
 | `LLM_Connection:get` | Served by runner | viewer and up | As on the desktop. |
-| `LLM_Connection:getApiKey` | Served by runner | owner and up | Returns the connection's key, so only owners. |
-| `LLM_Connection:save` | Served by runner | owner and up | Changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections. |
-| `LLM_Connection:delete` | Served by runner | owner and up | Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections; the runner removes those itself). |
-| `LLM_Connection:test` | Served by runner | editor and up | Sends one request with the connection; at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
-| `LLM_Connection:setDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `LLM_Connection:setWorkspaceDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `LLM_Connection:refreshModels` | Served by runner | owner and up | Rewrites the connection's model list for every member. |
-| `LLM_Connection:listProviderModels` | Served by runner | owner and up | Asks a provider for its models with a key or address from the setup form; the cloud's address checks run first (runner override). |
+| `LLM_Connection:getApiKey` | Served by runner | owner and up, with `cowork.settings` | Returns the connection's key, so only owners. |
+| `LLM_Connection:save` | Served by runner | owner and up, with `cowork.settings` | Changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections. |
+| `LLM_Connection:delete` | Served by runner | owner and up, with `cowork.settings` | Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections; the runner removes those itself). |
+| `LLM_Connection:test` | Served by runner | editor and up, with `cowork.settings` or `cowork.threads.start` | Sends one request with the connection; at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
+| `LLM_Connection:setDefault` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `LLM_Connection:setWorkspaceDefault` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `LLM_Connection:refreshModels` | Served by runner | owner and up, with `cowork.settings` | Rewrites the connection's model list for every member. |
+| `LLM_Connection:listProviderModels` | Served by runner | owner and up, with `cowork.settings` | Asks a provider for its models with a key or address from the setup form; the cloud's address checks run first (runner override). |
 | `LLM_Connection:getUsage` | Served by runner | viewer and up | The provider's rate limits or balance for the connection. |
-| `LLM_Connection:duplicate` | Served by runner | owner and up | Adds a connection every member can use, within the workspace's 100 (runner override). WEB-17 refuses an org- source or a name that would give an org- slug (organisation connections), and every copy while the organisation allows only its shared connections. |
+| `LLM_Connection:duplicate` | Served by runner | owner and up, with `cowork.settings` | Adds a connection every member can use, within the workspace's 100 (runner override). WEB-17 refuses an org- source or a name that would give an org- slug (organisation connections), and every copy while the organisation allows only its shared connections. |
 | `LLM_Connection:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### chatgpt
@@ -473,12 +475,12 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `chatgpt:startOAuth` | Served by runner | owner and up | ChatGPT sign-in: the address the client opens. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
-| `chatgpt:completeOAuth` | Served by runner | owner and up | Completes the sign-in of the client that started it, its state checked. Refused as chatgpt:startOAuth is (runner override). |
-| `chatgpt:completeOAuthFromUrl` | Served by runner | owner and up | Completes the sign-in from the address the browser ended on (http://localhost:1455/auth/callback?code=…), pasted by the person: only for the client that started it, with its state checked. Refused as chatgpt:startOAuth is (runner override). |
-| `chatgpt:cancelOAuth` | Served by runner | owner and up | Cancels the caller's own sign-in. |
+| `chatgpt:startOAuth` | Served by runner | owner and up, with `cowork.settings` | ChatGPT sign-in: the address the client opens. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
+| `chatgpt:completeOAuth` | Served by runner | owner and up, with `cowork.settings` | Completes the sign-in of the client that started it, its state checked. Refused as chatgpt:startOAuth is (runner override). |
+| `chatgpt:completeOAuthFromUrl` | Served by runner | owner and up, with `cowork.settings` | Completes the sign-in from the address the browser ended on (http://localhost:1455/auth/callback?code=…), pasted by the person: only for the client that started it, with its state checked. Refused as chatgpt:startOAuth is (runner override). |
+| `chatgpt:cancelOAuth` | Served by runner | owner and up, with `cowork.settings` | Cancels the caller's own sign-in. |
 | `chatgpt:getAuthStatus` | Served by runner | viewer and up | Whether a ChatGPT connection holds tokens. |
-| `chatgpt:logout` | Served by runner | owner and up | Removes the tokens of a ChatGPT connection every member uses. |
+| `chatgpt:logout` | Served by runner | owner and up, with `cowork.settings` | Removes the tokens of a ChatGPT connection every member uses. |
 
 ### copilot
 
@@ -488,10 +490,10 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `copilot:startOAuth` | Served by runner | owner and up | GitHub Copilot device sign-in: the code goes to the caller (copilot:deviceCode). Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
-| `copilot:cancelOAuth` | Served by runner | owner and up | Cancels the caller's own sign-in. |
+| `copilot:startOAuth` | Served by runner | owner and up, with `cowork.settings` | GitHub Copilot device sign-in: the code goes to the caller (copilot:deviceCode). Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
+| `copilot:cancelOAuth` | Served by runner | owner and up, with `cowork.settings` | Cancels the caller's own sign-in. |
 | `copilot:getAuthStatus` | Served by runner | viewer and up | Whether a Copilot connection holds tokens. |
-| `copilot:logout` | Served by runner | owner and up | Removes the tokens of a Copilot connection every member uses. |
+| `copilot:logout` | Served by runner | owner and up, with `cowork.settings` | Removes the tokens of a Copilot connection every member uses. |
 | `copilot:deviceCode` | Served by runner | sent to clients | The device code and its address, pushed only to the client that started the sign-in. |
 
 ### settings
@@ -502,38 +504,38 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `settings:setupLlmConnection` | Served by runner | owner and up | Adds or changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections. |
-| `settings:testLlmConnectionSetup` | Served by runner | owner and up | Tests the setup form's key and address before saving; the cloud's address checks run first, and at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
+| `settings:setupLlmConnection` | Served by runner | owner and up, with `cowork.settings` | Adds or changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections. |
+| `settings:testLlmConnectionSetup` | Served by runner | owner and up, with `cowork.settings` | Tests the setup form's key and address before saving; the cloud's address checks run first, and at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
 | `settings:getDefaultThinkingLevel` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setDefaultThinkingLevel` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setDefaultThinkingLevel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getAutoCompactWindow` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setAutoCompactWindow` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setAutoCompactWindow` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getTerminalCommandTimeout` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setTerminalCommandTimeout` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setTerminalCommandTimeout` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getTerminalProfiles` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setDefaultTerminalProfile` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setDefaultTerminalProfile` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getNewSessionModelChoice` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setNewSessionModelChoice` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setNewSessionModelChoice` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getModelChoice` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setModelChoice` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setModelChoice` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getSubagentModel` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setSubagentModel` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setSubagentModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getHookModel` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setHookModel` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setHookModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getIntentDetection` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setIntentDetection` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setIntentDetection` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getDelegationAutoApprovals` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setDelegationAutoApprovals` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setDelegationAutoApprovals` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | A setting for every member of the workspace. |
 | `settings:getAutoMode` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setAutoMode` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setAutoMode` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | A setting for every member of the workspace. |
 | `settings:getSpinnerVerbs` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setSpinnerVerbs` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setSpinnerVerbs` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getSpecDefaultWorkflow` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setSpecDefaultWorkflow` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:setSpecDefaultWorkflow` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getBrowserSitePolicy` | Served by runner | viewer and up | Settings' allow-list and block-list of the runner's browser (RUN-18). |
-| `settings:setBrowserSitePolicy` | Served by runner | owner and up | Saves the site lists of the runner's browser, a setting for every member of the workspace; the browser reads them on its next request (RUN-18). |
+| `settings:setBrowserSitePolicy` | Served by runner | owner and up, with `cowork.settings` | Saves the site lists of the runner's browser, a setting for every member of the workspace; the browser reads them on its next request (RUN-18). |
 | `settings:getMcpApprovedEnvVars` | Served by runner | viewer and up | As on the desktop. |
-| `settings:setMcpApprovedEnvVars` | Served by runner | owner and up | Changes what every member's sessions can reach. |
+| `settings:setMcpApprovedEnvVars` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Changes what every member's sessions can reach. |
 
 Not offered:
 
@@ -575,7 +577,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `preferences:read` | Served by runner | viewer and up | As on the desktop. |
-| `preferences:write` | Served by runner | owner and up | The runner's preferences (name, time zone) reach every member's sessions. |
+| `preferences:write` | Served by runner | owner and up, with `cowork.settings` | The runner's preferences (name, time zone) reach every member's sessions. |
 
 ### drafts
 
@@ -586,8 +588,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `drafts:get` | Served by runner | viewer and up | Kept on the runner for each session and member: nobody reads what another member has not sent. |
-| `drafts:set` | Served by runner | editor and up | As on the desktop. |
-| `drafts:delete` | Served by runner | editor and up | As on the desktop. |
+| `drafts:set` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | As on the desktop. |
+| `drafts:delete` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | As on the desktop. |
 | `drafts:getAll` | Served by runner | viewer and up | Kept on the runner for each session and member: nobody reads what another member has not sent. |
 
 ### sources
@@ -599,14 +601,14 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `sources:get` | Served by runner | viewer and up | As on the desktop. |
-| `sources:create` | Served by runner | owner and up | Changes what every member's sessions can reach; a local folder only inside the workspace (runner override). |
-| `sources:delete` | Served by runner | owner and up | Changes what every member's sessions can reach. |
-| `sources:saveCredentials` | Served by runner | editor and up | Stores a token or key for a source that exists, for the workspace: every member's sessions use it (WEB-16). |
+| `sources:create` | Served by runner | owner and up, with `cowork.settings` | Changes what every member's sessions can reach; a local folder only inside the workspace (runner override). |
+| `sources:delete` | Served by runner | owner and up, with `cowork.settings` | Changes what every member's sessions can reach. |
+| `sources:saveCredentials` | Served by runner | editor and up, with `cowork.sources.use` | Stores a token or key for a source that exists, for the workspace: every member's sessions use it (WEB-16). |
 | `sources:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sources:getPermissions` | Served by runner | viewer and up | As on the desktop. |
 | `sources:getMcpTools` | Served by runner | viewer and up | As on the desktop. |
-| `sources:setToolPermission` | Served by runner | owner and up | Changes what every member's sessions can reach. |
-| `sources:test` | Served by runner | editor and up | Tests a source that exists, by the rules of the agent's own test, and stores the outcome in it. |
+| `sources:setToolPermission` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Changes what every member's sessions can reach. |
+| `sources:test` | Served by runner | editor and up, with `cowork.sources.use` | Tests a source that exists, by the rules of the agent's own test, and stores the outcome in it. |
 
 Not offered:
 
@@ -622,11 +624,11 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `oauth:start` | Served by runner | editor and up | The runner's wrapper: only the hosted callback URL, and the sign-in recorded with platform-api before the answer (runner override). |
-| `oauth:complete` | Served by runner | editor and up | A pasted code, for the client that started the sign-in, its state checked. |
-| `oauth:cancel` | Served by runner | editor and up | Ends the caller's own sign-in. |
-| `oauth:status` | Served by runner | editor and up | Whether a sign-in is still running and how it ended. |
-| `oauth:revoke` | Served by runner | owner and up | Removes a source's sign-in for every member. |
+| `oauth:start` | Served by runner | editor and up, with `cowork.sources.use` | The runner's wrapper: only the hosted callback URL, and the sign-in recorded with platform-api before the answer (runner override). |
+| `oauth:complete` | Served by runner | editor and up, with `cowork.sources.use` | A pasted code, for the client that started the sign-in, its state checked. |
+| `oauth:cancel` | Served by runner | editor and up, with `cowork.sources.use` | Ends the caller's own sign-in. |
+| `oauth:status` | Served by runner | editor and up, with `cowork.sources.use` | Whether a sign-in is still running and how it ended. |
+| `oauth:revoke` | Served by runner | owner and up, with `cowork.settings` | Removes a source's sign-in for every member. |
 | `oauth:completeHosted` | Served by runner | platform services only | The hosted callback's code, from platform-api's source-oauth service acting for the person who started the sign-in (runner only). |
 
 ### workspace
@@ -639,9 +641,9 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `workspace:getPermissions` | Served by runner | viewer and up | As on the desktop. |
 | `workspace:readImage` | Served by runner | viewer and up | As on the desktop. |
-| `workspace:writeImage` | Served by runner | owner and up | The workspace's icon. |
+| `workspace:writeImage` | Served by runner | owner and up, with `cowork.settings` | The workspace's icon. |
 | `workspaceSettings:get` | Served by runner | viewer and up | As on the desktop. |
-| `workspaceSettings:update` | Served by runner | owner and up | A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `workspaceSettings:update` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 
 ### permissions
 
@@ -653,8 +655,8 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `permissions:getDefaults` | Served by runner | viewer and up | As on the desktop. |
 | `permissions:defaultsChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `permissions:setPreset` | Served by runner | owner and up | Permission defaults for every member. |
-| `permissions:removeRule` | Served by runner | owner and up | Permission defaults for every member. |
+| `permissions:setPreset` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Permission defaults for every member. |
+| `permissions:removeRule` | Served by runner | owner and up, with `cowork.settings` | Permission defaults for every member. |
 | `permissions:workspaceChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### trust
@@ -666,8 +668,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `trust:list` | Served by runner | viewer and up | As on the desktop: the trusted checkouts. |
-| `trust:add` | Served by runner | owner and up | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
-| `trust:remove` | Served by runner | owner and up | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
+| `trust:add` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
+| `trust:remove` | Served by runner | owner and up, with `cowork.settings` | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
 | `trust:check` | Served by runner | viewer and up | As on the desktop. |
 | `trust:refusal` | Served by runner | viewer and up | RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one also which repository to trust (runner override). |
 | `trust:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
@@ -682,35 +684,35 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `skills:get` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:getFiles` | Served by runner | viewer and up | As on the desktop. |
-| `skills:delete` | Served by runner | editor and up | As on the desktop. |
+| `skills:delete` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
 | `skills:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `skills:getSettings` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:setOverride` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `skills:setListBudget` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `skills:setShellEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `skills:setSuggestionsEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `skills:create` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:deleteAt` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:setModes` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `skills:setOverride` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `skills:setListBudget` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `skills:setShellEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `skills:setSuggestionsEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `skills:create` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `skills:deleteAt` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `skills:setModes` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceSearch` | Served by runner | viewer and up | As on the desktop. |
-| `skills:marketplaceSetGithubToken` | Served by runner | owner and up | A token every member's installs use. |
+| `skills:marketplaceSetGithubToken` | Served by runner | owner and up, with `cowork.settings` | A token every member's installs use. |
 | `skills:marketplaceDetail` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:marketplaceInstall` | Served by runner | owner and up | Installs a skill for every member. |
-| `skills:marketplaceUpdate` | Served by runner | owner and up | Updates a skill for every member. |
-| `skills:marketplaceUninstall` | Served by runner | owner and up | Removes a skill for every member. |
+| `skills:marketplaceInstall` | Served by runner | owner and up, with `cowork.settings` | Installs a skill for every member. |
+| `skills:marketplaceUpdate` | Served by runner | owner and up, with `cowork.settings` | Updates a skill for every member. |
+| `skills:marketplaceUninstall` | Served by runner | owner and up, with `cowork.settings` | Removes a skill for every member. |
 | `skills:marketplaceInstalled` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:marketplaceResolveUrl` | Served by runner | owner and up | Fetches a skill repository's address for an install. |
-| `skills:marketplaceScanCancel` | Served by runner | owner and up | As on the desktop. |
+| `skills:marketplaceResolveUrl` | Served by runner | owner and up, with `cowork.settings` | Fetches a skill repository's address for an install. |
+| `skills:marketplaceScanCancel` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `skills:marketplaceScanProgress` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `skills:getPolicy` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:orgSync` | Served by runner | owner and up | The organisation's skills (SAG-03 for the cloud's skills library). |
-| `skills:orgAdd` | Served by runner | owner and up | As on the desktop. |
-| `skills:orgRemove` | Served by runner | owner and up | As on the desktop. |
+| `skills:orgSync` | Served by runner | owner and up, with `cowork.settings` | The organisation's skills (SAG-03 for the cloud's skills library). |
+| `skills:orgAdd` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `skills:orgRemove` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `skills:publishToLibrary` | Served by web host | any signed-in member | Publish to organisation (SAG-03): the web app sends the platform's publish route for the workspace, whose runner packs the skill (skills:exportBundle); the desktop app sends it with its own cloud sign-in. |
 | `skills:exportBundle` | Served by runner | platform services only | SAG-03: a global, workspace or project skill as the Skills Library's tar (at most 10 MB), from platform-api's skills service acting for the person publishing. The project folder only inside the workspace's folders. |
 | `skills:syncLibrary` | Served by runner | platform services only | SAG-03: loads the organisation's Skills Library again after a change, from platform-api's skills service (runner only). |
 | `skills:mcpList` | Served by runner | viewer and up | As on the desktop. |
-| `skills:mcpDecide` | Served by runner | owner and up | Approves an MCP server a skill brings, for every member. |
+| `skills:mcpDecide` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Approves an MCP server a skill brings, for every member. |
 | `skills:mcpChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 Not offered:
@@ -732,23 +734,23 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `plugins:list` | Served by runner | viewer and up | As on the desktop. |
 | `plugins:get` | Served by runner | viewer and up | As on the desktop. |
-| `plugins:installFromFolder` | Served by runner | owner and up | Installs a plugin for every member. Paths only inside the workspace's folders (runner override). |
-| `plugins:uninstall` | Served by runner | owner and up | As on the desktop. |
-| `plugins:setEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `plugins:updateCustomization` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `plugins:validate` | Served by runner | owner and up | Checks a plugin folder before an install. |
+| `plugins:installFromFolder` | Served by runner | owner and up, with `cowork.settings` | Installs a plugin for every member. Paths only inside the workspace's folders (runner override). |
+| `plugins:uninstall` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `plugins:setEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `plugins:updateCustomization` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `plugins:validate` | Served by runner | owner and up, with `cowork.settings` | Checks a plugin folder before an install. |
 | `plugins:listInvocations` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `plugins:commandFilesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `plugins:resolveInvocation` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `plugins:commandsList` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `plugins:commandsCreate` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `plugins:commandsDelete` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `plugins:commandsSetRunSlashCommand` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `plugins:installFromGit` | Served by runner | owner and up | Installs a plugin for every member. |
-| `plugins:installFromArchive` | Served by runner | owner and up | Installs a plugin for every member. |
+| `plugins:commandsCreate` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `plugins:commandsDelete` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `plugins:commandsSetRunSlashCommand` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `plugins:installFromGit` | Served by runner | owner and up, with `cowork.settings` | Installs a plugin for every member. |
+| `plugins:installFromArchive` | Served by runner | owner and up, with `cowork.settings` | Installs a plugin for every member. |
 | `plugins:checkUpdates` | Served by runner | viewer and up | As on the desktop. |
-| `plugins:update` | Served by runner | owner and up | As on the desktop. |
-| `plugins:approveReview` | Served by runner | owner and up | Approves a plugin's commands for every member. |
+| `plugins:update` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `plugins:approveReview` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Approves a plugin's commands for every member. |
 | `plugins:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 Not offered:
@@ -780,28 +782,28 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `mcpConfig:openFile` | Served by runner | owner and up | Makes the workspace's or a folder's mcp.json for the app's editor (WEB-09); the person's own (user) file is the runner's, refused (runner override). |
-| `mcpConfig:previewInstall` | Served by runner | owner and up | Reads an MCP install link before an install. |
-| `mcpConfig:install` | Served by runner | owner and up | Changes what every member's sessions can reach. |
+| `mcpConfig:openFile` | Served by runner | owner and up, with `cowork.settings` | Makes the workspace's or a folder's mcp.json for the app's editor (WEB-09); the person's own (user) file is the runner's, refused (runner override). |
+| `mcpConfig:previewInstall` | Served by runner | owner and up, with `cowork.settings` | Reads an MCP install link before an install. |
+| `mcpConfig:install` | Served by runner | owner and up, with `cowork.settings` | Changes what every member's sessions can reach. |
 | `mcpConfig:projectList` | Served by runner | viewer and up | As on the desktop. |
-| `mcpConfig:projectDecide` | Served by runner | owner and up | Changes what every member's sessions can reach. Paths only inside the workspace's folders (runner override). |
+| `mcpConfig:projectDecide` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Changes what every member's sessions can reach. Paths only inside the workspace's folders (runner override). |
 | `mcpConfig:projectChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `mcpConfig:marketplaceInfo` | Served by runner | viewer and up | As on the desktop. |
-| `mcpConfig:marketplaceInstall` | Served by runner | owner and up | Installs an MCP server for every member. |
+| `mcpConfig:marketplaceInstall` | Served by runner | owner and up, with `cowork.settings` | Installs an MCP server for every member. |
 | `mcpConfig:marketplaceInstalled` | Served by runner | viewer and up | As on the desktop. |
-| `mcpConfig:marketplaceUpdate` | Served by runner | owner and up | As on the desktop. |
-| `mcpConfig:marketplaceUninstall` | Served by runner | owner and up | As on the desktop. |
+| `mcpConfig:marketplaceUpdate` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `mcpConfig:marketplaceUninstall` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `mcpConfig:serversList` | Served by runner | viewer and up | As on the desktop. |
-| `mcpConfig:serversSetEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `mcpConfig:serversSetToolSettings` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `mcpConfig:serversRefresh` | Served by runner | editor and up | Reconnects the workspace's MCP servers. |
-| `mcpConfig:serverStart` | Served by runner | editor and up | Starts a configured MCP server on the runner. |
-| `mcpConfig:serverSetEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `mcpConfig:serverDelete` | Served by runner | owner and up | Removes an MCP server for every member. |
+| `mcpConfig:serversSetEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `mcpConfig:serversSetToolSettings` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | A setting for every member of the workspace. |
+| `mcpConfig:serversRefresh` | Served by runner | editor and up, with `cowork.sources.use` or `cowork.settings` | Reconnects the workspace's MCP servers. |
+| `mcpConfig:serverStart` | Served by runner | editor and up, with `cowork.sources.use` or `cowork.settings` | Starts a configured MCP server on the runner. |
+| `mcpConfig:serverSetEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `mcpConfig:serverDelete` | Served by runner | owner and up, with `cowork.settings` | Removes an MCP server for every member. |
 | `mcpConfig:serverDetail` | Served by runner | viewer and up | As on the desktop. |
-| `mcpConfig:serverSetToolEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `mcpConfig:serverSetToolAlwaysAllow` | Served by runner | owner and up | Permission defaults for every member. |
-| `mcpConfig:serverSetTimeout` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `mcpConfig:serverSetToolEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `mcpConfig:serverSetToolAlwaysAllow` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Permission defaults for every member. |
+| `mcpConfig:serverSetTimeout` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `mcpConfig:serversChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### catalog
@@ -813,12 +815,12 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `catalog:list` | Served by runner | viewer and up | Settings of the runner. |
-| `catalog:install` | Served by runner | owner and up | Settings of the runner. |
+| `catalog:install` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
 | `catalog:searchMcp` | Served by runner | viewer and up | Settings of the runner. |
 | `catalog:getSettings` | Served by runner | viewer and up | Settings of the runner. |
-| `catalog:addRegistry` | Served by runner | owner and up | Settings of the runner. |
-| `catalog:removeRegistry` | Served by runner | owner and up | Settings of the runner. |
-| `catalog:setRegistryEnabled` | Served by runner | owner and up | Settings of the runner. |
+| `catalog:addRegistry` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
+| `catalog:removeRegistry` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
+| `catalog:setRegistryEnabled` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
 
 ### marketplaces
 
@@ -829,10 +831,10 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `marketplaces:list` | Served by runner | viewer and up | Settings of the runner. |
-| `marketplaces:add` | Served by runner | owner and up | Settings of the runner. |
-| `marketplaces:remove` | Served by runner | owner and up | Settings of the runner. |
-| `marketplaces:setEnabled` | Served by runner | owner and up | Settings of the runner. |
-| `marketplaces:refresh` | Served by runner | owner and up | Settings of the runner. |
+| `marketplaces:add` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
+| `marketplaces:remove` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
+| `marketplaces:setEnabled` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
+| `marketplaces:refresh` | Served by runner | owner and up, with `cowork.settings` | Settings of the runner. |
 
 ### specs
 
@@ -844,15 +846,15 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `specs:list` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `specs:get` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `specs:create` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `specs:delete` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `specs:approvePhase` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `specs:reopenPhase` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `specs:runTasks` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `specs:stopTasks` | Served by runner | editor and up | As on the desktop. |
-| `specs:syncFiles` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:create` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:delete` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:approvePhase` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:reopenPhase` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:runTasks` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:stopTasks` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `specs:syncFiles` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `specs:synced` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `specs:preparePropertyTests` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `specs:preparePropertyTests` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `specs:taskStopped` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `specs:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `specs:runAgentJob` | Served by runner | platform services only | SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
@@ -890,9 +892,9 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `steering:list` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `steering:get` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `steering:create` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `steering:save` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `steering:delete` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `steering:create` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `steering:save` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `steering:delete` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `steering:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### steeringDocs
@@ -903,7 +905,7 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `steeringDocs:generate` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `steeringDocs:generate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### customAgents
 
@@ -914,8 +916,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `customAgents:list` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `customAgents:create` | Served by runner | owner and up | An agent profile for every member. Paths only inside the workspace's folders (runner override). |
-| `customAgents:setDefault` | Served by runner | owner and up | A setting for every member of the workspace. Paths only inside the workspace's folders (runner override). |
+| `customAgents:create` | Served by runner | owner and up, with `cowork.settings` | An agent profile for every member. Paths only inside the workspace's folders (runner override). |
+| `customAgents:setDefault` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. Paths only inside the workspace's folders (runner override). |
 
 ### modes
 
@@ -926,18 +928,18 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `modes:list` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `modes:save` | Served by runner | owner and up | A mode every member's sessions can use. Paths only inside the workspace's folders (runner override). |
+| `modes:save` | Served by runner | owner and up, with `cowork.settings` | A mode every member's sessions can use. Paths only inside the workspace's folders (runner override). |
 | `modes:deleteCheck` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `modes:delete` | Served by runner | owner and up | Moves the mode's files to the runner's trash folder (createCloudRunnerPlatform). Paths only inside the workspace's folders (runner override). |
-| `modes:savePrompt` | Served by runner | owner and up | As on the desktop. |
-| `modes:resetPromptField` | Served by runner | owner and up | As on the desktop. |
-| `modes:setInstructions` | Served by runner | owner and up | As on the desktop. |
+| `modes:delete` | Served by runner | owner and up, with `cowork.settings` | Moves the mode's files to the runner's trash folder (createCloudRunnerPlatform). Paths only inside the workspace's folders (runner override). |
+| `modes:savePrompt` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `modes:resetPromptField` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `modes:setInstructions` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `modes:export` | Served by runner | viewer and up | Returns the mode as YAML to the tab. Paths only inside the workspace's folders (runner override). |
-| `modes:import` | Served by runner | owner and up | Asks the tab for the file (client:openFileDialog). Paths only inside the workspace's folders (runner override). |
+| `modes:import` | Served by runner | owner and up, with `cowork.settings` | Asks the tab for the file (client:openFileDialog). Paths only inside the workspace's folders (runner override). |
 | `modes:systemPrompt` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `modes:rulesHasContent` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `modes:openConfig` | Served by runner | owner and up | Makes a folder's modes file for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
-| `modes:openRulesFile` | Served by runner | owner and up | Makes a folder's mode rules file for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
+| `modes:openConfig` | Served by runner | owner and up, with `cowork.settings` | Makes a folder's modes file for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
+| `modes:openRulesFile` | Served by runner | owner and up, with `cowork.settings` | Makes a folder's mode rules file for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
 | `modes:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### statuses
@@ -949,7 +951,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `statuses:list` | Served by runner | viewer and up | As on the desktop. |
-| `statuses:reorder` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `statuses:reorder` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `statuses:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### labels
@@ -961,8 +963,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `labels:list` | Served by runner | viewer and up | As on the desktop. |
-| `labels:create` | Served by runner | editor and up | As on the desktop. |
-| `labels:delete` | Served by runner | editor and up | As on the desktop. |
+| `labels:create` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop. |
+| `labels:delete` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop. |
 | `labels:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### views
@@ -974,7 +976,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `views:list` | Served by runner | viewer and up | As on the desktop. |
-| `views:save` | Served by runner | editor and up | As on the desktop. |
+| `views:save` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop. |
 
 ### toolIcons
 
@@ -1027,13 +1029,13 @@ Works in the cloud:
 | `input:getSpellCheck` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:setSpellCheck` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:getPromptSuggestions` | Served by runner | viewer and up | As on the desktop. |
-| `input:setPromptSuggestions` | Served by runner | owner and up | As on the desktop. |
+| `input:setPromptSuggestions` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `input:getAgentReactions` | Served by runner | viewer and up | As on the desktop. |
-| `input:setAgentReactions` | Served by runner | owner and up | As on the desktop. |
+| `input:setAgentReactions` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `input:getPromptHints` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:setPromptHints` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:getVoiceEngines` | Served by runner | viewer and up | Voice engines of the workspace's AI connections. |
-| `input:transcribeVoice` | Served by runner | editor and up | Voice transcription on the workspace's AI connections. |
+| `input:transcribeVoice` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | Voice transcription on the workspace's AI connections. |
 
 ### power
 
@@ -1067,7 +1069,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `sandbox:getSettings` | Served by runner | viewer and up | The settings in force, with `locked: true` and the locked fields: the cloud always sandboxes commands (runner handler, RUN-16). |
-| `sandbox:setSettings` | Served by runner | owner and up | Refuses turning the sandbox, "never run outside" or MCP servers in the sandbox off; the network and the allow-list stay within the cloud's limits (runner handler, RUN-16). |
+| `sandbox:setSettings` | Served by runner | owner and up, with `cowork.settings` | Refuses turning the sandbox, "never run outside" or MCP servers in the sandbox off; the network and the allow-list stay within the cloud's limits (runner handler, RUN-16). |
 | `sandbox:getStatus` | Served by runner | viewer and up | The runner's bubblewrap, with `locked: true` (runner handler, RUN-16). |
 
 ### background
@@ -1171,7 +1173,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `appearance:getRichToolDescriptions` | Served by runner | viewer and up | As on the desktop. |
-| `appearance:setRichToolDescriptions` | Served by runner | owner and up | A setting for every member. |
+| `appearance:setRichToolDescriptions` | Served by runner | owner and up, with `cowork.settings` | A setting for every member. |
 
 ### tools
 
@@ -1182,11 +1184,11 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `tools:getBrowserToolEnabled` | Served by runner | viewer and up | The agent's browser tool, on headless Chromium in the runner (RUN-06). |
-| `tools:setBrowserToolEnabled` | Served by runner | owner and up | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
+| `tools:setBrowserToolEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
 | `tools:getCodeGraphSettings` | Served by runner | viewer and up | Whether the agent looks code up in an index of each repository; the runner keeps one per connected repository. |
-| `tools:setCodeGraphEnabled` | Served by runner | owner and up | A setting for every member: turns the code graph on or off in every chat of the workspace. |
+| `tools:setCodeGraphEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member: turns the code graph on or off in every chat of the workspace. |
 | `tools:getComputerUseSettings` | Served by runner | viewer and up | The agents' use of programs on the workspace's own screen (MCH-7): on or off, and the programs that are always allowed or blocked. |
-| `tools:setComputerUseSettings` | Served by runner | owner and up | A setting for every member: what agents may use without asking on the workspace's screen. |
+| `tools:setComputerUseSettings` | Served by runner | owner and up, with `cowork.settings` | A setting for every member: what agents may use without asking on the workspace's screen. |
 | `tools:getComputerUseStatus` | Served by runner | viewer and up | Whether the workspace has a screen that agents can use, and why not. |
 
 ### memory
@@ -1198,11 +1200,11 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `memory:getOverview` | Served by runner | viewer and up | As on the desktop. |
-| `memory:setSettings` | Served by runner | owner and up | The memory mode applies to every member's sessions. |
-| `memory:deleteEntry` | Served by runner | editor and up | As on the desktop. |
+| `memory:setSettings` | Served by runner | owner and up, with `cowork.settings` | The memory mode applies to every member's sessions. |
+| `memory:deleteEntry` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
 | `memory:getProject` | Served by runner | viewer and up | As on the desktop. |
-| `memory:updateEntry` | Served by runner | editor and up | As on the desktop. |
-| `memory:clearProject` | Served by runner | editor and up | As on the desktop. |
+| `memory:updateEntry` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
+| `memory:clearProject` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
 
 ### caching
 
@@ -1213,9 +1215,9 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `caching:getExtendedPromptCache` | Served by runner | viewer and up | A setting for every member. |
-| `caching:setExtendedPromptCache` | Served by runner | owner and up | A setting for every member. |
+| `caching:setExtendedPromptCache` | Served by runner | owner and up, with `cowork.settings` | A setting for every member. |
 | `caching:getEnable1MContext` | Served by runner | viewer and up | A setting for every member. |
-| `caching:setEnable1MContext` | Served by runner | owner and up | A setting for every member. |
+| `caching:setEnable1MContext` | Served by runner | owner and up, with `cowork.settings` | A setting for every member. |
 
 ### agentIgnore
 
@@ -1226,8 +1228,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `agentIgnore:getSettings` | Served by runner | viewer and up | A setting for every member. |
-| `agentIgnore:setSettings` | Served by runner | owner and up | A setting for every member. |
-| `agentIgnore:saveGlobalFile` | Served by runner | owner and up | The runner-wide ignore file for every member. |
+| `agentIgnore:setSettings` | Served by runner | owner and up, with `cowork.settings` | A setting for every member. |
+| `agentIgnore:saveGlobalFile` | Served by runner | owner and up, with `cowork.settings` | The runner-wide ignore file for every member. |
 
 ### rtk
 
@@ -1238,7 +1240,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `rtk:getEnabled` | Served by runner | viewer and up | A setting for every member. |
-| `rtk:setEnabled` | Served by runner | owner and up | A setting for every member. |
+| `rtk:setEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member. |
 | `rtk:getStatus` | Served by runner | viewer and up | A setting for every member. |
 | `rtk:getGain` | Served by runner | viewer and up | A setting for every member. |
 
@@ -1251,12 +1253,12 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `decisions:getSettings` | Served by runner | viewer and up | As on the desktop. |
-| `decisions:setSettings` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `decisions:setSettings` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `decisions:getStatus` | Served by runner | viewer and up | As on the desktop. |
-| `decisions:setApiKey` | Served by runner | owner and up | A key every member's decisions use. |
-| `decisions:deleteApiKey` | Served by runner | owner and up | As on the desktop. |
-| `decisions:test` | Served by runner | owner and up | Sends a test decision with the stored key. |
-| `decisions:probeServer` | Served by runner | owner and up | Probes a decision server's address. |
+| `decisions:setApiKey` | Served by runner | owner and up, with `cowork.settings` | A key every member's decisions use. |
+| `decisions:deleteApiKey` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `decisions:test` | Served by runner | owner and up, with `cowork.settings` | Sends a test decision with the stored key. |
+| `decisions:probeServer` | Served by runner | owner and up, with `cowork.settings` | Probes a decision server's address. |
 | `decisions:getUsage` | Served by runner | viewer and up | As on the desktop. |
 
 ### badge
@@ -1298,7 +1300,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `git:getBranch` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `git:listRepos` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `git:createWorktree` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `git:createWorktree` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### chatContext
 
@@ -1308,9 +1310,9 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `chatContext:resolve` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders; `#url` fetches public addresses only (runner override). |
+| `chatContext:resolve` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | As on the desktop. Paths only inside the workspace's folders; `#url` fetches public addresses only (runner override). |
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:suggest` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:names` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
@@ -1451,7 +1453,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `workbench:readTextFile` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `workbench:writeTextFile` | Served by runner | editor and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:writeTextFile` | Served by runner | editor and up, with `cowork.files.change` | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:watchFiles` | Served by runner | viewer and up | A path outside the workspace's folders and the temporary folder is left out, the others are watched (runner override). |
 | `workbench:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `workbench:readDirectory` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
@@ -1460,7 +1462,7 @@ Works in the cloud:
 | `workbench:foldersChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `workbench:listFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:searchText` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `workbench:replaceText` | Served by runner | editor and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:replaceText` | Served by runner | editor and up, with `cowork.files.change` | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 
 ### sourceControl
 
@@ -1471,20 +1473,20 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `sourceControl:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:init` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:stage` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:unstage` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:discard` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:init` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:stage` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:unstage` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:discard` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `sourceControl:fileDiff` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:commit` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:commit` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `sourceControl:branches` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:createBranch` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:switchBranch` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:fetch` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:pull` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:push` | Served by runner | editor and up | Pushes with the workspace's Git credentials (RUN-03). Paths only inside the workspace's folders (runner override). |
-| `sourceControl:sync` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `sourceControl:generateCommitMessage` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:createBranch` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:switchBranch` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:fetch` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:pull` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:push` | Served by runner | editor and up, with `cowork.files.change` | Pushes with the workspace's Git credentials (RUN-03). Paths only inside the workspace's folders (runner override). |
+| `sourceControl:sync` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:generateCommitMessage` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### prWatch
 
@@ -1494,14 +1496,14 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a connection to GitLab, Azure DevOps or Bitbucket shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3, RPO-4). |
-| `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:subscribe` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. A branch on a connection to GitLab, Azure DevOps or Bitbucket shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3, RPO-4). |
+| `prWatch:unsubscribe` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
 | `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a request on GitLab, Azure DevOps or Bitbucket: its details are on the thread's card (RUN-19, RPO-3.3, RPO-4). |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A request on GitLab, Azure DevOps or Bitbucket is refused: it is watched from its branch only (RUN-19, RPO-3.3, RPO-4). |
-| `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a request on GitLab, Azure DevOps or Bitbucket: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3, RPO-4). |
-| `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:bind` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. A request on GitLab, Azure DevOps or Bitbucket is refused: it is watched from its branch only (RUN-19, RPO-3.3, RPO-4). |
+| `prWatch:unbind` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `prWatch:setAutoMerge` | Served by runner | editor and up, with `cowork.merge` | As on the desktop. Refused for a request on GitLab, Azure DevOps or Bitbucket: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3, RPO-4). |
+| `prWatch:setAutoFix` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### gitbash
@@ -1524,46 +1526,46 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `browser-pane:create` | Served by runner | editor and up | A manual browser in the runner (the panel's +); a viewer is refused. |
-| `browser-pane:destroy` | Served by runner | editor and up | Closes a runner browser; while a member has it, only they or the workspace's owner. |
-| `browser-pane:close-session` | Served by runner | editor and up | The session bar's Close (the agent's next call starts the browser again and is told so); while a member has it, only they or the workspace's owner. |
-| `browser-pane:takeover` | Served by runner | editor and up | Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11). |
-| `browser-pane:answer-page-card` | Served by runner | editor and up | A page's dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace. |
-| `browser-pane:sign-in` | Served by runner | editor and up | The sign-in bar's Save, Not now and Forget: a test environment's cookies and site storage kept 30 days in the runner's credential store for the whole workspace, never for production; not while another member has the browser. RUN-18. |
+| `browser-pane:create` | Served by runner | editor and up, with `cowork.browser.use` | A manual browser in the runner (the panel's +); a viewer is refused. |
+| `browser-pane:destroy` | Served by runner | editor and up, with `cowork.browser.use` | Closes a runner browser; while a member has it, only they or the workspace's owner. |
+| `browser-pane:close-session` | Served by runner | editor and up, with `cowork.browser.use` | The session bar's Close (the agent's next call starts the browser again and is told so); while a member has it, only they or the workspace's owner. |
+| `browser-pane:takeover` | Served by runner | editor and up, with `cowork.browser.use` | Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11). |
+| `browser-pane:answer-page-card` | Served by runner | editor and up, with `cowork.browser.use` | A page's dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace. |
+| `browser-pane:sign-in` | Served by runner | editor and up, with `cowork.browser.sign_ins` | The sign-in bar's Save, Not now and Forget: a test environment's cookies and site storage kept 30 days in the runner's credential store for the whole workspace, never for production; not while another member has the browser. RUN-18. |
 | `browser-pane:diagnostics` | Served by runner | viewer and up | The page's console and network issues. Hidden from the others while a member signs in (after the agent asked them to). |
-| `browser-pane:clear-diagnostics` | Served by runner | editor and up | Clears the page's console and network issues; not while another member has the browser. |
+| `browser-pane:clear-diagnostics` | Served by runner | editor and up, with `cowork.browser.use` | Clears the page's console and network issues; not while another member has the browser. |
 | `browser-pane:steps` | Served by runner | viewer and up | The agent's steps in the browser. Hidden from the others while a member signs in (after the agent asked them to). |
-| `browser-pane:open-step-artifact` | Served by runner | editor and up | Gives a step's file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to). |
-| `browser-pane:record` | Served by runner | editor and up | The panel's Record and Stop: a GIF of the runner's browser, made from the live view's frames by a hidden recorder page with no network, paused while a member has the browser, at most 10 minutes or 200 MB; kept with the session's step files and deleted with the session; not while another member has the browser. RUN-18. |
-| `browser-pane:pick-element` | Served by runner | editor and up | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
-| `browser-pane:cancel-pick` | Served by runner | editor and up | Ends the element pick; not while another member has the browser. |
-| `browser-pane:element-at` | Served by runner | editor and up | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
-| `browser-pane:capture-for-annotate` | Served by runner | editor and up | A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:open-step-artifact` | Served by runner | editor and up, with `cowork.browser.use` | Gives a step's file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:record` | Served by runner | editor and up, with `cowork.browser.use` | The panel's Record and Stop: a GIF of the runner's browser, made from the live view's frames by a hidden recorder page with no network, paused while a member has the browser, at most 10 minutes or 200 MB; kept with the session's step files and deleted with the session; not while another member has the browser. RUN-18. |
+| `browser-pane:pick-element` | Served by runner | editor and up, with `cowork.browser.use` | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
+| `browser-pane:cancel-pick` | Served by runner | editor and up, with `cowork.browser.use` | Ends the element pick; not while another member has the browser. |
+| `browser-pane:element-at` | Served by runner | editor and up, with `cowork.browser.use` | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:capture-for-annotate` | Served by runner | editor and up, with `cowork.browser.use` | A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to). |
 | `browser-pane:list` | Served by runner | viewer and up | Every browser of the runner (one workspace per runner). |
-| `browser-pane:navigate` | Served by runner | editor and up | Through the runner's network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:go-back` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:go-forward` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:reload` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:stop` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:focus` | Served by runner | editor and up | Does nothing: the runner's browser has no window to bring forward. |
-| `browser-pane:dock` | Served by runner | editor and up | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
-| `browser-pane:undock` | Served by runner | editor and up | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
-| `browser-pane:snapshot` | Served by runner | editor and up | The page's accessibility snapshot. Hidden from the others while a member signs in (after the agent asked them to). |
-| `browser-pane:click` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:fill` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:select` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:screenshot` | Served by runner | editor and up | A screenshot of the page. Hidden from the others while a member signs in (after the agent asked them to). |
-| `browser-pane:evaluate` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-pane:scroll` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
-| `browser-empty-state:launch` | Served by runner | editor and up | An http(s) link opens a new runner browser on it; anything else is not handled. |
+| `browser-pane:navigate` | Served by runner | editor and up, with `cowork.browser.use` | Through the runner's network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:go-back` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:go-forward` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:reload` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:stop` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:focus` | Served by runner | editor and up, with `cowork.browser.use` | Does nothing: the runner's browser has no window to bring forward. |
+| `browser-pane:dock` | Served by runner | editor and up, with `cowork.browser.use` | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
+| `browser-pane:undock` | Served by runner | editor and up, with `cowork.browser.use` | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
+| `browser-pane:snapshot` | Served by runner | editor and up, with `cowork.browser.use` | The page's accessibility snapshot. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:click` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:fill` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:select` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:screenshot` | Served by runner | editor and up, with `cowork.browser.use` | A screenshot of the page. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:evaluate` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:scroll` | Served by runner | editor and up, with `cowork.browser.use` | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-empty-state:launch` | Served by runner | editor and up, with `cowork.browser.use` | An http(s) link opens a new runner browser on it; anything else is not handled. |
 | `browser-pane:state-changed` | Served by runner | sent to clients | To every client of the runner: URL, title, who has the browser and the open page card. |
 | `browser-pane:removed` | Served by runner | sent to clients | To every client of the runner: a browser closed. |
 | `browser-pane:interacted` | Served by runner | sent to clients | To every client of the runner: a member used a browser. |
 | `browser-pane:watch` | Served by runner | viewer and up | JPEG frames of a runner browser to the caller's client, one after each frame-ack (packages/browser-host/README.md, "Live view"). |
 | `browser-pane:unwatch` | Served by runner | viewer and up | Stops the caller's frames of a browser. |
 | `browser-pane:frame-ack` | Served by runner | viewer and up | Asks for the next frame of a watched browser. |
-| `browser-pane:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50. |
-| `browser-pane:set-view-size` | Served by runner | editor and up | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
+| `browser-pane:input` | Served by runner | editor and up, with `cowork.browser.use` | Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50. |
+| `browser-pane:set-view-size` | Served by runner | editor and up, with `cowork.browser.use` | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
 | `browser-pane:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a runner browser. |
 
 ### screen
@@ -1575,15 +1577,15 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `screen:state` | Served by runner | viewer and up | Whether the workspace has a screen, whether it runs, its size, the programs on it and who drives it. |
-| `screen:start` | Served by runner | editor and up | Starts the screen; a program that opens a window starts it as well. |
-| `screen:stop` | Served by runner | editor and up | Ends the screen and the programs on it; not while another member has it. |
-| `screen:takeover` | Served by runner | editor and up | Take over and Give back: the member who has the screen is named, and the agent waits; the owner may take it from them. |
-| `screen:set-size` | Served by runner | editor and up | One of four sizes, 1280 x 800 to 1920 x 1080; not while another member has the screen. |
-| `screen:copy` | Served by runner | editor and up | The text that was copied or marked last on the screen, for the caller's own clipboard; not while another member has the screen. |
+| `screen:start` | Served by runner | editor and up, with `cowork.browser.use` | Starts the screen; a program that opens a window starts it as well. |
+| `screen:stop` | Served by runner | editor and up, with `cowork.browser.use` | Ends the screen and the programs on it; not while another member has it. |
+| `screen:takeover` | Served by runner | editor and up, with `cowork.browser.use` | Take over and Give back: the member who has the screen is named, and the agent waits; the owner may take it from them. |
+| `screen:set-size` | Served by runner | editor and up, with `cowork.browser.use` | One of four sizes, 1280 x 800 to 1920 x 1080; not while another member has the screen. |
+| `screen:copy` | Served by runner | editor and up, with `cowork.browser.use` | The text that was copied or marked last on the screen, for the caller's own clipboard; not while another member has the screen. |
 | `screen:watch` | Served by runner | viewer and up | JPEG frames of the screen to the caller's client, one after each frame-ack, as with a browser. |
 | `screen:unwatch` | Served by runner | viewer and up | Stops the caller's frames of the screen. |
 | `screen:frame-ack` | Served by runner | viewer and up | Asks for the next frame of the screen. |
-| `screen:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
+| `screen:input` | Served by runner | editor and up, with `cowork.browser.use` | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
 
@@ -1596,11 +1598,11 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `containers:state` | Served by runner | viewer and up | Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added. |
-| `containers:set-on` | Served by runner | editor and up | The switch of this workspace; off ends Docker and its containers. The organisation's own switch stands above it. |
-| `containers:reset` | Served by runner | editor and up | Deletes all images, containers and volumes of the workspace. |
-| `containers:add-packages` | Served by runner | editor and up | Installs system packages for every command of the workspace, as `apt-get install` does there. |
-| `containers:remove-packages` | Served by runner | editor and up | Removes system packages that were added. |
-| `containers:reset-packages` | Served by runner | editor and up | Takes all system packages that were added away: the system is the image's again. |
+| `containers:set-on` | Served by runner | editor and up, with `cowork.settings` | The switch of this workspace; off ends Docker and its containers. The organisation's own switch stands above it. |
+| `containers:reset` | Served by runner | editor and up, with `cowork.settings` | Deletes all images, containers and volumes of the workspace. |
+| `containers:add-packages` | Served by runner | editor and up, with `cowork.settings` | Installs system packages for every command of the workspace, as `apt-get install` does there. |
+| `containers:remove-packages` | Served by runner | editor and up, with `cowork.settings` | Removes system packages that were added. |
+| `containers:reset-packages` | Served by runner | editor and up, with `cowork.settings` | Takes all system packages that were added away: the system is the image's again. |
 | `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
 
 ### browserCookies
@@ -1636,20 +1638,20 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `browser-settings:get` | Served by runner | viewer and up | The runner's browser settings (RUN-18). |
-| `browser-settings:set` | Served by runner | editor and up | The runner's browser settings, pushed to every member; the person's Chrome is not in the cloud (RUN-18). |
+| `browser-settings:set` | Served by runner | editor and up, with `cowork.settings` | The runner's browser settings, pushed to every member; the person's Chrome is not in the cloud (RUN-18). |
 | `browser-settings:changed` | Served by runner | sent to clients | The runner's browser settings, to every client after a change (RUN-18). |
 | `browser-settings:check-browser` | Served by runner | viewer and up | The built-in headless Chromium and its version; there is no Chrome to connect in the cloud (RUN-18). |
 | `browser-settings:get-project-file` | Served by runner | viewer and up | The project's .nexgile/browser.json and its approval: a connected repository's file (the workspace's folder holds the checkouts), which RUN-05 must trust before the owner approves it (RUN-18). |
-| `browser-settings:approve-project-file` | Served by runner | owner and up | Only the workspace's owner approves a project's site list, which opens its sites for every member (D11); sends browser_project_file.approved, RUN-18 (runner override). |
-| `browser-settings:revoke-project-file` | Served by runner | owner and up | Takes the approval back; sends browser_project_file.revoked, RUN-18 (runner override). |
-| `browser-settings:create-project-file` | Served by runner | editor and up | Writes the .nexgile/browser.json template in the project's folder (RUN-18). |
-| `browser-settings:open-project-file` | Served by runner | editor and up | Answers { path }, the project file on the runner, for the web app to open (WEB-09); no desktop editor in the cloud (RUN-18). |
+| `browser-settings:approve-project-file` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Only the workspace's owner approves a project's site list, which opens its sites for every member (D11); sends browser_project_file.approved, RUN-18 (runner override). |
+| `browser-settings:revoke-project-file` | Served by runner | owner and up, with `cowork.settings` | Takes the approval back; sends browser_project_file.revoked, RUN-18 (runner override). |
+| `browser-settings:create-project-file` | Served by runner | editor and up, with `cowork.settings` | Writes the .nexgile/browser.json template in the project's folder (RUN-18). |
+| `browser-settings:open-project-file` | Served by runner | editor and up, with `cowork.settings` | Answers { path }, the project file on the runner, for the web app to open (WEB-09); no desktop editor in the cloud (RUN-18). |
 | `browser-settings:get-saved-secrets` | Served by runner | viewer and up | Which test accounts have a value saved: key names only (RUN-18). |
-| `browser-settings:set-secret` | Served by runner | editor and up | Saves a test account's value in the credential store (credentials.enc): a key of at most 100 letters, digits, ., - and _, a value of at most 4 KiB, at most 200 accounts; sends browser_secret.set, RUN-18 (runner override). |
-| `browser-settings:delete-secret` | Served by runner | editor and up | Deletes a test account's value; sends browser_secret.deleted, RUN-18 (runner override). |
+| `browser-settings:set-secret` | Served by runner | editor and up, with `cowork.browser.sign_ins` | Saves a test account's value in the credential store (credentials.enc): a key of at most 100 letters, digits, ., - and _, a value of at most 4 KiB, at most 200 accounts; sends browser_secret.set, RUN-18 (runner override). |
+| `browser-settings:delete-secret` | Served by runner | editor and up, with `cowork.browser.sign_ins` | Deletes a test account's value; sends browser_secret.deleted, RUN-18 (runner override). |
 | `browser-settings:list-sign-ins` | Served by runner | viewer and up | The workspace's saved sign-ins of test environments, shared by its members (RUN-18). |
-| `browser-settings:forget-sign-in` | Served by runner | editor and up | Forgets one saved sign-in (RUN-18). |
-| `browser-settings:forget-all-sign-ins` | Served by runner | editor and up | Forgets every saved sign-in of the project (RUN-18). |
+| `browser-settings:forget-sign-in` | Served by runner | editor and up, with `cowork.browser.sign_ins` | Forgets one saved sign-in (RUN-18). |
+| `browser-settings:forget-all-sign-ins` | Served by runner | editor and up, with `cowork.browser.sign_ins` | Forgets every saved sign-in of the project (RUN-18). |
 
 ### browserWorkflow
 
@@ -1659,11 +1661,11 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `browser-workflow:start` | Served by runner | editor and up | Records the member's clicks, typing and choices in a runner browser (its own isolated world of the page; passwords never recorded); checked as Record is, so not while another member has the browser; a recording in another browser stops first (RUN-18). |
-| `browser-workflow:stop` | Served by runner | editor and up | Stops the member's own recording and answers its steps (RUN-18). |
+| `browser-workflow:start` | Served by runner | editor and up, with `cowork.browser.use` | Records the member's clicks, typing and choices in a runner browser (its own isolated world of the page; passwords never recorded); checked as Record is, so not while another member has the browser; a recording in another browser stops first (RUN-18). |
+| `browser-workflow:stop` | Served by runner | editor and up, with `cowork.browser.use` | Stops the member's own recording and answers its steps (RUN-18). |
 | `browser-workflow:status` | Served by runner | viewer and up | The member's own recording: a viewer, who cannot start one, gets an empty one (RUN-18). |
-| `browser-workflow:save` | Served by runner | editor and up | Saves the steps as a skill of the runner's workspace (RUN-18). |
-| `browser-workflow:save-test` | Served by runner | editor and up | Saves the steps as a journey test in the chat's folder (e2e/<name>.spec.ts), which run_journeys reruns in the runner (RUN-18). |
+| `browser-workflow:save` | Served by runner | editor and up, with `cowork.browser.use` | Saves the steps as a skill of the runner's workspace (RUN-18). |
+| `browser-workflow:save-test` | Served by runner | editor and up, with `cowork.browser.use` | Saves the steps as a journey test in the chat's folder (e2e/<name>.spec.ts), which run_journeys reruns in the runner (RUN-18). |
 
 ### terminal
 
@@ -1673,14 +1675,14 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `terminal:open` | Served by runner | editor and up | Starts the session's shell (bash in bubblewrap with process limits, in the session's folder) or attaches to it, with the screen so far; its output then goes to the caller's client. Refused while OPS-16 switches cloud.terminal off. |
-| `terminal:write` | Served by runner | editor and up | Types into a terminal: at most 64 KiB a call; a member's writes into another member's terminal are logged (who, never the input). |
-| `terminal:resize` | Served by runner | editor and up | Resizes a terminal's PTY. |
-| `terminal:restart` | Served by runner | editor and up | Ends a terminal's process and starts it again (a new shell, or the same dev server); attaches the caller. Refused while cloud.terminal is off. |
-| `terminal:close` | Served by runner | editor and up | Ends a terminal's process and removes it. |
+| `terminal:open` | Served by runner | editor and up, with `cowork.terminal` | Starts the session's shell (bash in bubblewrap with process limits, in the session's folder) or attaches to it, with the screen so far; its output then goes to the caller's client. Refused while OPS-16 switches cloud.terminal off. |
+| `terminal:write` | Served by runner | editor and up, with `cowork.terminal` | Types into a terminal: at most 64 KiB a call; a member's writes into another member's terminal are logged (who, never the input). |
+| `terminal:resize` | Served by runner | editor and up, with `cowork.terminal` | Resizes a terminal's PTY. |
+| `terminal:restart` | Served by runner | editor and up, with `cowork.terminal` | Ends a terminal's process and starts it again (a new shell, or the same dev server); attaches the caller. Refused while cloud.terminal is off. |
+| `terminal:close` | Served by runner | editor and up, with `cowork.terminal` | Ends a terminal's process and removes it. |
 | `terminal:getOutput` | Served by runner | viewer and up | A terminal's recent output as text (the runner keeps it in memory only). |
 | `terminal:list` | Served by runner | viewer and up | A session's terminals: its shell, then its dev servers. |
-| `terminal:stop` | Served by runner | editor and up | Stops a terminal's process and keeps its last screen. |
+| `terminal:stop` | Served by runner | editor and up, with `cowork.terminal` | Stops a terminal's process and keeps its last screen. |
 | `terminal:listChanged` | Served by runner | sent to clients | To every client: a session's terminals were added, removed, started or ended. |
 | `terminal:data` | Served by runner | sent to clients | Only to the clients that opened or restarted the terminal: its output, at most 1 MB a second (beyond that a notice, the screen keeps everything). |
 | `terminal:exit` | Served by runner | sent to clients | Only to the clients that opened or restarted the terminal: its process ended, with the exit code. |
@@ -1694,16 +1696,16 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `debug:log` | Served by web host | any signed-in member | Renderer log lines stay in the browser's console; the runner's logs are RUN-12's. |
-| `debug:start` | Served by runner | editor and up | Starts a Node or Python program under the debugger, in the sandbox (bubblewrap, process limits, no workspace secrets); program, folder and breakpoint files must be inside the workspace. At most 2 sessions at once; its state and output then go to the caller's client. |
-| `debug:stop` | Served by runner | editor and up | Ends a debug session and its program. |
-| `debug:restart` | Served by runner | editor and up | Starts a debug session again with its configuration; attaches the caller. |
-| `debug:command` | Served by runner | editor and up | Continue, pause and the steps. |
-| `debug:setBreakpoints` | Served by runner | editor and up | A file's breakpoints (the file must be inside the workspace). |
-| `debug:getState` | Served by runner | editor and up | A session's state; attaches the caller to its pushes. |
-| `debug:scopes` | Served by runner | editor and up | A paused frame's scopes. |
-| `debug:variables` | Served by runner | editor and up | The variables of a scope or value. |
-| `debug:evaluate` | Served by runner | editor and up | Evaluates an expression in the paused program (it runs code). |
-| `debug:launchConfigs` | Served by runner | editor and up | A folder's .vscode/launch.json configurations; ${env:NAME} leaves out what commands never get (runner variables, AI keys, GitHub tokens) and the workspace's secrets. |
+| `debug:start` | Served by runner | editor and up, with `cowork.terminal` | Starts a Node or Python program under the debugger, in the sandbox (bubblewrap, process limits, no workspace secrets); program, folder and breakpoint files must be inside the workspace. At most 2 sessions at once; its state and output then go to the caller's client. |
+| `debug:stop` | Served by runner | editor and up, with `cowork.terminal` | Ends a debug session and its program. |
+| `debug:restart` | Served by runner | editor and up, with `cowork.terminal` | Starts a debug session again with its configuration; attaches the caller. |
+| `debug:command` | Served by runner | editor and up, with `cowork.terminal` | Continue, pause and the steps. |
+| `debug:setBreakpoints` | Served by runner | editor and up, with `cowork.terminal` | A file's breakpoints (the file must be inside the workspace). |
+| `debug:getState` | Served by runner | editor and up, with `cowork.terminal` | A session's state; attaches the caller to its pushes. |
+| `debug:scopes` | Served by runner | editor and up, with `cowork.terminal` | A paused frame's scopes. |
+| `debug:variables` | Served by runner | editor and up, with `cowork.terminal` | The variables of a scope or value. |
+| `debug:evaluate` | Served by runner | editor and up, with `cowork.terminal` | Evaluates an expression in the paused program (it runs code). |
+| `debug:launchConfigs` | Served by runner | editor and up, with `cowork.terminal` | A folder's .vscode/launch.json configurations; ${env:NAME} leaves out what commands never get (runner variables, AI keys, GitHub tokens) and the workspace's secrets. |
 | `debug:state` | Served by runner | sent to clients | Only to the clients that started, restarted or asked for the session: its state. |
 | `debug:output` | Served by runner | sent to clients | Only to the clients that started, restarted or asked for the session: the program's output, at most 1 MiB a second (then one [output truncated] line). |
 
@@ -1715,12 +1717,12 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `lsp:didOpen` | Served by runner | editor and up | Opens a document and starts the folder's language server in the sandbox (the image's TypeScript and Python servers; a repository's own TypeScript only once trusted). Root and file must be inside the workspace; at most 5 MiB. |
-| `lsp:didChange` | Served by runner | editor and up | An open document's new text (at most 5 MiB; root and file inside the workspace). |
-| `lsp:didClose` | Served by runner | editor and up | Closes a document; a server stops 10 minutes after its folder's last document closes. |
+| `lsp:didOpen` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Opens a document and starts the folder's language server in the sandbox (the image's TypeScript and Python servers; a repository's own TypeScript only once trusted). Root and file must be inside the workspace; at most 5 MiB. |
+| `lsp:didChange` | Served by runner | editor and up, with `cowork.files.change` | An open document's new text (at most 5 MiB; root and file inside the workspace). |
+| `lsp:didClose` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Closes a document; a server stops 10 minutes after its folder's last document closes. |
 | `lsp:getState` | Served by runner | viewer and up | A folder's language servers and diagnostics (the folder must be inside the workspace). |
-| `lsp:ask` | Served by runner | editor and up | Asks the servers of an open document for a definition, the uses, a rename, the formatted text or a hover. Places outside the workspace are left out; a rename that would change a file there is refused. It changes no file. |
-| `lsp:didSave` | Served by runner | editor and up | Tells a folder's servers which files the editor wrote (inside the workspace). |
+| `lsp:ask` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Asks the servers of an open document for a definition, the uses, a rename, the formatted text or a hover. Places outside the workspace are left out; a rename that would change a file there is refused. It changes no file. |
+| `lsp:didSave` | Served by runner | editor and up, with `cowork.files.change` | Tells a folder's servers which files the editor wrote (inside the workspace). |
 | `lsp:diagnostics` | Served by runner | sent to clients | Only to the clients with a document of the folder open: its files' diagnostics. |
 | `lsp:status` | Served by runner | sent to clients | Only to the clients with a document of the folder open: its servers' states. |
 
@@ -1733,21 +1735,21 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `automations:get` | Served by runner | viewer and up | As on the desktop. |
-| `automations:test` | Served by runner | owner and up | Runs the automation once while editing it. |
-| `automations:setEnabled` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `automations:duplicate` | Served by runner | owner and up | As on the desktop. |
-| `automations:delete` | Served by runner | owner and up | As on the desktop. |
+| `automations:test` | Served by runner | owner and up, with `cowork.settings` | Runs the automation once while editing it. |
+| `automations:setEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `automations:duplicate` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `automations:delete` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `automations:getHistory` | Served by runner | viewer and up | As on the desktop. |
 | `automations:getLastExecuted` | Served by runner | viewer and up | As on the desktop. |
-| `automations:replay` | Served by runner | editor and up | Runs a past execution again. |
-| `automations:createSchedule` | Served by runner | owner and up | As on the desktop. |
-| `automations:updateSchedule` | Served by runner | owner and up | As on the desktop. |
-| `automations:runScheduleNow` | Served by runner | editor and up | Runs a scheduled task now; its schedule stays put. |
+| `automations:replay` | Served by runner | editor and up, with `cowork.threads.start` | Runs a past execution again. |
+| `automations:createSchedule` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `automations:updateSchedule` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `automations:runScheduleNow` | Served by runner | editor and up, with `cowork.threads.start` | Runs a scheduled task now; its schedule stays put. |
 | `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `automations:getLimits` | Served by runner | viewer and up | AUT-5: what a task may use at most, and what it used in this hour, today and in this month. |
-| `automations:setLimits` | Served by runner | owner and up | AUT-5: the limits of a task. An editor starts a task by hand, within them. |
-| `automations:raiseLimits` | Served by runner | owner and up | AUT-5: "Raise for today", until midnight in the workspace's time zone, or the end of it. |
+| `automations:setLimits` | Served by runner | owner and up, with `cowork.settings` | AUT-5: the limits of a task. An editor starts a task by hand, within them. |
+| `automations:raiseLimits` | Served by runner | owner and up, with `cowork.settings` | AUT-5: "Raise for today", until midnight in the workspace's time zone, or the end of it. |
 | `automations:limitsChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### hooks
@@ -1760,17 +1762,17 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `hooks:list` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `hooks:get` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `hooks:save` | Served by runner | owner and up | Hooks run commands for every member's sessions. Paths only inside the workspace's folders (runner override). |
-| `hooks:delete` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `hooks:setEnabled` | Served by runner | owner and up | A setting for every member of the workspace. Paths only inside the workspace's folders (runner override). |
-| `hooks:run` | Served by runner | owner and up | Runs a hook's command on the runner. Paths only inside the workspace's folders (runner override). |
+| `hooks:save` | Served by runner | owner and up, with `cowork.settings` and `cowork.terminal` | Hooks run commands for every member's sessions. Paths only inside the workspace's folders (runner override). |
+| `hooks:delete` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `hooks:setEnabled` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. Paths only inside the workspace's folders (runner override). |
+| `hooks:run` | Served by runner | owner and up, with `cowork.settings` and `cowork.terminal` | Runs a hook's command on the runner. Paths only inside the workspace's folders (runner override). |
 | `hooks:getTrust` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `hooks:approve` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `hooks:never` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `hooks:revoke` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `hooks:setSettings` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `hooks:openFile` | Served by runner | owner and up | Makes a folder's hooks.json for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
-| `hooks:retryMigration` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `hooks:approve` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` and `cowork.terminal` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `hooks:never` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `hooks:revoke` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `hooks:setSettings` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `hooks:openFile` | Served by runner | owner and up, with `cowork.settings` | Makes a folder's hooks.json for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
+| `hooks:retryMigration` | Served by runner | owner and up, with `cowork.settings` and `cowork.terminal` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `hooks:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### resources
@@ -1781,8 +1783,8 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `resources:export` | Served by runner | owner and up | Exports the workspace's settings and resources. |
-| `resources:import` | Served by runner | owner and up | Imports settings and resources for every member. |
+| `resources:export` | Served by runner | owner and up, with `cowork.settings` | Exports the workspace's settings and resources. |
+| `resources:import` | Served by runner | owner and up, with `cowork.settings` | Imports settings and resources for every member. |
 
 ### review
 
@@ -1793,7 +1795,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `review:getTurn` | Served by runner | viewer and up | As on the desktop. |
-| `review:apply` | Served by runner | editor and up | As on the desktop. |
+| `review:apply` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. |
 
 ### projects
 
@@ -1805,29 +1807,29 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `projects:get` | Served by runner | viewer and up | As on the desktop. |
 | `projects:getOne` | Served by runner | viewer and up | As on the desktop. |
-| `projects:create` | Served by runner | editor and up | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
-| `projects:update` | Served by runner | editor and up | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
-| `projects:delete` | Served by runner | owner and up | Deletes a project and, if asked, its artifacts. |
-| `projects:archive` | Served by runner | editor and up | As on the desktop. |
-| `projects:unarchive` | Served by runner | editor and up | As on the desktop. |
+| `projects:create` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `projects:update` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `projects:delete` | Served by runner | owner and up, with `cowork.settings` | Deletes a project and, if asked, its artifacts. |
+| `projects:archive` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop. |
+| `projects:unarchive` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.settings` | As on the desktop. |
 | `projects:listAssets` | Served by runner | viewer and up | As on the desktop. |
-| `projects:uploadAsset` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `projects:deleteAsset` | Served by runner | editor and up | As on the desktop. |
-| `projects:addUrl` | Served by runner | editor and up | As on the desktop. |
-| `projects:removeUrl` | Served by runner | editor and up | As on the desktop. |
+| `projects:uploadAsset` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `projects:deleteAsset` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `projects:addUrl` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `projects:removeUrl` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `projects:checkFolder` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `projects:saveEnvironment` | Served by runner | owner and up | Environment variables of the project's commands. |
-| `projects:setSecret` | Served by runner | owner and up | A project secret every member's commands get. |
-| `projects:deleteSecret` | Served by runner | owner and up | As on the desktop. |
-| `projects:run` | Served by runner | editor and up | Runs the project's run command on the runner. |
+| `projects:saveEnvironment` | Served by runner | owner and up, with `cowork.settings` | Environment variables of the project's commands. |
+| `projects:setSecret` | Served by runner | owner and up, with `cowork.settings` | A project secret every member's commands get. |
+| `projects:deleteSecret` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
+| `projects:run` | Served by runner | editor and up, with `cowork.terminal` or `cowork.browser.use` | Runs the project's run command on the runner. |
 | `projects:runStatus` | Served by runner | viewer and up | As on the desktop. |
-| `projects:stopRun` | Served by runner | editor and up | As on the desktop. |
+| `projects:stopRun` | Served by runner | editor and up, with `cowork.terminal` or `cowork.browser.use` | As on the desktop. |
 | `projects:libraryList` | Served by runner | viewer and up | As on the desktop. |
-| `projects:libraryAddFiles` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `projects:libraryAddFolder` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `projects:libraryReplace` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `projects:libraryRemove` | Served by runner | editor and up | As on the desktop. |
-| `projects:libraryRestoreVersion` | Served by runner | editor and up | As on the desktop. |
+| `projects:libraryAddFiles` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `projects:libraryAddFolder` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `projects:libraryReplace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `projects:libraryRemove` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `projects:libraryRestoreVersion` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `projects:getUsage` | Served by runner | viewer and up | As on the desktop. |
 | `projects:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
@@ -1840,69 +1842,69 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `threads:getSettings` | Served by runner | viewer and up | As on the desktop. |
-| `threads:setSettings` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `threads:setSettings` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `threads:settingsChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `threads:getProject` | Served by runner | viewer and up | As on the desktop. |
 | `threads:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `threads:getSummaries` | Served by runner | viewer and up | As on the desktop. |
 | `threads:checkGitHubCli` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `threads:sendMessage` | Served by runner | editor and up | As on the desktop. |
+| `threads:sendMessage` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:openProject` | Served by runner | viewer and up | As on the desktop. |
-| `threads:stopThread` | Served by runner | editor and up | As on the desktop. |
-| `threads:setThreadMarks` | Served by runner | editor and up | As on the desktop. |
+| `threads:stopThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:setThreadMarks` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:markRead` | Served by runner | editor and up | What is unread is kept once for the workspace, not per person: a viewer who opens a thread leaves it unread for the others. |
-| `threads:resolveThread` | Served by runner | editor and up | As on the desktop. |
-| `threads:reopenThread` | Served by runner | editor and up | As on the desktop. |
-| `threads:updateFromBase` | Served by runner | editor and up | As on the desktop. |
-| `threads:retrySetup` | Served by runner | editor and up | As on the desktop. |
-| `threads:startAnyway` | Served by runner | editor and up | As on the desktop. |
-| `threads:updateProjectSettings` | Served by runner | owner and up | Thread settings of a project for every member. |
+| `threads:resolveThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:reopenThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:updateFromBase` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:retrySetup` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:startAnyway` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:updateProjectSettings` | Served by runner | owner and up, with `cowork.settings` | Thread settings of a project for every member. |
 | `threads:getSettingsInfo` | Served by runner | viewer and up | As on the desktop. |
-| `threads:restartCoordinator` | Served by runner | editor and up | As on the desktop. |
-| `threads:stopCoordinator` | Served by runner | editor and up | As on the desktop. |
-| `threads:savePastedFile` | Served by runner | editor and up | As on the desktop. |
+| `threads:restartCoordinator` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:stopCoordinator` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:savePastedFile` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | As on the desktop. |
 | `threads:measureWorktrees` | Served by runner | viewer and up | As on the desktop. |
-| `threads:setDoneWhen` | Served by runner | editor and up | As on the desktop. |
-| `threads:cardAction` | Served by runner | editor and up | As on the desktop. |
+| `threads:setDoneWhen` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:cardAction` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:getThreadSteps` | Served by runner | viewer and up | As on the desktop. |
-| `threads:rewindThread` | Served by runner | editor and up | As on the desktop. |
-| `threads:undoRewind` | Served by runner | editor and up | As on the desktop. |
-| `threads:runApp` | Served by runner | editor and up | Runs the thread's app (the project's run command) in a sandbox of the runner, on a port no other dev server of the workspace uses; the agent's browser reaches it at localhost on that port (RUN-17). |
-| `threads:stopApp` | Served by runner | editor and up | Stops the thread's app in its sandbox. |
+| `threads:rewindThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:undoRewind` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:runApp` | Served by runner | editor and up, with `cowork.browser.use` | Runs the thread's app (the project's run command) in a sandbox of the runner, on a port no other dev server of the workspace uses; the agent's browser reaches it at localhost on that port (RUN-17). |
+| `threads:stopApp` | Served by runner | editor and up, with `cowork.browser.use` | Stops the thread's app in its sandbox. |
 | `threads:getApps` | Served by runner | viewer and up | The thread's app and its port, whether it runs and answers in its sandbox. |
 | `threads:recordingPreview` | Served by runner | viewer and up | As on the desktop. |
 | `threads:getThreadStep` | Served by runner | viewer and up | As on the desktop. |
-| `threads:sendToThread` | Served by runner | editor and up | As on the desktop. |
-| `threads:setThreadProfile` | Served by runner | editor and up | As on the desktop. |
-| `threads:runInsights` | Served by runner | editor and up | As on the desktop. |
-| `threads:useInsightsChange` | Served by runner | editor and up | As on the desktop. |
-| `threads:rememberInsights` | Served by runner | editor and up | As on the desktop. |
-| `threads:prAction` | Served by runner | editor and up | As on the desktop. |
-| `threads:setPrSwitch` | Served by runner | editor and up | As on the desktop. |
+| `threads:sendToThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:setThreadProfile` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:prAction` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:setPrSwitch` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:getPrJobLog` | Served by runner | viewer and up | The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace's connection, secrets hidden (PRQ-8). |
 | `threads:getPrText` | Served by runner | viewer and up | The description of a pull request on a card, read from the Git host with the workspace's connection, and the template that it follows (PRQ-11). |
-| `threads:answerBudget` | Served by runner | editor and up | As on the desktop. |
-| `threads:answerAsk` | Served by runner | editor and up | As on the desktop. |
-| `threads:answerFolderRequest` | Served by runner | editor and up | As on the desktop. |
-| `threads:resumeThreads` | Served by runner | editor and up | As on the desktop. |
+| `threads:answerBudget` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `threads:answerAsk` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `threads:answerFolderRequest` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |
+| `threads:resumeThreads` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setViewing` | Served by runner | viewer and up | As on the desktop. |
-| `threads:editMessage` | Served by runner | editor and up | As on the desktop. |
-| `threads:deleteMessage` | Served by runner | editor and up | As on the desktop. |
-| `threads:toggleReaction` | Served by runner | editor and up | As on the desktop. |
-| `threads:retryCoordinator` | Served by runner | editor and up | As on the desktop. |
-| `threads:askSideQuestion` | Served by runner | editor and up | As on the desktop. |
-| `threads:stopSideQuestion` | Served by runner | editor and up | As on the desktop. |
+| `threads:editMessage` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:deleteMessage` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:toggleReaction` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.comment` | As on the desktop. |
+| `threads:retryCoordinator` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:askSideQuestion` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:stopSideQuestion` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:getSideQuestions` | Served by runner | viewer and up | As on the desktop. |
-| `threads:clearSideQuestions` | Served by runner | editor and up | As on the desktop. |
+| `threads:clearSideQuestions` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:getThreadChanges` | Served by runner | viewer and up | As on the desktop. |
-| `threads:applyToFolder` | Served by runner | editor and up | As on the desktop. |
-| `threads:moveBackToFolder` | Served by runner | editor and up | As on the desktop. |
+| `threads:applyToFolder` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. |
+| `threads:moveBackToFolder` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. |
 | `threads:getMoveTargets` | Served by runner | viewer and up | As on the desktop. |
-| `threads:moveChatToThread` | Served by runner | editor and up | As on the desktop. |
-| `threads:setPaused` | Served by runner | editor and up | As on the desktop. |
-| `threads:continueChat` | Served by runner | editor and up | As on the desktop. |
+| `threads:moveChatToThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:setPaused` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:continueChat` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:compareThreads` | Served by runner | viewer and up | As on the desktop. |
-| `threads:keepAttempt` | Served by runner | editor and up | As on the desktop. |
+| `threads:keepAttempt` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:startWorkItemThread` | Served by runner | platform services only | HND-02: a work item's thread (Run in cloud), from platform-api's handoff service acting for the person who asked. Its folder only inside the checkouts folder (runner override). |
 | `threads:getWait` | Served by runner | platform services only | EVR-1: what a thread waits for (the question and the answers it suggests), for the message on a person's phone; the platform keeps none of it. |
 | `threads:answerWait` | Served by runner | platform services only | EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then. |
@@ -1927,23 +1929,23 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `pages:get` | Served by runner | viewer and up | As on the desktop. |
 | `pages:getOne` | Served by runner | viewer and up | As on the desktop. |
-| `pages:create` | Served by runner | editor and up | As on the desktop. |
-| `pages:update` | Served by runner | editor and up | As on the desktop. |
-| `pages:delete` | Served by runner | editor and up | As on the desktop. |
+| `pages:create` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `pages:update` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `pages:delete` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `pages:getContent` | Served by runner | viewer and up | As on the desktop. |
-| `pages:setContent` | Served by runner | editor and up | As on the desktop. |
+| `pages:setContent` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `pages:getData` | Served by runner | viewer and up | As on the desktop. |
 | `pages:listGrants` | Served by runner | viewer and up | As on the desktop. |
-| `pages:issueGrant` | Served by runner | owner and up | Grants a page's actions for every member. |
-| `pages:revokeGrant` | Served by runner | owner and up | As on the desktop. |
+| `pages:issueGrant` | Served by runner | owner and up, with `cowork.settings` | Grants a page's actions for every member. |
+| `pages:revokeGrant` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `pages:createLease` | Served by runner | viewer and up | Shows a page. Its actions are calls of their own and need an editor. |
 | `pages:releaseLease` | Served by runner | viewer and up | As on the desktop. |
-| `pages:executeAction` | Served by runner | editor and up | As on the desktop. |
-| `pages:cancelAction` | Served by runner | editor and up | As on the desktop. |
+| `pages:executeAction` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `pages:cancelAction` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `pages:exportHtml` | Served by runner | viewer and up | As on the desktop. |
-| `pages:publishClaudeArtifact` | Served by runner | owner and up | Publishes outside the workspace. |
+| `pages:publishClaudeArtifact` | Served by runner | owner and up, with `cowork.settings` | Publishes outside the workspace. |
 | `pages:getThumbnail` | Served by runner | viewer and up | The poster the runner draws on its sealed pages (RUN-15), as the desktop's. |
-| `pages:regenerateThumbnail` | Served by runner | editor and up | Queues a poster, drawn on the runner's sealed pages (RUN-15). |
+| `pages:regenerateThumbnail` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Queues a poster, drawn on the runner's sealed pages (RUN-15). |
 | `pages:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### artifacts
@@ -1961,37 +1963,37 @@ Works in the cloud:
 | `artifacts:getVersion` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:getPage` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:checkPicture` | Served by runner | viewer and up | Pictures of earlier render checks. |
-| `artifacts:runCheck` | Served by runner | editor and up | The render check on the runner's sealed pages (RUN-15), as on desktop. |
+| `artifacts:runCheck` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | The render check on the runner's sealed pages (RUN-15), as on desktop. |
 | `artifacts:listVersions` | Served by runner | viewer and up | As on the desktop. |
-| `artifacts:create` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:update` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:restoreVersion` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:askToChange` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:addComment` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:sendComments` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:deleteComment` | Served by runner | editor and up | As on the desktop. |
+| `artifacts:create` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:update` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:restoreVersion` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:askToChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `artifacts:addComment` | Served by runner | editor and up, with `cowork.comment` | As on the desktop. |
+| `artifacts:sendComments` | Served by runner | editor and up, with `cowork.threads.start` and `cowork.comment` | As on the desktop. |
+| `artifacts:deleteComment` | Served by runner | editor and up, with `cowork.comment` | As on the desktop. |
 | `artifacts:setWatched` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:capabilityCall` | Served by runner | viewer and up | A page's capability calls (rows, downloads, AI), asked of the person per artifact (ART-45). For a viewer a page only reads: a call that changes something or asks the AI model answers `read_only`. |
-| `artifacts:setCapabilityGrant` | Served by runner | owner and up | A page's capabilities for every member. |
+| `artifacts:setCapabilityGrant` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | A page's capabilities for every member. |
 | `artifacts:getPolicy` | Served by runner | viewer and up | As on the desktop. |
-| `artifacts:setSettings` | Served by runner | owner and up | A setting for every member of the workspace. |
-| `artifacts:rename` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:pin` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:duplicate` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:delete` | Served by runner | editor and up | As on the desktop. |
+| `artifacts:setSettings` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `artifacts:rename` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:pin` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:duplicate` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:delete` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `artifacts:getDraft` | Served by runner | viewer and up | As on the desktop. |
-| `artifacts:saveDraft` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:discardDraft` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:mergeDraft` | Served by runner | editor and up | As on the desktop. |
+| `artifacts:saveDraft` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:discardDraft` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:mergeDraft` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `artifacts:exportXlsx` | Served by runner | viewer and up | As on the desktop. |
-| `artifacts:export` | Served by runner | editor and up | XLSX, DOCX and text formats are built on the runner; PDF, PNG, drawn SVG and PPTX are drawn on its sealed pages (RUN-15). Paths only inside the workspace's folders (runner override). |
+| `artifacts:export` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | XLSX, DOCX and text formats are built on the runner; PDF, PNG, drawn SVG and PPTX are drawn on its sealed pages (RUN-15). Paths only inside the workspace's folders (runner override). |
 | `artifacts:copy` | Served by runner | viewer and up | Text, and a PNG drawn on the runner's sealed pages (RUN-15). |
-| `artifacts:importOfficeFile` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:share` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:importShared` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `artifacts:openSharedFile` | Served by runner | editor and up | Asks the tab for the file (client:openFileDialog), which uploads it. |
-| `artifacts:publishClaude` | Served by runner | owner and up | Publishes outside the workspace. |
-| `artifacts:saveFromChat` | Served by runner | editor and up | As on the desktop. |
+| `artifacts:importOfficeFile` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:share` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
+| `artifacts:importShared` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `artifacts:openSharedFile` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Asks the tab for the file (client:openFileDialog), which uploads it. |
+| `artifacts:publishClaude` | Served by runner | owner and up, with `cowork.settings` | Publishes outside the workspace. |
+| `artifacts:saveFromChat` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | As on the desktop. |
 | `artifacts:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `artifacts:getThumbnail` | Served by runner | viewer and up | The poster the runner draws on its sealed pages (RUN-15), as the desktop's. |
 | `artifacts:getData` | Served by runner | viewer and up | As on the desktop. |
@@ -2018,9 +2020,9 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `telemetry:getOtelSettings` | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). Never the operator's telemetry (RUN-12). |
-| `telemetry:setOtelSettings` | Served by runner | owner and up | Decides where every member's session activity is sent. |
+| `telemetry:setOtelSettings` | Served by runner | owner and up, with `cowork.settings` | Decides where every member's session activity is sent. |
 | `telemetry:getOtelStatus` | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
-| `telemetry:sendOtelTest` | Served by runner | owner and up | Sends a test event to the configured endpoint; one outside the allow-list shows the gateway's refusal. |
+| `telemetry:sendOtelTest` | Served by runner | owner and up, with `cowork.settings` | Sends a test event to the configured endpoint; one outside the allow-list shows the gateway's refusal. |
 
 ### designSystem
 
@@ -2031,8 +2033,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `designSystem:get` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `designSystem:saveAsDefault` | Served by runner | owner and up | The default design system for every member. Paths only inside the workspace's folders (runner override). |
-| `designSystem:edit` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `designSystem:saveAsDefault` | Served by runner | owner and up, with `cowork.settings` | The default design system for every member. Paths only inside the workspace's folders (runner override). |
+| `designSystem:edit` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### office
 
@@ -2112,8 +2114,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `coworkSpecs:getStatus` | Served by runner | viewer and up | As on the desktop, for whoever asks: the spec projects of the workspace's repositories that this person can open. |
-| `coworkSpecs:setEnabled` | Served by runner | owner and up | As on the desktop: the switch of this workspace. An organisation has one of its own (Settings > AI). |
-| `coworkSpecs:find` | Served by runner | editor and up | As on the desktop, with the rights of whoever asks. |
+| `coworkSpecs:setEnabled` | Served by runner | owner and up, with `cowork.settings` | As on the desktop: the switch of this workspace. An organisation has one of its own (Settings > AI). |
+| `coworkSpecs:find` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop, with the rights of whoever asks. |
 | `coworkSpecs:changed` | Served by runner | sent to clients | As on the desktop; it says only that the status has to be asked again. |
 
 ### cloudAccount
@@ -2155,11 +2157,11 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `cloud-workspace:get-status` | Served by runner | viewer and up | Runner only: each connected repository's checkout state, its trust and when the GitHub token expires. |
-| `cloud-workspace:sync-repositories` | Served by runner | editor and up | Runner only: clones new connected repositories and fetches the others; one sync at a time. |
+| `cloud-workspace:sync-repositories` | Served by runner | editor and up, with `cowork.files.change` | Runner only: clones new connected repositories and fetches the others; one sync at a time. |
 | `cloud-workspace:status-changed` | Served by runner | sent to clients | Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list. |
 | `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
-| `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
-| `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
+| `cloud-workspace:trust-repository` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
+| `cloud-workspace:untrust-repository` | Served by runner | editor and up, with `cowork.settings` | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
 | `cloud-workspace:get-provider-policy` | Served by runner | viewer and up | Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation's AI settings as the runner applied them (WEB-17: whether workspace connections are allowed, the org- slugs, the version; never a key). |
 | `cloud-workspace:check-egress` | Served by runner | viewer and up | Runner only: which of up to 20 hosts the workspace's egress allow-list lets through, with the gateway's own matcher (WEB-16). |
 | `cloud-workspace:list-sources` | Served by runner | viewer and up | Runner only: the workspace's sources by slug, name, type, enabled and connection state; never a URL, header or credential (WEB-16, SAG-04). |
@@ -2172,4 +2174,4 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `export:printHtmlToPdf` | Served by runner | editor and up | Runner only: prints the caller's HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop's "Save as PDF"; the PDF comes back in the answer. |
+| `export:printHtmlToPdf` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Runner only: prints the caller's HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop's "Save as PDF"; the PDF comes back in the answer. |

@@ -5,7 +5,7 @@
  * they are and why; a look is nothing but that. What the store refuses all the same leaves that one person as they are, and the others are done.
  */
 import type { OrgTx } from '@nexgile/db'
-import { mayChangeMember, mayGiveRole, type OrgRole, type PeopleChanged, type PeopleKeptWhy } from '@nexgile/platform-client'
+import { isOwner, mayChangeMember, mayGiveRole, type OrgRole, type PeopleChanged, type PeopleKeptWhy } from '@nexgile/platform-client'
 import type { Who } from '../../../authz/own-roles.ts'
 import { AuthzRefusal } from '../../../authz/authorize.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -54,15 +54,15 @@ function judge({ actor, caller, doing, mayInvite }: Changing, one: PersonRow | u
   if (userId === actor.userId) return 'yourself'
   if (doing.does === 'role' && role === doing.role) return 'same'
   if (role !== shown) return 'changed'
-  if (!mayChangeMember(caller, role)) return role === 'owner' ? 'owner' : 'too_much'
-  const isLast = role === 'owner' && ![...room.owners].some((id) => id !== userId)
+  if (!mayChangeMember(caller, role)) return isOwner(role) ? 'owner' : 'too_much'
+  const isLast = isOwner(role) && ![...room.owners].some((id) => id !== userId)
   switch (doing.does) {
     case 'role':
-      if (!mayGiveRole(caller, doing.role, role)) return doing.role === 'owner' ? 'owner' : 'too_much'
+      if (!mayGiveRole(caller, doing.role, role)) return isOwner(doing.role) ? 'owner' : 'too_much'
       if (isLast) return 'last_owner'
-      return doing.role === 'owner' && gone ? 'account_deleted' : null
+      return isOwner(doing.role) && gone ? 'account_deleted' : null
     case 'end':
-      if (role === 'owner') return 'owner_stays'
+      if (isOwner(role)) return 'owner_stays'
       return (endsAt?.getTime() ?? null) === (doing.endsAt?.getTime() ?? null) ? 'same' : null
     case 'take_out': return isLast ? 'last_owner' : null
   }
@@ -121,7 +121,7 @@ export async function changePeople(tx: OrgTx, changing: Changing): Promise<Peopl
       }
     }
     if (!why) {
-      if (doing.does === 'take_out' || (doing.does === 'role' && doing.role !== 'owner')) room.owners.delete(id)
+      if (doing.does === 'take_out' || (doing.does === 'role' && !isOwner(doing.role))) room.owners.delete(id)
       if (doing.does === 'remind' && room.seats !== null && person!.invitation!.expiresAt.getTime() <= now) room.seats -= 1
     }
     answer.push({ id, name: person ? (person.member ? (person.member.displayName ?? person.member.email) : person.invitation!.email) : null, done: !why, why })

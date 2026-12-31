@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, type StudioText, type StudioTextAt } from '@nexgile/platform-client'
+import { memberAllows, type StudioText, type StudioTextAt } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -165,7 +165,7 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
   const off = useWhileOn(error, org.orgId)
   if (off) return off
   const now = after ?? value
-  const mayEdit = roleAllows(org.role, 'studio.package.edit') && now !== null && mayOnThing(now.text, 'change')
+  const mayEdit = memberAllows(org, 'studio.package.edit') && now !== null && mayOnThing(now.text, 'change')
   return (
     <div className={STUDIO_PAGE} data-studio-text={textId} data-ready={now ? '' : undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -227,7 +227,7 @@ export function NewTextPage({ client = platform }: { client?: StudioClient }) {
   const { busy, error, run } = useStep(undefined, textProblem)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
-  const mayEdit = roleAllows(org.role, 'studio.package.edit')
+  const mayEdit = memberAllows(org, 'studio.package.edit')
   const change = (next: Fields) => {
     setFields(next)
     keepUnsent(placeOf(null), isSame(next, EMPTY) ? null : { ...next, base: '0' })

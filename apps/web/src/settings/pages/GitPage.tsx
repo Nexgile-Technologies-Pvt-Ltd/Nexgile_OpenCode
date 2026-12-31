@@ -109,7 +109,7 @@ interface Removed {
 export default function GitPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const { canManage } = gitControls(org.role)
+  const { canManage } = gitControls(org)
   const handed = org.handedStep !== undefined
   const usesAi = useFlag('cloud.ai', org.orgId)
   const reviewOn = useSetFlag('cloud.auto_review', org.orgId) && !handed
@@ -201,7 +201,7 @@ export default function GitPage() {
             <p className="text-foreground/70">{t(wayBack ? wayBackWords(wayBack).installed : 'cloud.github.installed.description')}</p>
           </div>
           {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t(wayBackWords(wayBack).back)}</PrimaryButton>}
-          {!wayBack && !handed && canCreateWorkspace(org.role) && (
+          {!wayBack && !handed && canCreateWorkspace(org) && (
             <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}
         </div>

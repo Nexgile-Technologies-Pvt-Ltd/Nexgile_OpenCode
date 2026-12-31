@@ -74,6 +74,22 @@ describe('channel guard: each refusal', () => {
     expect(await codeOf(raw.call('LLM_Connection:save', ctx(person('viewer')), {}))).toBe('FORBIDDEN_ROLE')
   })
 
+  it('answers FORBIDDEN_ROLE to somebody without a right that the call needs, also by its arguments (CTL-3)', async () => {
+    const server = createChannelGuard(TABLE)
+    const raw = fakeServer()
+    const guarded = server.wrap(raw)
+    for (const channel of ['sessions:sendMessage', 'sessions:get', 'threads:prAction']) guarded.handle(channel, () => 'done')
+    const mia = (...rights: string[]) => ctx({ ...person('editor'), rights })
+    expect(await raw.call('sessions:sendMessage', mia('cowork.threads.start'), 's1', 'hi')).toBe('done')
+    expect(await codeOf(raw.call('sessions:sendMessage', mia('cowork.approve'), 's1', 'hi'))).toBe('FORBIDDEN_ROLE')
+    expect(await raw.call('sessions:get', mia())).toBe('done')
+    expect(await raw.call('threads:prAction', mia('cowork.threads.start'), 'w', 'p', 't', 'fix_checks')).toBe('done')
+    expect(await codeOf(raw.call('threads:prAction', mia('cowork.threads.start'), 'w', 'p', 't', 'merge_it'))).toBe('FORBIDDEN_ROLE')
+    expect(await raw.call('threads:prAction', mia('cowork.threads.start', 'cowork.merge'), 'w', 'p', 't', 'merge_it')).toBe('done')
+    // a token without the rights: the place alone decides, as before
+    expect(await raw.call('threads:prAction', ctx(person('editor')), 'w', 'p', 't', 'merge_it')).toBe('done')
+  })
+
   it('answers FORBIDDEN_ROLE for a role it does not know', async () => {
     expect(await codeOf(raw.call('sessions:get', ctx({ ...person(), role: 'admin' as never })))).toBe('FORBIDDEN_ROLE')
   })

@@ -70,7 +70,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     try {
       const rows = await inOrg(deps, ctx, org, 'list_work_items', async (tx) => {
         if (projectId) phases = await projectPhases(tx, projectId)
-        const found = await listItemsForPerson(tx, ctx.principal.userId, org.role, filter)
+        const found = await listItemsForPerson(tx, ctx.principal.userId, org.standing, filter)
         const specs = [...new Set(found.flatMap((r) => r.specId ?? []))].slice(0, SPECS_MCP_LIMITS.storySpecs)
         const stories = await storiesOfItems(tx, specs)
         return found.map((r) => ({ ...r, story: stories.get(r.id) }))

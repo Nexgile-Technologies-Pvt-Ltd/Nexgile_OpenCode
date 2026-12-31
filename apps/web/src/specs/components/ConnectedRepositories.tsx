@@ -50,7 +50,7 @@ export function RepairUnread({ org, repositories }: { org: Pick<CurrentOrg, 'slu
   if (!repositories.some(r => r.removed || r.unread)) return null
   return (
     <p className="text-label-sm" data-repositories-repair="">
-      {canInstallApp(org.role)
+      {canInstallApp(org)
         ? <ShellLink href={orgGitSettingsPath(org.slug)} className={`${SPECS_LINK_ACTION} font-medium text-accent`}>{t('specs.unread.repair')}</ShellLink>
         : t('specs.unread.ask')}
     </p>

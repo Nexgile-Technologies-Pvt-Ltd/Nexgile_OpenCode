@@ -97,7 +97,7 @@ describe('withoutInstallReturn', () => {
 
 describe('who manages installations', () => {
   test('owners and admins (git.installation.manage); editors and viewers read only', () => {
-    expect(ORG_ROLES.filter(role => gitControls(role).canManage)).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => gitControls({ role }).canManage)).toEqual(['owner', 'admin'])
   })
 })
 

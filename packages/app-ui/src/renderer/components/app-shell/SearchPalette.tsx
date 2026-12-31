@@ -47,6 +47,7 @@ import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { HistorySessionActions } from "./SidebarHistory"
 import { pagesWithoutCreation } from "./search-palette-model"
+import { useRightsAllow } from "@/host"
 
 type PaletteTab = "all" | "pages" | "artifacts" | "sessions" | "code" | "projects" | "scheduled"
 const TABS: PaletteTab[] = ["all", "pages", "artifacts", "sessions", "code", "projects", "scheduled"]
@@ -129,6 +130,7 @@ function SearchPaletteBody({
   sessionActions,
 }: SearchPaletteProps) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow("sessions:create")
   const threadsEnabled = useThreadsEnabled()
   const [query, setQuery] = React.useState("")
   const [tab, setTab] = React.useState<PaletteTab>("all")
@@ -222,7 +224,7 @@ function SearchPaletteBody({
       const recents = scoped.filter(i => !isPinned(i) && !(i.kind === "session" && (i.needsYou || i.meta.isArchived || i.workstream !== undefined)))
       const limited = recents.slice(0, tab === "all" ? RECENTS_LIMIT_ALL : LIST_LIMIT)
       if (limited.length > 0) out.push({ id: "recents", title: t("sidebar.recents"), items: limited })
-      if (sessionTab) {
+      if (sessionTab && mayStart) {
         out.push({ id: "actions", title: t("searchPalette.actions"), items: [{ kind: "action", key: "action:new", title: t("searchPalette.newSession"), ts: 0 }] })
       }
       return out
@@ -241,7 +243,7 @@ function SearchPaletteBody({
       out.push({ id: "actions", title: t("searchPalette.actions"), items: actions })
     }
     return out
-  }, [items, inTab, trimmed, tab, sessionTab, t])
+  }, [items, inTab, trimmed, tab, sessionTab, mayStart, t])
 
   const flat = React.useMemo(() => sections.flatMap(s => s.items), [sections])
 

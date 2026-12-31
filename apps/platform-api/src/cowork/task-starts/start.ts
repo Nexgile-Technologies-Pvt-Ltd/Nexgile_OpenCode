@@ -16,11 +16,11 @@
  *   or the end of one of its runs, as its workspace said. The workspace decides, and counts what was skipped here when it is up.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TASK_LIMITED_BY, TASK_START_LIMITS, type TaskWaitReason } from '@nexgile/platform-client'
+import { mayThere, TASK_LIMITED_BY, TASK_START_LIMITS, type TaskWaitReason } from '@nexgile/platform-client'
 import { TASK_STARTS_PER_CALL, type TaskStart, type TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
-import { workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { planLimitOf, WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import { leaveLine } from '../../modules/runners/line/store.ts'
@@ -147,8 +147,7 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
     if (!userId) return false
     let answer = mayStart.get(userId)
     if (answer === undefined) {
-      const role = await workspaceRoleFor(tx, workspaceId, userId)
-      answer = (role === 'owner' || role === 'editor') && isOn(env, tx.orgId, userId)
+      answer = mayThere(await placeFor(tx, workspaceId, userId), 'cowork.threads.start') && isOn(env, tx.orgId, userId)
       mayStart.set(userId, answer)
     }
     return answer

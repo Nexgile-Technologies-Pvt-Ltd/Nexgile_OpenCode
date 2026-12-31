@@ -26,6 +26,7 @@ import {
   type KnowledgeSourceSharing,
   type KnowledgeSourceSharingBody,
 } from '@nexgile/platform-client'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -173,12 +174,11 @@ export async function askForSource(tx: OrgTx, notifier: Notifier, actor: Knowled
   await tx.named('knowledge.shared.put_ask')`
     insert into knowledge_source_asks (org_id, project_id, note, asked_by, asked_at) values (${tx.orgId}, ${projectId}, ${note}, ${actor.userId}, ${now})
     on conflict (org_id, project_id) do update set note = excluded.note, asked_by = excluded.asked_by, asked_at = excluded.asked_at`
-  const people = await tx.named('knowledge.shared.askable')<{ userId: string }>`
-    select user_id as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') and user_id <> ${actor.userId} order by user_id`
+  const people = (await peopleWho(tx, 'knowledge.connect')).filter((id) => id !== actor.userId)
   await notifier.notify(tx, {
     type: 'specs.knowledge_source.asked',
     orgId: tx.orgId,
-    recipients: people.map((p) => p.userId),
+    recipients: people,
     payload: { projectId, projectKey: project.key, actorName: project.actorName?.slice(0, 200) ?? null },
     dedupeKey: `knowledge-source-asked:${projectId}:${iso(now).slice(0, 10)}`,
   })

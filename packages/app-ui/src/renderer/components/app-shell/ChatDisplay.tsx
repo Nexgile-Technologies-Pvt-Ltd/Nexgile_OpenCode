@@ -42,7 +42,7 @@ import {
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
 import { preferencesObject } from "@/lib/preferences-form"
-import { useRoleAllows } from "@/host"
+import { useRoleAllows, useRightsAllow } from "@/host"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -105,7 +105,7 @@ import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { SourceSignInCard } from "./chat-display/SourceSignInCard"
 import { BudgetEndCard } from "./chat-display/BudgetEndCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
-import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
+import { useMayReact, useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator, statusParts } from "./chat-display/ProcessingIndicator"
 import { EndFollow } from "./chat-display/end-follow"
 import { findPlaces, matchAfterStep, NO_MATCH, splitPlaces, type SearchMatch } from "./chat-display/search-matches"
@@ -418,6 +418,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Emoji reactions: the person's on any message, the agent's on the person's
   const toggleReaction = useToggleSessionReaction(session?.id)
   const renderReactions = useResponseReactions(session?.id)
+  // What the person's own roles leave out is not offered (CTL-3): highlights and comments, and the answers to a plan
+  const mayComment = useMayReact()
+  const mayAnswerPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
+  const mayProceedWithPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
 
   // Panel focus state (for multi-panel auto-scroll behavior)
   const appShellContext = useAppShellContext()
@@ -1888,7 +1892,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             compactMode={compactMode}
-                            onToggleReaction={toggleReaction}
+                            onToggleReaction={mayComment ? toggleReaction : undefined}
                             // Edit and Restore sit beside Copy, under the bubble. They work while a reply
                             // runs (the server stops it first); only a message the server has not taken
                             // in yet has nothing to rewind to, and a thread's first one (`shownAs`), which
@@ -2069,7 +2073,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         sendMessageKey={sendMessageKey}
                         openAnnotationRequest={openAnnotationRequest}
                         renderReactions={renderReactions}
-                        onAddAnnotation={async (messageId, annotation) => {
+                        onAddAnnotation={!mayComment ? undefined : async (messageId, annotation) => {
                           if (!session) return
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
@@ -2084,7 +2088,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             throw error
                           }
                         }}
-                        onRemoveAnnotation={async (messageId, annotationId) => {
+                        onRemoveAnnotation={!mayComment ? undefined : async (messageId, annotationId) => {
                           if (!session) return
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
@@ -2098,7 +2102,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             })
                           }
                         }}
-                        onUpdateAnnotation={async (messageId, annotationId, patch) => {
+                        onUpdateAnnotation={!mayComment ? undefined : async (messageId, annotationId, patch) => {
                           if (!session) return
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
@@ -2129,7 +2133,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             },
                           }))
                         }}
-                        onPlanExitChoice={handlePlanExitChoice}
+                        onPlanExitChoice={mayAnswerPlan ? handlePlanExitChoice : undefined}
+                        planMayProceed={mayProceedWithPlan}
                         onOpenUiPreview={handleOpenUiPreview}
                         onOpenHtmlPreview={handleOpenHtmlPreview}
                         onAcceptPlanWithCompact={() => {

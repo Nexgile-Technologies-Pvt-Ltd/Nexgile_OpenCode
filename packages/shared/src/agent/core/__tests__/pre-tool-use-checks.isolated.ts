@@ -4,7 +4,7 @@
  * Tests `runPreToolUseChecks()` (6-step pipeline) and `shouldPromptInAskMode()`
  * which are shared by both agent backends (ClaudeAgent, PiAgent).
  */
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { afterEach, describe, it, expect, beforeEach, mock } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -119,6 +119,7 @@ import {
   type PermissionManagerLike,
   type PrerequisiteManagerLike,
 } from '../pre-tool-use.ts';
+import { setPersonRights, type PersonAct } from '../person-rights.ts';
 
 // ============================================================
 // Test helpers
@@ -1172,6 +1173,27 @@ describe('runPreToolUseChecks', () => {
 
       expect(debugMessages.some(m => m.includes('linear'))).toBe(true);
     });
+  });
+});
+
+describe('what whoever the turn works for may not do themselves (CTL-3)', () => {
+  const asOf = (...not: PersonAct[]) => setPersonRights({ behind: () => ['mia'], refusal: (_people, act) => (not.includes(act) ? `no ${act}` : undefined), known: () => true });
+  afterEach(() => setPersonRights(null));
+
+  it.each(['safe', 'ask', 'allow-all'] as const)('is refused in the mode %s, before every other rule', (permissionMode) => {
+    mockEffectivePermissionMode = permissionMode;
+    asOf('merge', 'sources');
+    const run = (toolName: string, input: Record<string, unknown>) => runPreToolUseChecks(createInput({ toolName, input, permissionMode }));
+    expect(run('Bash', { command: 'gh pr merge 7 --squash' })).toEqual({ type: 'block', reason: 'no merge' });
+    expect(run('mcp__wiki__search', { q: 'x' })).toEqual({ type: 'block', reason: 'no sources' });
+    expect(run('mcp__github__merge_pull_request', { pr: 7 })).toEqual({ type: 'block', reason: 'no sources' });
+    expect(run('Bash', { command: 'ls' })).not.toMatchObject({ reason: 'no merge' });
+    expect(run('mcp__session__SubmitPlan', {})).not.toMatchObject({ reason: 'no sources' });
+    asOf('merge');
+    expect(run('mcp__wiki__search', { q: 'x' })).not.toMatchObject({ reason: 'no sources' });
+    expect(run('mcp__github__merge_pull_request', { pr: 7 })).toEqual({ type: 'block', reason: 'no merge' });
+    asOf();
+    expect(run('Bash', { command: 'gh pr merge 7 --squash' })).not.toMatchObject({ reason: 'no merge' });
   });
 });
 

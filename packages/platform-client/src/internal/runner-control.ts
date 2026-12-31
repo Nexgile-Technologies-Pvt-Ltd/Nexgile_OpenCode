@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { CodePageSchema } from '../schemas/code-index.ts'
+import { WORKSPACE_ACCESS_MAX } from '../schemas/workspaces.ts'
 import { RunnerSpendState } from './spend.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
@@ -200,6 +201,12 @@ export const RunnerHeartbeatResponse = z.object({
   personSourcesVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
+  /**
+   * CTL-3: whoever may work in the workspace, for what its agent does in somebody's name: a person who is not here has no right. `rights` stands beside
+   * those who do not have all of them. Absent where nothing beside the list of the workspace counts: the organisation has no roles of its own, an
+   * agent's own workspace, and platforms before them.
+   */
+  people: z.array(z.object({ id: z.uuid(), isOwner: z.literal(true).optional(), rights: z.array(z.string().max(60)).max(100).optional() })).max(WORKSPACE_ACCESS_MAX + 1).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

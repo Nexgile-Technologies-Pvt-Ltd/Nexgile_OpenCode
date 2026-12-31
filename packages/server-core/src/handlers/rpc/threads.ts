@@ -18,6 +18,7 @@ import type { CardAction } from '@nexgile/shared/threads/cards'
 import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { HandlerDeps } from '../handler-deps'
 import { authorOf, personBehind } from '../message-author'
 import { readCardJob, readCardPr } from '../../threads/failed-checks'
@@ -567,14 +568,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.
-  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
+  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof on !== 'boolean') throw new Error('A switch is on or off')
     const watcher = getThreadsService().prWatcher
     if (name === 'watch') return watcher.setWatching(workspace.id, projectIdOrSlug, threadId, on)
-    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on)
+    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on, personBehind(ctx.principal))
     throw new Error(`Not a pull request switch: ${String(name)}`)
   })
 
@@ -771,7 +772,7 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
     const workspace = workspaceOf(workspaceId)
     // The workspace's owner may take out anybody's message (a password somebody pasted, say)
-    const by = ctx.principal?.role === 'owner' ? undefined : authorOf(ctx.principal)?.id
+    const by = ctx.principal && isTheirWorkspace(ctx.principal) ? undefined : authorOf(ctx.principal)?.id
     getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId, by)
   })
   // Emoji reactions in the project chat: the person's own, added or taken back.

@@ -3,6 +3,7 @@
  *
  * Shared between server (main process / headless) and client (renderer / Node).
  */
+import type { CloudRight } from './cloud-rights'
 
 // ---------------------------------------------------------------------------
 // Message envelope
@@ -73,6 +74,8 @@ export interface MessageEnvelope {
 export interface ConnectionMember {
   id: string
   role: 'owner' | 'editor' | 'viewer'
+  /** CTL-3: what they may do there, by their roles in the organisation; absent from a gateway before there were own roles: everything that the role allows. */
+  rights?: readonly CloudRight[]
 }
 
 export interface WireError {

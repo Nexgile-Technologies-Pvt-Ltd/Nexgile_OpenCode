@@ -23,10 +23,10 @@ import type { CodeSearchNotRead, CodeSearchReason } from '@nexgile/platform-clie
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { READ_CODE_LIMITS, type ReadCodeAnswer, type RepositorySurvey, type SurveyAnswer, type SurveyRequest } from '@nexgile/shared/security-scan/survey'
 import { buildDisprovePrompt, buildFollowPrompt, buildTargetsPrompt, parseDisproveAnswer, parseFollowAnswer, parseTargetsAnswer, SEARCH_LIMITS as ASK_LIMITS } from '@nexgile/spec-model/agent-jobs-search'
-import { roleAllows } from '../../authz/policy.ts'
+import { standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { defaultConnectionFacts, readAiPolicy } from '../../modules/ai-settings/service.ts'
-import { memberRoleOf } from '../../modules/runners/access.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { leaveLine } from '../../modules/runners/line/store.ts'
@@ -181,8 +181,8 @@ const nobody = async (end: Promise<unknown>): Promise<null> => {
 async function mayWork(env: SearchEnv, tx: OrgTx, row: SearchRow): Promise<Halt | null> {
   if (row.trigger === 'person') {
     // nothing goes on in the name of somebody who left, or who may not do it any more
-    const role = row.requestedBy ? await memberRoleOf(tx, row.requestedBy) : null
-    if (!role || !roleAllows(role, 'security.write')) return new Halt('person_left')
+    const who = row.requestedBy ? await standingIn(tx, row.requestedBy) : null
+    if (!who || !memberAllows(who, 'security.write')) return new Halt('person_left')
   }
   const { usesAi } = await readAiPolicy(tx)
   const connection = usesAi ? await defaultConnectionFacts(tx, row.workspaceId) : null

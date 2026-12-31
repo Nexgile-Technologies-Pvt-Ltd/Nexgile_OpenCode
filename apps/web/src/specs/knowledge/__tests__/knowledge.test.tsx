@@ -123,7 +123,7 @@ describe('the rules and words', () => {
   test("a project's Editors and above and the organisation's Owners and Admins change files", () => {
     expect((['owner', 'admin', 'editor', 'commenter', 'viewer'] as const).map((r) => canManageKnowledge({ projectRole: r }))).toEqual([true, true, true, false, false])
     expect(canManageKnowledge({ projectRole: null })).toBe(false)
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((r) => canManageKnowledge({ orgRole: r }))).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((r) => canManageKnowledge({ org: { role: r } }))).toEqual([true, true, false, false])
   })
 
   test('each status and each reason has its words; a refusal names the rule and line only', () => {
@@ -671,7 +671,7 @@ describe('the parts of the page', () => {
 
   test('the organisation settings page', () => {
     const page = orgSettingsRegistry.page('knowledge')!
-    expect([page.titleKey, page.order, page.action, page.minRole]).toEqual(['specs.knowledge.org.title', 200, undefined, undefined])
+    expect([page.titleKey, page.order, page.action]).toEqual(['specs.knowledge.org.title', 200, undefined])
     expect(en(page.titleKey)).toBe('Knowledge')
   })
 })

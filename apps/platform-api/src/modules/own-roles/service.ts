@@ -122,7 +122,7 @@ export async function updateRole(env: OwnRolesEnv, tx: OrgTx, actor: RoleActor, 
   await named(() => saveRole(tx, next, actor.personId, new Date(env.now())))
   const people = await peopleOfRoles(tx, [id])
   await record(env, tx, actor, 'role.changed', id, { role: next.name, ...(next.name !== was.name && { role_before: was.name }), added, removed, people: people.length })
-  if (added.length > 0 || removed.length > 0) await rightsChanged(tx, people)
+  if (added.length > 0 || removed.length > 0) await rightsChanged(tx, people, removed.length > 0 ? new Date(env.now()) : null)
   return answer(tx, id)
 }
 
@@ -145,7 +145,7 @@ export async function deleteRole(env: OwnRolesEnv, tx: OrgTx, actor: RoleActor, 
   }
   await deleteRoleRow(tx, id)
   await record(env, tx, actor, 'role.deleted', id, { role: role.name, people: holders.people, groups: holders.groups, programs: holders.tokens, instead: other })
-  await rightsChanged(tx, people)
+  await rightsChanged(tx, people, new Date(env.now()))
 }
 
 export async function giveRole(env: OwnRolesEnv, tx: OrgTx, actor: RoleActor, id: string, { to, only }: { to: ReadonlyArray<{ kind: RoleHolderKind; id: string }>; only: boolean }): Promise<number> {
@@ -180,7 +180,7 @@ export async function giveRole(env: OwnRolesEnv, tx: OrgTx, actor: RoleActor, id
       changed.push(...(await peopleOfHolder(tx, who)))
     } else if (only) changed.push(who.id)
   }
-  await rightsChanged(tx, changed)
+  await rightsChanged(tx, changed, only ? at : null)
   return given
 }
 
@@ -192,6 +192,6 @@ export async function takeRole(env: OwnRolesEnv, tx: OrgTx, actor: RoleActor, id
       coalesce(user_id, group_id, directory_group_id, token_id)::text as id`
   if (!gone) throw new ApiError('not_found', 'They do not have this role any more.', { details: { reason: 'grant_gone' } })
   await record(env, tx, actor, 'role.taken', id, { role: role.name, kind: gone.kind, from: gone.id })
-  await rightsChanged(tx, await peopleOfHolder(tx, gone))
+  await rightsChanged(tx, await peopleOfHolder(tx, gone), new Date(env.now()))
 }
 

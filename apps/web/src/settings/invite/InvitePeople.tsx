@@ -7,7 +7,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check } from 'lucide-react'
-import type { InvitableRole, InvitationStartAnswer, InvitationStartChoice } from '@nexgile/platform-client'
+import { type InvitableRole, type InvitationStartAnswer, type InvitationStartChoice, memberAllows, roleAllows } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -46,14 +46,14 @@ export const firstOffer = (starts: readonly InvitationStartChoice[]): Invitation
 
 /** What comes with the spec or the page beside itself: a role on the place it is in. */
 export function comesWith(start: InvitationStartChoice | null, role: InvitableRole): string | null {
-  if (!start || start.kind === 'agent' || role === 'admin') return null
-  if (role === 'editor') return 'web.settings.invite.start.writes'
+  if (!start || start.kind === 'agent' || roleAllows(role, 'specs.manage')) return null
+  if (roleAllows(role, 'specs.work')) return 'web.settings.invite.start.writes'
   return start.isPrivate ? 'web.settings.invite.start.reads' : null
 }
 
 /** That they would arrive on an empty page: nothing is chosen, and all there is is open to its own people only. */
 export function seesNothing(starts: readonly InvitationStartChoice[], start: InvitationStartChoice | null, role: InvitableRole): string | null {
-  if (start || role === 'admin' || starts.length === 0 || firstOffer(starts)) return null
+  if (start || roleAllows(role, 'specs.manage') || starts.length === 0 || firstOffer(starts)) return null
   return starts.some(one => one.kind !== 'agent') ? 'web.settings.invite.start.closed' : 'web.settings.invite.start.closedAgents'
 }
 
@@ -343,7 +343,7 @@ function Results({ items, emails, actions }: { items: readonly SentInvitation[];
 /** For an owner whose company has its own domain, while nobody has confirmed it: one step instead of many invitations. */
 function DomainHint({ addresses }: { addresses: readonly InviteAddress[] }) {
   const org = useCurrentOrg()
-  return org.role === 'owner' && !org.personal ? <OwnDomainHint orgId={org.orgId} slug={org.slug} addresses={addresses} /> : null
+  return memberAllows(org, 'org.sso.manage') && !org.personal ? <OwnDomainHint orgId={org.orgId} slug={org.slug} addresses={addresses} /> : null
 }
 
 function OwnDomainHint({ orgId, slug, addresses }: { orgId: string; slug: string; addresses: readonly InviteAddress[] }) {

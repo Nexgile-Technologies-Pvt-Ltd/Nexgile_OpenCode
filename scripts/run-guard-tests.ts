@@ -39,6 +39,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'apps/web/src/__tests__/format.test.ts', keeps: 'dates and numbers go through the one formatter' },
   { path: 'apps/web/src/privacy/__tests__/privacy-pages.test.ts', keeps: 'the privacy pages' },
   { path: 'scripts/__tests__/knowledge-file-readers.test.ts', keeps: 'the code that sees knowledge files of every reader is listed with its reason' },
+  { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },
   { path: 'scripts/__tests__/private-area-readers.test.ts', keeps: 'the code that sees private areas which are not its reader\'s is listed with its reason' },
   { path: 'scripts/__tests__/limits-catalogue.test.ts', keeps: 'docs/cloud/limits.md (bun scripts/limits/catalogue.ts)' },
   { path: 'scripts/__tests__/metric-catalogue.test.ts', keeps: 'the catalogue of metrics' },

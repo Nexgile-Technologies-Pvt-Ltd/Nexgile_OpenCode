@@ -260,6 +260,8 @@ export interface TurnCardProps {
   onAcceptPlanWithCompact?: () => void
   /** Answer a plan_exit card (MSH-02) by its plan message id */
   onPlanExitChoice?: (messageId: string, choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  /** False for a person who may review a plan, but not let it be carried out */
+  planMayProceed?: boolean
   /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
   onOpenUiPreview?: (path: string) => void
   /** Open any other page the turn wrote or edited (ART-05 #238), rendered, with the text the turn left it with */
@@ -492,6 +494,7 @@ export interface ResponseCardProps {
   planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
   /** Answer a plan_exit card; Review and Proceed carry the comments on the plan */
   onPlanExitChoice?: (choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  planMayProceed?: boolean
   /** Compact-footer layout. Hides the Copy / time row in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
@@ -708,6 +711,7 @@ export function ResponseCard({
   planDecision,
   planReview,
   onPlanExitChoice,
+  planMayProceed,
   compactMode = false,
   onAddAnnotation,
   onRemoveAnnotation,
@@ -1539,6 +1543,7 @@ export function ResponseCard({
           } else setPlanReviewOpen(open => !open)
         }}
         onChoose={onPlanExitChoice}
+        mayProceed={planMayProceed}
       />
     )
   ) : undefined
@@ -1783,6 +1788,7 @@ export const TurnCard = React.memo(function TurnCard({
   onAcceptPlan,
   onAcceptPlanWithCompact,
   onPlanExitChoice,
+  planMayProceed,
   onOpenUiPreview,
   onOpenHtmlPreview,
   isLastResponse,
@@ -2100,6 +2106,7 @@ export const TurnCard = React.memo(function TurnCard({
             onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
               ? (choice, review) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice, review)
               : undefined}
+            planMayProceed={planMayProceed}
             isLastResponse={planActivity.isLatestPlan ?? (isLastResponse && index === planActivities.length - 1)}
             compactMode={compactMode}
             sendMessageKey={sendMessageKey}

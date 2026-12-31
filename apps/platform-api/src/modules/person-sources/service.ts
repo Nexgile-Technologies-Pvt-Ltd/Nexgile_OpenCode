@@ -29,14 +29,15 @@ import {
 import type { PersonSourceFor, ReportedSource, RunnerPersonSources, RunnerPersonSourceStates } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import { ApiError } from '../../http/errors.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { ClientRefused, type OAuthRules, registerThere, requireKnown, type SystemClient } from '../../knowledge/systems/oauth.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { memberRoleOf, workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import type { CallRules } from './development.ts'
 import { slackRules } from './slack.ts'
 import { begin, finish, handBack, keepKey, openSecret, type SignInEnd } from './sign-ins.ts'
@@ -188,8 +189,8 @@ export class PersonSources {
     const place = await store.placeOf(tx, workspaceId, slug)
     if (!place) return null
     const current = await store.sourceAt(tx, place.kind, place.address)
-    const role = await memberRoleOf(tx, userId)
-    const canChoose = role !== null && roleAllows(role, 'org.update')
+    const member = await standingIn(tx, userId)
+    const canChoose = member !== null && memberAllows(member, 'org.update')
     if (!current) return { slug, mode: 'all', signIn: place.way.shown, canChoose, mine: null, source: null }
     const [mine] = await store.mySources(tx, userId, { id: current.id })
     const listed = canChoose ? await store.listedSource(tx, current.id) : null
@@ -201,8 +202,8 @@ export class PersonSources {
     const { place, current } = await this.deps.db.withOrg(
       who.orgId,
       async (tx) => {
-        const role = await workspaceRoleFor(tx, workspaceId, who.userId)
-        const place = role ? await store.placeOf(tx, workspaceId, slug) : null
+        const isThere = (await placeFor(tx, workspaceId, who.userId)) !== null
+        const place = isThere ? await store.placeOf(tx, workspaceId, slug) : null
         return { place, current: place && (await store.sourceAt(tx, place.kind, place.address)) }
       },
       { userId: who.userId, name: 'person_sources.choose_look' },

@@ -24,11 +24,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
-import { DELETION_GRACE_DAYS, ORG_ROLES, roleAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type RoleRequest } from '@nexgile/platform-client'
+import { DELETION_GRACE_DAYS, ORG_ROLES, memberAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type RoleRequest } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useFlag, useProductFlags } from '../../shell/flags'
+import { ROLES_FLAG } from '../../roles/model'
+import { PersonRightsDialog } from '../../roles/PersonRights'
+import { nameProps } from '../../shell/display'
+import { useFlag, useProductFlags, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
@@ -60,7 +63,7 @@ import { JoinRequests } from './JoinRequests'
 import { RoleRequests } from './RoleRequests'
 import { LastDayDialog } from './LastDayDialog'
 import { MemberRightsDialog } from './MemberRightsDialog'
-import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
+import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, maySeeRightsOf, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
 
 const INVITE_HASH = '#invite'
 /** The page that was open when somebody pressed "Invite" in its Share (QAL-1). */
@@ -95,6 +98,7 @@ type Dialog =
   | { kind: 'pass-on'; member: Member }
   | { kind: 'last-day'; member: Member }
   | { kind: 'rights'; member: Member; offered: ExtraRight[] }
+  | { kind: 'may-do'; member: Member }
   | { kind: 'leave' }
   | { kind: 'revoke'; invitation: InvitationSummary }
   | { kind: 'link'; email: string; acceptUrl: string; emailed: boolean }
@@ -105,14 +109,15 @@ export default function MembersPage() {
   const roleLabel = useRoleLabel()
   const { session } = useSession()
   const userId = session?.user.id ?? ''
-  const inviter = canInvite(org.role)
+  const inviter = canInvite(org)
   const handover = useFlag(HANDOVER_FLAG, org.orgId)
-  const mayPassOn = handover && mayPassOnThings(org.role)
+  const mayPassOn = handover && mayPassOnThings(org)
   const left = useLeftBehind(platform, org.orgId, null, mayPassOn)
   const requests = useHandoverRequests(platform, org.orgId)
   const lastDays = useFlag(PROJECT_GUESTS_FLAG, org.orgId) && !org.personal
-  const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && mayPassOnThings(org.role)
+  const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && mayPassOnThings(org)
   const { studioOn } = useProductFlags(org.orgId)
+  const ownRolesOn = useSetFlag(ROLES_FLAG, org.orgId) && !org.personal
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
@@ -136,7 +141,7 @@ export default function MembersPage() {
     deciding ? platform.call('orgs.joinRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
 
-  const givesRoles = roleAllows(org.role, 'member.role.update') && !org.personal
+  const givesRoles = memberAllows(org, 'member.role.update') && !org.personal
   const [roleRequests, roleRequestList] = usePagedList<RoleRequest>(`role-requests:${org.orgId}:${givesRoles}`, cursor =>
     givesRoles ? platform.call('orgs.roleRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
@@ -249,7 +254,7 @@ export default function MembersPage() {
   function rightsPart(m: Member) {
     const offered = org.personal ? [] : extraRightsFor(m, studioOn)
     const held = offered.filter(right => m[right])
-    const may = offered.length > 0 && mayGiveRights(org.role)
+    const may = offered.length > 0 && mayGiveRights(org)
     if (!may && held.length === 0) return null
     return (
       <>
@@ -299,7 +304,8 @@ export default function MembersPage() {
       key: 'role',
       header: t('web.settings.members.columnRole'),
       cell: (m) => {
-        const controls = memberRowControls(org.role, userId, m)
+        const controls = memberRowControls(org, userId, m)
+        const own = m.accountDeleted ? [] : (m.ownRoles ?? [])
         const role = controls.roleOptions.length === 0 || m.accountDeleted ? <span data-member-role={m.role}>{roleBadge(m.role)}</span> : (
           <div className={`relative inline-flex items-center rounded-full ${ROLE_TONES[m.role]}`}>
             <select
@@ -316,7 +322,25 @@ export default function MembersPage() {
           </div>
         )
         const rights = m.accountDeleted ? null : rightsPart(m)
-        return rights ? <div className="member-rights flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">{role}{rights}</div> : role
+        const what = !m.accountDeleted && ownRolesOn && maySeeRightsOf(org, userId, m) && (
+          <button
+            type="button"
+            className="inline-flex min-h-7 items-center rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
+            onClick={() => setDialog({ kind: 'may-do', member: m })}
+            aria-label={t('web.roles.holders.rightsOf', { name: displayName(m) })}
+            data-member-may-do=""
+          >
+            {t('web.roles.holders.rights')}
+          </button>
+        )
+        return rights || what || own.length > 0 ? (
+          <div className="member-rights flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">
+            {role}
+            {own.map(name => <span key={name} className="inline-flex max-w-full rounded-full border border-border px-2.5 py-0.5 text-label-sm" data-member-own-role=""><span className="min-w-0 truncate" {...nameProps(name, 40)} /></span>)}
+            {rights}
+            {what}
+          </div>
+        ) : role
       },
     },
     { key: 'joined', header: t('web.settings.members.columnJoined'), wideOnly: 'lg', className: 'whitespace-nowrap text-tertiary', cell: m => formatDate(m.joinedAt, locale) ?? '' },
@@ -325,13 +349,13 @@ export default function MembersPage() {
       header: <span className="block text-right">{t('web.settings.members.columnActions')}</span>,
       className: 'text-right',
       cell: (m) => {
-        const controls = memberRowControls(org.role, userId, m)
-        const passOn = handover && mayPassOnThings(org.role, m) && (
+        const controls = memberRowControls(org, userId, m)
+        const passOn = handover && mayPassOnThings(org, m) && (
           <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground" onClick={() => setDialog({ kind: 'pass-on', member: m })} aria-label={t('specs.handover.passOnOf', { name: displayName(m) })} data-pass-on="">
             <Forward className="size-4" aria-hidden="true" /> {t('specs.handover.passOn')}
           </button>
         )
-        const last = lastDays && !m.accountDeleted && mayEndMembership(org.role, m) && (
+        const last = lastDays && !m.accountDeleted && mayEndMembership(org, m) && (
           <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground" onClick={() => setDialog({ kind: 'last-day', member: m })} aria-label={t('web.settings.members.lastDay.of', { name: displayName(m) })} data-member-last-day-open="">
             <CalendarClock className="size-4" aria-hidden="true" /> {t('web.settings.members.lastDay.action')}
           </button>
@@ -535,6 +559,7 @@ export default function MembersPage() {
           }}
         />
       )}
+      {dialog?.kind === 'may-do' && <PersonRightsDialog orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'rights' && (
         <MemberRightsDialog
           orgId={org.orgId}

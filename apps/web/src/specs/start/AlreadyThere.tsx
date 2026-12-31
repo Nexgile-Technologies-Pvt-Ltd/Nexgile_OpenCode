@@ -108,7 +108,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
         ? <div data-spec-code-there=""><CodeReadList repositories={codeRead.state.code.repositories} reads={codeRead.reads} label={t('specs.codeRead.there')} /></div>
         : <p className="chat-note" data-spec-code-there="">{usesAi ? t('specs.start.code.reads', { count: items.length, names }) : t('specs.start.code.connected', { names })}</p>)}
       {userId && mayConnectCode(project)
-        ? <CodePicker orgId={org.orgId} orgSlug={org.slug} userId={userId} value={value ?? null} onChange={onChange} mayConnect={canInstallApp(org.role)} without={without} leftOut={there} takesOnly={value === undefined && isRead && items.length === 0} />
+        ? <CodePicker orgId={org.orgId} orgSlug={org.slug} userId={userId} value={value ?? null} onChange={onChange} mayConnect={canInstallApp(org)} without={without} leftOut={there} takesOnly={value === undefined && isRead && items.length === 0} />
         : isRead && project && value && !there.includes(value.id)
           ? <p className="chat-note" data-spec-code-not-here="">{t('specs.start.code.notHere', { name: value.fullName, project: project.name })}</p>
           : isRead && items.length === 0 && <p className="chat-note">{t('specs.start.code.ask')}</p>}

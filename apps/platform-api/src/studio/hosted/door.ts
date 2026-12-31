@@ -8,7 +8,7 @@
  * - The machine gets the key of the door and who the person is with each request, and never the pass. What a browser sends in these names is thrown away.
  * - It wakes a trial that sleeps. Whoever only listens to it (an event stream) does not: a tab that somebody forgot shall not cost money.
  */
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { readCookie } from '../../modules/identity/cookie.ts'
 import { nextIdleExpiry, type SessionTimes, sessionState, shouldTouch } from '../../modules/identity/session-expiry.ts'
@@ -161,10 +161,10 @@ export class TrialDoor {
       person,
       'studio.project.create',
       { orgId: row.orgId },
-      async ({ tx, role }) => {
+      async ({ tx, standing }) => {
         const trial = await readTrial(tx, row.trialId)
         const key = trial?.machineId && trial.keys ? (await openKeys(deps.keys, tx, trial.machineId, trial.keys)).door : null
-        return trial && { state: trial.state, machine: trial.machineUrl && key ? { url: trial.machineUrl, key } : null, usedAt: trial.lastUsedAt?.getTime() ?? 0, leads: roleAllows(role, 'studio.runtime.manage') }
+        return trial && { state: trial.state, machine: trial.machineUrl && key ? { url: trial.machineUrl, key } : null, usedAt: trial.lastUsedAt?.getTime() ?? 0, leads: memberAllows(standing, 'studio.runtime.manage') }
       },
       { name: 'studio.trials.door' },
     )

@@ -8,7 +8,9 @@
  * 3. a platform principal (`platform:<service>`, RUN-01) outside its service's `channels` in PLT-15's
  *    `PLATFORM_SERVICES` → `NOT_OFFERED_IN_CLOUD`; its permission is the service's entry, not a role;
  * 4. a person on a `callers: 'platform'` channel → `NOT_OFFERED_IN_CLOUD`;
- * 5. a person whose role is below the entry's `minRole` (viewer < editor < owner) → `FORBIDDEN_ROLE`.
+ * 5. a person whose role is below the entry's `minRole` (viewer < editor < owner) → `FORBIDDEN_ROLE`;
+ * 6. a person without a right that the call needs (CTL-3, `callNeeds`; their token names the rights of somebody who does not have
+ *    them all) → `FORBIDDEN_ROLE` too.
  *
  * The checks wrap each handler as it is registered, so a channel without a handler on the runner
  * (`window:openWorkspace`) still answers `CHANNEL_NOT_FOUND`. `authorizeRequest` (for `WsRpcServer`)
@@ -27,6 +29,7 @@
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { CodedError, type ErrorCode } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS, cloudChannel, roleAtLeast, type CloudChannelEntry } from '@nexgile/shared/protocol/cloud-availability'
+import { callNeeds, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { PLATFORM_SERVICES, platformServiceEntry, type PlatformServiceEntry } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
 
@@ -63,8 +66,8 @@ export interface ChannelGuard {
    * real server.
    */
   wrap(server: RpcServer, overrides?: Record<string, ChannelOverride>): GuardedRpcServer
-  /** The checks of steps 1 to 5 for one call; throws a `CodedError`. */
-  check(ctx: RequestContext, channel: string): void
+  /** The checks of steps 1 to 6 for one call; throws a `CodedError`. */
+  check(ctx: RequestContext, channel: string, args?: readonly unknown[]): void
   /** `WsRpcServerOptions.authorizeRequest`: runs before the handler lookup. */
   authorizeRequest(ctx: RequestContext, channel: string): void
   /** `WsRpcServerOptions.canReceivePush`. */
@@ -115,7 +118,7 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
     }
   }
 
-  function check(ctx: RequestContext, channel: string): void {
+  function check(ctx: RequestContext, channel: string, args?: readonly unknown[]): void {
     const principal = ctx.principal
     if (!principal) refuse(ctx, channel, 'AUTH_FAILED', `${channel} needs a signed-in caller`)
     const entry = cloudChannel(channel, table)
@@ -133,6 +136,8 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
     if (!roleAtLeast(principal.role, entry.minRole)) {
       refuse(ctx, channel, 'FORBIDDEN_ROLE', `${channel} needs the ${entry.minRole} role in this workspace`)
     }
+    const [missing] = principal.rights ? missingRights(callNeeds(channel, args, table), principal.rights) : []
+    if (missing !== undefined) refuse(ctx, channel, 'FORBIDDEN_ROLE', `${channel} needs a right that this person does not have (${typeof missing === 'string' ? missing : missing.join(' or ')})`)
   }
 
   const guard: ChannelGuard = {
@@ -148,7 +153,7 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
           const handler = override ? override(fn) : fn
           registered.add(channel)
           server.handle(channel, (ctx, ...args) => {
-            check(ctx, channel)
+            check(ctx, channel, args)
             const waits = options.waitsFor?.(ctx)
             return waits ? waits.then(() => handler(ctx, ...args)) : handler(ctx, ...args)
           })

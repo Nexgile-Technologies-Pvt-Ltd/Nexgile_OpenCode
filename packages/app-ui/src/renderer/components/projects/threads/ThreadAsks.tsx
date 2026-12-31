@@ -16,6 +16,8 @@ import { toast } from 'sonner'
 import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { WaitsForOthers } from '@/components/WaitsForOthers'
+import { useRightsAllow } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
@@ -55,6 +57,7 @@ export function ThreadAsks({ thread, workspaceId, projectSlug, limit, onMore }: 
 function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadAsk; thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  const mayAnswer = useRightsAllow('threads:answerAsk')
   const line = threadAskLine(ask)
   const reason = threadAskReason(ask)
   const answer = async (choice: ThreadAskAnswer) => {
@@ -83,11 +86,15 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
         <div className="px-3 pt-1.5 text-label-sm text-secondary" data-testid="thread-ask-subtask">{t('threads.ask.fromSubtask', { mode: ask.subtask })}</div>
       )}
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5">
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer('approve')} data-testid="thread-ask-approve">{t('threads.ask.approve')}</Button>
-        {askCoveredByAllowForThread(ask) && (
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('allow_thread')} title={t('threads.ask.allowThreadHint')} data-testid="thread-ask-allow-thread">{t('threads.ask.allowThread')}</Button>
-        )}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('deny')} data-testid="thread-ask-deny">{t('threads.ask.deny')}</Button>
+        {mayAnswer ? (
+          <>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer('approve')} data-testid="thread-ask-approve">{t('threads.ask.approve')}</Button>
+            {askCoveredByAllowForThread(ask) && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('allow_thread')} title={t('threads.ask.allowThreadHint')} data-testid="thread-ask-allow-thread">{t('threads.ask.allowThread')}</Button>
+            )}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('deny')} data-testid="thread-ask-deny">{t('threads.ask.deny')}</Button>
+          </>
+        ) : <WaitsForOthers />}
       </div>
     </div>
   )
@@ -103,6 +110,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
   const [answer, setAnswer] = useState('')
   const { sends, typed, spellCheck } = useMessageBox()
   const [busy, setBusy] = useState(false)
+  const mayAnswer = useRightsAllow('threads:sendToThread')
   const question = threadQuestionNow(thread)
   if (!question) return null
   const send = async () => {
@@ -139,7 +147,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
                 size="sm"
                 variant={answer === suggestion ? 'secondary' : 'outline'}
                 aria-pressed={answer === suggestion}
-                disabled={busy || readOnly}
+                disabled={busy || readOnly || !mayAnswer}
                 // An answer can be a sentence: it wraps instead of running out of the narrow list of threads
                 className="h-auto max-w-full justify-start whitespace-normal break-words py-1 text-left"
                 onClick={() => setAnswer(suggestion)}
@@ -151,27 +159,31 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
           </div>
         </div>
       )}
-      <label className="flex flex-col gap-1">
-        <span className="text-label-sm text-secondary">{t('threads.question.yourAnswer')}</span>
-        <Textarea
-          value={answer}
-          disabled={busy || readOnly}
-          onChange={(event) => setAnswer(typed(event))}
-          spellCheck={spellCheck}
-          onKeyDown={(event) => {
-            if (sends(event)) {
-              event.preventDefault()
-              void send()
-            }
-          }}
-          rows={2}
-          className="min-h-11 resize-none bg-background"
-          data-testid="thread-question-answer"
-        />
-      </label>
-      <Button type="submit" size="sm" className="self-end" disabled={!answer.trim() || busy || readOnly} data-testid="thread-question-send">
-        {t('threads.question.send')}
-      </Button>
+      {mayAnswer ? (
+        <>
+          <label className="flex flex-col gap-1">
+            <span className="text-label-sm text-secondary">{t('threads.question.yourAnswer')}</span>
+            <Textarea
+              value={answer}
+              disabled={busy || readOnly}
+              onChange={(event) => setAnswer(typed(event))}
+              spellCheck={spellCheck}
+              onKeyDown={(event) => {
+                if (sends(event)) {
+                  event.preventDefault()
+                  void send()
+                }
+              }}
+              rows={2}
+              className="min-h-11 resize-none bg-background"
+              data-testid="thread-question-answer"
+            />
+          </label>
+          <Button type="submit" size="sm" className="self-end" disabled={!answer.trim() || busy || readOnly} data-testid="thread-question-send">
+            {t('threads.question.send')}
+          </Button>
+        </>
+      ) : <WaitsForOthers />}
     </form>
   )
 }

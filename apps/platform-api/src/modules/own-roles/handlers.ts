@@ -13,7 +13,7 @@
  */
 import { memberAllows, rightsOfMember, type ROUTES } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
-import { mayHere, standingHere, standingIn } from '../../authz/own-roles.ts'
+import { standingIn } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -41,7 +41,7 @@ function actorOf(ctx: RequestContext): RoleActor {
   return {
     userId: p.userId,
     personId: isService ? null : p.userId,
-    standing: standingHere(orgScope(ctx)),
+    standing: orgScope(ctx).standing,
     requestId: ctx.requestId,
     ip: ctx.clientIp,
     userAgent: cut(ctx.headers.get('user-agent'), 512),
@@ -58,7 +58,7 @@ export function ownRoleHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: null,
       handle(ctx) {
         noStore(ctx)
-        return listRoles(orgScope(ctx).tx, rightsOfMember(standingHere(orgScope(ctx))))
+        return listRoles(orgScope(ctx).tx, rightsOfMember(orgScope(ctx).standing))
       },
     },
     'roles.create': {
@@ -123,7 +123,7 @@ export function ownRoleHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
         noStore(ctx)
         const { tx } = orgScope(ctx)
         if (!(await getRole(tx, params.roleId))) throw new ApiError('not_found', 'There is no such role.')
-        return findCandidates(tx, params.roleId, query.q, mayHere(orgScope(ctx), 'api_token.service.manage'))
+        return findCandidates(tx, params.roleId, query.q, memberAllows(orgScope(ctx).standing, 'api_token.service.manage'))
       },
     },
     'orgs.members.rights': {
@@ -133,7 +133,7 @@ export function ownRoleHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       async handle(ctx, { params }) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        const caller = standingHere(scope)
+        const caller = scope.standing
         const isOwn = ctx.principal.kind === 'user' && ctx.principal.userId === params.userId
         if (!isOwn && !memberAllows(caller, 'role.manage') && !memberAllows(caller, 'member.role.update')) throw new AuthzRefusal('role.manage', 'role', 'forbidden')
         const standing = await standingIn(scope.tx, params.userId)

@@ -3464,7 +3464,7 @@ export class ThreadRunner {
       // THR-07: a review that now asks for changes (it did not before) is trouble worth a look.
       changesRequested = found.review === 'changes_requested' && (isNew || th.pr?.review !== 'changes_requested')
       // THR-16: the person's switches on the PR card stay while it is the same PR.
-      const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const } : {}) } : {}
+      const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const, ...(th.pr.mergeWhenReadyBy ? { mergeWhenReadyBy: th.pr.mergeWhenReadyBy } : {}) } : {}) } : {}
       th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title, ...kept }
       th.pushed = true
     })

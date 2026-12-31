@@ -4,7 +4,6 @@ import {
   PEOPLE_COLUMNS_ALWAYS, PEOPLE_LIMITS, peopleFilters, type ORG_PEOPLE_ROUTES, type PeopleColumn, type PeopleNumberColumn, type PeopleQuery, type PersonLine, type PersonNumbers,
 } from '@nexgile/platform-client'
 import { authorize, fileReaderOf, orgScope } from '../../../authz/authorize.ts'
-import { standingHere } from '../../../authz/own-roles.ts'
 import type { Handlers, RateLimitRule } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -73,7 +72,7 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
       ctx.log.warn('The numbers of the people could not be read', { event: 'orgs.people_numbers_failed', err })
     }
     const own = await rolesOfPeople(tx, members)
-    const [caller, me] = [standingHere(ctx.org!), actorOf(ctx).userId]
+    const [caller, me] = [ctx.org!.standing, actorOf(ctx).userId]
     return {
       withoutNumbers: numbers === null,
       items: rows.map(({ id, member, invitation, invitedBy, signedIn, activeOn }): PersonLine => ({
@@ -155,7 +154,7 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
         const doing: Doing = body.does === 'role' ? { does: 'role', role: body.role! } : body.does === 'end' ? { does: 'end', endsAt: body.endsOn ? membershipEnd(body.endsOn, deps.now()) : null } : { does: body.does }
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return changePeople(tx, {
-          deps, store, actor, caller: standingHere(orgScope(ctx)), people: body.people, doing, look: body.look,
+          deps, store, actor, caller: orgScope(ctx).standing, people: body.people, doing, look: body.look,
           mayInvite: (await authorize(ctx, 'member.invite', { orgId: params.orgId })).allow,
           onRefused: (refusal) => deps.auditSink.record({
             orgId: tx.orgId, ...auditedAs(actor), action: 'authz.denied', outcome: 'denied',

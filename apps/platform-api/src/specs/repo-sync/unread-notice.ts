@@ -10,13 +10,14 @@
  */
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import type { RepositoryUnreadReason } from '@nexgile/platform-client'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEventBus } from '../../modules/git/event-bus.ts'
 import { registerRepositoriesRemovedHook } from '../../modules/git/hooks.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { projectPeople } from '../approvals.ts'
-import { ofPeople, readOnlyRow } from '../authz.ts'
+import { ofPeople, readOnlyRow, runsProject } from '../authz.ts'
 import { unreadColumns } from './unread.ts'
 
 export const TELL_UNREAD_JOB = 'specs.repositories.tell_unread'
@@ -77,12 +78,11 @@ export async function tellOfUnread(env: UnreadNoticeEnv, orgId: string, ended: E
         where x."unreadWhy" in ('removed', 'suspended') and date_trunc('milliseconds', x."unreadSince") = ${ended.since}::timestamptz
         group by x.id, x.key order by x.key, x.id`
       if (projects.length === 0) return 0
-      const repairers = new Set((await tx.named('specs.repositories.tell_unread_repairers')<{ userId: string }>`
-        select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`).map((r) => r.userId))
+      const repairers = new Set(await peopleWho(tx, 'git.installation.manage'))
       const theirs = new Map<string, OfProject[]>()
       for (const project of projects) {
         for (const { userId, role } of await projectPeople(tx, project.projectId)) {
-          if ((role !== 'owner' && role !== 'admin') || userId === ended.byUserId) continue
+          if (!runsProject(role) || userId === ended.byUserId) continue
           theirs.set(userId, [...(theirs.get(userId) ?? []), project])
         }
       }

@@ -88,7 +88,7 @@ import { TextWithCode } from './TextWithCode'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
-import { hostShowsSavedFiles } from '@/host'
+import { hostShowsSavedFiles, useRightsAllow } from '@/host'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
@@ -231,6 +231,7 @@ interface ThreadsPanelProps {
 /** The threads panel: header (search, sort and show, expand, close), then its groups. */
 export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, state, chats, onOpenThread, onOpenChat, onNewChat, expanded, onToggleExpand, onClose }: ThreadsPanelProps) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow('sessions:create')
   const [filter, setFilter] = useState<ThreadFilter>('all')
   const [sort, setSort] = useState<ThreadSort>('activity')
   const [searching, setSearching] = useState(false)
@@ -420,7 +421,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
           <div className="pane-empty min-h-full gap-3 px-2 py-4 text-label text-tertiary" data-testid="project-overview-empty">
             {t('threads.overview.empty')}
             {/* A new project's way to its first chat (the Chats group, with New chat, shows once there is one) */}
-            {onNewChat && (
+            {onNewChat && mayStart && (
               <Button size="sm" variant="secondary" onClick={onNewChat} data-testid="threads-panel-new-chat">
                 <Plus className="size-3.5" aria-hidden="true" />
                 {t('projectWorkspace.newChat')}
@@ -450,7 +451,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
               </ul>
             ) : (
               <div className="px-2 py-1 text-label-sm text-tertiary">{t('projectWorkspace.noChats')}</div>
-            ), onNewChat && (
+            ), onNewChat && mayStart && (
               <Button size="sm" variant="ghost" onClick={onNewChat} data-testid="threads-panel-new-chat">
                 <Plus className="size-3.5" aria-hidden="true" />
                 {t('projectWorkspace.newChat')}

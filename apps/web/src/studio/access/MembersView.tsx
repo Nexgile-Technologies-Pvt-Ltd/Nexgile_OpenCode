@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { useTranslation } from 'react-i18next'
 import { GitBranch, Store } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccess, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
+import { memberAllows, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccess, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -230,7 +230,7 @@ export default function MembersView({ project, files, onReload, client = platfor
           </section>
           <div className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm text-secondary sm:px-5" data-access-owners="">
             <p><strong className="font-semibold text-foreground">{t('studio.access.owners.who')}</strong> {t('studio.access.owners.text')}</p>
-            {value && isShut && !value.mayManage && roleAllows(org.role, 'studio.people.manage') && <SecondaryButton onClick={() => setAsks({ what: 'more' })} data-let-in-more="">{t('studio.access.letIn.more')}</SecondaryButton>}
+            {value && isShut && !value.mayManage && memberAllows(org, 'studio.people.manage') && <SecondaryButton onClick={() => setAsks({ what: 'more' })} data-let-in-more="">{t('studio.access.letIn.more')}</SecondaryButton>}
           </div>
         </div>
         <LockCards client={client} params={params} files={files} onReload={onReload} />

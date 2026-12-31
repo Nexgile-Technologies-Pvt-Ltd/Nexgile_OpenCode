@@ -29,7 +29,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -120,7 +120,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        const items = await service.list(scope.tx, roleAllows(scope.role, 'secret.org.manage'))
+        const items = await service.list(scope.tx, memberAllows(scope.standing, 'secret.org.manage'))
         return { items, limit: service.connectionsPerOrg }
       },
     },
@@ -206,7 +206,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        return { hostedModel: await service.getHostedModel(scope.tx, roleAllows(scope.role, 'billing.manage')) }
+        return { hostedModel: await service.getHostedModel(scope.tx, memberAllows(scope.standing, 'billing.manage')) }
       },
     },
     'ai.hostedModel.put': {
@@ -226,7 +226,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        return service.getModelWords(scope.tx, roleAllows(scope.role, 'org.update'))
+        return service.getModelWords(scope.tx, memberAllows(scope.standing, 'org.update'))
       },
     },
     'ai.modelWords.put': {
@@ -246,7 +246,7 @@ export function aiSettingsHandlers(
       async handle(ctx) {
         noStore(ctx)
         const scope = orgScope(ctx)
-        return getDictation(scope.tx, { send: roleAllows(scope.role, 'workspace.create'), change: roleAllows(scope.role, 'org.update') })
+        return getDictation(scope.tx, { send: memberAllows(scope.standing, 'workspace.create'), change: memberAllows(scope.standing, 'org.update') })
       },
     },
     'ai.dictation.put': {

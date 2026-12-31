@@ -24,11 +24,12 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
-import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat } from '@nexgile/platform-client/internal'
+import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { changeFlag } from '../src/flags/store.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
+import { OWN_ROLES_FLAG } from '../src/authz/own-roles.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { CAPACITY_JOB } from '../src/modules/runners/capacity.ts'
@@ -1320,6 +1321,48 @@ describe('events', () => {
     for (let i = 0; i < 121; i++) statuses.push((await rc('POST', 'events', r.session, { events: [thread()] }, { via: limited })).status)
     expect(statuses.slice(0, 120).every((s) => s === 200)).toBe(true)
     expect(statuses[120]).toBe(429)
+  })
+
+  test('a heartbeat names whoever may work in the workspace, with the rights of those who do not have all, as long as the organisation has own roles (CTL-3)', async () => {
+    const api = w.app({ config: { runners: cfg.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
+    const { owner, admin, editor, viewer } = ctx.members.A
+    const flag = async (on: boolean) => {
+      await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+        on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      await api.deps.flags.refresh()
+    }
+    const r = await running()
+    const place = async (who: Person, role: 'editor' | 'viewer') => expect((await api.call(owner, 'PUT', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${who.userId}`, { role })).status).toBeLessThan(300)
+    await place(editor, 'editor')
+    await place(admin, 'viewer')
+    const people = async () => {
+      w.clock.now += 11_000
+      const answer = await rc('POST', 'heartbeat', r.session, heartbeatBody())
+      expect(answer.status).toBe(200)
+      return RunnerHeartbeatResponse.parse(answer.body).people
+    }
+    const byId = (list: ReadonlyArray<{ id: string }>) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1))
+    expect(await people()).toBeUndefined()
+    await flag(true)
+    try {
+      // the viewers of the workspace or the organisation do nothing here: they are not on the list
+      expect(await people()).toEqual(byId([{ id: owner.userId, isOwner: true }, { id: editor.userId }] as never))
+      const made = await api.call(owner, 'POST', `/api/v1/orgs/${A()}/roles`, { name: 'Support', rights: ['cowork.threads.start', 'cowork.sources.use'] })
+      expect(made.status).toBe(201)
+      expect((await api.call(owner, 'POST', `/api/v1/orgs/${A()}/roles/${made.body.id}/holders`, { to: [{ kind: 'person', id: viewer.userId }, { kind: 'person', id: editor.userId }] })).status).toBeLessThan(300)
+      await place(viewer, 'editor')
+      const list = (await people())!
+      expect(list.map((one) => ({ ...one, rights: one.rights && [...one.rights].sort() }))).toEqual(byId([
+        { id: owner.userId, isOwner: true, rights: undefined }, { id: editor.userId, rights: undefined }, { id: viewer.userId, rights: ['cowork.sources.use', 'cowork.threads.start'] },
+      ] as never) as never)
+      // taken away in the workspace: gone with the next answer
+      expect((await api.call(owner, 'DELETE', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${viewer.userId}`)).status).toBeLessThan(300)
+      expect((await people())!.map((one) => one.id)).toEqual([owner.userId, editor.userId].sort())
+    } finally {
+      await flag(false)
+      await w.t.admin`delete from org_roles where org_id = ${A()}`
+    }
+    expect(await people()).toBeUndefined()
   })
 
   test("usage.ai_tokens keeps costUsd and a workspace editor's userId; an organisation member without access is dropped; a negative count is invalid_data", async () => {

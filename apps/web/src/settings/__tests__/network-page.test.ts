@@ -130,12 +130,12 @@ describe('presets to build code', () => {
 
 describe('who sees and changes the list (D11, PLT-04)', () => {
   test('owners and admins change it; editors and viewers cannot open the page', () => {
-    expect(networkControls('owner').canEdit).toBe(true)
-    expect(networkControls('admin').canEdit).toBe(true)
-    expect(networkControls('editor').canEdit).toBe(false)
+    expect(networkControls({ role: 'owner' }).canEdit).toBe(true)
+    expect(networkControls({ role: 'admin' }).canEdit).toBe(true)
+    expect(networkControls({ role: 'editor' }).canEdit).toBe(false)
     const page = orgSettingsRegistry.page('network')!
     expect(page.titleKey).toBe('web.settings.network.title')
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map(role => pageAllowed(page, role))).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map(role => pageAllowed(page, { role }))).toEqual([true, true, false, false])
     expect('network' in PENDING_PAGES).toBe(false)
   })
 })

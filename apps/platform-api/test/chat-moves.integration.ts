@@ -19,6 +19,7 @@ import { CHAT_MOVE_LIMITS, ChatMoveAnswer, ChatMoveAskAnswer, type ChatMove } fr
 import { TRANSFER_PART_BYTES, TRANSFER_SIZE_HEADER } from '@nexgile/platform-client/internal'
 import { CHAT_MOVE_MAX_BYTES } from '@nexgile/shared/chat-moves/types'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { OWN_ROLES_FLAG } from '../src/authz/own-roles.ts'
 import { testConfig } from '../src/config.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
@@ -275,6 +276,38 @@ describe('who may', () => {
     expect(await everything(null, ws, id)).toEqual([401, 401, 401, 401, 401])
     expect(moveOf(await get(P.editor, ws, id))).toMatchObject({ state: 'uploading', arrived: [] })
     expect(runner.calls).toHaveLength(0)
+  })
+
+  test('an own role: whoever may start threads and change files there brings chats in, with one of the two rights nobody does', async () => {
+    const ws = await workspace()
+    const home = 'https://github.com/cli5-shop/shop-demo'
+    await w.t.admin`update workspace_access set role = 'editor' where workspace_id = ${ws} and user_id = ${P.viewer.userId}`
+    const roleId = Bun.randomUUIDv7()
+    const may = async (rights: string[]) => {
+      await w.t.admin`delete from org_roles where org_id = ${A}`
+      await w.t.admin`insert into org_roles (org_id, id, name, rights, known) values (${A}, ${roleId}, 'Brings chats', ${rights}, ${rights})`
+      await w.t.admin`insert into org_role_grants (org_id, id, role_id, user_id) values (${A}, gen_random_uuid(), ${roleId}, ${P.viewer.userId})`
+      const seen = (await app.call(P.viewer, 'POST', `/api/v1/orgs/${A}/chat-moves/targets`, { remotes: [home] })).body.workspaces.some((x: { id: string }) => x.id === ws)
+      const id = Bun.randomUUIDv7()
+      const begun = await begin(P.viewer, ws, id, 1000)
+      if (begun.status === 200) await drop(P.viewer, ws, id)
+      return [seen, begun.status, (await ask(P.viewer, ws)).status]
+    }
+    try {
+      rows.set(OWN_ROLES_FLAG, { enabled: true, percent: 100 })
+      await flags.refresh()
+      expect(await may(['cowork.threads.start', 'cowork.files.change'])).toEqual([true, 200, 200])
+      expect(await may(['cowork.threads.start'])).toEqual([false, 403, 403])
+      expect(await may(['cowork.files.change'])).toEqual([false, 403, 403])
+      expect(await may(['cowork.approve', 'cowork.merge'])).toEqual([false, 403, 403])
+      rows.delete(OWN_ROLES_FLAG)
+      await flags.refresh()
+      expect(await may(['cowork.threads.start', 'cowork.files.change'])).toEqual([false, 403, 403])
+    } finally {
+      rows.delete(OWN_ROLES_FLAG)
+      await flags.refresh()
+      await w.t.admin`delete from org_roles where org_id = ${A}`
+    }
   })
 
   test('a move is there only for the person who began it, and only at its workspace', async () => {

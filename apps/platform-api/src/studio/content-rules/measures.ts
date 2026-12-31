@@ -8,7 +8,8 @@ import { type JudgedRules, judgedRulesOf, type Measure, type OrganizationRules }
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import type { StudioLinkJudge, StudioLinkMeasured } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioRuleMeasure, StudioRuleMeasured, StudioRuleMeasures, StudioRuleMeasuresArea, StudioWhichRules } from '@nexgile/platform-client'
+import type { StudioRuleMeasure, StudioRuleMeasured, StudioRuleMeasures, StudioRuleMeasuresArea, StudioWhichRules } from '@nexgile/platform-client'
+import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { saidOfThemselves } from '../all-runtimes/store.ts'
 import type { ReleaseEnv } from '../releases/env.ts'
@@ -84,7 +85,7 @@ export interface RuleToAsk {
 }
 
 /** The model of the area judges the next texts of this rule, for some seconds. The page asks again until all of them are judged. */
-export async function measureRule(env: RuntimeTryEnv, orgId: string, actor: RulesActor & { role: OrgRole }, { rule, again, ...where }: RuleToAsk, signal: AbortSignal): Promise<StudioRuleMeasured> {
+export async function measureRule(env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, { rule, again, ...where }: RuleToAsk, signal: AbortSignal): Promise<StudioRuleMeasured> {
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { userId: actor.userId, name })
   const { role, rules } = await judgedOf((await inOrg('studio.rule_measures.rules', (tx) => organizationRules(env, tx, where.rules))).rules)
   const one = rules.find((known) => known.rule === rule)

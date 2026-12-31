@@ -23,6 +23,7 @@
 import { createJobQueue, type Db, type JobQueue, type OrgTx, type Tx } from '@nexgile/db'
 import type { WorkspaceState } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
+import { orgOwners } from '../authz/own-roles.ts'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { IdentityConfig } from '../config.ts'
 import { cut, IdentityStore } from '../modules/identity/store.ts'
@@ -168,11 +169,10 @@ async function setOrg(deps: SuspensionDeps, queue: JobQueue, orgId: string, chan
       for (const ws of running) await stopForSuspension(tx, deps, queue, ws, change, at)
       // Every gateway instance closes the organisation's connections (4106 org_suspended) when this commits.
       await tx.named('suspension.org_notify')`select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, ${JSON.stringify({ org_id: orgId, user_id: null, reason: 'org_suspended' })})`
-      const owners = await tx.named('suspension.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${orgId} and role = 'owner' order by user_id`
       await deps.notifier.notify(tx, {
         type: 'org.suspended',
         orgId,
-        recipients: owners.map((o) => o.user_id),
+        recipients: await orgOwners(tx, orgId),
         payload: { suspendedAt: at.toISOString() },
         dedupeKey: `org.suspended:${orgId}:${at.getTime()}`,
       })

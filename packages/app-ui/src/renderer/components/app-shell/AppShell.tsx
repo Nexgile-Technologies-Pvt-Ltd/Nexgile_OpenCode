@@ -1147,7 +1147,7 @@ function AppShellContent({
       // Cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto) through the
       // workspace's enabled modes, without the one the organization may forbid
       const cycled = enabledModes.filter(mode => permittedModes.includes(mode))
-      const modes = permissionModeCycle(cycled.length >= 2 ? cycled : DEFAULT_PERMISSION_MODES)
+      const modes = permissionModeCycle(cycled.length >= 2 ? cycled : DEFAULT_PERMISSION_MODES.filter(mode => permittedModes.includes(mode)))
       const currentIndex = modes.indexOf(currentMode)
       // If current mode not in enabled list, jump to first enabled mode
       const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % modes.length

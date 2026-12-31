@@ -285,6 +285,8 @@ export const threadPrSchema = z.object({
   watch: z.literal(false).optional(),
   /** THR-16: the PR card's switch **Merge when ready**, turned on by the person (absent: off). */
   mergeWhenReady: z.literal(true).optional(),
+  /** CTL-3: who turned it on (their id in a shared workspace): it merges only while they may. */
+  mergeWhenReadyBy: z.string().max(200).optional(),
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
 

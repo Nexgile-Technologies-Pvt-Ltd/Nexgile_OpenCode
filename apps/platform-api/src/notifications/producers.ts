@@ -21,8 +21,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SetupHandoverStepName, WorkspaceFailureReason } from '@nexgile/platform-client'
+import { orgOwners, peopleWho } from '../authz/own-roles.ts'
 import type { RunnerEventSink } from '../modules/runners/event-sinks.ts'
-import { workspaceWriters } from '../modules/runners/access.ts'
+import { workspacePeopleWho } from '../modules/runners/access.ts'
 import type { WorkspaceRow } from '../modules/runners/store.ts'
 import type { NotificationPayload, NotificationType } from './catalogue.ts'
 import type { Notifier, NotifyInput, NotifyResult } from './notify.ts'
@@ -41,7 +42,7 @@ export function notificationRunnerSink(notifier: Notifier): RunnerEventSink {
       type,
       orgId: ctx.orgId,
       // "The agent is waiting for your answer" is for people who can give one: a viewer is shown the thread, no buttons.
-      recipients: WAITS_FOR_AN_ANSWER.has(type) ? await workspaceWriters(ctx.tx, ctx.workspaceId) : { resource: { type: 'workspace', id: ctx.workspaceId, orgId: ctx.orgId } },
+      recipients: WAITS_FOR_AN_ANSWER.has(type) ? await workspacePeopleWho(ctx.tx, ctx.workspaceId, 'cowork.approve') : { resource: { type: 'workspace', id: ctx.workspaceId, orgId: ctx.orgId } },
       payload: { workspaceId: ctx.workspaceId, projectSlug: event.projectSlug ?? null, threadId: event.threadId ?? null, title: event.title ? event.title.slice(0, 200) : null },
       actorId: event.userId ?? null,
       dedupeKey: `runner-event:${event.id}`,
@@ -49,17 +50,11 @@ export function notificationRunnerSink(notifier: Notifier): RunnerEventSink {
   }
 }
 
-/** Owners and admins of the transaction's organisation. */
-async function admins(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('notifications.admins')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`
-  return rows.map((r) => r.user_id)
-}
-
 export async function notifyWorkspaceFailed(notifier: Notifier, tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date): Promise<NotifyResult> {
   return notifier.notify(tx, {
     type: 'workspace.failed',
     orgId: tx.orgId,
-    recipients: [ws.ownerUserId, ...(await admins(tx))],
+    recipients: [ws.ownerUserId, ...(await peopleWho(tx, 'workspace.manage'))],
     payload: { workspaceId: ws.id, workspaceName: ws.name.slice(0, 200), reason },
     dedupeKey: `workspace.failed:${ws.id}:${at.toISOString()}`,
   })
@@ -166,7 +161,7 @@ export async function notifyMemberJoined(notifier: Notifier, tx: OrgTx, m: { use
   return notifier.notify(tx, {
     type: 'member.joined',
     orgId: tx.orgId,
-    recipients: await admins(tx),
+    recipients: await peopleWho(tx, 'member.invite'),
     payload: { memberId: m.userId, memberName: me?.display_name ? me.display_name.slice(0, 200) : null, role: m.role },
     actorId: m.userId,
     dedupeKey: `member.joined:${m.invitationId}`,
@@ -178,7 +173,7 @@ export async function notifyJoinRequested(notifier: Notifier, tx: OrgTx, r: { re
   return notifier.notify(tx, {
     type: 'join_request.made',
     orgId: tx.orgId,
-    recipients: await admins(tx),
+    recipients: await peopleWho(tx, 'member.invite'),
     payload: { requestId: r.requestId, personName: r.name, domain: r.domain.slice(0, 200) },
     actorId: r.userId,
     dedupeKey: `join_request.made:${r.requestId}`,
@@ -203,7 +198,7 @@ export async function notifyRoleRequested(notifier: Notifier, tx: OrgTx, r: { re
   return notifier.notify(tx, {
     type: 'role_request.made',
     orgId: tx.orgId,
-    recipients: await admins(tx),
+    recipients: await peopleWho(tx, 'member.role.update'),
     payload: { requestId: r.requestId, personName: me?.display_name?.trim().slice(0, 200) || null },
     actorId: r.userId,
     dedupeKey: `role_request.made:${r.requestId}`,
@@ -227,11 +222,10 @@ export async function notifyRoleGiven(notifier: Notifier, tx: OrgTx, r: { reques
  * owner who deleted it too (no `actorId`, which `notify()` would leave out).
  */
 export async function notifyOrgDeletionScheduled(notifier: Notifier, tx: OrgTx, d: { requestId: string; hardDeleteAfter: Date }): Promise<NotifyResult> {
-  const owners = await tx.named('notifications.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' order by user_id`
   return notifier.notify(tx, {
     type: 'org.deletion_scheduled',
     orgId: tx.orgId,
-    recipients: owners.map((o) => o.user_id),
+    recipients: await orgOwners(tx, tx.orgId),
     payload: { orgId: tx.orgId, hardDeleteAfter: d.hardDeleteAfter.toISOString() },
     dedupeKey: `org.deletion_scheduled:${d.requestId}`,
   })

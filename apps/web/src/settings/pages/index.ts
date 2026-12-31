@@ -12,20 +12,22 @@ import { withCoworkStrings, withSpecsStrings, withStudioStrings } from '../../ap
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 
 // What is left to set up, in any order, and handing a step to a colleague (docs/cloud/setup.md)
-registerOrgSettingsPage({ id: 'setup', group: 'organisation', titleKey: 'web.setup.title', order: 5, action: 'org.update', minRole: 'admin', load: () => import('./SetupPage') })
+registerOrgSettingsPage({ id: 'setup', group: 'organisation', titleKey: 'web.setup.title', order: 5, action: 'org.update', load: () => import('./SetupPage') })
 registerOrgSettingsPage({ id: 'general', group: 'organisation', titleKey: 'web.settings.general.title', load: () => import('./GeneralPage') })
 // OPS-07: Export data and the recent exports, owners and admins (`org.export`); a deleted organisation's address shows
 // the restore page instead (`OrgRoute`)
-registerOrgSettingsPage({ id: 'data', group: 'organisation', titleKey: 'web.privacy.org.title', order: 15, action: 'org.export', minRole: 'admin', load: () => import('../../privacy/OrgDataPage') })
+registerOrgSettingsPage({ id: 'data', group: 'organisation', titleKey: 'web.privacy.org.title', order: 15, action: 'org.export', load: () => import('../../privacy/OrgDataPage') })
 // Not in a personal space (ADR 0014): it has one member and nobody is invited to it
 registerOrgSettingsPage({ id: 'members', group: 'people', titleKey: 'web.settings.members.title', teamOnly: true, load: () => import('./MembersPage') })
 // SGN-2.2: people from outside with rights on single documents, and the rules for them. A personal space has none
-registerOrgSettingsPage({ id: 'guests', group: 'people', titleKey: 'web.settings.guests.title', order: 25, action: 'guest.manage', minRole: 'admin', teamOnly: true, load: () => import('./GuestsPage') })
+registerOrgSettingsPage({ id: 'guests', group: 'people', titleKey: 'web.settings.guests.title', order: 25, action: 'guest.manage', teamOnly: true, load: () => import('./GuestsPage') })
+// CTL-3: the built-in roles, and those that the organisation puts together itself. Whoever manages roles; a personal space has one member
+registerOrgSettingsPage({ id: 'roles', group: 'people', titleKey: 'web.roles.title', order: 27, action: 'role.manage', teamOnly: true, flag: 'cloud.own_roles', load: () => import('../../roles/RolesPage') })
 registerOrgSettingsPage({ id: 'workspaces', group: 'agents', titleKey: 'web.settings.workspaces.title', load: () => import('./WorkspacesPage') })
 // MCH-3: what a repository needs, built ahead. Every member sees it (`environment.read`); owners and admins change it (`environment.manage`)
 registerOrgSettingsPage({ id: 'environments', group: 'agents', titleKey: 'web.settings.environments.title', flag: 'cloud.environments', load: () => import('./EnvironmentsPage') })
 // MCH-9: the organisation's own machines, on which workspaces can run. Owners and admins; a personal space can have some too
-registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settings.machines.title', action: 'machine.read', minRole: 'admin', flag: 'cloud.own_machines', load: withSpecsStrings(i18n, () => import('./MachinesPage')) })
+registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settings.machines.title', action: 'machine.read', flag: 'cloud.own_machines', load: withSpecsStrings(i18n, () => import('./MachinesPage')) })
 // WIS-4: the databases and warehouses that a chat can ask. Whoever may ask sees those that are open for them; owners and admins connect them (`data.manage`)
 registerOrgSettingsPage({ id: 'databases', group: 'agents', titleKey: 'web.settings.databases.title', order: 38, action: 'data.ask', flag: 'cloud.data_agent', load: withCoworkStrings(i18n, () => import('../../cloud/data/DataPage')) })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
@@ -34,29 +36,29 @@ registerOrgSettingsPage({ id: 'git', group: 'agents', titleKey: 'web.settings.gi
 // PRQ-2: the settings, numbers and rules of the automatic review, opened from the Git page. Every member reads the numbers of the repositories that they may open
 registerOrgSettingsPage({ id: 'automatic-review', group: 'agents', under: 'git', titleKey: 'web.settings.review.title', order: 41, flag: 'cloud.auto_review', load: () => import('./automatic-review/ReviewPage') })
 // Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
-registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
+registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', load: () => import('./SecretsPage') })
 // WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and
 // admins change it (`secret.org.manage`, `org.update`).
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
-registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
+registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', load: () => import('./NetworkAccessPage') })
 // SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share
-registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', minRole: 'admin', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
+registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
 // WEB-18. API tokens: owners and admins.
-registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
+registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
 registerOrgSettingsPage({ id: 'usage', group: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
-registerOrgSettingsPage({ id: 'billing', group: 'usage', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', minRole: 'owner', load: () => import('./BillingPage') })
-registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', minRole: 'admin', load: () => import('./AuditPage') })
+registerOrgSettingsPage({ id: 'billing', group: 'usage', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', load: () => import('./BillingPage') })
+registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', load: () => import('./AuditPage') })
 // PLT-18: single sign-on (domains, identity providers, enforcement), owners only (`org.sso.manage`).
-registerOrgSettingsPage({ id: 'sso', group: 'people', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', minRole: 'owner', load: () => import('./SsoPage') })
+registerOrgSettingsPage({ id: 'sso', group: 'people', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', load: () => import('./SsoPage') })
 registerOrgSettingsPage({ id: 'activity', group: 'usage', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 // SAG-02: the organisation's own knowledge files; every member reads them, owners and admins change them
 registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, load: withSpecsStrings(i18n, () => import('../../specs/knowledge/OrgKnowledgePage')) })
 // SRC-2: the document systems that knowledge is read through
-registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', minRole: 'admin', load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
+registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
 // SRC-7: the copies that nobody can read, with the reason
-registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', minRole: 'admin', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
+registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
 registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
 // RDY-1: what is new in Studio and opened for the organisation. Every member sees what is on; owners and admins turn it on and off

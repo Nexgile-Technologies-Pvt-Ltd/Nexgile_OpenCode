@@ -20,7 +20,7 @@ import { IN_TX, onThreadChange, startThread, type DoorCaller } from '../../cowor
 import { hasEnded, linkOf, type ThreadRow } from '../../cowork/threads/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import type { OpenRepositories } from './access.ts'
 import { titleOfKind } from './csv.ts'
 import { openFindings, personOf, type PersonRef } from './rows.ts'
@@ -356,7 +356,7 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
     from security_repairs s left join cowork_threads t on t.org_id = s.org_id and t.id = s.thread_id where s.org_id = ${tx.orgId} and ${one}`
   if (!row) return null
   const { threadId, workspaceId } = row
-  const mayOpen = threadId !== null && viewer.userId !== null && (await workspaceRoleFor(tx, workspaceId!, viewer.userId)) !== null
+  const mayOpen = threadId !== null && viewer.userId !== null && (await placeFor(tx, workspaceId!, viewer.userId)) !== null
   return {
     id: row.id,
     thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ state: row.threadState!, orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },

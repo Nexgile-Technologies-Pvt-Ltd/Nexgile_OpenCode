@@ -262,15 +262,22 @@ export async function deleteRoleRow(tx: OrgTx, id: string): Promise<void> {
   await tx.named('own_roles.delete')`delete from org_roles where org_id = ${tx.orgId} and id = ${id}`
 }
 
-/** The own roles that count for each of these members, by name, for a list of people. */
-export async function rolesOfPeople(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, string[]>> {
-  const of = new Map<string, string[]>()
+/** The own roles that count for each of these members, by name, and what they add up to, for a list of people. */
+export async function rolesOfPeople(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, RolesOfPerson>> {
+  const of = new Map<string, RolesOfPerson>()
   if (userIds.length === 0) return of
-  const rows = await tx.named('own_roles.of_people')<{ userId: string; name: string }>`
-    select p.id::text as "userId", r.name::text as name from unnest(${texts(tx, userIds)}::uuid[]) as p (id) cross join lateral own_roles_of(${tx.orgId}, p.id) as h (id)
+  const rows = await tx.named('own_roles.of_people')<{ userId: string; name: string; rights: string[] }>`
+    select p.id::text as "userId", r.name::text as name, r.rights from unnest(${texts(tx, userIds)}::uuid[]) as p (id) cross join lateral own_roles_of(${tx.orgId}, p.id) as h (id)
       join org_roles r on r.org_id = ${tx.orgId} and r.id = h.id order by lower(r.name::text), r.id`
-  for (const { userId, name } of rows) of.set(userId, [...(of.get(userId) ?? []), name])
+  for (const { userId, name, rights } of rows) {
+    const before = of.get(userId)
+    of.set(userId, { names: [...(before?.names ?? []), name], rights: [...new Set([...(before?.rights ?? []), ...rights])] })
+  }
   return of
+}
+export interface RolesOfPerson {
+  names: string[]
+  rights: string[]
 }
 
 interface MineRow {

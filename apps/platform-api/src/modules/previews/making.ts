@@ -1,6 +1,6 @@
 /** A new preview address (SHW-2): asked for by a person, or by the workspace's runner for a thread whose pull request is open. */
 import type { OrgTx } from '@nexgile/db'
-import { audiencesWithin, PREVIEW_MAX_DAYS, PREVIEWS_PER_WORKSPACE, type PreviewAudience, type ROUTES, withoutBidiControls } from '@nexgile/platform-client'
+import { audiencesWithin, placeIn, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, withoutBidiControls } from '@nexgile/platform-client'
 import type { RunnerPreviewResponse } from '@nexgile/platform-client/internal'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -93,7 +93,7 @@ export function runnerPreviewHandlers(deps: AppDeps): { 'runner.previews.create'
           const workspace = await getWorkspace(tx, workspaceId)
           const rules = await readRules(tx)
           // For the workspace's owner, whose workstream says so, and with their right
-          const audiences = audiencesWithin(reachOf(rules.rules, 'owner'))
+          const audiences = audiencesWithin(reachOf(rules.rules, placeIn('owner', { role: 'editor' })))
           if (!workspace || workspace.state === 'deleted' || audiences.length === 0) return null
           return makePreview(deps, tx, {
             workspaceId, app, there, audience: audiences.includes('org') ? 'org' : 'workspace', people: [], passwordHash: null, namesVisitors: false, inPullRequest: true, isTold: true, days: mostDays(rules, config), at,

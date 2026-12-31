@@ -17,7 +17,7 @@
  * New workspace needs `workspace.create` (organisation owner, admin, editor); installing the GitHub App needs
  * `git.installation.manage` (owner, admin).
  */
-import { roleAllows, type OrgRole, type Workspace, type WorkspaceAccessLevel } from '@nexgile/platform-client'
+import { memberAllows, type CoworkRight, type MemberStanding, type Workspace, type WorkspaceAccessLevel } from '@nexgile/platform-client'
 import { isInLine } from './state-labels'
 
 export type WorkspaceAction = 'open' | 'start' | 'stop' | 'settings' | 'delete'
@@ -32,15 +32,19 @@ const BY_ACCESS: Readonly<Record<WorkspaceAccessLevel, readonly WorkspaceAction[
 const IN_ORDER: readonly WorkspaceAction[] = ['open', 'start', 'stop', 'settings', 'delete']
 
 /** Whether the person may stop, set and delete the workspace: its owner, and the organisation's owners and admins, added to it or not. */
-export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRole | undefined): boolean {
+export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, who: MemberStanding | undefined): boolean {
   if (!(ws.myAccess in BY_ACCESS)) return false
-  return ws.myAccess === 'owner' || ws.myAccess === 'manage' || (orgRole !== undefined && roleAllows(orgRole, 'workspace.manage'))
+  return ws.myAccess === 'owner' || ws.myAccess === 'manage' || (who !== undefined && memberAllows(who, 'workspace.manage'))
 }
 
+/** CTL-3: whether the person works in the workspace and their roles in the organisation let them do this there. `myRights` is left out when they let them do all of it. */
+export const mayInWorkspace = (ws: Pick<Workspace, 'myAccess' | 'myRights'> | null | undefined, right: CoworkRight): boolean =>
+  !!ws && (ws.myAccess === 'owner' || ws.myAccess === 'editor') && (ws.myRights === undefined || ws.myRights.includes(right))
+
 /** The actions the home shows for a workspace, in the order it shows them. */
-export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork' | 'line' | 'runsOn'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork' | 'line' | 'runsOn'> & { owner?: { left: boolean } }, who?: MemberStanding): WorkspaceAction[] {
   const own = BY_ACCESS[ws.myAccess] ?? []
-  const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, orgRole) && BY_ACCESS.manage.includes(action)))
+  const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, who) && BY_ACCESS.manage.includes(action)))
   const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
   return allowed.filter((action) => {
     if (gone) return false
@@ -60,14 +64,14 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
   })
 }
 
-/** Whether the person's organisation role may create a workspace (`workspace.create`). */
-export function canCreateWorkspace(role: OrgRole): boolean {
-  return role === 'owner' || role === 'admin' || role === 'editor'
+/** Whether the person may create a workspace (`workspace.create`). */
+export function canCreateWorkspace(who: MemberStanding): boolean {
+  return memberAllows(who, 'workspace.create')
 }
 
-/** Whether the person's organisation role may install the GitHub App (`git.installation.manage`). */
-export function canInstallApp(role: OrgRole): boolean {
-  return role === 'owner' || role === 'admin'
+/** Whether the person may install the GitHub App (`git.installation.manage`). */
+export function canInstallApp(who: MemberStanding): boolean {
+  return memberAllows(who, 'git.installation.manage')
 }
 
 export interface WorkspaceGroups {

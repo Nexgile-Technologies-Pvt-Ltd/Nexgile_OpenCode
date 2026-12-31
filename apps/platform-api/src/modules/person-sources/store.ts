@@ -8,6 +8,7 @@ import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { PersonSourceSignIn } from '@nexgile/platform-client'
 import type { SourceWay } from '@nexgile/platform-client/internal'
 import { like } from '../../specs/demands/store.ts'
+import { mayThereRow } from '../runners/access.ts'
 import type { KeptWay } from './ways.ts'
 
 export type SourceKind = 'mcp' | 'api'
@@ -187,7 +188,7 @@ export async function mySources(tx: OrgTx, userId: string, { q, id }: { q?: stri
       and (p.id is not null or exists (
         select 1 from person_source_places l join workspaces w on w.org_id = l.org_id and w.id = l.workspace_id and w.kind = 'interactive' and w.state not in ('deleting', 'deleted')
           join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
-        where l.org_id = s.org_id and l.kind = s.kind and l.address = s.address and a.role <> 'viewer' and m.role <> 'viewer'))
+        where l.org_id = s.org_id and l.kind = s.kind and l.address = s.address and ${mayThereRow(tx, 'cowork.sources.use')}))
     order by lower(s.name), s.id`
   return rows.map(({ account, signedInAt, expiresAt, renews, endedAt, usedAt, ...row }) => ({ ...row, signIn: signedInAt ? { account, signedInAt, expiresAt, renews, endedAt, usedAt } : null }))
 }

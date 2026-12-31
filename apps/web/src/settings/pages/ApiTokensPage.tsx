@@ -49,7 +49,7 @@ export default function ApiTokensPage() {
   const id = useId()
   const [tab, setTab] = useState<TokenListKind>('service')
   const [creating, setCreating] = useState(false)
-  const [tokenRole, setTokenRole] = useState<ServiceTokenRole>(() => defaultTokenRole(org.role))
+  const [tokenRole, setTokenRole] = useState<ServiceTokenRole>(() => defaultTokenRole(org))
   const [revealed, setRevealed] = useState<CreatedToken | null>(null)
   const [revoking, setRevoking] = useState<ApiToken | null>(null)
   const createButton = useRef<HTMLButtonElement>(null)
@@ -61,7 +61,7 @@ export default function ApiTokensPage() {
   const now = new Date(serverNow())
 
   const day = (iso: string | null) => (iso ? formatDate(iso, locale) ?? '' : t('web.apiTokens.list.never'))
-  const roles = tokenRolesFor(org.role)
+  const roles = tokenRolesFor(org)
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null
@@ -147,7 +147,7 @@ export default function ApiTokensPage() {
   // The role is this page's state and the rest of the form the dialog's, which is new each time: without this the
   // second token of a visit would silently start with the role of the first (#1137)
   const openCreate = () => {
-    setTokenRole(defaultTokenRole(org.role))
+    setTokenRole(defaultTokenRole(org))
     setCreating(true)
   }
 
@@ -223,7 +223,7 @@ export default function ApiTokensPage() {
       {creating && (
         <CreateTokenDialog
           orgId={org.orgId}
-          role={tokenRole}
+          who={{ role: tokenRole }}
           scopes={SERVICE_TOKEN_SCOPES}
           scopeNotAllowed={t('web.settings.apiTokens.scopeAboveRole')}
           title={t('web.settings.apiTokens.createTitle')}

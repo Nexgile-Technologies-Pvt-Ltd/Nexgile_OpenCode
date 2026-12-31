@@ -113,6 +113,7 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { personToolRefusal } from './person-rights.ts';
 
 // ============================================================
 // TYPES
@@ -1171,6 +1172,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // when somebody else asks the agent for it (#1116)
   const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
   if (ownersOnly) return { type: 'block', reason: ownersOnly };
+  // CTL-3: what whoever the turn works for may not do themselves, in every mode
+  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
+  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__') } : { command: input.command });
+  if (notTheirs) {
+    onDebug?.(`Person's rights: blocking ${toolName}`);
+    return { type: 'block', reason: notTheirs };
+  }
 
   // ============================================================
   // 0. PERMISSION RULES: deny (issue #13)

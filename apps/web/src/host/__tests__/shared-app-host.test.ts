@@ -8,7 +8,7 @@ import { hostRoleAllows, installAppHost, resetAppHostForTests, useRoleAllows, us
 import { answerOf } from '@/host/test/hook-answer'
 import type { HostCapabilities, HostWorkspaceMenu } from '@/host/types'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
-import { channelMinRole, roleChanged, sharedAppHost, workspaceAccessOf } from '../shared-app-host'
+import { channelMinRole, roleChanged, sharedAppHost, standingKey, workspaceAccessOf } from '../shared-app-host'
 import { WEB_HOTKEY_DEFAULTS } from '../hotkey-defaults'
 import { webCrashReporter, webLogger } from '../shell-host'
 
@@ -88,7 +88,7 @@ describe('workspaceAccessOf', () => {
 describe('roleChanged (step 5: the role read again after a reconnect)', () => {
   test('before the shared app ran, or with no answer yet, nothing has changed', () => {
     expect(roleChanged(null, 'viewer', true)).toBe(false)
-    expect(roleChanged('viewer', undefined, false)).toBe(false)
+    expect(roleChanged('viewer', '', false)).toBe(false)
   })
 
   test('the same role is no change; another role, or one the page cannot show (manage, none), is', () => {
@@ -96,6 +96,15 @@ describe('roleChanged (step 5: the role read again after a reconnect)', () => {
     expect(roleChanged('owner', 'owner', true)).toBe(false)
     expect(roleChanged('viewer', 'editor', true)).toBe(true)
     expect(roleChanged('editor', 'viewer', true)).toBe(true)
-    expect(roleChanged('owner', undefined, true)).toBe(true)
+    expect(roleChanged('owner', '', true)).toBe(true)
+  })
+
+  test('the rights of own roles count too: one more or one less loads the page again, another order does not come from the platform', () => {
+    const with_ = (myRights?: Workspace['myRights']) => standingKey({ myAccess: 'editor', ...(myRights && { myRights }) })
+    expect([standingKey(null), standingKey({ myAccess: 'manage' }), standingKey({ myAccess: 'viewer' }), with_()]).toEqual(['', '', 'viewer', 'editor'])
+    expect(roleChanged(with_(['cowork.comment']), with_(['cowork.comment']), true)).toBe(false)
+    expect(roleChanged(with_(['cowork.comment', 'cowork.approve']), with_(['cowork.comment']), true)).toBe(true)
+    // the last right went, or every right came: neither is the same as a role alone
+    expect(roleChanged(with_([]), with_(), true)).toBe(true)
   })
 })

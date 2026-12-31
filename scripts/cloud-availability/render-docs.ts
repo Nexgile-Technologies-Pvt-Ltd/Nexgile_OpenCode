@@ -38,7 +38,9 @@ function host(h: CloudHost): string {
 function who(e: CloudChannelEntry): string {
   if (e.kind === 'push') return 'sent to clients'
   if (e.callers === 'platform') return 'platform services only'
-  return e.minRole ? `${e.minRole} and up` : 'any signed-in member'
+  if (!e.minRole) return 'any signed-in member'
+  const rights = (e.rights ?? []).map((need) => (typeof need === 'string' ? `\`${need}\`` : need.map((one) => `\`${one}\``).join(' or ')))
+  return rights.length > 0 ? `${e.minRole} and up, with ${rights.join(' and ')}` : `${e.minRole} and up`
 }
 
 /** The page, from the table and the channels of each namespace. */
@@ -63,6 +65,8 @@ export function renderCloudFeatures(
     '- **Not offered**: the cloud has no such feature, for the reason given (usually the desktop app\'s own windows, the computer it runs on, or something the cloud does for you).',
     '',
     'Roles are the workspace roles: a **viewer** reads and watches; an **editor** works on the workspace\'s content (chats, threads, files, artifacts, pages, specs, git); an **owner** changes what applies to every member (AI connections, settings, sources and MCP servers, permissions, hooks, automations). A higher role may do everything a lower one may.',
+    '',
+    'Behind "with" stand the rights that the roles of a person in the organisation have to give for it (`cowork.merge`, ...). The roles Editor, Admin and Owner of an organisation have all of them; a role that an organisation put together itself may not ([Roles and rights](cloud/roles.md#in-a-workspace)). Some calls need more, depending on what they ask for: `callNeeds` in `packages/protocol/src/cloud-rights.ts` says which.',
     '',
     'A **planned** channel is not answered yet; the issue named next to it delivers it.',
     '',

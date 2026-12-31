@@ -168,7 +168,7 @@ import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
-import { isWorkspaceOwner } from '../handlers/message-author'
+import { mayChangeWorkspace } from '../handlers/message-author'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
@@ -1079,7 +1079,7 @@ export class ProjectCoordinator {
       turn.sessionId = sessionId
       if (turn.restarted || turn.stopped) throw new Error('restarted')
       const authors = persons.map(event => event.entry.author?.id)
-      const fromOwner = authors.length > 0 && authors.every(id => !!id && isWorkspaceOwner(id))
+      const fromOwner = authors.length > 0 && authors.every(id => !!id && mayChangeWorkspace(id))
       const actsFor = this.personsBehind(project, events)
       this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner, actsFor })
       // What it costs counts for the first of those whom it answers (CTL-1)

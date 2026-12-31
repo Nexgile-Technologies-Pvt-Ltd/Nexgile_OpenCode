@@ -7,6 +7,7 @@ import type { REVIEW_ROUTES, ReviewKind, ReviewMissed, ReviewSettings } from '@n
 import { REVIEW_MISSED_SHOWN } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
+import { memberAllows } from '../authz/policy.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -127,12 +128,12 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { role } = ctx.org!
+        const { standing } = ctx.org!
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        const { ids, problem } = await numberedRepositories(deps, ctx, params.orgId, role)
+        const { ids, problem } = await numberedRepositories(deps, ctx, params.orgId, standing)
         const now = deps.now()
         const month = query.month ?? monthOf(new Date(now))
-        const isAdmin = personOf(ctx) !== null && (role === 'owner' || role === 'admin')
+        const isAdmin = personOf(ctx) !== null && memberAllows(standing, 'git.installation.manage')
         return deps.db.withOrg(
           params.orgId,
           async (tx) => {
@@ -172,8 +173,8 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
       rateLimit: FILES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, query }) {
-        const { role } = ctx.org!
-        const { ids } = await numberedRepositories(deps, ctx, params.orgId, role)
+        const { standing } = ctx.org!
+        const { ids } = await numberedRepositories(deps, ctx, params.orgId, standing)
         const p = ctx.principal
         const rows = await deps.db.withOrg(
           params.orgId,

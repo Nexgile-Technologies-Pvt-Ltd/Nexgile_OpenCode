@@ -10,6 +10,7 @@ import type { Db } from '@nexgile/db'
 import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
 import { STUDIO_GAPS_GROUPS, type StudioGapsGroup } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { FlagService, standingOf, type FlagEnvironment, type FlagRules } from '../../flags/flags.ts'
 import { flagDefinition } from '../../flags/registry.ts'
 import { changeFlag, dbFlagSource, FlagChangeError } from '../../flags/store.ts'
@@ -106,8 +107,8 @@ export async function tellThoseWhoAsked({ db, notifier, env }: Pick<OpenDeps, 'd
         with was as (select asked_by, asked_at from org_studio_parts where org_id = ${orgId} and part = ${part} and asked_at is not null for update)
         update org_studio_parts p set asked_at = null, asked_by = null, asked_for = null from was where p.org_id = ${orgId} and p.part = ${part} returning was.asked_by as by, was.asked_at as at`
       if (!ask) return 0
-      const people = await tx.named('studio.parts.who_decides')<{ id: string }>`select user_id::text as id from memberships where org_id = ${orgId} and role in ('owner', 'admin') and (ends_at is null or ends_at > now()) order by user_id`
-      const recipients = people.some(({ id }) => id === ask.by) ? [ask.by!] : people.map(({ id }) => id)
+      const people = await peopleWho(tx, 'org.update')
+      const recipients = ask.by !== null && people.includes(ask.by) ? [ask.by] : people
       if (recipients.length === 0) return 0
       await notifier.notify(tx, { type: 'studio.part.opened', orgId, recipients, actorId: null, payload: { part, name: STUDIO_GROUPS[part].title }, dedupeKey: `studio:part:opened:${orgId}:${part}:${ask.at.getTime()}` })
       return 1

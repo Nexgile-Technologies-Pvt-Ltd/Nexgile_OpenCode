@@ -8,7 +8,8 @@
 import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
 import type { Db, OrgTx } from '@nexgile/db'
-import { type OrgRole, STUDIO_RULE_TRY_LIMITS as L, type STUDIO_RULE_TRY_REFUSALS, type StudioRuleTried, type StudioRuleTry } from '@nexgile/platform-client'
+import { STUDIO_RULE_TRY_LIMITS as L, type STUDIO_RULE_TRY_REFUSALS, type StudioRuleTried, type StudioRuleTry } from '@nexgile/platform-client'
+import { type Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import type { ReleaseEnv } from '../releases/env.ts'
@@ -44,18 +45,18 @@ export interface AskedOfRuntime extends Omit<StudioRuleTry, 'projectId'> {
   area: string
 }
 
-export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: RulesActor & { role: OrgRole }, asked: AskedOfRuntime, signal: AbortSignal): Promise<StudioRuleTried> {
+export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: AskedOfRuntime, signal: AbortSignal): Promise<StudioRuleTried> {
   const { place, text, read, before, unsaved, ...where } = asked
   return askRuntime(env, orgId, actor, where, signal, (head) => rulesOfHead(head, unsaved), { text, place, ...(read !== undefined && { read }), ...(before !== undefined && { before }) })
 }
 
 /** The model of the area judges the next texts of one rule of the organisation (GRD-4). What a package asks for has no say in it. */
-export const measureInRuntime = (env: RuntimeTryEnv, orgId: string, actor: RulesActor & { role: OrgRole }, asked: WhereToAsk, measure: TextToTry['measure'], signal: AbortSignal): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> =>
+export const measureInRuntime = (env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, measure: TextToTry['measure'], signal: AbortSignal): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> =>
   askRuntime(env, orgId, actor, asked, signal, async () => null, { text: '', place: 'input', measure })
 
 type WhereToAsk = Pick<AskedOfRuntime, 'projectId' | 'runtimeId' | 'area' | 'rules'>
 async function askRuntime(
-  env: RuntimeTryEnv, orgId: string, actor: RulesActor & { role: OrgRole }, asked: WhereToAsk, signal: AbortSignal, ofHead: (head: HeadOfProject) => Promise<TextToTry['ofPackage']>, what: Omit<TextToTry, 'organization' | 'ofPackage'>,
+  env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, signal: AbortSignal, ofHead: (head: HeadOfProject) => Promise<TextToTry['ofPackage']>, what: Omit<TextToTry, 'organization' | 'ofPackage'>,
 ): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> {
   const { projectId, runtimeId, area } = asked
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { userId: actor.userId, name })

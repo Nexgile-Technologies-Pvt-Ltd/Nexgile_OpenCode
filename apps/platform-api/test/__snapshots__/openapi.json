@@ -41837,6 +41837,19 @@
                               "maxLength": 200
                             }
                           },
+                          "worksIn": {
+                            "maxItems": 4,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "cowork",
+                                "specs",
+                                "all_specs",
+                                "data"
+                              ]
+                            }
+                          },
                           "accountDeleted": {
                             "type": "boolean",
                             "const": true
@@ -42070,6 +42083,19 @@
                       "items": {
                         "type": "string",
                         "maxLength": 200
+                      }
+                    },
+                    "worksIn": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "cowork",
+                          "specs",
+                          "all_specs",
+                          "data"
+                        ]
                       }
                     },
                     "accountDeleted": {
@@ -42440,6 +42466,19 @@
                                     "items": {
                                       "type": "string",
                                       "maxLength": 200
+                                    }
+                                  },
+                                  "worksIn": {
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "cowork",
+                                        "specs",
+                                        "all_specs",
+                                        "data"
+                                      ]
                                     }
                                   },
                                   "accountDeleted": {
@@ -42921,6 +42960,19 @@
                                   "items": {
                                     "type": "string",
                                     "maxLength": 200
+                                  }
+                                },
+                                "worksIn": {
+                                  "maxItems": 4,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "cowork",
+                                      "specs",
+                                      "all_specs",
+                                      "data"
+                                    ]
                                   }
                                 },
                                 "accountDeleted": {
@@ -248776,6 +248828,25 @@
                               "manage"
                             ]
                           },
+                          "myRights": {
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "cowork.threads.start",
+                                "cowork.comment",
+                                "cowork.approve",
+                                "cowork.merge",
+                                "cowork.files.change",
+                                "cowork.terminal",
+                                "cowork.browser.use",
+                                "cowork.browser.sign_ins",
+                                "cowork.sources.use",
+                                "cowork.settings"
+                              ]
+                            }
+                          },
                           "project": {
                             "anyOf": [
                               {
@@ -249159,6 +249230,25 @@
                             "viewer",
                             "manage"
                           ]
+                        },
+                        "myRights": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "cowork.threads.start",
+                              "cowork.comment",
+                              "cowork.approve",
+                              "cowork.merge",
+                              "cowork.files.change",
+                              "cowork.terminal",
+                              "cowork.browser.use",
+                              "cowork.browser.sign_ins",
+                              "cowork.sources.use",
+                              "cowork.settings"
+                            ]
+                          }
                         },
                         "project": {
                           "anyOf": [
@@ -252125,6 +252215,25 @@
                             "manage"
                           ]
                         },
+                        "myRights": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "cowork.threads.start",
+                              "cowork.comment",
+                              "cowork.approve",
+                              "cowork.merge",
+                              "cowork.files.change",
+                              "cowork.terminal",
+                              "cowork.browser.use",
+                              "cowork.browser.sign_ins",
+                              "cowork.sources.use",
+                              "cowork.settings"
+                            ]
+                          }
+                        },
                         "project": {
                           "anyOf": [
                             {
@@ -252506,6 +252615,25 @@
                             "viewer",
                             "manage"
                           ]
+                        },
+                        "myRights": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "cowork.threads.start",
+                              "cowork.comment",
+                              "cowork.approve",
+                              "cowork.merge",
+                              "cowork.files.change",
+                              "cowork.terminal",
+                              "cowork.browser.use",
+                              "cowork.browser.sign_ins",
+                              "cowork.sources.use",
+                              "cowork.settings"
+                            ]
+                          }
                         },
                         "project": {
                           "anyOf": [

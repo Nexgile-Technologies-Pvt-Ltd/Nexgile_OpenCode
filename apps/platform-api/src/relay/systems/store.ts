@@ -6,9 +6,11 @@ import { createHash } from 'node:crypto'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { NetworkSystem, OpenFor, RelaySystem, RelaySystemKind } from '@nexgile/platform-client'
 import { NETWORK_LIMITS } from '@nexgile/platform-client'
+import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { like } from '../../specs/demands/store.ts'
 import { oneLine } from '../../knowledge/sync-rules.ts'
+import { worksInWorkspaceRow } from '../../modules/runners/access.ts'
 import { digestOf, SYSTEM_LIMITS } from './rules.ts'
 
 // ── what a relay offers ──────────────────────────────────────────────────────
@@ -84,7 +86,7 @@ export async function whoOpens(tx: OrgTx): Promise<string[] | null> {
   if (org?.personal) return null
   const rows = await tx.named('systems.who_opens')<{ name: string }>`
     select u.display_name as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.role in ('owner', 'admin') and u.deleted_at is null and u.display_name is not null order by m.role, m.created_at, m.user_id limit 2`
+    where m.org_id = ${tx.orgId} and ${memberMay(tx, 'org.update')} and u.deleted_at is null and u.display_name is not null order by ${isOwnerRow(tx)} desc, m.created_at, m.user_id limit 2`
   return rows.map((r) => oneLine(r.name, 100)).filter(Boolean)
 }
 
@@ -126,7 +128,7 @@ export const keepTunnels = (tx: OrgTx, ids: readonly string[], at: Date): Promis
 /** The person may work in the workspace: an agent's workspace has no list of people, and there it is any member. */
 const hasAccess = (tx: OrgTx, person: SqlFragment, workspace: SqlFragment): SqlFragment => tx.fragment`exists (
   select 1 from memberships m join workspaces pw on pw.org_id = m.org_id and pw.id = ${workspace} left join workspace_access a on a.workspace_id = pw.id and a.user_id = m.user_id
-  where m.org_id = ${tx.orgId} and m.user_id = ${person} and (pw.kind <> 'interactive' or a.role = 'owner' or (a.role = 'editor' and m.role <> 'viewer')))`
+  where m.org_id = ${tx.orgId} and m.user_id = ${person} and (pw.kind <> 'interactive' or ${worksInWorkspaceRow(tx)}))`
 
 export interface PersonAt {
   name: string | null

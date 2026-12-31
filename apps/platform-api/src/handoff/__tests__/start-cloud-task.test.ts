@@ -59,7 +59,7 @@ async function refusal(p: Promise<unknown>): Promise<Pick<ApiError, 'code' | 'st
   return { code: e.code, status: e.status, details: e.details, message: e.message }
 }
 
-const workspaceRow = (o: Record<string, unknown> = {}) => ({ id: WS, name: 'Dana', state: 'running', role: 'editor', orgRole: 'member', repositories: [REPO], lastRun: null, lastActive: new Date('2026-12-01T00:00:00Z'), ...o })
+const workspaceRow = (o: Record<string, unknown> = {}) => ({ id: WS, name: 'Dana', state: 'running', role: 'editor', who: { role: 'editor' }, repositories: [REPO], lastRun: null, lastActive: new Date('2026-12-01T00:00:00Z'), ...o })
 
 const liveProject: Rows = {
   'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }],
@@ -152,7 +152,7 @@ describe('refusals', () => {
   })
 
   test('runAs only a viewer, or an editor who is an organisation viewer: 403 run_as_no_access', async () => {
-    for (const row of [workspaceRow({ role: 'viewer' }), workspaceRow({ role: 'editor', orgRole: 'viewer' })]) {
+    for (const row of [workspaceRow({ role: 'viewer' }), workspaceRow({ role: 'editor', who: { role: 'viewer' } })]) {
       const s = stubEnv({ ...liveProject, 'handoff.options.workspaces': [row] })
       expect((await refusal(startCloudTaskWith(s.env, input()))).code).toBe('run_as_no_access')
     }

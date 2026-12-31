@@ -13,7 +13,7 @@ import {
 import { presetsForProviderType } from "@config/provider-presets"
 import type { CloudSignInKind, ProviderAvailabilityInput, ProviderHostKind } from "@config/provider-availability"
 import type { TFunction } from "i18next"
-import { useProviderHost, useWorkspaceAccessOrOwner } from "@/host"
+import { useProviderHost, useWorkspaceAccessOrOwner, useRightsAllow } from "@/host"
 import { ApiKeyInput, type ApiKeyStatus, type ApiKeySubmitData } from "../apisetup"
 import { filterPresets } from "../apisetup/ApiKeyInput"
 import { availabilityFor, cannotAddConnectionKey, useCloudProviderPolicy } from "../apisetup/cloud-setup"
@@ -153,7 +153,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   // Only the workspace's owner adds connections (D11), and only while the organisation allows it (WEB-17): others see
   // why, and may go on to the workspace
   const access = useWorkspaceAccessOrOwner()
-  const refusalKey = cannotAddConnectionKey(providerHost, access, policy)
+  const refusalKey = cannotAddConnectionKey(providerHost, access, policy, useRightsAllow('settings:setupLlmConnection'))
   const readOnly = refusalKey !== null
   useEffect(() => {
     if (!readOnly || !onSkip) return

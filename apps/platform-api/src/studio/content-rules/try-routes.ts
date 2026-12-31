@@ -75,13 +75,13 @@ export function studioRuleTryHandlers(deps: AppDeps, env: ReleaseEnv, checks: Te
     },
     'studio.contentRules.tryInRuntime': {
       authz: EDIT_ALONE, rateLimit: TRIES, audit: { none: 'writes studio.runtime.ordered in the transaction of the order, and studio.runtime.order_stopped when nobody waits any more' },
-      handle: (ctx, { params, body }) => tryInRuntime(inRuntime, params.orgId, { ...rulesActor(ctx), role: ctx.org!.role }, body, ctx.signal),
+      handle: (ctx, { params, body }) => tryInRuntime(inRuntime, params.orgId, { ...ctx.org!.standing, ...rulesActor(ctx) }, body, ctx.signal),
     },
 
     'studio.contentRules.measures': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => measuresOf(env, orgScope(ctx).tx, query.rules) },
     'studio.contentRules.measure': {
       authz: EDIT_ALONE, rateLimit: MEASURES, audit: { none: 'writes studio.runtime.ordered in the transaction of the order, and studio.runtime.order_stopped when nobody waits any more' },
-      handle: (ctx, { params, body }) => measureRule(inRuntime, params.orgId, { ...rulesActor(ctx), role: ctx.org!.role }, body, ctx.signal),
+      handle: (ctx, { params, body }) => measureRule(inRuntime, params.orgId, { ...ctx.org!.standing, ...rulesActor(ctx) }, body, ctx.signal),
     },
 
     'studio.contentRules.examples': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => examplesOf(env, orgScope(ctx).tx, rulesActor(ctx)) },

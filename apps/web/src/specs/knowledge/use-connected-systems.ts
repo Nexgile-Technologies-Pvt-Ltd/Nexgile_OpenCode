@@ -3,7 +3,7 @@
  * each change, whose answer has all of them.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ConnectedSystem, ConnectedSystems, OrgRole, PlatformClient } from '@nexgile/platform-client'
+import type { ConnectedSystem, ConnectedSystems, MemberStanding, PlatformClient } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import { canConnectPlaces } from './choose-model'
 
@@ -17,8 +17,8 @@ export function useSystemsOffered(orgId: string): boolean {
 }
 
 /** Whether the person may connect one: an Owner or Admin of the organisation. */
-export function useCanConnectSystems(org: { orgId: string; role: OrgRole }): boolean {
-  return useSystemsOffered(org.orgId) && canConnectPlaces(org.role)
+export function useCanConnectSystems(org: MemberStanding & { orgId: string }): boolean {
+  return useSystemsOffered(org.orgId) && canConnectPlaces(org)
 }
 
 export interface ProjectSystems {

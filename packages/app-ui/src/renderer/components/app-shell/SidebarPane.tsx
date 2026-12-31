@@ -27,6 +27,7 @@ import { ContextMenuProvider, DropdownMenuProvider } from "@/components/ui/menu-
 import { HotkeyKeycaps } from "@/components/ui/hotkey-keycaps"
 import { SidebarMenu } from "./SidebarMenu"
 import { PANEL_GAP } from "./panel-constants"
+import { useRightsAllow } from "@/host"
 
 /** One row of the primary navigation */
 export interface SidebarNavRow {
@@ -101,6 +102,7 @@ export function SidebarPane({
   getItemProps,
 }: SidebarPaneProps) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow("sessions:create")
   // The list is scrolled: the title row gets its hairline (none while New is at the top)
   const [scrolled, setScrolled] = React.useState(false)
 
@@ -135,7 +137,7 @@ export function SidebarPane({
         {/* Primary navigation */}
         <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-2" aria-label={t("sidebar.navigation")}>
           {/* New — right-click for "Open in New Window" */}
-          <ContextMenu modal={true}>
+          {mayStart && <ContextMenu modal={true}>
             <ContextMenuTrigger asChild>
               <button
                 type="button"
@@ -159,7 +161,7 @@ export function SidebarPane({
                 <SidebarMenu type="newSession" />
               </ContextMenuProvider>
             </StyledContextMenuContent>
-          </ContextMenu>
+          </ContextMenu>}
 
           {navRows.map((row) => row.menu ? (
             <DropdownMenu key={row.id} modal={true}>

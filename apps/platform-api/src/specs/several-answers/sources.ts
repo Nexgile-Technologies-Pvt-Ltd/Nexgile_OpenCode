@@ -19,6 +19,7 @@ import { agentChatHeadingSection, type AgentChatPromptReference } from '@nexgile
 import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { AskedQuestion, SharedSource } from '@nexgile/spec-model/several-answers'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import { memberStanding } from '../../authz/own-roles.ts'
 import { isOpenTo, knowledgeReadScopes } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes } from '../../knowledge/labels/kept.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
@@ -35,7 +36,6 @@ import { narrowFacts } from '../agent-jobs/person-scope.ts'
 import { projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import type { AgentChatMessageRow } from '../agent-chat/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
-import { orgRoleOf } from '../programmes/store.ts'
 import { hiddenSearchTypes, searchSpecs } from '../search/query.ts'
 import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
 import type { SeveralEnv } from './env.ts'
@@ -285,7 +285,7 @@ async function documentsFor(env: SeveralEnv, tx: OrgTx, { projectId, userId }: Q
   if (all!.chars <= ROOM.documents && all!.n <= 200) return { found: await withText(tx, await rows(null), words, true), leftOut: 0 }
   // more than fits: those that a search for the words of the question finds, the best first
   const q = [...words].join(' ').slice(0, SEARCH_CHARS).trim()
-  const hits = q === '' ? [] : (await searchSpecs(tx, { userId, orgRole: await orgRoleOf(tx, userId) }, { q, projectId, type: 'document', partly: true, limit: MOST.hits, without: hiddenSearchTypes((flag) => env.flagEnabled(flag, { orgId: tx.orgId, userId })) }, { languages: env.flagEnabled('specs.search_languages', { orgId: tx.orgId }) })).items
+  const hits = q === '' ? [] : (await searchSpecs(tx, { userId, who: await memberStanding(tx, userId) }, { q, projectId, type: 'document', partly: true, limit: MOST.hits, without: hiddenSearchTypes((flag) => env.flagEnabled(flag, { orgId: tx.orgId, userId })) }, { languages: env.flagEnabled('specs.search_languages', { orgId: tx.orgId }) })).items
   const ids = [...new Set(hits.flatMap((h) => h.documentId ?? []))].filter((id) => !there.has(id)).slice(0, MOST.documents)
   const byId = new Map((await rows(ids)).map((r) => [r.id, r]))
   const found = await withText(tx, ids.flatMap((id) => byId.get(id) ?? []), words, false)

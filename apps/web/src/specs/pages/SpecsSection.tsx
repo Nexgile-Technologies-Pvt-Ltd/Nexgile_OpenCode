@@ -264,7 +264,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const [settingUp, setSettingUp] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
   // SPJ-1: the server also checks that the person can view this project, which they do here
-  const mayCopy = canCreateProject(org.role) && !part
+  const mayCopy = canCreateProject(org) && !part
   const mayFolders = !part && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit
   const [isMakingFolder, setMakingFolder] = useState(false)
   const isAgentOn = useContentsAgentOn(org.orgId)

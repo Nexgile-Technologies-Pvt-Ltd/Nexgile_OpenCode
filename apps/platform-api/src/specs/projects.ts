@@ -49,8 +49,8 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        const page = await listViewableProjects(tx, actorOf(ctx).userId, role, query)
+        const { tx, standing } = orgScope(ctx)
+        const page = await listViewableProjects(tx, actorOf(ctx).userId, standing, query)
         return { items: page.items.map((i) => ({ ...projectJson(i.project), ...(i.switchedOff ? { switchedOff: i.switchedOff } : {}), myRole: i.myRole, specsCount: i.specsCount, featuresCount: i.featuresCount, lastActivityAt: i.lastActivityAt.toISOString() })), nextCursor: page.nextCursor }
       },
     },
@@ -74,7 +74,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       rateLimit: COPIES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        if (!ctx.org || !mayCreateProjects(ctx.org.role)) throw new ApiError('forbidden', 'Only people who may create projects can copy one.')
+        if (!ctx.org || !mayCreateProjects(ctx.org.standing)) throw new ApiError('forbidden', 'Only people who may create projects can copy one.')
         const actor = actorOf(ctx)
         const automations = { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }), log: ctx.log }
         const made = await copyProject({ db: deps.db, objects: deps.objects, specs: specsContext(deps, ctx), automations, log: ctx.log }, actor, params.orgId, params.projectId, body)
@@ -171,8 +171,8 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        const page = await listArchivedProjects(tx, actorOf(ctx).userId, role, query, deps.now(), SPECS_RETENTION_DAYS * 86_400_000)
+        const { tx, standing } = orgScope(ctx)
+        const page = await listArchivedProjects(tx, actorOf(ctx).userId, standing, query, deps.now(), SPECS_RETENTION_DAYS * 86_400_000)
         return {
           items: page.items.map((i) => ({
             ...projectJson(i.project),

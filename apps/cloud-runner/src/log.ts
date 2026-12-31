@@ -39,6 +39,7 @@ export type RunnerLogEvent =
   | 'runner.engine_workspace'
   | 'runner.register'
   | 'runner.heartbeat'
+  | 'runner.people'
   | 'volume.claim'
   | 'volume.copy'
   | 'volume.hold'

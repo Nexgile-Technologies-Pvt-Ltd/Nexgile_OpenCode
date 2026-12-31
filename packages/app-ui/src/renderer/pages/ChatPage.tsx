@@ -59,7 +59,7 @@ import { AnswerHandoffsProvider } from '@/components/chat/AnswerHandoffs'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
 import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type DisplacedArtifact, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
-import { peekAppHost } from '@/host'
+import { peekAppHost, useRightsAllow } from '@/host'
 
 // The terminal (xterm) loads on first use, not at startup
 /**
@@ -83,6 +83,7 @@ export interface ChatPageProps {
 
 const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, transcriptTop }: ChatPageProps) {
   const { t } = useTranslation()
+  const mayUseSources = useRightsAllow('sessions:command', [sessionId, { type: 'setSources', sourceSlugs: ['one'] }])
   // Diagnostic: mark when component runs
   React.useLayoutEffect(() => {
     rendererPerf.markSessionSwitch(sessionId, 'panel.mounted')
@@ -852,7 +853,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
               skills={skills}
               chatStarters={chatStarters}
               workspaceId={activeWorkspaceId || undefined}
-              onSourcesChange={(slugs) => onSessionSourcesChange?.(sessionId, slugs)}
+              onSourcesChange={mayUseSources ? (slugs) => onSessionSourcesChange?.(sessionId, slugs) : undefined}
               workingDirectory={sessionMeta.workingDirectory}
               onWorkingDirectoryChange={handleWorkingDirectoryChange}
               messagesLoading={messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady)}
@@ -975,7 +976,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           labels={labels}
           onLabelsChange={(newLabels) => onSessionLabelsChange?.(sessionId, newLabels)}
           workspaceId={activeWorkspaceId || undefined}
-          onSourcesChange={(slugs) => onSessionSourcesChange?.(sessionId, slugs)}
+          onSourcesChange={mayUseSources ? (slugs) => onSessionSourcesChange?.(sessionId, slugs) : undefined}
           workingDirectory={workingDirectory}
           onWorkingDirectoryChange={handleWorkingDirectoryChange}
           sessionFolderPath={session?.sessionFolderPath}

@@ -19,6 +19,7 @@ import {
 } from './mobile-menu-pages'
 import type { AppMenuProps } from './types'
 import { useSettingsMenuItems } from '@/host/settings-pages'
+import { useRightsAllow } from '@/host'
 
 const SNAPPY_SPRING = { type: 'spring' as const, stiffness: 400, damping: 36, mass: 0.8 }
 const BACKDROP_FADE = { duration: 0.18 }
@@ -107,9 +108,10 @@ export function MobileAppMenu(props: AppMenuProps) {
   }, [])
 
   const settingsItems = useSettingsMenuItems()
+  const mayStart = useRightsAllow('sessions:create')
   const pages = useMemo(
-    () => buildMobileMenuPages({ hasNewWindow: !!props.onNewWindow, isDebugMode, settingsItems }),
-    [props.onNewWindow, isDebugMode, settingsItems],
+    () => buildMobileMenuPages({ hasNewWindow: !!props.onNewWindow, mayStart, isDebugMode, settingsItems }),
+    [props.onNewWindow, mayStart, isDebugMode, settingsItems],
   )
 
   const close = React.useCallback(() => dispatch({ type: 'close' }), [])

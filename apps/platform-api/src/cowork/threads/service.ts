@@ -26,17 +26,7 @@
  * Logs, metrics and audit rows carry ids, doors, states, codes and amounts: never a task, a message, a report or a title.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import {
-  BranchName,
-  COWORK_THREAD_DOORS,
-  COWORK_THREAD_LIMITS as L,
-  COWORK_THREAD_PERMISSION_MODES,
-  type CoworkThread,
-  type CoworkThreadDoor,
-  type CoworkThreadError,
-  type CoworkThreadPermissionMode,
-  type CoworkThreadState,
-} from '@nexgile/platform-client'
+import { BranchName, COWORK_THREAD_DOORS, COWORK_THREAD_LIMITS as L, COWORK_THREAD_PERMISSION_MODES, type CoworkThread, type CoworkThreadDoor, type CoworkThreadError, type CoworkThreadPermissionMode, type CoworkThreadState, mayThere } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { outsideThreadTitle } from '@nexgile/shared/threads/outside'
 import { handoffConfigOf } from '../../agent-limits/limits.ts'
@@ -47,7 +37,7 @@ import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runs
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
-import { workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.ts'
 import type { Line } from '../../modules/runners/line/line.ts'
@@ -58,33 +48,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
-import {
-  forgetTask,
-  hasEnded,
-  insertFiles,
-  insertMessage,
-  insertThread,
-  leaveEnded,
-  listThreadRows,
-  lockKey,
-  messageOfKey,
-  openThreadsIn,
-  openThreadsOf,
-  readThreadRow,
-  ROOM_JOB,
-  saveThread,
-  settleMessage,
-  statesOf,
-  threadJson,
-  threadOfKey,
-  waitingMessages,
-  type MessageRow,
-  type ThreadFile,
-  type ThreadFilter,
-  type ThreadPatch,
-  type ThreadRow,
-  type ThreadStateChange,
-} from './store.ts'
+import { followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -574,7 +538,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
 
 /** A key is one of its door, not of a person: who may not see the thread that it started learns only that it is taken. */
 async function sameCaller(tx: OrgTx, caller: DoorCaller, row: ThreadRow): Promise<ThreadRow> {
-  if ((await roleOf(tx, caller, row)) === null) throw new ApiError('conflict', 'This key was used before.', { details: { reason: 'key_in_use' } })
+  if ((await placeOf(tx, caller, row)) === null) throw new ApiError('conflict', 'This key was used before.', { details: { reason: 'key_in_use' } })
   return row
 }
 
@@ -589,24 +553,23 @@ const askerOf = (caller: DoorCaller): WorkspaceAsker => ({
 
 // ── rights on a thread ──────────────────────────────────────────────────────
 
-async function roleOf(tx: OrgTx, caller: DoorCaller, row: ThreadRow) {
+async function placeOf(tx: OrgTx, caller: DoorCaller, row: ThreadRow) {
   if (caller.workspaces && !caller.workspaces.some((id) => id.toLowerCase() === row.workspaceId)) return null
-  return workspaceRoleFor(tx, row.workspaceId, caller.userId)
+  return placeFor(tx, row.workspaceId, caller.userId)
 }
 
 /** The thread for somebody who may open its workspace now (404), and for a change also work in it (403). */
 async function threadFor(tx: OrgTx, caller: DoorCaller, threadId: string, need: 'read' | 'change'): Promise<ThreadRow> {
   const row = await readThreadRow(tx, threadId, { lock: need === 'change' })
-  const role = row ? await roleOf(tx, caller, row) : null
-  if (!row || !role) throw new ApiError('not_found', 'This thread was not found.')
-  if (need === 'change' && role === 'viewer') throw new ApiError('forbidden', "Only the workspace's owner and its editors can write in this thread or stop it.", { details: { workspaceRole: role } })
+  const place = row ? await placeOf(tx, caller, row) : null
+  if (!row || !place) throw new ApiError('not_found', 'This thread was not found.')
+  if (need === 'change' && !mayThere(place, 'cowork.threads.start')) throw new ApiError('forbidden', "Only the workspace's owner and its editors can write in this thread or stop it.", { details: { workspaceRole: place.role } })
   return row
 }
 
 /** Whether somebody may let work be done in a workspace at this moment. */
 export async function mayWork(tx: OrgTx, workspaceId: string, userId: string): Promise<boolean> {
-  const role = await workspaceRoleFor(tx, workspaceId, userId)
-  return role === 'owner' || role === 'editor'
+  return mayThere(await placeFor(tx, workspaceId, userId), 'cowork.threads.start')
 }
 
 // ── send ────────────────────────────────────────────────────────────────────
@@ -743,4 +706,10 @@ export async function accessEnded(tx: OrgTx, userId: string, workspaceId: string
     if (row && !hasEnded(row)) await loseAccess(env, tx, row)
   }
   await leaveEnded(tx, userId, workspaceId)
+}
+
+/** These people have fewer rights in the organisation than before: their threads end where they may not work any more. */
+export async function rightsEnded(tx: OrgTx, userIds: readonly string[]): Promise<void> {
+  if (!configuredThreadsEnv()) return
+  for (const { userId, workspaceId } of await followedOf(tx, userIds)) if (!(await mayWork(tx, workspaceId, userId))) await accessEnded(tx, userId, workspaceId)
 }

@@ -7,13 +7,13 @@
  * - Locks, always in this order: the document's row, the shared requirement's row, the row of the place.
  */
 import type { OrgTx } from '@nexgile/db'
-import { REQUIREMENT_SOURCE_LIMITS, SHARED_REQUIREMENT_LIMITS as LIMITS, type OrgRole, type RequirementSourceShared, type SharedCounts, type SharedTextChange, type SharedUseState } from '@nexgile/platform-client'
+import { REQUIREMENT_SOURCE_LIMITS, SHARED_REQUIREMENT_LIMITS as LIMITS, type RequirementSourceShared, type SharedCounts, type SharedTextChange, type SharedUseState } from '@nexgile/platform-client'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { placedAs, type RequirementText } from '@nexgile/spec-model/shared-requirements'
+import { memberStanding, standingIn } from '../../authz/own-roles.ts'
 import { diffBlocks } from '../agent-jobs/block-diff.ts'
 import { viewableProjectCondition } from '../authz.ts'
-import { orgRoleOf } from '../programmes/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { asksOfShared } from './open.ts'
 
@@ -231,7 +231,7 @@ export interface UseRow extends Stands {
  * requirements again for each use, which took more than 15 seconds for 500 uses.
  */
 export async function usesFor(tx: OrgTx, userId: string, sharedId: string, limit: number): Promise<UseRow[]> {
-  const orgRole = await orgRoleOf(tx, userId)
+  const who = await memberStanding(tx, userId)
   return tx.named('specs.shared.uses')<UseRow>`
     with used as materialized (
       select * from requirement_source_shared where org_id = ${tx.orgId} and shared_id = ${sharedId}
@@ -249,7 +249,7 @@ export async function usesFor(tx: OrgTx, userId: string, sharedId: string, limit
       join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
       left join specs c on c.org_id = d.org_id and c.id = d.spec_id left join users u on u.id = w.different_by
-    where (d.spec_id is null or c.deleted_at is null) and ${viewableProjectCondition(tx, orgRole)}
+    where (d.spec_id is null or c.deleted_at is null) and ${viewableProjectCondition(tx, who)}
     order by ${asksOfShared(tx)} desc, lower(p.name), p.id, c.created_at, w.source_id limit ${limit}`
 }
 
@@ -273,8 +273,8 @@ export function textChanges(was: RequirementText, now: RequirementText): SharedT
 export async function sharedOf(tx: OrgTx, userId: string, sourceIds: readonly string[], shown: boolean): Promise<Map<string, RequirementSourceShared>> {
   if (sourceIds.length === 0) return new Map()
   // a guest is no member (SGN-10): the publishing project is one they may not open
-  const [me] = await tx.named('specs.shared.org_role')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-  const viewable = me ? viewableProjectCondition(tx, me.role) : tx.fragment`false`
+  const me = await standingIn(tx, userId)
+  const viewable = me ? viewableProjectCondition(tx, me) : tx.fragment`false`
   const rows = await tx.named('specs.shared.of_sources')<
     Stands & {
       id: string
@@ -387,7 +387,7 @@ const likePattern = (words: string) => `%${words.replace(/[\\%_]/g, '\\$&')}%`
 
 /** The requirements that a document of `projectId` can take: of projects the person may open, those of the project's programmes first. */
 export async function availableFor(tx: OrgTx, userId: string, input: { projectId: string; documentId: string; query: string; limit: number }): Promise<{ items: AvailableRow[]; total: number }> {
-  const orgRole = await orgRoleOf(tx, userId)
+  const who = await memberStanding(tx, userId)
   const words = input.query.split(/\s+/).filter(Boolean).slice(0, 8).map(likePattern)
   const matches = words.reduce((all, word) => tx.fragment`${all} and (p.key || ' ' || p.name || ' ' || q.requirement_id || ' ' || q.title || ' ' || v.markdown) ilike ${word}`, tx.fragment`true`)
   const rows = await tx.named('specs.shared.available')<AvailableRow & { total: number }>`
@@ -398,17 +398,17 @@ export async function availableFor(tx: OrgTx, userId: string, input: { projectId
     from shared_requirements q join shared_requirement_versions v on v.org_id = q.org_id and v.shared_id = q.id and v.version = q.version
       join spec_projects p on p.org_id = q.org_id and p.id = q.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where q.org_id = ${tx.orgId} and q.withdrawn_at is null and q.project_id <> ${input.projectId} and ${viewableProjectCondition(tx, orgRole)} and ${matches}
+    where q.org_id = ${tx.orgId} and q.withdrawn_at is null and q.project_id <> ${input.projectId} and ${viewableProjectCondition(tx, who)} and ${matches}
     order by exists (select 1 from programme_projects g where g.org_id = q.org_id and g.programme_id = q.project_id and g.project_id = ${input.projectId}) desc, lower(p.name), p.id, q.created_at, q.id limit ${input.limit}`
   return { items: rows.map(({ total: _, ...r }) => r), total: rows[0]?.total ?? 0 }
 }
 
 /** Whether the person may put this one into a document of `projectId`: 404 otherwise, as for one that is not there. */
 export async function mayTake(tx: OrgTx, userId: string, sharedId: string, projectId: string): Promise<{ key: string; name: string } | null> {
-  const orgRole = await orgRoleOf(tx, userId)
+  const who = await memberStanding(tx, userId)
   const [row] = await tx.named('specs.shared.may_take')<{ key: string; name: string }>`
     select p.key, left(p.name, 200) as name from shared_requirements q join spec_projects p on p.org_id = q.org_id and p.id = q.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where q.org_id = ${tx.orgId} and q.id = ${sharedId} and q.project_id <> ${projectId} and ${viewableProjectCondition(tx, orgRole)}`
+    where q.org_id = ${tx.orgId} and q.id = ${sharedId} and q.project_id <> ${projectId} and ${viewableProjectCondition(tx, who)}`
   return row ?? null
 }

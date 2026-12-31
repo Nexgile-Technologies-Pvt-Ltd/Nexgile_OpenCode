@@ -780,7 +780,7 @@ describe("a runner's Git", () => {
     const record = await w.t.db.withOrg(A, (tx) => workspaceRecord(tx, workspace, null, w.deps.config, new Date(w.clock.now)))
     expect(record!.info.repositories).toEqual([{ id: repositoryId, provider: 'generic', fullName: name, cloneUrl: `${base}/${name}.git`, defaultBranch: 'main', mountPath: `/data/workspace/${name}`, readOnlyCopy: true }])
     const deliveries = (enabled: boolean) => createRunnerDeliveries({ config: w.deps.config, db: w.t.db, auditSink: w.deps.auditSink, git: () => null, keys: w.deps.keys, importsEnabled: () => enabled, providerOf: () => null, now: () => w.clock.now })
-    const runner = { kind: 'runner', orgId: A, workspaceId: workspace, runnerInstanceId: Bun.randomUUIDv7() } as never
+    const runner = { kind: 'runner', orgId: A, workspaceId: workspace, homeWorkspaceId: workspace, runnerInstanceId: Bun.randomUUIDv7() } as never
     const meta = { requestId: 'r', clientIp: '127.0.0.1', userAgent: null, log: log.logger }
     const { credentials, unavailable } = await deliveries(true).gitCredentials(runner, {} as never, meta)
     expect(unavailable).toBeUndefined()

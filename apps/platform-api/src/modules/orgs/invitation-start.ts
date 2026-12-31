@@ -15,7 +15,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { effectiveRole, findOpenProject, roleAllowsSpecs, viewableProjectCondition } from '../../specs/authz.ts'
+import { effectiveRole, findOpenProject, managesProjects, roleAllowsSpecs, viewableProjectCondition, worksInSpecs } from '../../specs/authz.ts'
 import { memberRole, putMember, type SpecsChangeActor, type SpecsContext } from '../../specs/store.ts'
 import type { HomePerson } from '../home/waiting.ts'
 
@@ -39,7 +39,7 @@ export async function invitationStarts(tx: OrgTx, deps: Deps, person: HomePerson
         from specs s
         join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
         left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
-        where s.org_id = ${tx.orgId} and s.deleted_at is null and ${viewableProjectCondition(tx, person.role)}
+        where s.org_id = ${tx.orgId} and s.deleted_at is null and ${viewableProjectCondition(tx, person)}
         order by s.id = ${own?.kind === 'spec' ? own.id : null}::uuid desc nulls last, s.updated_at desc, s.id limit ${LIMIT.spec}`
     : []
   const agents = isOn(deps, tx, person.userId, 'agent')
@@ -56,7 +56,7 @@ export async function invitationStarts(tx: OrgTx, deps: Deps, person: HomePerson
         left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
         left join document_summaries o on o.org_id = d.org_id and o.document_id = d.id
         where d.org_id = ${tx.orgId} and d.deleted_at is null and d.spec_id is null and d.kind = any(${PAGES}::text[])
-          and (o.document_id is not null or d.id = ${own?.id ?? null}::uuid) and ${viewableProjectCondition(tx, person.role)}
+          and (o.document_id is not null or d.id = ${own?.id ?? null}::uuid) and ${viewableProjectCondition(tx, person)}
         order by d.id = ${own?.id ?? null}::uuid desc nulls last, d.updated_at desc, d.id limit ${LIMIT.document + 1}`
     : []
   const items = [...pages.map((d) => ({ kind: 'document' as const, ...d })), ...specs.map((s) => ({ kind: 'spec' as const, ...s })), ...agents.map((a) => ({ kind: 'agent' as const, ...a, place: null }))]
@@ -91,10 +91,10 @@ export async function checkInvitationStart(tx: OrgTx, deps: Deps, userId: string
  * them a member. One that is gone, a project that is full or a role they have already changes nothing: joining never fails for it.
  */
 export async function letIntoStart(tx: OrgTx, sctx: SpecsContext, actor: SpecsChangeActor, member: { role: InvitableRole; start: InvitationStartRef | null }): Promise<void> {
-  if (!member.start || member.start.kind === 'agent' || member.role === 'admin') return
+  if (!member.start || member.start.kind === 'agent' || managesProjects(member.role)) return
   const project = await projectOf(tx, member.start)
-  if (!project || (member.role === 'viewer' && project.visibility === 'organisation') || (await memberRole(tx, project.id, actor.userId))) return
-  const role: SpecsRole = member.role === 'editor' ? 'editor' : 'viewer'
+  if (!project || (!worksInSpecs(member.role) && project.visibility === 'organisation') || (await memberRole(tx, project.id, actor.userId))) return
+  const role: SpecsRole = worksInSpecs(member.role) ? 'editor' : 'viewer'
   try {
     await putMember(tx, sctx, actor, project.id, actor.userId, role)
   } catch (error) {
@@ -127,7 +127,7 @@ async function startOf(tx: OrgTx, deps: Deps, person: HomePerson, { kind, id }: 
   if (!isOn(deps, tx, person.userId, kind)) return null
   if (kind === 'agent') {
     const agent = (await tx.named('home.welcome_agent')<{ name: string }>`select left(title, 200) as name from studio_projects where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`)[0]
-    const standing = { role: person.role, studioProject: await studioProjectGrant(tx, id, person.userId, person.role) }
+    const standing = { ...person, studioProject: await studioProjectGrant(tx, id, person.userId, person) }
     return agent ? { kind, studioProjectId: id, name: agent.name, mayWrite: allowsInProject(standing, 'studio.package.edit') } : null
   }
   if (kind === 'document') {
@@ -136,7 +136,7 @@ async function startOf(tx: OrgTx, deps: Deps, person: HomePerson, { kind, id }: 
       from spec_documents d
       join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
-      where d.org_id = ${tx.orgId} and d.id = ${id} and d.deleted_at is null and d.spec_id is null and d.kind = any(${PAGES}::text[]) and ${viewableProjectCondition(tx, person.role)}`)[0]
+      where d.org_id = ${tx.orgId} and d.id = ${id} and d.deleted_at is null and d.spec_id is null and d.kind = any(${PAGES}::text[]) and ${viewableProjectCondition(tx, person)}`)[0]
     if (!page) return null
     const { projectId, ...fields } = page
     return { kind, documentId: id, ...fields, mayWrite: await mayWriteIn(tx, person, projectId) }
@@ -146,7 +146,7 @@ async function startOf(tx: OrgTx, deps: Deps, person: HomePerson, { kind, id }: 
     from specs s
     join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
-    where s.org_id = ${tx.orgId} and s.id = ${id} and s.deleted_at is null and ${viewableProjectCondition(tx, person.role)}`)[0]
+    where s.org_id = ${tx.orgId} and s.id = ${id} and s.deleted_at is null and ${viewableProjectCondition(tx, person)}`)[0]
   if (!spec) return null
   const { projectId, ...fields } = spec
   return { kind, ...fields, mayWrite: await mayWriteIn(tx, person, projectId) }

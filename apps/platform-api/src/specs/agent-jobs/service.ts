@@ -45,7 +45,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { effectiveRole, findLiveDocumentProject, findLiveProject, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
@@ -748,7 +748,7 @@ export async function cancelAgentJobWith(env: AgentJobsEnv, tx: OrgTx, jobId: st
       const project = await findLiveProject(tx, job.projectId)
       const role = project ? await effectiveRole(tx, { userId: by.userId }, project) : null
       if (!role) throw new ApiError('not_found')
-      if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'Only the person who started the job or an Admin can cancel it.')
+      if (!runsProject(role)) throw new ApiError('forbidden', 'Only the person who started the job or an Admin can cancel it.')
     }
   }
   if (job.finishedAt) return { job, stopped: false }

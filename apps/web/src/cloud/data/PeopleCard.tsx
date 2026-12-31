@@ -2,7 +2,7 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Users } from 'lucide-react'
-import { DATA_LIMITS, roleAllows, type DataConnection, type DataConnectionPatch, type Member } from '@nexgile/platform-client'
+import { canWorkIn, DATA_LIMITS, type DataConnection, type DataConnectionPatch, type Member } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { allMembers } from '../../settings/all-members'
@@ -19,8 +19,8 @@ import { namesOf } from './words'
 type Save = (body: Omit<DataConnectionPatch, 'expectedVersion'>) => Promise<void>
 const ROWS = 50
 const nameOf = ({ displayName, email }: Pick<Member, 'displayName' | 'email'>): string => displayName || email || ''
-/** Whose role lets them ask. What an own role of the organisation opens is not in the list: the platform says no to somebody without the right. */
-export const canAsk = ({ role, ownRoles, accountDeleted }: Pick<Member, 'role' | 'ownRoles' | 'accountDeleted'>): boolean => !accountDeleted && (roleAllows(role, 'data.ask') || (ownRoles?.length ?? 0) > 0)
+/** Who may ask a database at all: by their role in the organisation, or through a role of its own. */
+export const canAsk = (member: Pick<Member, 'role' | 'worksIn' | 'accountDeleted'>): boolean => !member.accountDeleted && canWorkIn(member, 'data')
 
 export function PeopleCard({ connection, onSave }: { connection: DataConnection; onSave: Save }) {
   const { t } = useTranslation()

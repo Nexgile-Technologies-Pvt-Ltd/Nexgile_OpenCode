@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { COWORK_RIGHTS } from '@nexgile/platform-client'
 import { USER_DIALOG_TIMEOUT_MS } from '@nexgile/shared/protocol'
 import type { ChannelTable } from './channel-policy.ts'
 import { FEATURE_DISABLED_MESSAGE, LATE_ANSWER_MS, MAX_PENDING, REFUSALS_PER_MINUTE, Relay } from './relay.ts'
@@ -13,7 +14,7 @@ const CAPS = ['client:openExternal', 'client:openPath', 'client:confirmDialog']
 
 function relay(role: 'viewer' | 'editor' | 'owner' = 'editor') {
   let t = 1_000_000
-  const r = new Relay({ role, capabilities: CAPS, table: TABLE, now: () => t })
+  const r = new Relay({ place: { role, rights: role === 'viewer' ? [] : COWORK_RIGHTS }, capabilities: CAPS, table: TABLE, now: () => t })
   return { r, advance: (ms: number) => (t += ms) }
 }
 const req = (id: string, channel: string, args: unknown[] = []) => JSON.stringify({ id, type: 'request', channel, args })
@@ -153,12 +154,31 @@ describe('runner to browser', () => {
   })
 })
 
+describe('own roles of the organisation (CTL-3)', () => {
+  const as = (...rights: (typeof COWORK_RIGHTS)[number][]) => new Relay({ place: { role: 'editor', rights }, capabilities: CAPS, now: () => 1_000_000 })
+
+  test('the arguments of the call count, and a refusal carries its reason', () => {
+    const r = as('cowork.threads.start')
+    expect(r.fromBrowser(req('1', 'threads:prAction', ['w', 'p', 't', 'fix_checks']))).toEqual({ act: 'forward', type: 'request' })
+    const refused = r.fromBrowser(req('2', 'threads:prAction', ['w', 'p', 't', 'merge_it']))
+    expect(refused).toMatchObject({ act: 'refuse', code: 'FORBIDDEN_ROLE' })
+    expect(as('cowork.threads.start', 'cowork.merge').fromBrowser(req('2', 'threads:prAction', ['w', 'p', 't', 'merge_it']))).toEqual({ act: 'forward', type: 'request' })
+  })
+
+  test('a call without arguments, or with something else in their place, never gets more', () => {
+    for (const args of [undefined, null, 'merge_it', { 3: 'merge_it' }]) {
+      const sent = JSON.stringify({ id: '1', type: 'request', channel: 'sessions:sendMessage', args })
+      expect(as('cowork.approve').fromBrowser(sent)).toMatchObject({ act: 'refuse', code: 'FORBIDDEN_ROLE' })
+    }
+  })
+})
+
 describe('feature flags (OPS-16)', () => {
   function gated(role: 'viewer' | 'editor' = 'editor') {
     const off = new Set<string>(['sessions:sendMessage'])
     const asked: string[] = []
     const r = new Relay({
-      role,
+      place: { role, rights: role === 'viewer' ? [] : COWORK_RIGHTS },
       capabilities: CAPS,
       table: TABLE,
       now: () => 1_000_000,

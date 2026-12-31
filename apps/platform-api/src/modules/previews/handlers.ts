@@ -18,15 +18,16 @@
  * an organisation that they are not in. `previews.unlock` does it for the password, and says the same (403) for a wrong one and for every name that has none.
  */
 import type { OrgTx } from '@nexgile/db'
-import { audiencesWithin, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, type WorkspaceRole } from '@nexgile/platform-client'
+import { audiencesWithin, mayThere, type PersonPlace, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, type WorkspaceRole } from '@nexgile/platform-client'
 import { PreviewAppsResult, PreviewDescribeResult } from '@nexgile/platform-client/internal'
 import { AuthzRefusal, deniedError, orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { pathIn } from './door.ts'
@@ -57,7 +58,7 @@ export function actorOf(ctx: RequestContext) {
   return {
     userId: principal.userId,
     /** A service token never does more than its own role, whatever the person who made it may do. */
-    looksOnly: principal.kind === 'api_token' && principal.tokenKind === 'service' && (principal.serviceRole ?? 'viewer') === 'viewer',
+    looksOnly: principal.kind === 'api_token' && principal.tokenKind === 'service' && !memberAllows({ role: principal.serviceRole ?? 'viewer', ...(principal.serviceRights && { rights: principal.serviceRights }) }, 'cowork.browser.use'),
     actor: principal.kind === 'api_token' ? { type: 'api_token' as const, id: principal.tokenId } : { type: 'user' as const, id: principal.userId },
     requestId: ctx.requestId,
     ip: ctx.clientIp,
@@ -65,17 +66,17 @@ export function actorOf(ctx: RequestContext) {
   }
 }
 
-/** A member of the organisation; their role in the workspace is asked in the transaction of the work (`mayIn`). */
+/** A member of the organisation; their place in the workspace is asked in the transaction of the work (`mayIn`). */
 const member = { action: 'workspace.list', orgFrom: 'params.orgId' } as const
 
 /** Refuses whoever is not on the workspace's access list, and with `share` whoever may only look. */
-async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof actorOf>, 'userId' | 'looksOnly'>, need: 'look' | 'share'): Promise<WorkspaceRole> {
-  const role = await workspaceRoleFor(tx, workspaceId, by.userId)
-  if (role !== null && (need === 'look' || (role !== 'viewer' && !by.looksOnly))) return role
+async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof actorOf>, 'userId' | 'looksOnly'>, need: 'look' | 'share'): Promise<PersonPlace> {
+  const place = await placeFor(tx, workspaceId, by.userId)
+  if (place !== null && (need === 'look' || (mayThere(place, 'cowork.browser.use') && !by.looksOnly))) return place
   const ws = await getWorkspace(tx, workspaceId)
   if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
   const target = { workspace_id: workspaceId }
-  if (role === null) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
+  if (place === null) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
   throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: "Only the workspace's owner and its editors can share an app." })
 }
 
@@ -116,10 +117,10 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
   }
 
   /** Refuses whom this role may not share with. */
-  const mayReach = (kept: KeptRules, role: WorkspaceRole | null, audience: PreviewAudience, workspaceId: string): void => {
-    if (audiencesWithin(reachOf(kept.rules, role)).includes(audience)) return
-    const message = reachOf(kept.rules, role) === 'nobody' ? 'Your organisation does not let you share the apps of this workspace.' : 'Your organisation does not let you share an app with so many people.'
-    throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target: { workspace_id: workspaceId }, message, details: { reason: 'preview_rules', audiences: audiencesWithin(reachOf(kept.rules, role)) } })
+  const mayReach = (kept: KeptRules, place: PersonPlace | null, audience: PreviewAudience, workspaceId: string): void => {
+    if (audiencesWithin(reachOf(kept.rules, place)).includes(audience)) return
+    const message = reachOf(kept.rules, place) === 'nobody' ? 'Your organisation does not let you share the apps of this workspace.' : 'Your organisation does not let you share an app with so many people.'
+    throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target: { workspace_id: workspaceId }, message, details: { reason: 'preview_rules', audiences: audiencesWithin(reachOf(kept.rules, place)) } })
   }
 
   /** The people an address names: at least one, each in the organisation. None for the other audiences. */
@@ -202,7 +203,7 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
           const audience = body.audience ?? before.audience
           mayReach(rules, role, audience, workspaceId)
           // The address stands for the person who made it, so it never goes further than they may
-          if (audience !== before.audience && before.createdBy !== null && before.createdBy !== by.userId) mayReach(rules, await workspaceRoleFor(tx, workspaceId, before.createdBy), audience, workspaceId)
+          if (audience !== before.audience && before.createdBy !== null && before.createdBy !== by.userId) mayReach(rules, await placeFor(tx, workspaceId, before.createdBy), audience, workspaceId)
           if (body.people !== undefined && audience !== 'people') throw wrong('body.people', 'goes with the audience people alone')
           if (body.password !== undefined && audience !== 'public') throw wrong('body.password', 'goes with the audience public alone')
           if (audience === 'public' && passwordHash === null && before.passwordHash === null) throw wrong('body.password', 'is needed for people without an account')
@@ -277,8 +278,8 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
         const there = config && (await deps.db.system('previews.door', (tx) => previewByName(tx, body.name), { name: 'previews.by_name' }))
         if (!config || !there || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId: there.orgId })) throw new ApiError('not_found')
         const at = new Date(deps.now())
-        const answer = await deps.authorizer.inOrg(principal, 'workspace.list', { orgId: there.orgId }, async ({ tx, role }) => {
-          const visit = await readVisit(tx, there.id, { userId: principal.userId, orgRole: role }, at)
+        const answer = await deps.authorizer.inOrg(principal, 'workspace.list', { orgId: there.orgId }, async ({ tx, standing }) => {
+          const visit = await readVisit(tx, there.id, { userId: principal.userId, who: standing }, at)
           if (!visit) throw new ApiError('not_found')
           const { preview } = visit
           if (visit.gone) {

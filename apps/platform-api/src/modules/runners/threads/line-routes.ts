@@ -11,7 +11,7 @@
  * - **What is said** is neither read nor kept nor logged here.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ROUTES } from '@nexgile/platform-client'
+import { COWORK_RIGHTS, mayThere, type ROUTES } from '@nexgile/platform-client'
 import { THREAD_MACHINES_FLAG, type RunnerThreadLineAnswer, type RunnerThreadMachineAnswer, type RunnerThreadMachines } from '@nexgile/platform-client/internal'
 import { RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall } from '@nexgile/shared/protocol'
 import { AuthzRefusal } from '../../../authz/authorize.ts'
@@ -19,7 +19,7 @@ import type { HandlerDef } from '../../../http/bind-routes.ts'
 import type { RequestContext, RunnerPrincipal } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
-import { workspaceRoleFor } from '../access.ts'
+import { placeFor } from '../access.ts'
 import { RunnerCallError } from '../call-runner.ts'
 import { runnerPrincipal, runnerRoute } from '../control-handlers.ts'
 import { ownerLeftConflict, workspaceDeletedConflict, WorkspaceUnavailableError } from '../errors.ts'
@@ -74,9 +74,9 @@ export function threadLineHandlers(deps: AppDeps): {
   const changerOf = async (tx: OrgTx, ctx: RequestContext, ws: WorkspaceRow, userId: string | null): Promise<ThreadActor> => {
     const from = { requestId: ctx.requestId }
     if (!userId) return { actor: THREADS_ACTOR, userId: ws.ownerUserId, ...from }
-    const role = await workspaceRoleFor(tx, ws.id, userId)
-    if (role !== 'owner' && role !== 'editor') {
-      throw new AuthzRefusal('workspace.manage', role ? 'workspace_viewer' : 'resource', 'forbidden', { target: { workspace_id: ws.id }, message: 'This person cannot change the machines of threads.' })
+    const place = await placeFor(tx, ws.id, userId)
+    if (!mayThere(place, 'cowork.threads.start')) {
+      throw new AuthzRefusal('workspace.manage', place ? 'workspace_viewer' : 'resource', 'forbidden', { target: { workspace_id: ws.id }, message: 'This person cannot change the machines of threads.' })
     }
     return { actor: { type: 'user', id: userId }, userId, ...from }
   }
@@ -168,10 +168,10 @@ export function threadLineHandlers(deps: AppDeps): {
             const row = await threadMachine(tx, machineId)
             if (!row || row.parentId !== p.workspaceId || row.goneAt) throw new ApiError('not_found')
             if (!userId) return null
-            const role = await workspaceRoleFor(tx, p.workspaceId, userId)
-            if (!role) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target: { workspace_id: p.workspaceId }, message: 'This person cannot open the workspace.' })
+            const place = await placeFor(tx, p.workspaceId, userId)
+            if (!place) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target: { workspace_id: p.workspaceId }, message: 'This person cannot open the workspace.' })
             const [person] = await tx.named('runners.thread_line_person')<{ name: string | null }>`select display_name as name from users where id = ${userId}`
-            return { userId, name: person?.name ?? null, role }
+            return { userId, name: person?.name ?? null, role: place.role, ...(place.role !== 'viewer' && place.rights.length < COWORK_RIGHTS.length ? { rights: [...place.rights] } : {}) }
           },
           { ...(userId ? { userId } : {}), name: 'runner.threadMachineCall' },
         )

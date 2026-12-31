@@ -56,6 +56,7 @@ import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -95,7 +96,7 @@ import {
   type FinishInput,
   type RunnerQuestions,
 } from './service.ts'
-import { allowedSpecsActions, findLiveProject, isArchived } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isArchived, ownsProjectRow } from '../authz.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
@@ -323,8 +324,8 @@ export async function projectRunnerFacts(tx: OrgTx, projectId: string, onDemand:
   // The owner: the project's creator while still an owner, else its longest-standing owner. The organisation's
   // knowledge project (DRD-8) has no members: the organisation's longest-standing owner.
   const owners = project?.kind === 'org_knowledge' ? await tx.named('specs.agent_jobs.org_owners')<{ userId: string }>`
-    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
-    select m.user_id as "userId" from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id`
+    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
+    select m.user_id as "userId" from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and ${ownsProjectRow(tx, tx.fragment`m`)} and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
   const { main, reading } = readingSplit(await connectedRepositories(tx, projectId))
   const workspaceId = project?.workspaceId ?? null

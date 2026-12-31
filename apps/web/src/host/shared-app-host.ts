@@ -27,6 +27,8 @@ import { WEB_HOTKEY_DEFAULTS } from './hotkey-defaults'
 export interface SharedAppHostExtras {
   workspaceMenu?: HostWorkspaceMenu
   workspaceAccess?: WorkspaceAccess
+  /** What the organisation's own roles let the person do there (CTL-3, `myRights`); unset: all that the role allows. */
+  workspaceRights?: readonly string[]
   /** The signed-in person's platform user id: the gateway's `sub` for them (WEB-08). */
   memberId?: string
   /** The top bar's right end (WEB-15's notification bell). */
@@ -65,7 +67,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     // WEB-12: keys the browser keeps for itself move to others
     hotkeyDefaults: WEB_HOTKEY_DEFAULTS,
     ...(extras.workspaceMenu ? { workspaceMenu: extras.workspaceMenu } : {}),
-    ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
+    ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, ...(extras.workspaceRights && { workspaceRights: extras.workspaceRights }), minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
     ...(extras.memberId ? { memberId: extras.memberId } : {}),
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
     ...(extras.featureFlags ? { featureFlags: extras.featureFlags } : {}),
@@ -94,10 +96,13 @@ export function workspaceAccessOf(access: Workspace['myAccess'] | undefined): Wo
   return access === 'owner' || access === 'editor' || access === 'viewer' ? access : undefined
 }
 
+/** What the shared app knows of the person's rights, in one text to compare: the role, and what their own roles leave of it. */
+export const standingKey = (workspace: Pick<Workspace, 'myAccess' | 'myRights'> | null | undefined): string => [workspaceAccessOf(workspace?.myAccess) ?? '', ...(workspace?.myRights ? ['only', ...workspace.myRights] : [])].join(' ')
+
 /**
- * Whether the role the shared app runs with is out of date (WEB-05 step 5): the platform's answer after a reconnect
- * names another one. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
+ * Whether the role or the rights the shared app runs with (`standingKey`) are out of date (WEB-05 step 5): the platform's answer after a
+ * reconnect names others. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
  */
-export function roleChanged(mounted: WorkspaceAccess | undefined | null, now: WorkspaceAccess | undefined, known: boolean): boolean {
+export function roleChanged(mounted: string | null, now: string, known: boolean): boolean {
   return mounted !== null && known && now !== mounted
 }

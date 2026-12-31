@@ -19,6 +19,7 @@ import type {
   AutomationTrigger,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { runsProjectRow } from '../specs/authz.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -553,9 +554,9 @@ export async function skippedForLimitSince(tx: OrgTx, run: Pick<RunRow, 'id' | '
 /** The project's Owners and Admins (members with those roles), for notices. */
 export async function projectAdmins(tx: OrgTx, projectId: string): Promise<string[]> {
   const rows = await tx.named('automations.project_admins')<{ userId: string }>`
-    select user_id as "userId" from spec_project_members
-    where org_id = ${tx.orgId} and project_id = ${projectId} and role in ('owner', 'admin')
-    order by user_id limit 50`
+    select pm.user_id as "userId" from spec_project_members pm
+    where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and ${runsProjectRow(tx)}
+    order by pm.user_id limit 50`
   return rows.map((r) => r.userId)
 }
 

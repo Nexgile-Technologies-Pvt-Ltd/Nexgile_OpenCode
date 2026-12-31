@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { roleAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
+import { memberAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -48,8 +48,8 @@ export default function ReviewPage() {
   const last = useRef<ReviewOverview | null>(null)
   if (state.status === 'ready') last.current = state.data
   const shown = last.current
-  const canEdit = roleAllows(org.role, 'git.installation.manage')
-  const canDecide = roleAllows(org.role, 'workspace.create')
+  const canEdit = memberAllows(org, 'git.installation.manage')
+  const canDecide = memberAllows(org, 'workspace.create')
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const running = useRef(new Set<string>())
   const [problem, setProblem] = useState<SettingsProblem | null>(null)

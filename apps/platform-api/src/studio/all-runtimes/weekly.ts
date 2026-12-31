@@ -6,8 +6,8 @@
  * Who wants it is found across organisations with the system role (ids and roles only). Each email is made inside its own organisation.
  */
 import type { Db } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
-import { roleAllows } from '../../authz/policy.ts'
+import { standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -34,7 +34,6 @@ export interface WeeklyEnv {
 interface Reader {
   orgId: string
   userId: string
-  role: OrgRole
 }
 
 const keyOf = (monday: string): string => `studio:all-runtimes:${monday}`
@@ -44,7 +43,7 @@ const whoWantsIt = (env: WeeklyEnv, monday: string): Promise<Reader[]> =>
   env.db.system(
     'studio.all_runtimes',
     (tx) => tx.named('studio.all_runtimes.who_wants_it')<Reader>`
-      select m.org_id as "orgId", m.user_id as "userId", m.role from memberships m join organizations o on o.id = m.org_id and o.deleted_at is null and o.suspended_at is null
+      select m.org_id as "orgId", m.user_id as "userId" from memberships m join organizations o on o.id = m.org_id and o.deleted_at is null and o.suspended_at is null
       where coalesce((select p.enabled from notification_preferences p where p.user_id = m.user_id and p.type = ${TYPE} and p.channel = 'email' and (p.org_id = m.org_id or p.org_id is null) order by p.org_id nulls last limit 1), false)
         and exists (select 1 from studio_runtimes r where r.org_id = m.org_id and r.said <> '{}')
         and not exists (select 1 from email_outbox e where e.org_id = m.org_id and e.user_id = m.user_id and e.template = ${TYPE} and e.dedupe_key = ${keyOf(monday)})
@@ -52,9 +51,11 @@ const whoWantsIt = (env: WeeklyEnv, monday: string): Promise<Reader[]> =>
     { name: 'studio.all_runtimes.who_wants_it' },
   )
 
-async function tell(env: WeeklyEnv, { orgId, userId, role }: Reader, now: number, monday: string): Promise<number> {
+async function tell(env: WeeklyEnv, { orgId, userId }: Reader, now: number, monday: string): Promise<number> {
   return env.places.hold({ orgId, userId: null }, () => env.db.withOrg(orgId, async (tx) => {
-    const { sums, behind, moreBehind, nobody, moreNobody, rulesBehind } = await wholePage(tx, role, { days: 7, now })
+    const who = await standingIn(tx, userId)
+    if (!who || !memberAllows(who, 'studio.project.view')) return 0
+    const { sums, behind, moreBehind, nobody, moreNobody, rulesBehind } = await wholePage(tx, who, { days: 7, now })
     // somebody of a unit without a Runtime: there is nothing to say
     if (sums.runtimes === 0) return 0
     const { now: week, before } = sums.compared
@@ -79,7 +80,7 @@ export async function tellOfAllRuntimes(env: WeeklyEnv): Promise<{ sent: number;
   if (at.getUTCDay() !== 1 || at.getUTCHours() < WEEKLY_FROM_HOUR) return out
   const monday = at.toISOString().slice(0, 10)
   for (const reader of await whoWantsIt(env, monday)) {
-    if (!env.enabled(reader.orgId) || !roleAllows(reader.role, 'studio.project.view')) continue
+    if (!env.enabled(reader.orgId)) continue
     try {
       out.sent += await tell(env, reader, at.getTime(), monday)
     } catch (err) {

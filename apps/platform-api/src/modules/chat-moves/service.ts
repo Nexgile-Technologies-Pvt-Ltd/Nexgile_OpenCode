@@ -8,7 +8,7 @@
  * more into it. What the file holds is never read here, and no line of a log and no row says what the chat is called.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { CHAT_MOVE_LIMITS, CHAT_MOVE_PART_TYPE, chatMoveParts, type ChatMove, type ChatMoveAskAnswer, type ChatMoveFailure, type ChatMoveFolder } from '@nexgile/platform-client'
+import { CHAT_MOVE_LIMITS, CHAT_MOVE_PART_TYPE, chatMoveParts, mayThere, worksThere, type ChatMove, type ChatMoveAskAnswer, type ChatMoveFailure, type ChatMoveFolder } from '@nexgile/platform-client'
 import { ChatMovesDropResult, ChatMovesPrepareResult, ChatMovesTakeResult } from '@nexgile/platform-client/internal'
 import { createHash } from 'node:crypto'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -17,7 +17,7 @@ import { AuthzRefusal } from '../../authz/authorize.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { bodyBytesMoved } from '../storage/body-gc.ts'
@@ -59,12 +59,16 @@ export function moveJson(move: MoveRow): ChatMove {
   }
 }
 
-/** Refuses whoever is not on the workspace's access list (404: it is not theirs to see) and whoever may only look. */
+/**
+ * Refuses whoever is not on the workspace's access list (404: it is not theirs to see), whoever may only look, and whoever has an own role that does not start
+ * work or change files there (CTL-3): a chat comes with its folder and goes on.
+ */
 export async function mayMoveInto(tx: OrgTx, workspaceId: string, userId: string): Promise<void> {
-  const role = await workspaceRoleFor(tx, workspaceId, userId)
+  const place = await placeFor(tx, workspaceId, userId)
   const target = { workspace_id: workspaceId }
-  if (role === null) throw new AuthzRefusal('workspace.connect', 'not_workspace_member', 'not_found', { target })
-  if (role === 'viewer') throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'You may only look at this workspace. Ask its owner to let you work in it.' })
+  if (place === null) throw new AuthzRefusal('workspace.connect', 'not_workspace_member', 'not_found', { target })
+  if (!worksThere(place)) throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'You may only look at this workspace. Ask its owner to let you work in it.' })
+  if (!mayThere(place, 'cowork.threads.start') || !mayThere(place, 'cowork.files.change')) throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Your roles do not let you start threads and change files in this workspace. Ask whoever gives the roles.' })
   const workspace = await getWorkspace(tx, workspaceId)
   if (!workspace || workspace.state === 'deleted' || workspace.state === 'deleting' || workspace.desiredState === 'deleted') throw new ApiError('not_found')
 }

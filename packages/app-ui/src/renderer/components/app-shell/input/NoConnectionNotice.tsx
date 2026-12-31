@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PlugZap } from 'lucide-react'
-import { useProviderHost, useWorkspaceAccessOrOwner } from '@/host'
+import { useProviderHost, useWorkspaceAccessOrOwner, useRightsAllow } from '@/host'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useCloudProviderPolicy } from '../../apisetup/cloud-setup'
@@ -18,6 +18,7 @@ export function NoConnectionNotice({ className }: { className?: string }) {
   const { t } = useTranslation()
   const providerHost = useProviderHost()
   const access = useWorkspaceAccessOrOwner()
+  const mayAdd = useRightsAllow('settings:setupLlmConnection')
   const connections = useOptionalAppShellContext()?.llmConnections
   const none = providerHost === 'cloud' && !!connections && connections.length === 0
   // Every message box holds this notice: the runner is asked only for one that has something to say
@@ -44,7 +45,7 @@ export function NoConnectionNotice({ className }: { className?: string }) {
       className={className}
       data-testid="no-connection-notice"
     >
-      {t(!allowWorkspaceConnections ? 'cloud.ai.noConnection.sharedOnly' : access === 'owner' ? 'cloud.ai.noConnection.owner' : 'cloud.ai.noConnection.member')}
+      {t(!allowWorkspaceConnections ? 'cloud.ai.noConnection.sharedOnly' : access === 'owner' && mayAdd ? 'cloud.ai.noConnection.owner' : access === 'owner' ? 'cloud.ai.noConnection.rightMissing' : 'cloud.ai.noConnection.member')}
     </ComposerNotice>
   )
 }

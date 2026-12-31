@@ -2,8 +2,7 @@
  * The words and rules of files that are deleted because their original had to go (SRC-19), with no React so the tests read
  * them directly: the choices of a source's rule, and what a place of the report is.
  */
-import type { KnowledgeFile, KnowledgeRemoval, OrgRole } from '@nexgile/platform-client'
-import { roleAllows } from '@nexgile/platform-client'
+import { memberAllows, type KnowledgeFile, type KnowledgeRemoval, type MemberStanding } from '@nexgile/platform-client'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { knowledgeProblem } from './model'
@@ -36,7 +35,7 @@ const RULE_KEYS = {
 } as const
 
 /** Who deletes for legal reasons and reads the report: the organisation's Owners and Admins. */
-export const canEraseKnowledge = (orgRole: OrgRole): boolean => roleAllows(orgRole, 'knowledge.erase')
+export const canEraseKnowledge = (who: MemberStanding): boolean => memberAllows(who, 'knowledge.erase')
 
 /** A note written in the editor is a document, and goes as one. */
 export const erasable = (file: Pick<KnowledgeFile, 'documentId'>): boolean => file.documentId === null
