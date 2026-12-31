@@ -38,6 +38,7 @@ const HostedMovePage = lazy(() => import('./hosted/copies/MovePage'))
 const OperatorsPage = lazy(() => import('./hosted/watch/OperatorsPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
 const UsePage = lazy(() => import('./all-runtimes/use/UsePage'))
+const BuildersPage = lazy(() => import('./builders/BuildersPage'))
 const FindingsPage = lazy(() => import('./findings/FindingsPage'))
 const FindingPage = lazy(() => import('./findings/FindingPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
@@ -142,6 +143,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="obs" loading={t('studio.allRuntimes.reading')}><AllRuntimesPage /></WithGap>
     case 'allRuntimesUse':
       return <WithGap group="obs" loading={t('studio.use.reading')}><UsePage /></WithGap>
+    case 'builders':
+      return <WithGap group="obs" loading={t('studio.use.reading')}><BuildersPage /></WithGap>
     case 'findings':
       return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsPage /></WithGap>
     case 'finding':

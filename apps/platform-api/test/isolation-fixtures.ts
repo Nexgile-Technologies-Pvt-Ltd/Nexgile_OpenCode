@@ -5272,6 +5272,17 @@ function studioAllRuntimesFixture(): IsolationFixture {
   }
 }
 
+/** SEE-4: a fixture of the report of who builds: a project of A with a change of somebody and tries whose requests are gone. */
+function studioBuildersFixture(body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      await ctx.world.t.admin`insert into studio_try_days (org_id, project_id, person_id, day, kind, number, cost_usd) values (${A(ctx)}, ${p.projectId}, ${ctx.members.A.editor.userId}, current_date, 'try', 3, 0.5)`
+      return { input: { params: { orgId: A(ctx) }, ...(body !== undefined && { body }) }, ids: p.ids }
+    },
+  }
+}
+
 /** STU-10: a fixture of a route about a try of a project of A, which a Runtime of A works on. Its encrypted parts are not readable, for nobody. */
 function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unknown } = {}): IsolationFixture {
   return {
@@ -8505,6 +8516,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.allRuntimes.csv': studioAllRuntimesFixture(),
   'studio.allRuntimes.use': studioAllRuntimesFixture(),
   'studio.allRuntimes.useFile': studioAllRuntimesFixture(),
+  // SEE-4: who builds
+  'studio.builders.get': studioBuildersFixture(),
+  'studio.builders.file': studioBuildersFixture(),
+  'studio.builders.setPeople': studioBuildersFixture({ shown: false }),
   // LIB-1: who answers for them, their folders and tags, and those of other platforms
   'studio.registry.list': studioRegistryFixture(),
   'studio.registry.csv': studioRegistryFixture(),

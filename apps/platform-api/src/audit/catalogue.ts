@@ -245,7 +245,7 @@ import {
   SSO_GROUP_ROLES,
   STUDIO_GIVEN_LICENCES,
   STUDIO_GIVEN_REPORTS,
-  STUDIO_USE_BY,
+  STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -8494,6 +8494,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from: z.iso.date(), to: z.iso.date(), by: z.enum(STUDIO_USE_BY), then: z.enum(STUDIO_USE_BY).nullable(), as: z.enum(['csv', 'xlsx']), lines: Count }),
     description: 'A person or a program saved a report of the use over all Runtimes as a file. `by` and `then`: what its lines are about, such as `agent`, or `person` for what single people have used. `lines`: how many there are.',
     sample: { from: '2026-11-01', to: '2026-11-30', by: 'cost_centre', then: 'agent', as: 'csv', lines: 214 },
+  },
+  // SEE-4: as the one above, about who builds in Studio
+  'studio.builders.exported': {
+    targetType: 'organization',
+    details: z.strictObject({ from: z.iso.date(), to: z.iso.date(), by: z.enum(STUDIO_BUILDERS_BY), then: z.enum(STUDIO_BUILDERS_BY).nullable(), as: z.enum(['csv', 'xlsx']), lines: Count }),
+    description: 'A person or a program saved the report of who builds in Studio as a file. `by` and `then`: what its lines are about, such as `person` for what single people did. `lines`: how many there are.',
+    sample: { from: '2026-11-01', to: '2026-11-30', by: 'person', then: null, as: 'xlsx', lines: 12 },
+  },
+  'studio.builders.people_set': {
+    targetType: 'organization',
+    details: z.strictObject({ shown: z.boolean() }),
+    description: 'An owner or admin said whether owners and admins see what single people do in Studio. Everybody keeps seeing their own.',
+    sample: { shown: false },
   },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {

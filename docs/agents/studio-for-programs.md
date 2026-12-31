@@ -29,7 +29,7 @@ You can make the token on your account page too, under **API tokens**, and choos
 
 | A token may | What it opens |
 | --- | --- |
-| `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store, the Runtimes and [the page over all of them](all-runtimes.md), also as a file for a table |
+| `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store, the Runtimes, [the page over all of them](all-runtimes.md) and [who builds](who-builds.md#for-programs), also as a file for a table |
 | `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write judges, shared texts and notes, turn on [the look at an agent that begins by itself](improve.md#it-begins-by-itself), and say what is with a finding |
 | `studio:release` | Ask for a release, follow it to a Runtime, and withdraw what was asked for |
 

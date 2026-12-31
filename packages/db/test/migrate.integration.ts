@@ -663,6 +663,7 @@ describe('bun run db:migrate', () => {
       'studio_trial_releases',
       'studio_trials',
       'studio_tries',
+      'studio_try_days',
       'studio_try_pins',
       'studio_try_said',
       'studio_try_steps',

@@ -98,10 +98,11 @@ export async function takeKeyBack(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   return json(env, tx, id)
 }
 
-/** The row goes, with its numbers and its orders. */
+/** The row goes, with its numbers and its orders. How many tries there were on a day stays, for the report of who builds. */
 export async function deleteRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string): Promise<void> {
   const row = await hold(tx, id)
   await failOpenOrders(tx, id, 'key_taken_back', new Date(env.now()))
+  await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`
   await tx.named('studio.runtimes.delete')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`
   await record(env, tx, actor, 'studio.runtime.deleted', id, { paired: row.publicKey !== null })
   await tellRuntime(tx, id)

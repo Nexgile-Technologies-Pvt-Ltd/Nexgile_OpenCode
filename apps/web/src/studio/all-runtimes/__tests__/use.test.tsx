@@ -10,7 +10,8 @@ import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch
 import { createWebPlatformClient } from '../../../shell/platform'
 import { askedOf, askedPath, COLUMNS, columnsOf, inOrder, isDay, questionOf, thenOf, USUAL } from '../use/asked'
 import { UseView } from '../use/UsePage'
-import { cellWords, changeWords, lengthWords, linesWith, nameOf, shareWords, tokenWords, weekOf } from '../use/words'
+import { cellWords, changeWords, lengthWords, nameOf, shareWords, tokenWords } from '../use/words'
+import { linesWith, weekOf } from '../../report/words'
 
 setupI18n()
 const t = i18n.getFixedT('en')
@@ -122,7 +123,7 @@ describe('the words', () => {
   test('a search finds a line by what is in it, also without the dots of its letters', () => {
     const inner = (agent: string) => ({ key: { by: 'agent' as const, package: 'refund', agent }, sums: sums() })
     const lines = report({ then: 'agent', lines: [{ key: area('Nürnberg', 'finance'), sums: sums(), lines: [inner('reader'), inner('writer')], moreLines: 0 }, { key: area('Kiel', 'service'), sums: sums(), lines: [inner('caller')], moreLines: 3 }] }).lines
-    const found = (search: string) => linesWith(t, lines, search).map((line) => [nameOf(t, line.key).name, line.lines.length])
+    const found = (search: string) => linesWith(lines, search, (key) => nameOf(t, key)).map((line) => [nameOf(t, line.key).name, line.lines.length])
     expect(found('')).toEqual([['finance · Nürnberg', 2], ['service · Kiel', 1]])
     expect(found(' NURNBERG ')).toEqual([['finance · Nürnberg', 2]])
     expect(found('writer')).toEqual([['finance · Nürnberg', 1]])

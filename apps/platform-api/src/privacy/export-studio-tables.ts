@@ -453,6 +453,13 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, area, day, line) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'day')}::date, ${id(after, 'line')}::int)) order by runtime_id, area, day, line limit ${limit}`,
   },
+  // SEE-4: how many tries somebody asked for on a day, after the tries themselves were deleted
+  studio_try_days: {
+    columns: ['org_id', 'id', 'project_id', 'person_id', 'day', 'kind', 'number', 'cost_usd'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_try_days')<Row>`
+      select org_id, id, project_id, person_id, to_char(day, 'YYYY-MM-DD') as day, kind, number, trim_scale(cost_usd)::text as cost_usd
+      from studio_try_days where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // GRD-1: what proved the rules of a standard on each day
   studio_proof_days: {
     columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'is_whole', 'told_at'],

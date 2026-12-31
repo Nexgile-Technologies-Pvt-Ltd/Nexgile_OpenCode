@@ -636,6 +636,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.use.file.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
+  'studio.builders.file.*': 'apps/platform-api/src/studio/builders/file.ts',
   'studio.use.payer.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
   'studio.allRuntimes.csv.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
   'studio.allRuntimes.per.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',

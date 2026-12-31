@@ -2325,6 +2325,9 @@ The base tables:
   shows (the new check is validated after it is added, so no row is read under the lock); `workspaces.environment_build_id` says with which build a workspace
   began; `secrets.for_builds` marks a secret of the organisation for builds. Expand only: new tables, one more value, and columns that are empty or false in
   every row from before. `0636_environments_index.sql` builds the index of the workspaces of a build.
+- `0639_studio_try_days.sql` (SEE-4, [who builds](../agents/who-builds.md)) adds `studio_try_days` on the tenant convention, with the rights of the project: how many
+  tries and runs of tests somebody asked for on a day, and what they cost, from the moment on when their requests are deleted. The function
+  `studio_keep_tries` adds up those of a Runtime that is removed. Kept for 400 days. Expand only: a new table and a function.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

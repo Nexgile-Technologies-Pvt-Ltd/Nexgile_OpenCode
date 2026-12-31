@@ -203,6 +203,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.allRuntimes.csv': { says: 'The same lines as a table for a spreadsheet.' },
   'studio.allRuntimes.use': { says: 'A report of the use for any days, over all Runtimes: runs, conversations, tokens, cost, times, errors and scores, by Runtime, area, unit, agent, model, day and more. By person only for an Owner or an Admin.' },
   'studio.allRuntimes.useFile': { says: 'The same report as a table: with commas and names that never change for a program, or for a spreadsheet.' },
+  'studio.builders.get': { says: 'Who builds, for any days: what each person changed, which agents, workflows and documents they made and changed, releases, tries and their cost. Everybody has their own line; those of others only an Owner or an Admin.' },
+  'studio.builders.file': { says: 'The same report as a table: with commas and names that never change for a program, or for a spreadsheet.' },
   'studio.registry.list': { says: 'The library of all agents, also those of other platforms, with filters.' },
   'studio.registry.csv': { says: 'The same list as a table for a spreadsheet.' },
   'studio.registry.agent': { says: 'One agent: who answers for it, where it works, its versions, its tests and its cost.' },

@@ -132,6 +132,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.home.emptyView': 'team',
   // Who may see and change a project, the groups, and the projects that are shut to an Owner or Admin: a personal space has none of these pages
   'studio.use.people.closed': 'team',
+  // Who builds: these stand beside other people's lines, and nobody has any in a personal space
+  'studio.builders.people.isOn': 'team',
+  'studio.builders.people.off': 'team',
+  'studio.builders.people.role': 'team',
+  'studio.builders.people.switch': 'team',
   'studio.access.about.everyone': 'team',
   'studio.access.about.people': 'team',
   'studio.access.elsewhere.store': 'team',

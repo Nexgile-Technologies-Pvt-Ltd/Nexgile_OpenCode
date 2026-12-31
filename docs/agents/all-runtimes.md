@@ -59,6 +59,7 @@ Without the setting the numbers are plain, and Studio does not know the address:
 
 Press **Reports for any days** on the page. `/o/<organisation>/studio/all-runtimes/use` answers "what did the agents of all Runtimes cost in the last quarter, by
 cost centre and then by agent, and how fast were they?". It is the report that [each Runtime has for one area](usage.md#any-days), over all of them.
+The tab beside it, [who builds](who-builds.md), is about the people who make the agents.
 
 - **The time**: today, yesterday, this and last week, the last 7, 30 and 90 days, this and last month and quarter, the last 6 and 12 months, or two days. The names
   go by the time zone of the organisation. A run counts on the day on which it began, in the time zone of its area.

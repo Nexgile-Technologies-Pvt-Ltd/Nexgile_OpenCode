@@ -99,6 +99,12 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_try_days', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_days')`
+      delete from studio_try_days where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_try_days where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_round_talks', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_round_talks')`
       delete from studio_round_talks where org_id = ${tx.orgId} and ctid = any(array(

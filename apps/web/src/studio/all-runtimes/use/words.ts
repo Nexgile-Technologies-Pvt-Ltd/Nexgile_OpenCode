@@ -1,12 +1,13 @@
 /** What a report of the use says, in words: the cells, what each line is about, and what is missing. */
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioUseBy, StudioUseColumn, StudioUseKey, StudioUseReport, StudioUseSums } from '@nexgile/platform-client'
-import { activeLanguage, dateTimeFormat, formatDay, formatMonth, formatNumber, numberFormat } from '../../../format'
+import { STUDIO_USUAL_USE_COLUMNS, type StudioUseBy, type StudioUseColumn, type StudioUseKey, type StudioUseSums } from '@nexgile/platform-client'
+import { activeLanguage, formatNumber, numberFormat } from '../../../format'
+import type { ColumnWords } from '../../report/ReportBar'
+import type { Named, TableKind } from '../../report/ReportTable'
+import { changeOf, timeWords } from '../../report/words'
 import { dollars } from '../../runtimes/runtime-words'
-
-export type Line = StudioUseReport['lines'][number]
-export type Inner = Line['lines'][number]
+import { COLUMN_GROUPS } from './asked'
 
 const unit = (value: number, name: string, digits = 0): string => numberFormat(activeLanguage(), { style: 'unit', unit: name, unitDisplay: 'short', maximumFractionDigits: digits }).format(value)
 /** `4.2 sec`, `48 sec`, `12 min 40 sec`, `3 hr 5 min`: the two parts that say something. */
@@ -64,24 +65,9 @@ export function changeWords(t: TFunction, column: StudioUseColumn, { runs, costU
   const [now, then] = column === 'runs' ? [runs, before.runs] : [costUsd && Number(costUsd), before.costUsd && Number(before.costUsd)]
   if (now === null || then === null || (Number(now) === 0 && Number(then) === 0)) return null
   const value = column === 'runs' ? formatNumber(before.runs!) : dollars(before.costUsd!)
-  if (Number(then) === 0) return { said: t('studio.use.new'), value }
-  return { said: numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format((Number(now) - Number(then)) / Number(then)).replace('-', '−'), value }
+  return { said: changeOf(t, Number(now), Number(then)), value }
 }
 
-/** `1 – 30 Nov 2026`, and one day alone. */
-export const daysWords = ({ from, to }: { from: string; to: string }): string => dateTimeFormat(activeLanguage(), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to))
-/** The number of a week as calendars have it (ISO 8601), from its Monday: the week with the first Thursday of a year is its first one, so some years have 53. */
-export function weekOf(monday: string): number {
-  const thursday = Date.parse(monday) + 3 * 86_400_000
-  return Math.floor((thursday - Date.UTC(new Date(thursday).getUTCFullYear(), 0, 1)) / (7 * 86_400_000)) + 1
-}
-
-/** A line says what it is about, and what that belongs to: the package of an agent, or the address of a person. */
-export interface Named {
-  id: string
-  name: string
-  of: string
-}
 export function nameOf(t: TFunction, about: StudioUseKey): Named {
   const id = JSON.stringify(about)
   const is = (name: string, of = ''): Named => ({ id, name, of })
@@ -101,9 +87,7 @@ export function nameOf(t: TFunction, about: StudioUseKey): Named {
       return is(kind === 'key' && name ? t('studio.use.payer.program', { name: written(name) }) : t(PAYERS[kind]))
     }
     case 'cost_centre': return is(told(about.costCentre, t('studio.use.noCentre')))
-    case 'day': return is(dateTimeFormat(activeLanguage(), { weekday: 'short', dateStyle: undefined, day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(about.at)))
-    case 'week': return is(t('studio.use.week', { number: formatNumber(weekOf(about.at)) }), t('studio.use.week.from', { day: formatDay(about.at) }))
-    case 'month': return is(formatMonth(about.at))
+    default: return is(...timeWords(t, about))
   }
 }
 const PAYERS = {
@@ -118,21 +102,21 @@ const BY = {
   model: 'studio.use.by.model', person: 'studio.use.by.person', cost_centre: 'studio.use.by.cost_centre', day: 'studio.use.by.day', week: 'studio.use.by.week', month: 'studio.use.by.month',
 } as const satisfies Record<StudioUseBy, string>
 export const byWords = (t: TFunction, by: StudioUseBy): string => t(BY[by])
-/** `Cost centre, then Agent` */
-export const groupedWords = (t: TFunction, { by, then }: Pick<StudioUseReport, 'by' | 'then'>): string => (then === null ? byWords(t, by) : t('studio.use.grouped', { by: byWords(t, by), then: byWords(t, then) }))
-
-const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-/** What somebody looks for can be the line, or something in it. */
-export function linesWith(t: TFunction, lines: readonly Line[], search: string): readonly Line[] {
-  const wanted = folded(search.trim())
-  if (wanted === '') return lines
-  const has = ({ key }: { key: StudioUseKey }): boolean => {
-    const { name, of } = nameOf(t, key)
-    return folded(`${name} ${of}`).includes(wanted)
-  }
-  return lines.flatMap((line) => {
-    if (has(line)) return [line]
-    const within = line.lines.filter(has)
-    return within.length > 0 ? [{ ...line, lines: within, moreLines: 0 }] : []
-  })
+/** Under which heading somebody chooses the columns. */
+const GROUP = { use: 'studio.use.columns.use', cost: 'studio.use.columns.cost', speed: 'studio.use.columns.speed', end: 'studio.use.columns.end' } as const satisfies Record<keyof typeof COLUMN_GROUPS, string>
+const COLUMN_WORDS = {
+  runs: ['studio.use.column.runs', 'studio.use.column.runs.more'], all_runs: ['studio.use.column.all_runs', 'studio.use.column.all_runs.more'], talks: ['studio.use.column.talks', 'studio.use.column.talks.more'],
+  people: ['studio.use.column.people', 'studio.use.column.people.more'], tokens: ['studio.use.column.tokens', 'studio.use.column.tokens.more'], tokens_in: ['studio.use.column.tokens_in', 'studio.use.column.tokens_in.more'],
+  tokens_cached: ['studio.use.column.tokens_cached', 'studio.use.column.tokens_cached.more'], tokens_out: ['studio.use.column.tokens_out', 'studio.use.column.tokens_out.more'],
+  tokens_thinking: ['studio.use.column.tokens_thinking', 'studio.use.column.tokens_thinking.more'], cost: ['studio.use.column.cost', 'studio.use.column.cost.more'],
+  cost_per_run: ['studio.use.column.cost_per_run', 'studio.use.column.cost_per_run.more'], cost_share: ['studio.use.column.cost_share', 'studio.use.column.cost_share.more'],
+  middle_time: ['studio.use.column.middle_time', 'studio.use.column.middle_time.more'], average_time: ['studio.use.column.average_time', 'studio.use.column.average_time.more'],
+  p95_time: ['studio.use.column.p95_time', 'studio.use.column.p95_time.more'], first_word: ['studio.use.column.first_word', 'studio.use.column.first_word.more'], failed: ['studio.use.column.failed', 'studio.use.column.failed.more'],
+  waited: ['studio.use.column.waited', 'studio.use.column.waited.more'], score: ['studio.use.column.score', 'studio.use.column.score.more'], time_saved: ['studio.use.column.time_saved', 'studio.use.column.time_saved.more'],
+} as const satisfies Record<StudioUseColumn, readonly [string, string]>
+export const COLUMN_NAMES: ColumnWords<StudioUseColumn> = {
+  groups: (Object.keys(COLUMN_GROUPS) as Array<keyof typeof COLUMN_GROUPS>).map((group) => ({ title: GROUP[group], columns: COLUMN_GROUPS[group] })), words: COLUMN_WORDS, usual: STUDIO_USUAL_USE_COLUMNS,
+}
+export const USE_TABLE: TableKind<StudioUseBy, StudioUseColumn, StudioUseKey, StudioUseSums> = {
+  byWords, columnWords: COLUMN_WORDS, nameOf, cellWords: (_, ...cell) => cellWords(...cell), changeWords, isUsed, addsUp: ['runs', 'all_runs', 'talks', 'people', 'tokens', 'cost', 'time_saved'],
 }

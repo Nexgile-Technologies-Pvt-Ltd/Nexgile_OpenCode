@@ -1,14 +1,14 @@
-/** What somebody chooses for the report of the use: the time, what stands beside it, one or two groupings, and the columns. All of it stands in the address. */
+/** What somebody chooses for a report for any days: the time, what stands beside it, one or two groupings, and the columns. All of it stands in the address. */
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Columns3 } from 'lucide-react'
-import { STUDIO_USE_BESIDE, STUDIO_USE_BY, STUDIO_USE_TIMES, STUDIO_USUAL_USE_COLUMNS, type StudioUseBeside, type StudioUseBy, type StudioUseColumn, type StudioUseTime } from '@nexgile/platform-client'
-import { formatNumber } from '../../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
-import { SettingsDialog } from '../../../settings/components/SettingsDialog'
-import { FIELD } from '../../release/parts'
-import { COLUMN_GROUPS, COLUMNS, DAYS, inOrder, isDay, namesPeople, thenOf, type Asked } from './asked'
-import { byWords } from './words'
+import { STUDIO_USE_BESIDE, STUDIO_USE_TIMES, type StudioUseBeside, type StudioUseTime } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { FIELD } from '../release/parts'
+import { DAYS, inOrder, isDay, type Asked } from './asked'
 
 const SELECT = `${FIELD} h-10 max-w-full max-[30rem]:h-11`
 const TIME = {
@@ -19,14 +19,25 @@ const TIME = {
 const BESIDE = { before: 'studio.use.beside.before', year_ago: 'studio.use.beside.year_ago', nothing: 'studio.use.beside.nothing' } as const satisfies Record<StudioUseBeside, string>
 const NONE = 'none'
 
-export interface UseBarProps {
-  asked: Asked
-  onAsked(next: Asked): void
-  columns: readonly StudioUseColumn[]
+/** The names of the columns, each with what it means, and the headings under which somebody chooses them. All are names of texts. */
+export interface ColumnWords<Column extends string> {
+  groups: ReadonlyArray<{ title: string; columns: readonly Column[] }>
+  words: Readonly<Record<Column, readonly [name: string, more: string]>>
+  usual: readonly Column[]
+}
+export interface ReportBarProps<By extends string, Column extends string> {
+  /** The name of the report. */
+  title: string
+  asked: Asked<By, Column>
+  onAsked(next: Asked<By, Column>): void
+  /** What this reader can take it apart by. */
+  by: readonly By[]
+  thenOf(by: By): readonly By[]
+  byWords(t: TFunction, by: By): string
+  named: ColumnWords<Column>
+  columns: readonly Column[]
   /** Null: the usual ones. */
-  onColumns(columns: readonly StudioUseColumn[] | null): void
-  /** An Owner or an Admin: they alone can take a report apart by person. */
-  seesPeople: boolean
+  onColumns(columns: readonly Column[] | null): void
   /** The days that show now, for whoever wants others. */
   shown: { from: string; to: string } | null
   children?: ReactNode
@@ -42,18 +53,17 @@ function Choice({ name, label, value, onChange, children }: { name: string; labe
   )
 }
 
-export function UseBar({ asked, onAsked, columns, onColumns, seesPeople, shown, children }: UseBarProps) {
+export function ReportBar<By extends string, Column extends string>({ title, asked, onAsked, by: all, thenOf, byWords, named, columns, onColumns, shown, children }: ReportBarProps<By, Column>) {
   const { t } = useTranslation()
   const { time, beside, by, then } = asked
-  const allowed = (one: StudioUseBy): boolean => one !== 'person' || seesPeople || namesPeople(asked)
-  const groupBy = (next: StudioUseBy): void => {
+  const groupBy = (next: By): void => {
     // whoever takes the second one for the first means them the other way round
     const second = then === next ? by : then
     onAsked({ ...asked, by: next, then: second !== null && thenOf(next).includes(second) ? second : null })
   }
   const timeOf = (value: string): Asked['time'] => (value === DAYS ? (shown ?? { from: '', to: '' }) : { name: value as StudioUseTime })
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label={t('studio.use.title')} data-use-bar="">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label={title} data-use-bar="">
       <Choice name="time" label={t('studio.use.time')} value={'name' in time ? time.name : DAYS} onChange={(value) => onAsked({ ...asked, time: timeOf(value) })}>
         {STUDIO_USE_TIMES.map((one) => <option key={one} value={one}>{t(TIME[one])}</option>)}
         <option value={DAYS}>{t('studio.use.time.days')}</option>
@@ -62,14 +72,14 @@ export function UseBar({ asked, onAsked, columns, onColumns, seesPeople, shown, 
       <Choice name="beside" label={t('studio.use.beside')} value={beside} onChange={(value) => onAsked({ ...asked, beside: value as StudioUseBeside })}>
         {STUDIO_USE_BESIDE.map((one) => <option key={one} value={one}>{t(BESIDE[one])}</option>)}
       </Choice>
-      <Choice name="by" label={t('studio.use.by')} value={by} onChange={(value) => groupBy(value as StudioUseBy)}>
-        {STUDIO_USE_BY.filter(allowed).map((one) => <option key={one} value={one}>{byWords(t, one)}</option>)}
+      <Choice name="by" label={t('studio.use.by')} value={by} onChange={(value) => groupBy(value as By)}>
+        {all.map((one) => <option key={one} value={one}>{byWords(t, one)}</option>)}
       </Choice>
-      <Choice name="then" label={t('studio.use.then')} value={then ?? NONE} onChange={(value) => onAsked({ ...asked, then: value === NONE ? null : (value as StudioUseBy) })}>
+      <Choice name="then" label={t('studio.use.then')} value={then ?? NONE} onChange={(value) => onAsked({ ...asked, then: value === NONE ? null : (value as By) })}>
         <option value={NONE}>{t('studio.use.then.none')}</option>
-        {thenOf(by).filter(allowed).map((one) => <option key={one} value={one}>{byWords(t, one)}</option>)}
+        {thenOf(by).filter((one) => all.includes(one)).map((one) => <option key={one} value={one}>{byWords(t, one)}</option>)}
       </Choice>
-      <span className="flex min-w-0 flex-wrap items-center gap-2 lg:ms-auto"><ColumnsButton columns={columns} onColumns={onColumns} />{children}</span>
+      <span className="flex min-w-0 flex-wrap items-center gap-2 lg:ms-auto"><ColumnsButton named={named} columns={columns} onColumns={onColumns} />{children}</span>
     </div>
   )
 }
@@ -96,52 +106,41 @@ function TwoDays({ time, onShow }: { time: { from: string; to: string }; onShow(
   )
 }
 
-const GROUP = { use: 'studio.use.columns.use', cost: 'studio.use.columns.cost', speed: 'studio.use.columns.speed', end: 'studio.use.columns.end' } as const satisfies Record<keyof typeof COLUMN_GROUPS, string>
-export const COLUMN_WORDS = {
-  runs: ['studio.use.column.runs', 'studio.use.column.runs.more'], all_runs: ['studio.use.column.all_runs', 'studio.use.column.all_runs.more'], talks: ['studio.use.column.talks', 'studio.use.column.talks.more'],
-  people: ['studio.use.column.people', 'studio.use.column.people.more'], tokens: ['studio.use.column.tokens', 'studio.use.column.tokens.more'], tokens_in: ['studio.use.column.tokens_in', 'studio.use.column.tokens_in.more'],
-  tokens_cached: ['studio.use.column.tokens_cached', 'studio.use.column.tokens_cached.more'], tokens_out: ['studio.use.column.tokens_out', 'studio.use.column.tokens_out.more'],
-  tokens_thinking: ['studio.use.column.tokens_thinking', 'studio.use.column.tokens_thinking.more'], cost: ['studio.use.column.cost', 'studio.use.column.cost.more'],
-  cost_per_run: ['studio.use.column.cost_per_run', 'studio.use.column.cost_per_run.more'], cost_share: ['studio.use.column.cost_share', 'studio.use.column.cost_share.more'],
-  middle_time: ['studio.use.column.middle_time', 'studio.use.column.middle_time.more'], average_time: ['studio.use.column.average_time', 'studio.use.column.average_time.more'],
-  p95_time: ['studio.use.column.p95_time', 'studio.use.column.p95_time.more'], first_word: ['studio.use.column.first_word', 'studio.use.column.first_word.more'], failed: ['studio.use.column.failed', 'studio.use.column.failed.more'],
-  waited: ['studio.use.column.waited', 'studio.use.column.waited.more'], score: ['studio.use.column.score', 'studio.use.column.score.more'], time_saved: ['studio.use.column.time_saved', 'studio.use.column.time_saved.more'],
-} as const satisfies Record<StudioUseColumn, readonly [string, string]>
-
-function ColumnsButton({ columns, onColumns }: Pick<UseBarProps, 'columns' | 'onColumns'>) {
+function ColumnsButton<Column extends string>({ named: { groups, words, usual }, columns, onColumns }: Pick<ReportBarProps<string, Column>, 'named' | 'columns' | 'onColumns'>) {
   const { t } = useTranslation()
-  const [chosen, setChosen] = useState<readonly StudioUseColumn[] | null>(null)
+  const [chosen, setChosen] = useState<readonly Column[] | null>(null)
+  const all = groups.flatMap((group) => group.columns)
   const close = (): void => setChosen(null)
   return (
     <>
       <SecondaryButton onClick={() => setChosen(columns)} className="gap-1.5" data-use-columns={columns.length}>
-        <Columns3 aria-hidden="true" className="size-4 shrink-0" />{t('studio.use.columns', { number: formatNumber(columns.length), of: formatNumber(COLUMNS.length) })}
+        <Columns3 aria-hidden="true" className="size-4 shrink-0" />{t('studio.use.columns', { number: formatNumber(columns.length), of: formatNumber(all.length) })}
       </SecondaryButton>
       {chosen && (
         <SettingsDialog
           name="studio-use-columns" title={t('studio.use.columns.title')} description={<p>{t('studio.use.columns.remembered')}</p>} wide="lg" scrollBody onClose={close}
           onSubmit={() => {
             if (chosen.length === 0) return
-            onColumns(chosen.join() === STUDIO_USUAL_USE_COLUMNS.join() ? null : chosen)
+            onColumns(chosen.join() === usual.join() ? null : chosen)
             close()
           }}
           actions={<>
-            <SecondaryButton onClick={() => setChosen(STUDIO_USUAL_USE_COLUMNS)}>{t('studio.use.columns.usual')}</SecondaryButton>
+            <SecondaryButton onClick={() => setChosen(usual)}>{t('studio.use.columns.usual')}</SecondaryButton>
             <SecondaryButton onClick={close}>{t('common.cancel')}</SecondaryButton>
             <PrimaryButton type="submit" disabled={chosen.length === 0}>{t('studio.use.columns.show')}</PrimaryButton>
           </>}
         >
           <div className="grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2">
-            {(Object.keys(COLUMN_GROUPS) as Array<keyof typeof COLUMN_GROUPS>).map((group) => (
-              <fieldset key={group} className="min-w-0">
-                <legend className="mb-1 text-label font-semibold">{t(GROUP[group])}</legend>
-                {COLUMN_GROUPS[group].map((column) => (
+            {groups.map((group) => (
+              <fieldset key={group.title} className="min-w-0">
+                <legend className="mb-1 text-label font-semibold">{t(group.title)}</legend>
+                {group.columns.map((column) => (
                   <label key={column} className="flex min-h-8 min-w-0 items-start gap-2 py-1 text-label pointer-coarse:min-h-11 pointer-coarse:py-2.5">
                     <input
                       type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" checked={chosen.includes(column)} data-use-column={column}
-                      onChange={({ target }) => setChosen(COLUMNS.filter((one) => (one === column ? target.checked : chosen.includes(one))))}
+                      onChange={({ target }) => setChosen(all.filter((one) => (one === column ? target.checked : chosen.includes(one))))}
                     />
-                    <span className="min-w-0">{t(COLUMN_WORDS[column][0])}<span className="block text-label-sm text-secondary">{t(COLUMN_WORDS[column][1])}</span></span>
+                    <span className="min-w-0">{t(words[column][0])}<span className="block text-label-sm text-secondary">{t(words[column][1])}</span></span>
                   </label>
                 ))}
               </fieldset>

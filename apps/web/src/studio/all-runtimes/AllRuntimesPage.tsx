@@ -28,7 +28,7 @@ import { MoreButton, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
-import { studioAllRuntimesPath, studioPath, studioRuntimesPath, studioUsePath } from '../paths'
+import { studioAllRuntimesPath, studioBuildersPath, studioPath, studioRuntimesPath, studioUsePath } from '../paths'
 import { FIELD, LABEL, Refused, useStep } from '../release/parts'
 import { useHasUnits } from '../units/parts'
 import { useWhileOn } from '../while-on'
@@ -116,6 +116,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
               <MondayEmail email={email} />
             </div>
           )}
+          {isNone && <ShellLink href={studioBuildersPath(orgSlug)} className={`${SECONDARY_BUTTON_CLASS} ${HEADER_ACTION}`} data-all-runtimes-builders=""><ChartColumn aria-hidden="true" className="size-4 shrink-0" />{t('studio.builders.title')}</ShellLink>}
         </div>
       </header>
       <Refused error={csv.error} />

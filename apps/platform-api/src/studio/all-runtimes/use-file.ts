@@ -9,8 +9,8 @@ import { writeExcel, type Cell } from '../../specs/old-system-files/excel.ts'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
 
 /** A number of dollars or of points stays text until it is written, so that no digit of it is lost. */
-type Value = string | number | { readonly decimal: string } | null
-const decimal = (value: string | null): Value => (value === null ? null : { decimal: value })
+export type Value = string | number | { readonly decimal: string } | null
+export const decimal = (value: string | null): Value => (value === null ? null : { decimal: value })
 /** At most so many digits after the point, and no zeros at its end. */
 const rounded = (value: number, digits: number): Value => ({ decimal: String(Number(value.toFixed(digits))) })
 const share = (part: number | null, all: number | null): Value => (part === null || !all ? null : rounded((part / all) * 100, 3))
@@ -92,6 +92,9 @@ export function columnsAsked(columns: string | undefined): readonly StudioUseCol
 }
 
 export interface UseTable {
+  /** For a workbook: what it is about, and the name of its only sheet. */
+  title: string
+  sheet: string
   heads: string[]
   rows: Value[][]
 }
@@ -108,6 +111,7 @@ export function useTable({ days, beside, by, then, total, lines }: StudioUseRepo
   const cellsOf = (key: StudioUseKey): string[] => (KEYS[key.by] as ReadonlyArray<KeyCell<StudioUseBy>>).map(([, text]) => text(key, words))
   const row = (about: readonly StudioUseKey[], sums: StudioUseSums): Value[] => [days.from, days.to, ...about.flatMap(cellsOf), ...values.map(([, value]) => value(sums, total))]
   return {
+    title: words('studio.use.title'), sheet: words('studio.use.file.sheet'),
     heads: [...['from', 'to', ...keys.flatMap((one) => KEYS[one].map(([id]) => id))].map((id) => words(`studio.use.file.${id}`)), ...values.map(([title]) => title)],
     rows: lines.flatMap((line) => (then ? line.lines.map((inner) => row([line.key, inner.key], inner.sums)) : [row([line.key], line.sums)])),
   }
@@ -121,11 +125,11 @@ export function useCsv({ heads, rows }: UseTable, separator: CsvSeparator | unde
 
 const LONG = 24
 const SHORT = 14
-export function useExcel({ heads, rows }: UseTable, now: number, words: Words = englishWords): Uint8Array<ArrayBuffer> {
+export function useExcel({ title, sheet, heads, rows }: UseTable, now: number): Uint8Array<ArrayBuffer> {
   const cell = (value: Value): Cell => (value !== null && typeof value === 'object' ? Number(value.decimal) : value)
   const isText = (column: number): boolean => rows.some((row) => typeof row[column] === 'string') && column > 1
   return writeExcel({
-    title: words('studio.use.title'), at: new Date(now), goesOn: '…',
-    sheets: [{ name: words('studio.use.file.sheet'), columns: heads.map((title, column) => ({ title, width: isText(column) ? LONG : SHORT })), rows: rows.map((row) => row.map(cell)) }],
+    title, at: new Date(now), goesOn: '…',
+    sheets: [{ name: sheet, columns: heads.map((head, column) => ({ title: head, width: isText(column) ? LONG : SHORT })), rows: rows.map((row) => row.map(cell)) }],
   })
 }

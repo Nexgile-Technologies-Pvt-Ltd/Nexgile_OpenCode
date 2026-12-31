@@ -1880,6 +1880,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.branches.rename` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
 | `studio.branches.rules` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId/rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
 | `studio.branches.takeIn` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/branches/take-in) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.builders.file` (GET /api/v1/orgs/:orgId/studio/builders/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-4 |
+| `studio.builders.get` (GET /api/v1/orgs/:orgId/studio/builders) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-4 |
+| `studio.builders.setPeople` (PUT /api/v1/orgs/:orgId/studio/builders/people) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-4 |
 | `studio.caseTests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |

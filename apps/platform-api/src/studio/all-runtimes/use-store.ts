@@ -23,18 +23,18 @@ export interface UseQuestion {
   hidden: ReadonlySet<string>
 }
 
-type Fragment = ReturnType<OrgTx['fragment']>
+export type Fragment = ReturnType<OrgTx['fragment']>
 /** Between the parts of a key, and in the place of a name that an area does not tell. No name can have them. */
 export const SEAM = '\u001f'
 export const NOT_TOLD = '\u001c'
 
 const TIMES = ['day', 'week', 'month'] as const
-type Time = (typeof TIMES)[number]
-export const isTime = (by: StudioUseBy | null): by is Time => (TIMES as readonly (StudioUseBy | null)[]).includes(by)
+export type Time = (typeof TIMES)[number]
+export const isTime = (by: string | null): by is Time => (TIMES as readonly (string | null)[]).includes(by)
 /** A run with two agents stands in the lines of both, so those are rows of their own, and what is above them is not their sum. */
 const rowsOf = (by: StudioUseBy | null): string | null => (by === 'agent' || by === 'workflow' || by === 'release' || by === 'model' ? by : null)
 
-function timeKey(tx: OrgTx, by: Time, day: Fragment): Fragment {
+export function timeKey(tx: OrgTx, by: Time, day: Fragment): Fragment {
   switch (by) {
     case 'day': return tx.fragment`to_char(${day}, 'YYYY-MM-DD')`
     case 'week': return tx.fragment`to_char(date_trunc('week', ${day}), 'YYYY-MM-DD')`
@@ -43,7 +43,7 @@ function timeKey(tx: OrgTx, by: Time, day: Fragment): Fragment {
 }
 const dayNumber = (day: string): number => Date.parse(day) / 86_400_000
 /** On which day of `days` a day of `beside` stands: the first beside the first. Null: weeks or months do not lie beside each other. */
-function movedDay(tx: OrgTx, by: Time, now: Days, beside: Days): Fragment | null {
+export function movedDay(tx: OrgTx, by: Time, now: Days, beside: Days): Fragment | null {
   const apart = dayNumber(now.from) - dayNumber(beside.from)
   if (by === 'month') {
     if (!now.from.endsWith('-01') || !beside.from.endsWith('-01')) return null
@@ -93,7 +93,7 @@ function seen(tx: OrgTx, of: string, { from, to }: Days, { runtimes, hidden }: U
     where ${within(f`n`)} and not exists (select 1 from studio_runtime_use t where ${sameDay(f`n`)})`
 }
 
-interface Place {
+export interface Place {
   /** 0: everything. 1: a line of `by`. 2: one within it. */
   level: number
   k1: string | null
@@ -102,7 +102,7 @@ interface Place {
 /** Where a line stands: nothing for everything, else what it is about behind that of the line above it. A key can be empty, so each has a sign before it. */
 export const placeOf = ({ level, k1, k2 }: Place): string => (level === 0 ? '' : level === 1 ? `\n${k1!}` : `\n${k1!}\n${k2!}`)
 export const keysOf = (place: string): string[] => place.split('\n').slice(1)
-const isPlace = ({ level, k1, k2 }: Place): boolean => level === 0 || (k1 !== null && (level === 1 || k2 !== null))
+export const isPlace = ({ level, k1, k2 }: Place): boolean => level === 0 || (k1 !== null && (level === 1 || k2 !== null))
 
 export interface PersonOfUse {
   kind: 'person' | 'key' | 'gone' | 'people' | 'nobody'
@@ -116,7 +116,7 @@ export interface SummedUse {
 }
 
 /** The three levels of a report. Without a second grouping the last one says what the second says, and nobody looks at it. */
-const LEVEL = (tx: OrgTx): Fragment => tx.fragment`(case when grouping(k1) = 1 then 0 when grouping(k2) = 1 then 1 else 2 end)`
+export const LEVEL = (tx: OrgTx): Fragment => tx.fragment`(case when grouping(k1) = 1 then 0 when grouping(k2) = 1 then 1 else 2 end)`
 
 /** From which rows the lines are read, and what they are by. Both null: the whole alone. */
 interface Lines {
@@ -220,8 +220,8 @@ export const toldNow = (tx: OrgTx): Promise<Array<{ runtimeId: string; area: str
   tx.named('studio.use.told_now')`select runtime_id as "runtimeId", area, tells_use as tells from studio_runtime_areas where org_id = ${tx.orgId}`
 
 /** Which day it is where the organisation is: a time with a name begins and ends there. The database reads the zone, because it is who took its name. */
+export const zoneOf = (tx: OrgTx): Fragment => tx.fragment`coalesce((select settings->>'timeZone' from organizations where id = ${tx.orgId}), 'UTC')`
 export async function todayOf(tx: OrgTx, now: number): Promise<string> {
-  const [row] = await tx.named('studio.use.today')<{ today: string }>`
-    select (${new Date(now)}::timestamptz at time zone coalesce((select settings->>'timeZone' from organizations where id = ${tx.orgId}), 'UTC'))::date::text as today`
+  const [row] = await tx.named('studio.use.today')<{ today: string }>`select (${new Date(now)}::timestamptz at time zone ${zoneOf(tx)})::date::text as today`
   return row!.today
 }
