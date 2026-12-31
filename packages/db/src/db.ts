@@ -94,6 +94,15 @@ export interface TxOptions {
   silentMs?: number
 }
 
+export interface SystemTxOptions extends TxOptions {
+  /**
+   * `fn` asks one question, and a second one is refused. It goes to the database alone, in place of the four that begin a transaction, set it
+   * up, ask and end it. For what each request asks, and only where none of the settings of a transaction counts: not for a table whose rows
+   * depend on who reads (files, private areas). When the answer is lost nobody knows whether a change was made.
+   */
+  isOneQuestion?: boolean
+}
+
 export interface OrgTxOptions extends TxOptions {
   /** Sets `app.user_id`: the person the transaction is for; left out for a job of the platform. */
   userId?: string
@@ -134,7 +143,7 @@ export interface Db {
   /** Runs fn with only `app.user_id` set: queries across a person's own organisations (memberships, sessions). */
   withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
   /** Cross-organisation access for named system tasks only (webhook routing, reconciler, retention). */
-  system<T>(task: SystemTask, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
+  system<T>(task: SystemTask, fn: (tx: Tx) => Promise<T>, opts?: SystemTxOptions): Promise<T>
   /** `pg_notify`; inside a transaction use `tx.sql\`select pg_notify(...)\`` so it is sent only on commit. */
   notify(channel: NotifyChannel, payload: string): Promise<void>
   listen(channel: NotifyChannel, onPayload: (payload: string) => void, opts?: ListenOptions): Promise<{ unlisten(): Promise<void> }>

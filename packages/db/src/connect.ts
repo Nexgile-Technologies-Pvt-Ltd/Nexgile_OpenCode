@@ -17,7 +17,7 @@
  * even forced row-level security and isolation bugs would stay hidden; `DATABASE_SYSTEM_URL` may be left unset.
  */
 import { SQL } from 'bun'
-import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type PrivateAreas, type SystemTask, type Tx, type TxOptions } from './db.ts'
+import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type PrivateAreas, type SystemTask, type SystemTxOptions, type Tx, type TxOptions } from './db.ts'
 import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { letGoPart, staySilent } from './let-go.ts'
@@ -28,7 +28,7 @@ import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
-import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
+import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryWatch } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
 export type DbEnv = 'development' | 'test' | 'staging' | 'production'
@@ -137,7 +137,11 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     appUrl = withCredentials(options.url, { user: DEV_APP_ROLE, password: DEV_APP_PASSWORD })
   }
 
-  const poolOptions = { max: poolMax, idleTimeout: options.idleSeconds ?? 30, connectionTimeout: 5, maxLifetime: 1800 }
+  const poolOptions = {
+    max: poolMax, idleTimeout: options.idleSeconds ?? 30, connectionTimeout: 5, maxLifetime: 1800,
+    // for a question that is asked alone; a transaction sets its own
+    connection: { statement_timeout: statementTimeoutMs },
+  }
   const observer = options.observer
   const appPool = new ReplaceablePool(appUrl, poolOptions, (why) => observer?.onPoolReplaced?.('app', why))
   const systemPool = new ReplaceablePool(systemUrl, poolOptions, (why) => observer?.onPoolReplaced?.('system', why))
@@ -148,7 +152,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting))
   let closed = false
 
-  const makeTx = (raw: SQL, name: string, watch: SilenceWatch): Tx => ({
+  const makeTx = (raw: SQL, name: string, watch: QueryWatch): Tx => ({
     sql: createSqlTag(raw, name, observer, watch),
     named: (n: string) => createSqlTag(raw, n, observer, watch),
     fragment: createFragmentTag(raw),
@@ -279,12 +283,19 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         return (await sql.begin(async (raw) => {
           watch.answered()
           try {
-            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${KEEPS_PLANS.test(name) ? 'force_generic_plan' : 'auto'}, true),
+            // it goes out with the first question of `fn`, which PostgreSQL answers after it: one way there and back less. If it fails, so does what follows
+            const isSet = watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${KEEPS_PLANS.test(name) ? 'force_generic_plan' : 'auto'}, true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
-            if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
-            if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
-            if (silentMs) await watch.ask(staySilent(raw, silentMs))
-            const value = await inTransaction(name, () => fn(raw, watch))
+            isSet.catch(() => {})
+            let value: T
+            try {
+              if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
+              if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
+              if (silentMs) await watch.ask(staySilent(raw, silentMs))
+              value = await inTransaction(name, () => fn(raw, watch))
+            } finally {
+              await isSet
+            }
             committing = true
             return { value }
           } finally {
@@ -297,6 +308,31 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       const mapped = mapDbError(err, name)
       if (committing && mapped instanceof DbUnavailableError && mapped.reason === 'connection') mapped.maybeDone = true
       throw mapped
+    } finally {
+      release()
+    }
+  }
+
+  /** One question without a transaction around it (`SystemTxOptions.isOneQuestion`). */
+  async function askOne<T>(pool: ReplaceablePool, gate: PoolGate, name: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    if (closed) throw new DbClosedError(name)
+    const release = await gate.acquire(name)
+    let isAsked = false
+    try {
+      const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {
+        const once: QueryWatch = {
+          asked() {
+            if (isAsked) throw new TypeError(`db: ${name} asks one question, not two`)
+            isAsked = true
+            watch.asked()
+          },
+          answered: () => watch.answered(),
+        }
+        return { value: await fn(makeTx(sql, name, once)) }
+      })
+      return box.value
+    } catch (err) {
+      throw mapDbError(err, name)
     } finally {
       release()
     }
@@ -340,10 +376,11 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       const name = opts.name ?? 'tx'
       return run(appPool, appGate, name, { userId, silentMs: opts.silentMs }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
-    system(task: SystemTask, fn, opts: TxOptions = {}) {
+    system(task: SystemTask, fn, opts: SystemTxOptions = {}) {
       if (!(SYSTEM_TASKS as readonly string[]).includes(task)) throw new TypeError(`db: unknown system task ${JSON.stringify(task)}`)
       observer?.onSystemAccess?.(task)
       const name = opts.name ?? `system.${task}`
+      if (opts.isOneQuestion) return asPatientAsAsked(() => askOne(systemPool, systemGate, name, fn))
       return run(systemPool, systemGate, name, { reader: 'platform', privateAreas: 'platform', silentMs: opts.silentMs }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
     async notify(channel, payload) {
@@ -373,6 +410,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     [INTERNAL]: {
       env: options.env,
       appTx: (name, fn) => run(appPool, appGate, name, {}, (raw, watch) => fn(makeTx(raw, name, watch))),
+      appOne: (name, fn) => asPatientAsAsked(() => askOne(appPool, appGate, name, fn)),
     },
   }
   return db

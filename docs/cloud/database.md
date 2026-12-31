@@ -93,6 +93,9 @@ of either name with any other shape, any other policy that names one of the thre
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
+The statement that sets them goes out together with the first question of `fn`, without a way to the server and back of its own.
+PostgreSQL answers the statements of a connection one after the other, so that question already runs with the settings. If setting them
+fails, the transaction is broken for whatever follows, and the caller gets the first error.
 Inside `withOrg(B)` a row of organisation A cannot be read, updated or deleted (it is not visible), and an insert or an
 update with A's `org_id` fails with `new row violates row-level security policy` (SQLSTATE `42501`). Without
 `app.org_id` (`withUser`), no tenant row is visible.
@@ -2994,6 +2997,11 @@ Channels in use:
   - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
   - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
     transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
+- What every request asks (whose session it is, whether its limit is reached) goes to the database as one question alone, without a
+  transaction around it: `db.system(task, fn, { name, isOneQuestion: true })`. That is one way there and back in place of four. A second
+  question in `fn` is refused. The connection's own `statement_timeout`, the same 15 s, holds for it, and nothing else of what a transaction
+  sets does: never use it for a table whose rows depend on who reads. Together with the settings that go out with the first question, a small
+  request of a signed-in person asks 9 times in place of 16, and takes the API 1.7 ms of computing in place of 2.3 ms (31 December 2026).
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.

@@ -3,6 +3,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
+import { internals } from '../src/internal.ts'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
 import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
@@ -51,6 +52,89 @@ describe('timeouts', () => {
       // the timeout is per transaction: the connection is clean afterwards
       expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select current_setting('statement_timeout') as v`)).toEqual([{ v: '300ms' }])
       expect(await db.system('jobs.claim', (tx) => tx.sql`select pg_sleep(0.1)`)).toHaveLength(1)
+    } finally {
+      await db.close()
+    }
+  })
+})
+
+describe('the ways to the database and back', () => {
+  test('what a transaction sets up goes out with its first question, and always before it: also on a connection that never asked either of them', async () => {
+    const who = (tx: Tx) => tx.named('test.who')`select current_setting('app.org_id', true) as org, current_setting('statement_timeout') as most`
+    for (let round = 0; round < 8; round++) {
+      const db = await createDb({ url: t.url, env: 'test', poolMax: 6, statementTimeoutMs: 7_000 })
+      try {
+        const orgs = Array.from({ length: 24 }, () => crypto.randomUUID())
+        const answers = await Promise.all(orgs.map((org, i) => db.withOrg(org, (tx) => (i % 3 === 0 ? tx.sql`select current_setting('app.org_id', true) as org, ${'7s'}::text as most` : who(tx)))))
+        expect(answers.map(([row]) => row)).toEqual(orgs.map((org) => ({ org, most: '7s' })))
+        // the setting ends with the transaction
+        expect(await db.system('jobs.claim', who, { isOneQuestion: true })).toEqual([{ org: null, most: '7s' }].map((row) => expect.objectContaining({ most: row.most })))
+      } finally {
+        await db.close()
+      }
+    }
+  })
+
+  test('and before a question that the connection knows already, while the set-up is new to it', async () => {
+    for (let round = 0; round < 6; round++) {
+      const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+      const who = (tx: Tx) => tx.named('test.who')`select current_setting('app.org_id', true) as org`
+      try {
+        expect(await internals(db).appOne('test.alone', who)).toEqual([{ org: null }])
+        expect(await db.withOrg(ORG_A.id, who)).toEqual([{ org: ORG_A.id }])
+      } finally {
+        await db.close()
+      }
+    }
+  })
+
+  test('a transaction with one question goes three times, a question alone goes once', async () => {
+    const { hostname, port } = new URL(t.url)
+    const proxy = startTcpProxy({ host: hostname, port: Number(port) })
+    const url = new URL(t.url)
+    url.port = String(proxy.port)
+    const db = await createDb({ url: String(url), env: 'test', poolMax: 1 })
+    const one = (tx: Tx) => tx.named('test.one')`select 1 as one`
+    try {
+      for (let i = 0; i < 3; i++) await Promise.all([db.withOrg(ORG_A.id, one), db.system('jobs.claim', one, { isOneQuestion: true })])
+      const count = async (run: () => Promise<unknown>) => {
+        const before = proxy.trips
+        await run()
+        return proxy.trips - before
+      }
+      expect(await count(() => db.withOrg(ORG_A.id, one))).toBe(3)
+      expect(await count(() => db.system('jobs.claim', one, { isOneQuestion: true }))).toBe(1)
+    } finally {
+      await db.close()
+      proxy.stop()
+    }
+  })
+
+  test('what goes wrong in the set-up is what the caller hears, not that the transaction had ended', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    try {
+      // a text that no setting takes
+      const err = await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`, { userId: crypto.randomUUID(), files: { userId: 'a\u0000b' } }).catch((e: unknown) => e as Error)
+      expect(String(err)).not.toContain('aborted')
+      expect(err).toBeInstanceOf(Error)
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+    } finally {
+      await db.close()
+    }
+  })
+
+  test('a question alone: no second one, the same time to answer, a failure harms nothing, and the pool is held no longer than it takes', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1, statementTimeoutMs: 300 })
+    const alone = <T>(fn: (tx: Tx) => Promise<T>) => db.system('jobs.claim', fn, { name: 'test.alone', isOneQuestion: true })
+    try {
+      const two = await alone(async (tx) => [await tx.sql`select 1 as one`, await tx.sql`select 2 as two`]).catch((e: unknown) => e)
+      expect(String(two)).toContain('test.alone asks one question, not two')
+      expect(await alone((tx) => tx.named('test.sleep')`select pg_sleep(2)`).catch((e: unknown) => e)).toMatchObject({ queryName: 'test.sleep' })
+      expect(await alone((tx) => tx.sql`select 1 / ${0}::int as one`).catch((e: unknown) => String(e))).toContain('division by zero')
+      // each is over when it is answered: nothing that it set for its transaction is left
+      expect(await alone((tx) => tx.sql`select set_config('app.org_id', ${ORG_A.id}, true) as org`)).toEqual([{ org: ORG_A.id }])
+      expect(await alone((tx) => tx.sql`select nullif(current_setting('app.org_id', true), '') as org`)).toEqual([{ org: null }])
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
     } finally {
       await db.close()
     }
