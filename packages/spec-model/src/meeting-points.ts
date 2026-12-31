@@ -41,6 +41,8 @@ export const MEETING_POINTS = {
   /** Pages whose statements a prompt holds, and how much of each. */
   pages: 24,
   pageStatements: 80,
+  /** Of a page that says more than that: how much of its list of what is not part of it, which stands at its end. */
+  outsideStatements: 20,
   /** Pages that a prompt holds by name alone. */
   otherPages: 400,
   folders: 200,
@@ -151,14 +153,25 @@ export const isDecision = (what: MeetingPointKind): boolean => what !== 'todo' &
 const FENCE = '```';
 const pathOf = (page: Pick<MeetingPage, 'folder' | 'title'>): string => [...page.folder, page.title].map(oneLine).join(' / ');
 
+const statementLine = (s: { id: string; text: string; isHeading?: boolean }): string => (s.isHeading ? `[${data(s.id, 80)}] ${data(s.text, 200)}` : `${data(s.id, 80)}: ${data(s.text, L.textChars)}`);
+const missing = (n: number): string[] => (n > 0 ? [`[${n} more are not shown]`] : []);
+
 export function pageLines(page: MeetingPage, n: number): string[] {
   const name = untrustedAttr(cut(pathOf(page), 400));
-  const statements = page.statements?.slice(0, L.pageStatements) ?? [];
-  if (statements.length === 0) return [`<untrusted_page id="P${n}" place="${name}">It says nothing yet.</untrusted_page>`];
+  const all = page.statements ?? [];
+  if (all.length === 0) return [`<untrusted_page id="P${n}" place="${name}">It says nothing yet.</untrusted_page>`];
+  const first = all.slice(0, L.pageStatements);
+  // a long page ends with what is not part of it: nobody could put anything into a list that is not shown
+  const from = all.findIndex((s, i) => i >= first.length && s.isHeading && isOutsideHeading(s.text));
+  const next = from === -1 ? -1 : all.findIndex((s, i) => i > from && s.isHeading);
+  const outside = from === -1 ? [] : all.slice(from, Math.min(next === -1 ? all.length : next, from + L.outsideStatements));
+  const between = (from === -1 ? all.length : from) - first.length;
   return [
     `<untrusted_page id="P${n}" place="${name}">`,
-    ...statements.map((s) => `${s.isHeading ? `[${data(s.id, 80)}] ${data(s.text, 200)}` : `${data(s.id, 80)}: ${data(s.text, L.textChars)}`}`),
-    ...(page.statements!.length > statements.length ? [`[${page.statements!.length - statements.length} more are not shown]`] : []),
+    ...first.map(statementLine),
+    ...missing(between),
+    ...outside.map(statementLine),
+    ...missing(all.length - first.length - between - outside.length),
     '</untrusted_page>',
   ];
 }
@@ -195,7 +208,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '   - `page`: no page is about it. `title` is the name of the new page in one to four words, `folder` the names of the folder it goes into from the top: the closest one that is there, and one more below it only when that is clearly needed. `text` is its first statement, or empty when the meeting said nothing about what it does.',
     ...(inDepth
       ? [
-          '   - What the people agreed to leave out ("not in the first version") is no statement about what the product does: it is an `add` with `at` as the heading of the page that lists what is not part of it ("Not part of this", "Out of scope"), and `text` as a few words that name it ("Renewals by phone, not in the first version"), not how it is done until then. `leftOut` is true. When no page has such a heading, it is `discussed`.',
+          '   - What the people agreed to leave out ("not in the first version") is no statement about what the product does: it is an `add` with `at` as the heading of the page that lists what is not part of it ("Not part of this", "Out of scope"), and `text` as a few words that name it ("Renewals by phone, not in the first version"), not how it is done until then. `leftOut` is true. When the page it is about has no such list, `page` is one that has, first of all the page about the whole product. When no page has one, it is `discussed`.',
           '   With a `page`, and with an `add` that has no `at`, say in `why` in at most 12 words why it belongs there and not in what is there already.',
         ]
       : []),
@@ -376,10 +389,13 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
     const same = pages.findIndex((p) => wordsKey(p.title) === wordsKey(title));
     if (same !== -1) [what, page, at] = ['add', same, null];
   }
+  // what the product does not do stands in a list that says so, never among what it does: in the one of its page, else of the page nearest to the top; without any such list nobody can put it anywhere
+  const isLeftOut = raw.leftOut === true && !isTime && (what === 'add' || what === 'page' || what === 'discussed');
+  const lists = isLeftOut ? pages.map((p, i) => ({ page: i, depth: p.folder.length, heading: p.statements?.find((s) => s.isHeading && isOutsideHeading(s.text)) })).filter((l) => l.heading !== undefined) : [];
+  const list = lists.find((l) => l.page === page) ?? lists.toSorted((a, b) => a.depth - b.depth)[0];
+  if (isLeftOut) [what, page, at] = list ? ['add', list.page, null] : ['discussed', null, null];
+  const outside = list?.heading;
   const own = page === null ? null : pages[page]!.statements;
-  // what the product does not do stands in the list of its page that says so, never among what it does; without such a list nobody can put it anywhere
-  const outside = raw.leftOut === true && (what === 'add' || what === 'page') && !isTime ? (own?.find((s) => s.isHeading && isOutsideHeading(s.text)) ?? null) : undefined;
-  if (outside === null) [what, page, at] = ['discussed', null, null];
   const statement = outside ?? (own ? placeNamed(own, raw.at) : undefined);
   if (own && (at !== null || outside)) at = statement?.id ?? null;
   // it names no statement of the page, or a heading: then it is new there

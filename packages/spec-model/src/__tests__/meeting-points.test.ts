@@ -1,6 +1,6 @@
 /** KNW-4: the parts a meeting is read in, the prompt for one of them, and what is kept of the answer. */
 import { describe, expect, test } from 'bun:test';
-import { buildMeetingPointsPrompt, isDecision, makesUpNumber, MEETING_POINTS, meetingParts, parseMeetingPoints, type MeetingPassage, type MeetingPointsInput } from '../meeting-points.ts';
+import { buildMeetingPointsPrompt, isDecision, makesUpNumber, MEETING_POINTS, meetingParts, pageLines, parseMeetingPoints, type MeetingPassage, type MeetingPointsInput } from '../meeting-points.ts';
 import { answerFor, MEETINGS, passagesOf, PRICES_MEETING, RETURNS_MEETING, SHOP_FOLDERS, SHOP_PAGES, SHOP_PHASES, vttOf, WEEKLY_MEETING } from './fixtures/meetings.ts';
 
 const input = (over: Partial<MeetingPointsInput> = {}): MeetingPointsInput => ({
@@ -197,7 +197,32 @@ describe('the answer', () => {
     // of a statement that is there it says something else: it stays a change
     expect(put({ what: 'change', at: 'REQ-APR-001' })).toEqual([['change', 0, 'REQ-APR-001']]);
     expect(put({}, [page('Rules')])).toEqual([['discussed', null, null]]);
-    expect(put({ what: 'page', page: null, title: 'Approving by phone' })).toEqual([['discussed', null, null]]);
+    expect(put({ what: 'page', page: null, title: 'Approving by phone' }, [page('Rules')])).toEqual([['discussed', null, null]]);
+  });
+
+  test('what the people left out goes to the page nearest to the top when its own page has no such list, or the agent names none', () => {
+    const page = (title: string, folder: string[], ...headings: string[]) => ({ title, folder, statements: headings.map((text) => ({ id: `#${text.toLowerCase().replaceAll(' ', '-')}`, text, isHeading: true })) });
+    const pages = [page('By phone', ['Invoices', 'Approve'], 'Rules'), page('By amount', ['Invoices', 'Approve'], 'Not part of this'), page('Invoices', [], 'Rules', 'Not part of this'), { title: 'Named only', folder: [], statements: null }];
+    const put = (over: object) => read([{ what: 'add', page: 'P1', at: '#rules', text: 'Credit notes, not in the first version', short: 's', quote: HIGHER, leftOut: true, ...over }], { pages }).points.map((p) => [p.what, p.page, p.at]);
+    expect([put({}), put({ page: 'P4' }), put({ what: 'discussed', page: null }), put({ what: 'page', page: null, title: 'Credit notes' })]).toEqual(Array.from({ length: 4 }, () => [['add', 2, '#not-part-of-this']]));
+    expect(put({ page: 'P2' })).toEqual([['add', 1, '#not-part-of-this']]);
+    // what nobody agreed to stays talked about
+    expect(put({ what: 'discussed', page: null, leftOut: false })).toEqual([['discussed', null, null]]);
+  });
+
+  test('a page that says more than a prompt holds still shows what is not part of it', () => {
+    const rules = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `AC-${i + 1}`, text: `Rule ${i + 1}` }));
+    const list = [{ id: '#not-part-of-this', text: 'Not part of this', isHeading: true }, { id: '1', text: 'Paying an invoice' }];
+    const lines = (statements: Array<{ id: string; text: string; isHeading?: boolean }>) => pageLines({ title: 'Invoices', folder: [], statements }, 1).slice(1, -1);
+    const long = lines([...rules(100), ...list, { id: '#notes', text: 'Notes', isHeading: true }, { id: '2', text: 'A note' }]);
+    expect(long).toHaveLength(84);
+    expect(long.slice(79)).toEqual(['AC-80: Rule 80', '[20 more are not shown]', '[#not-part-of-this] Not part of this', '1: Paying an invoice', '[2 more are not shown]']);
+    // nothing twice, nothing missing without a word
+    expect(lines([...rules(78), ...list])).toEqual([...rules(78).map((r) => `${r.id}: ${r.text}`), '[#not-part-of-this] Not part of this', '1: Paying an invoice']);
+    expect(lines([...rules(80), ...list]).slice(80)).toEqual(['[#not-part-of-this] Not part of this', '1: Paying an invoice']);
+    expect(lines(rules(81)).at(-1)).toBe('[1 more are not shown]');
+    const wordy = lines([...rules(80), list[0]!, ...rules(40)]);
+    expect([wordy.length, wordy.at(-1)]).toEqual([101, '[21 more are not shown]']);
   });
 
   test('the opposite of a page that somebody in the meeting knew is a change of it', () => {
