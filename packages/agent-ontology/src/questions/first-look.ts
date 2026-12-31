@@ -1,0 +1,104 @@
+/**
+ * The filter in front of a question to documents (KNW-6): it lets through every document that can matter, and leaves away most of the others with the help of an index.
+ * What is let through is looked at again, exactly (`document-rows.ts`). So this one may let too many through, and never too few: a number that a program has written as
+ * a text, or a day that another one has written so, is let through and read afterwards.
+ */
+import type { Expr } from '@nexgile/agent-spec/expr'
+import { dayAfter } from './clock.ts'
+import { beginAt, partsOf, type DocumentField, type DocumentRows } from './document-rows.ts'
+import { Beside, withoutLists, type Part } from './documents.ts'
+
+type Filter = { [name: string]: Part }
+/** Values between two ends, and besides them those of these types. */
+interface Range {
+  path: string
+  ends: { $gte?: Beside; $lt?: Beside; $lte?: Beside; $gt?: Beside }
+  types: string[]
+}
+
+/** `mayUse`: whether the document that the filter looks at is the one that holds the rows of this table. */
+export function firstLook(rows: DocumentRows, conditions: ReadonlyArray<{ expr: Expr; own?: string }>, mayUse: (as: string) => boolean): Filter | null {
+  const all = conditions.flatMap(({ expr, own = '' }) => looksOf(rows, expr, own, mayUse) ?? [])
+  return written(joined(all))
+}
+
+type Look = Range | { filter: Filter }
+const written = (looks: readonly Look[]): Filter | null => {
+  const filters = looks.map((look) => ('filter' in look ? look.filter : filterOf(look)))
+  return filters.length === 0 ? null : filters.length === 1 ? filters[0]! : { $and: filters }
+}
+const filterOf = ({ path, ends, types }: Range): Filter => ({ $or: [{ [path]: { ...ends } }, { [path]: { $type: types } }] })
+
+/** The begin and the end of the same days are one range, so that an index is read between them and not from one to the end. */
+function joined(looks: readonly Look[]): Look[] {
+  const kept: Look[] = []
+  for (const look of looks) {
+    const other = 'filter' in look ? undefined : kept.find((one): one is Range => !('filter' in one) && one.path === look.path && String(one.types) === String(look.types) && !Object.keys(one.ends).some((end) => end.slice(0, 2) === Object.keys(look.ends)[0]!.slice(0, 2)))
+    if (other && !('filter' in look)) Object.assign(other.ends, look.ends)
+    else kept.push('filter' in look ? look : { ...look, ends: { ...look.ends } })
+  }
+  return kept
+}
+
+/** Null: nothing can be said about it. Several of them hold together. */
+function looksOf(rows: DocumentRows, expr: Expr, own: string, mayUse: (as: string) => boolean): Look[] | null {
+  if (expr.kind === 'logic' && expr.op === 'and') {
+    const all = partsOf(expr, 'and').flatMap((part) => looksOf(rows, part, own, mayUse) ?? [])
+    return all.length === 0 ? null : all
+  }
+  if (expr.kind === 'logic') {
+    const all = partsOf(expr, 'or').map((part) => { const looks = looksOf(rows, part, own, mayUse); return looks && written(joined(looks)) })
+    return all.every((one) => one !== null) ? [{ filter: oneOf(all as Filter[]) }] : null
+  }
+  if (expr.kind === 'call' && expr.name === 'one_of') {
+    const [of, ...others] = expr.args
+    const all = others.map((right) => looksOf(rows, { kind: 'compare', op: '==', left: of!, right, from: expr.from, to: expr.to }, own, mayUse))
+    return all.every((one) => one !== null) ? [{ filter: oneOf(all.map((one) => written(one)!)) }] : null
+  }
+  if (expr.kind !== 'compare' || expr.op === '!=') return null
+  const [op, left, right] = rows.sides(expr, own)
+  const field = left.is === 'text field' || left.is === 'day field' || left.is === 'number' ? left.field : null
+  if (!field || !mayUse(field.as)) return null
+  const path = withoutLists(field.path)
+  if (left.is === 'text field') return right.is === 'text' && op === '==' ? sameText(rows, path, right.text) : null
+  if (left.is === 'day field') return right.is === 'day' ? [dayLook(field, path, op, right.day)] : null
+  if (right.is !== 'number' || right.fixed === null) return null
+  const near = around(right.fixed)
+  if (!near) return null
+  const ends = op === '==' ? { $gte: near.low, $lte: near.high } : op === '<' || op === '<=' ? { $lte: near.high } : { $gte: near.low }
+  return [{ path, ends, types: ['string'] }]
+}
+
+/** Several values of one field are one list, which an index can be read for. */
+function oneOf(filters: readonly Filter[]): Filter {
+  const [path] = Object.keys(filters[0]!)
+  const lists = filters.map((filter) => { const inside = Object.keys(filter).length === 1 ? filter[path!] : undefined; return typeof inside === 'object' && inside !== null && '$in' in inside ? (inside as { $in: Part[] }).$in : null })
+  return !path!.startsWith('$') && lists.every((list) => list !== null) ? { [path!]: { $in: lists.flat() } } : { $or: [...filters] }
+}
+
+/** A number of 64 bits is only close to what somebody has written, and it counts as what is written. So the ends lie a little outside. */
+function around(text: string): { low: Beside; high: Beside } | null {
+  const value = Number(text)
+  if (!Number.isFinite(value) || Math.abs(value) > 1e300) return null
+  const more = Math.abs(value) * 1e-14
+  return { low: new Beside('about', String(value - more)), high: new Beside('about', String(value + more)) }
+}
+
+/** Everything that is this text when somebody writes it down: also a number, yes or no, a time and an id. */
+function sameText(rows: DocumentRows, path: string, text: string): Look[] | null {
+  if (/^-?(infinity|nan)$/i.test(text)) return null
+  const values: Part[] = [rows.texts.beside(text)]
+  if (text === 'true' || text === 'false') values.push(text === 'true')
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(text) && !Number.isNaN(Date.parse(text))) values.push(new Beside('moment', text))
+  if (/^[0-9a-f]{24}$/i.test(text)) values.push(new Beside('id', text.toLowerCase()), text.toLowerCase())
+  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text)) values.push(new Beside('uuid', text.toLowerCase()))
+  const near = /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(text) ? around(text) : null
+  const same: Filter = { [path]: { $in: values } }
+  return [{ filter: near ? { $or: [same, { [path]: { $gte: near.low, $lte: near.high } }] } : same }]
+}
+
+function dayLook(field: DocumentField, path: string, op: string, day: string): Range {
+  const begin = (one: string): Beside => beginAt(one, field.sort === 'day' ? field.clocks.from : field.clocks.to)
+  const ends = op === '==' ? { $gte: begin(day), $lt: begin(dayAfter(day)) } : op === '>=' ? { $gte: begin(day) } : op === '>' ? { $gte: begin(dayAfter(day)) } : op === '<' ? { $lt: begin(day) } : { $lt: begin(dayAfter(day)) }
+  return { path, ends, types: ['string', 'timestamp'] }
+}

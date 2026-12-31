@@ -14,6 +14,7 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 | | `key` | two rows have the same key, a part of the key is empty, or there is no key |
 | | `fields` | a field is empty that the entry says always holds something |
 | | `age` | never. It says when the newest row is older than a year |
+| | `query` | agents may ask the object, and it lies in DynamoDB, which [takes no questions](questions.md#why-dynamodb-takes-no-questions) |
 | A link | `partner` | less than 90% of the rows with a value find their other side |
 | | `how many` | a row finds several partners, and the entry says that there is one |
 | A [number](questions.md#a-number-with-one-meaning) | `formula` | it cannot be worked out: a column that is not there, a sum of texts, or the database refuses it |
@@ -57,6 +58,7 @@ When they differ, the formula is wrong, or the system books something in another
 - `--time-zone` is the clock by which the database writes a time without a zone. The `time_zone` of the table is the clock by which a day begins. Without the first one it is UTC.
 - The rows of a role count for a question, and not here: the known answer is one for all rows.
 - A number goes through the whole table once. A query that takes longer than the time limit is `not_run`.
+- For a number out of [MongoDB](questions.md#documents-of-mongodb) the limit of a question holds too: when it would read more than `most_megabytes` of the connection, it is `not_run` with both numbers.
 
 ## The past cases of a rule
 

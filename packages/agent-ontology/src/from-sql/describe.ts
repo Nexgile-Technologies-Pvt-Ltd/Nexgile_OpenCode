@@ -62,6 +62,18 @@ export interface ColumnDescription {
   examples?: string[]
   /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
   aboutPerson?: boolean
+  /** Of a field of documents: what was noticed in those that were looked at. Absent: each of them has it, with a value of one kind. */
+  seen?: SeenInDocuments
+}
+
+export interface SeenInDocuments {
+  documents: number
+  /** So many have no such field, or nothing in it. */
+  missing: number
+  /** Kinds of values that fewer of them have. */
+  others: { kind: ColumnKind; count: number }[]
+  /** What nearly all of the values are, or can be read as: an amount that some documents have as a text. A question reads all of them so. */
+  mostly?: ColumnKind
 }
 
 export interface ForeignKey {
@@ -84,6 +96,15 @@ export interface TableDescription extends TableName {
   readable: boolean
   /** The database shows this account only some of the rows, because the table has rules for rows. What is counted there is about those only. */
   someRowsOnly?: true
+  /**
+   * This is a list inside of documents, and each of its items is a row: `orders.lines[]` is the list `lines[]` in the documents of `orders`. Its columns are places in
+   * the document: `lines[].sku`, and also the fields above it. `keys`: fields that no two of these documents have alike. `documents`: so many there are, when somebody knows it.
+   */
+  list?: { of: string; path: string; keys: string[][]; documents: number | null }
+  /** For documents: the lists in them that can be asked as tables of their own. */
+  lists?: string[]
+  /** For documents: the fields of each index, in its order. */
+  indexes?: string[][]
 }
 
 /** Columns that could mean the same thing in two tables. With `when`, only the rows in which another column has this value are looked at. */

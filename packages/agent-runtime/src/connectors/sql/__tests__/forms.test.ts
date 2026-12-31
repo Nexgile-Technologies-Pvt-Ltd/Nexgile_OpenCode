@@ -66,7 +66,8 @@ test('the form of SQL Server asks for a user only where there is a password, and
 test('the form of MongoDB asks for no user where there is a certificate, and takes the name of one machine or of a cluster', () => {
   const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'mongodb')!
   const written = (some: { name: string; isRequired: boolean }[]) => some.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)
-  expect([port, ...written(fields)]).toEqual([27_017, 'host !', 'port', 'srv', 'replica_set', 'database !', 'tls', 'ca', 'time_zone', 'at_once', 'most_rows'])
+  expect([port, ...written(fields)]).toEqual([27_017, 'host !', 'port', 'srv', 'replica_set', 'database !', 'tls', 'ca', 'time_zone', 'at_once', 'most_megabytes', 'most_rows'])
+  expect(fields.find(({ name }) => name === 'most_megabytes')).toMatchObject({ usual: 500, least: 1 })
   expect(signIn.map(({ way, secret, fields: own }) => [way, written(secret), written(own)])).toEqual([
     ['password', ['password !'], ['user !', 'auth_database']], ['certificate', ['certificate !', 'certificate_password'], []],
   ])

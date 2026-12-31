@@ -1,23 +1,26 @@
 /**
  * Reads from MongoDB, 4.4 and later, also from Atlas. Only a handful of commands leave this file, and all of them read: `find` with a filter that filter.ts
- * makes, one `aggregate` with fixed stages for an order that `find` does not know, and those that say what is in the database. No text of a package or of a
- * model is ever taken for a filter, a stage or a command.
+ * makes, one `aggregate` with fixed stages for an order that `find` does not know, the pipeline of a question (ask.ts), and those that say what is in the
+ * database. No text of a package or of a model is ever taken for a filter, a stage or a command.
  */
 import { resolveSrv } from 'node:dns/promises'
 import { isIPv6 } from 'node:net'
 import { type AskDocuments, type DocumentService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { withoutLists } from '@nexgile/agent-ontology/questions'
 import { type AggregateOptions, BSON, type Document, type FindOptions, Int32, MongoClient, type MongoClientOptions, MongoError, MongoServerError } from 'mongodb'
 import { networkFailure } from '../../failure.ts'
-import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, MAX_READ_MS, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, MAX_READ_MS, type PipelineRequest, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
 import { noQueries, ownCertificateFailure, SqlFailure } from '../failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from '../guard.ts'
 import type { DatabaseSecret } from '../secret.ts'
-import { type SettingsOf, wayOf } from '../settings.ts'
+import { MOST_MEGABYTES, type SettingsOf, wayOf } from '../settings.ts'
 import type { ColumnKind } from '../values.ts'
-import { labelText } from '../warehouse/asked.ts'
-import { AS_KEPT, docFrom, fieldOf } from './bson.ts'
+import { bytesOf, labelText } from '../warehouse/asked.ts'
+import { askMongo } from './ask.ts'
+import { AS_KEPT, codeOf, docFrom, fieldOf } from './bson.ts'
 import { type Declared, fieldsIn } from './fields.ts'
 import { type Filter, filterOf, having, onlyCompares, without } from './filter.ts'
+import { fieldsOfList, listsOfDocuments, rowsOfList } from './lists.ts'
 import { at, cellOf, Cells, type Doc } from './value.ts'
 
 type Settings = SettingsOf<'mongodb'>
@@ -37,13 +40,16 @@ const MOST_LOOKED_AT = 8 * 1024 * 1024
 export async function openMongo(settings: Settings, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session> {
   const line = lineIn(around, settings, secret)
   try {
-    await openedInTime(signal, () => line.client, () => {}, (error) => connectFailure(error, settings))
+    await openedInTime(signal, () => line.client, () => {}, (error) => connectFailure(error, settings, around.kept.has(ANSWERED)))
   } catch (error) {
     line.leave()
     throw error
   }
   return new MongoSession(settings, line)
 }
+
+/** This connection has worked with the same settings before, so nothing in them can be why it does not now. */
+const ANSWERED = 'mongodb has answered'
 
 /** One program has one line to a set of machines, and all sessions of a connection share it: it knows which machine takes writes now, and has a connection of its own for each question. */
 interface Line {
@@ -69,6 +75,7 @@ function lineIn(around: Around, settings: Settings, secret: DatabaseSecret): Lin
     isCopy = settings.replica_set === undefined && [...newDescription.servers.values()].every(({ type }) => type === 'RSSecondary')
     isUp = [...newDescription.servers.values()].some(({ type }) => type !== 'Unknown')
     wasUp ||= isUp
+    if (isUp) around.kept.set(ANSWERED, true)
     // the driver looks at the names from the DNS itself
     const other = settings.srv ? undefined : [...newDescription.servers.values()].find(({ host }) => !isBeside(host, settings.host))
     if (other) outside.reject(refused('bad_connection', `The replica set names "${other.host}" as one of its machines, which is outside of the domain of "${settings.host}". The connection goes only to machines beside the one in its settings. Write the name by which the set knows it, or leave "replica_set" out: then this one machine is asked.`))
@@ -136,6 +143,12 @@ interface Collection {
   rule: Record<string, unknown> | null
 }
 
+/** `list`: a list inside of its documents whose items are the rows, or "" for the documents themselves. */
+interface PlaceOfRows {
+  collection: Collection
+  list: string
+}
+
 class MongoSession implements Session {
   private hasLeft = false
 
@@ -194,6 +207,13 @@ class MongoSession implements Session {
       const { rows: all, more } = rows.answer
       const notes = [...cells.notes(all.length, 'document'), ...(all.length === 0 ? await this.unknownIn(collection, asked, within) : [])]
       return { columns: columns.map(({ field }): Column => ({ name: field, kind: 'text' })), rows: all, kinds, notes, more, behindSeconds: this.line.isCopy() ? 'unknown' : null }
+    })
+  }
+
+  askDocuments({ label, ...request }: PipelineRequest, signal: AbortSignal): Promise<RawAnswer> {
+    return this.guarded(signal, request.timeoutMs, async (within) => {
+      const db = (await this.line.client).db(this.settings.database)
+      return { ...(await askMongo(db, { ...request, ...(label && { label }) }, within)), behindSeconds: this.line.isCopy() ? 'unknown' : null }
     })
   }
 
@@ -286,19 +306,20 @@ class MongoSession implements Session {
       return { tables: all.filter(({ name }) => !isOfDatabase(name)).map(({ name, isView }) => ({ schema: this.settings.database, name, kind: isView ? ('view' as const) : ('table' as const) })) }
     },
     '/table': async ({ table, documents }, signal) => {
-      const [collection] = table.schema === this.settings.database ? await this.collections({ name: table.name }, signal) : []
-      return collection ? this.tableIn(collection, documents, signal) : null
+      const at = table.schema === this.settings.database ? await this.placeOf(table.name, signal) : null
+      return at ? this.tableIn(at, documents, signal) : null
     },
     '/find': async ({ names }, signal) => ({
       found: await Promise.all(names.map(async (parts) => {
         const name = this.nameIn(parts)
         if (isOfDatabase(name)) return 'elsewhere' as const
-        const [collection] = await this.collections({ name }, signal)
-        return collection ? { schema: this.settings.database, name, readable: await this.mayRead(collection, signal) } : null
+        const at = await this.placeOf(name, signal)
+        return at ? { schema: this.settings.database, name, readable: await this.mayRead(at.collection, signal) } : null
       })),
     }),
     '/rows': async ({ table, columns, rows: most }, signal) => {
-      const collection = await this.collectionOf([table.name], signal)
+      const { collection, list } = await this.placeThere([table.name], signal)
+      if (list !== '') return this.rowsOfList(collection, list, columns, most, signal)
       const paths = columns.map(fieldOf)
       const rows: (string | null)[][] = []
       const part = collection.isView ? most : Math.ceil(most / 2)
@@ -314,21 +335,48 @@ class MongoSession implements Session {
       await this.each(collection, {}, { projection, sort: NEWEST, limit: part }, signal, (document, kept) => others(kept) && (first.has(idOf(document)) || add(document)))
       return { rows, all: false }
     },
+    '/number': async (question, signal) => {
+      const { rows } = await askMongo((await this.line.client).db(this.settings.database), { question, limit: 1, timeoutMs: MAX_READ_MS, mostBytes: bytesOf(this.settings.most_megabytes ?? MOST_MEGABYTES) }, signal)
+      return { rows: rows as (string | null)[][] }
+    },
     '/found': async ({ table, columns, keys }, signal) => {
-      const collection = await this.collectionOf([table.name], signal)
-      const paths = columns.map(fieldOf)
-      const where = columns.map((column, index) => ({ column, is: 'one_of' as const, values: [...new Set(keys.flatMap((key) => key[index] ?? []))] }))
+      const { collection, list } = await this.placeThere([table.name], signal)
+      const paths = columns.map((column) => fieldOf(withoutLists(column)))
+      const where = columns.map((column, index) => ({ column: withoutLists(column), is: 'one_of' as const, values: [...new Set(keys.flatMap((key) => key[index] ?? []))] }))
       const counts = new Map<string, number>()
       await this.each(collection, filterOf(where, this.filterOptions(collection)), { projection: projectionOf(paths), limit: MOST_FOUND }, signal, (document) => {
-        const key = JSON.stringify(paths.map((path) => plainText(cellOf(at(document, path)).text)))
-        counts.set(key, (counts.get(key) ?? 0) + 1)
+        for (const row of list === '' ? [(column: string) => at(document, fieldOf(column))] : rowsOfList(document, list)) {
+          const key = JSON.stringify(columns.map((column) => plainText(cellOf(row(column)).text)))
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
         return true
       })
       return { counts: keys.map((key) => counts.get(JSON.stringify(key.map(plainText))) ?? 0) }
     },
   }
 
-  private async tableIn(collection: Collection, documents: number, signal: AbortSignal): Promise<TableDescription> {
+  /** Rows of a list, out of the first documents and the newest ones. */
+  private async rowsOfList(collection: Collection, list: string, columns: readonly string[], most: number, signal: AbortSignal): Promise<{ rows: (string | null)[][]; all: boolean }> {
+    const rows: (string | null)[][] = []
+    const projection = { ...projectionOf([fieldOf(withoutLists(list)), ...columns.map((column) => fieldOf(withoutLists(column)))]), _id: 1 as const }
+    const first = new Set<string>()
+    const lookAt = (sort: Looks['sort'], room: number): Promise<boolean> => {
+      const someOf = enoughOf(MOST_LOOKED_AT)
+      return this.each(collection, {}, { projection, limit: most, ...(sort && { sort }) }, signal, (document, kept) => {
+        const id = cellOf(document.get('_id')).text ?? ''
+        if (sort && first.has(id)) return true
+        first.add(id)
+        for (const row of rowsOfList(document, list)) if (rows.push(columns.map((column) => cellOf(row(column)).text)) >= room) return false
+        return someOf(kept)
+      })
+    }
+    const isCut = await lookAt(undefined, collection.isView ? most : Math.ceil(most / 2))
+    if (!isCut && first.size < most) return { rows, all: true }
+    if (!collection.isView) await lookAt(NEWEST, most)
+    return { rows, all: false }
+  }
+
+  private async tableIn({ collection, list }: PlaceOfRows, documents: number, signal: AbortSignal): Promise<TableDescription> {
     const { name, isView, rule } = collection
     const table: Omit<TableDescription, 'columns' | 'rows' | 'readable'> = { schema: this.settings.database, name, kind: isView ? 'view' : 'table', primaryKey: isView ? null : ['_id'], uniqueKeys: [], foreignKeys: [] }
     const seen: Doc[] = []
@@ -350,13 +398,26 @@ class MongoSession implements Session {
     const declared = await this.held(collection, new Map(declaredIn(rule)), signal)
     if (!isView) declared.set('_id', { ...declared.get('_id'), isNeeded: true })
     const { description } = (rule ?? {}) as { description?: unknown }
+    // an index over some of the documents, or over the words of a text, finds not every one of them
+    const known = { indexes: indexes.filter(({ sparse, partialFilterExpression: some, key }) => !sparse && !some && Object.values(key).every((way) => way === 1 || way === -1 || way === 'hashed')).map(({ key }) => Object.keys(key)) }
+    const uniqueKeys = indexes.filter(({ unique, sparse, partialFilterExpression: some }) => unique && !sparse && !some).map(({ key }) => Object.keys(key))
+    if (list !== '') {
+      const { columns, rows } = fieldsOfList(seen, list, declared)
+      return {
+        ...table, name: `${name}.${list}`, columns, primaryKey: null, readable: true, ...known,
+        foreignKeys: isView ? [] : [{ name: 'document', columns: ['_id'], to: { schema: this.settings.database, name }, toColumns: ['_id'] }],
+        rows: count === null || seen.length === 0 ? { count: null, how: 'unknown' } : { count: Math.round((count * rows) / seen.length), how: 'statistics' },
+        list: { of: name, path: list, keys: isView ? [] : [['_id'], ...uniqueKeys], documents: count },
+      }
+    }
+    const lists = listsOfDocuments(seen)
     return {
       ...table,
       ...(typeof description === 'string' && description !== '' && { comment: description }),
       columns: fieldsIn(seen, declared),
-      uniqueKeys: indexes.filter(({ unique, sparse, partialFilterExpression: some }) => unique && !sparse && !some).map(({ key }) => Object.keys(key)),
+      uniqueKeys,
       rows: count === null ? { count: null, how: 'unknown' } : { count, how: 'statistics' },
-      readable: true,
+      readable: true, ...known, ...(lists.length > 0 && { lists }),
     }
   }
 
@@ -388,16 +449,35 @@ class MongoSession implements Session {
     return (parts.length > 1 && parts[0] === this.settings.database ? parts.slice(1) : parts).join('.')
   }
 
+  /** `orders.lines[]`: a list in the documents of a collection. Both names can have points, so the longest one that is a collection counts. */
+  private async placeOf(name: string, signal: AbortSignal): Promise<PlaceOfRows | null> {
+    const bracket = name.indexOf('[]')
+    if (bracket < 0) {
+      const [collection] = await this.collections({ name }, signal)
+      return collection ? { collection, list: '' } : null
+    }
+    const parts = name.slice(0, bracket).split('.')
+    const names = parts.slice(1).map((_, at) => parts.slice(0, parts.length - 1 - at).join('.'))
+    const all = names.length === 0 ? [] : await this.collections({ name: { $in: names } }, signal)
+    const collection = names.map((one) => all.find((other) => other.name === one)).find((one) => one !== undefined)
+    return collection ? { collection, list: name.slice(collection.name.length + 1) } : null
+  }
+  private async placeThere(parts: readonly string[], signal: AbortSignal): Promise<PlaceOfRows> {
+    const name = this.nameIn(parts)
+    return name.includes('[]') ? ((await this.placeOf(name, signal)) ?? { collection: await this.collectionOf(parts, signal), list: '' }) : { collection: await this.collectionOf(parts, signal), list: '' }
+  }
+
   private async collectionOf(parts: readonly string[], signal: AbortSignal): Promise<Collection> {
     const name = this.nameIn(parts)
     if (isOfDatabase(name)) throw refused('no_access', `"${name}" belongs to the database itself, and no read goes there.`)
     const [collection] = await this.collections({ name }, signal)
+    if (!collection && name.includes('[]')) throw refused('no_table', `"${name}" is a list inside of documents. A read takes whole documents: name the collection, and the list as one of its columns. Only a question in plain language goes over the items of a list.`)
     if (!collection) throw refused('no_table', `The database "${this.settings.database}" has no collection "${name}", or the account of the connection may not see it.`)
     return collection
   }
 
   /** Those that the account can see. One that may only read some of them hears only their names. */
-  private async collections(filter: { name?: string }, signal: AbortSignal): Promise<Collection[]> {
+  private async collections(filter: { name?: string | { $in: string[] } }, signal: AbortSignal): Promise<Collection[]> {
     const ask = async (more: object): Promise<Listed[]> => {
       const all: Listed[] = []
       const { client } = this.line
@@ -559,11 +639,6 @@ export function rightsIn(privileges: readonly Privilege[], database: string): Pi
 }
 
 /** The number of an error. The driver gives it in the form in which the server sent it, as it does with every number of an answer. */
-function codeOf(error: unknown): unknown {
-  const { code } = error as { code?: unknown }
-  return code instanceof Int32 ? code.value : code
-}
-
 /** What stands in an error of the driver, from the outside to the reason. */
 function* reasonsOf(error: unknown): Generator<{ code: unknown; name: string; message: string }> {
   for (let one = error, depth = 0; typeof one === 'object' && one !== null && depth < 6; one = (one as { cause?: unknown }).cause, depth++) yield { code: codeOf(one), name: String((one as Error).name), message: String((one as Error).message) }
@@ -571,7 +646,7 @@ function* reasonsOf(error: unknown): Generator<{ code: unknown; name: string; me
 
 /** 11: of a certificate, the server says that it has no account with its subject. */
 const NOT_LET_IN: ReadonlySet<unknown> = new Set([11, 13, 18, 334, 391, 8000])
-function connectFailure(error: unknown, { host, replica_set: set, tls }: Settings): Error {
+function connectFailure(error: unknown, { host, replica_set: set, tls }: Settings, hasWorked = false): Error {
   if (error instanceof SqlFailure) return error
   const reasons = [...reasonsOf(error)]
   const words = reasons.map(({ code, message }) => `${String(code)} ${message}`).join(' ')
@@ -583,6 +658,7 @@ function connectFailure(error: unknown, { host, replica_set: set, tls }: Setting
   if (network.code === 'not_trusted') return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${/[A-Z]{2,}(?:_[A-Z]+)+/.exec(words)?.[0] ?? 'no authority that is known'}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (/before secure TLS|wrong version number|WRONG_VERSION|ERR_SSL|SSL routines|ECONNRESET.*TLS/i.test(words)) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')
   if (reasons.some(({ name }) => name === 'MongoCompatibilityError' || /wire version/i.test(name))) return refused('wrong_version', 'This MongoDB is too old. It has to be 4.4 or later.')
+  if (hasWorked) return new SqlFailure('not_sent', 'not_reachable', `The database could not be reached (${/\bE[A-Z]{4,}\b/.exec(words)?.[0] ?? 'it ended the connection'}).`, true)
   if (/connection.*closed|socket.*closed|ECONNRESET|EPIPE/i.test(words)) return new SqlFailure('not_sent', tls === 'off' ? 'not_encrypted' : 'not_reachable', tls === 'off' ? 'The database ended the connection at once. One that takes only encrypted connections does so.' : 'The database ended the connection at once.', true)
   const code = /\bE[A-Z]{4,}\b/.exec(words)?.[0]
   if (code === undefined && set !== undefined) return new SqlFailure('not_sent', 'not_reachable', `No machine of the replica set "${set}" takes the lead at "${host}", or the set there has another name.`)

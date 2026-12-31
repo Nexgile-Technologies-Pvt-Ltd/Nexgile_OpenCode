@@ -8,6 +8,7 @@
  * later. Who decided, when and by which rule is never marked: it stays as long as the record.
  */
 
+import { WAY_ONLY } from '@nexgile/agent-ontology/questions'
 import { FIT_BY, FIT_RULES, SENSELESS, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -45,6 +46,19 @@ const problem = z.strictObject({ code: name, message: words, details: json.optio
 /** From version 2 of its events on: the words and the details are personal, each by itself, and the rest stays. */
 /** The address of a public page, such as the terms of a system: it comes from a description of ours. */
 const page = z.string().max(1_000).regex(/^https:\/\/[!-~]+$/)
+/** What one step of a question to documents did (`WayStep`). A text of the question is named by its place among the values. */
+const fieldOfMap = z.tuple([name, name])
+const wayValue = { text: count.optional(), value: name.optional() }
+const wayStep = z.discriminatedUnion('is', [
+  z.strictObject({ is: z.enum(['rows', 'beside', 'perhaps_beside']), table: name }),
+  z.strictObject({ is: z.literal('only'), field: fieldOfMap, how: z.enum(WAY_ONLY), ...wayValue }),
+  z.strictObject({ is: z.literal('one_of'), field: fieldOfMap, values: z.array(z.strictObject(wayValue)).max(10_000) }),
+  z.strictObject({ is: z.literal('times'), field: fieldOfMap, spans: z.array(z.tuple([name, name])).max(1_000) }),
+  z.strictObject({ is: z.literal('conditions'), count }),
+  z.strictObject({ is: z.literal('lines'), by: z.array(z.union([z.strictObject({ field: fieldOfMap, part: name.optional() }), z.strictObject({ is: z.enum(['choice', 'number']) })])).max(1_000) }),
+  z.strictObject({ is: z.literal('order'), column: count, isDescending: z.boolean() }),
+  z.strictObject({ is: z.literal('first'), count }),
+])
 const recordedProblem = z.strictObject({ code: name, by: z.enum(PROBLEM_SAID_BY).nullable(), message: personal(words), details: personal(json.optional()) })
 /** The policies that allowed an action, and the approval that was given for it. */
 const allowedBy = z.array(name).max(1_000)
@@ -590,7 +604,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       saw: personal(words.nullable()),
       notes: z.array(words).max(100),
       documents: personal(z.array(document).max(1_000)),
-      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds }).nullable(),
+      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds, documents: count.optional() }).nullable(),
       before: z.boolean(),
       leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
     }),
@@ -883,6 +897,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       limits: z.strictObject({ rows: count, bytes: count.nullable() }),
       example: name.optional(),
       partly: z.array(name).max(1_000).optional(),
+      brief: longText.optional(),
+      way: personal(z.array(wayStep).max(1_000).optional()),
     }),
   },
   'other_agent.told': {

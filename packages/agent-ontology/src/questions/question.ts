@@ -6,11 +6,11 @@
  * It has two parts, one in the other. The inner one takes the rows that the person may see and that the question asks for, and works out what each of
  * them has. The outer one makes the lines of the answer. So no text has two places, and every database groups by a column with a name.
  */
-import { FIRST_MONDAY, type CheckedColumn, type CheckedKey, type CheckedQuestion, type DayPart } from '@nexgile/agent-spec/asked'
-import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
+import type { CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
-import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
+import { bare, functionOf, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, RowsWriter, type AskedRows, type Asking } from './write.ts'
 
@@ -30,8 +30,6 @@ export interface WrittenQuestion {
 }
 
 const MARK = '\u0001'
-const FIRST = parseDay(FIRST_MONDAY)!
-const pad = (value: number, digits = 2): string => String(value).padStart(digits, '0')
 
 export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, tables: ReadonlyMap<string, QuestionTable>, asking: Asking): WrittenQuestion {
   // where a value stands is only known when the whole query is there
@@ -114,9 +112,6 @@ class Names {
     return name
   }
 }
-const lastOf = (path: string): string => path.slice(path.indexOf('.') + 1)
-const nameOf = (key: CheckedKey): string => (key.kind === 'field' ? lastOf(key.field) : key.kind === 'part' ? (key.part === 'day' ? lastOf(key.field) : key.part) : key.kind === 'choice' ? 'choice' : 'value')
-
 function keyOf(rows: RowsWriter, key: CheckedKey): string {
   switch (key.kind) {
     case 'field': return rows.isTime(key.field) ? rows.minutes(key.field) : rows.shown(key.field)
@@ -127,14 +122,6 @@ function keyOf(rows: RowsWriter, key: CheckedKey): string {
   }
 }
 
-/** A number goes as a text with all its digits: some drivers would make one with fifteen of them. */
-const isNumber = (key: CheckedKey, { kind }: CheckedColumn): boolean => key.kind !== 'field' || kind !== 'text'
-
-type Read = (value: (at: number) => string | null) => Exact | null
-interface Uses {
-  functions: Set<number>
-  isDivided: boolean
-}
 interface Outer {
   sql: string
   mayBeEmpty: boolean
@@ -169,7 +156,7 @@ class Functions {
     return made
   }
 
-  private add(kind: 'sum' | 'min' | 'max' | 'count' | 'count_different', of: Expr | undefined, when: Expr | undefined): number {
+  private add(kind: FunctionKind, of: Expr | undefined, when: Expr | undefined): number {
     const same = bare([kind, of, when])
     const before = this.known.get(same)
     if (before !== undefined) return before
@@ -186,27 +173,8 @@ class Functions {
     return at
   }
 
-  /** The functions of a formula, and what stands between them, worked out with fractions so that each database gives the same number. */
-  formula(expr: Expr): { uses: Uses; read: Read } {
-    const uses: Uses = { functions: new Set(), isDivided: false }
-    const work = { '+': plus, '-': minus, '*': times, '/': by }
-    const one = (at: number): Read => { uses.functions.add(at); return (value) => { const text = value(at); return text === null ? null : exactOf(text) } }
-    const both = (left: Read, right: Read, how: (a: Exact, b: Exact) => Exact | null): Read => (value) => { const [a, b] = [left(value), right(value)]; return a && b && how(a, b) }
-    const read = (of: Expr): Read => {
-      switch (of.kind) {
-        case 'literal': { const number = exactOf(String(of.value)); return () => number }
-        case 'minus': { const inside = read(of.of); return (value) => { const found = inside(value); return found && { ...found, over: -found.over } } }
-        case 'math': if (of.op === '/') uses.isDivided = true; return both(read(of.left), read(of.right), work[of.op])
-        case 'call': {
-          const { kind, value, when } = partsOf(of)
-          if (kind !== 'average') return one(this.add(kind, value, when))
-          uses.isDivided = true
-          return both(one(this.add('sum', value, when)), one(this.add('count', value, when)), by)
-        }
-        default: throw new NotWritten('A formula is made of functions and numbers.')
-      }
-    }
-    return { uses, read: read(expr) }
+  formula(expr: Expr): ReadFormula {
+    return readFormula(expr, (kind, value, when) => this.add(kind, value, when))
   }
 
   /** The same in the words of the database, for an order and for HAVING. */
@@ -222,7 +190,7 @@ class Functions {
         return { sql: expr.op === '/' ? `(${this.sql.divided(`(${left.sql})`, `(${right.sql})`)})` : `(${left.sql} ${expr.op} ${right.sql})`, mayBeEmpty: expr.op === '/' || left.mayBeEmpty || right.mayBeEmpty }
       }
       case 'call': {
-        const { kind, value, when } = partsOf(expr)
+        const { kind, value, when } = functionOf(expr)
         if (kind !== 'average') return this.all[this.add(kind, value, when)]!
         return { sql: `(${this.sql.divided(this.all[this.add('sum', value, when)]!.sql, this.all[this.add('count', value, when)]!.sql)})`, mayBeEmpty: true }
       }
@@ -244,60 +212,4 @@ class Functions {
       default: throw new NotWritten('HAVING needs a comparison.')
     }
   }
-}
-
-function partsOf({ name, args }: Extract<Expr, { kind: 'call' }>): { kind: 'sum' | 'average' | 'min' | 'max' | 'count' | 'count_different'; value: Expr | undefined; when: Expr | undefined } {
-  if (name === 'count') return { kind: name, value: undefined, when: args[0] }
-  if (name === 'sum' || name === 'average' || name === 'min' || name === 'max' || name === 'count_different') return { kind: name, value: args[0], when: args[1] }
-  throw new NotWritten(`"${name}" is no function of a formula.`)
-}
-const bare = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => (key === 'from' || key === 'to' ? undefined : inside))
-
-// what comes back
-
-function wholeIn(cell: string): number {
-  const exact = exactOf(cell)
-  if (!exact || exact.over % exact.under !== 0n) throw new NotWritten('The database gave no whole number where one was asked for.')
-  return Number(exact.over / exact.under)
-}
-
-/** The word of a day or of a part of it: `2026-03`, `2026-Q1`, `2026-W05`. */
-export function partRead(part: DayPart, number: number): string {
-  switch (part) {
-    case 'year': return pad(number, 4)
-    case 'quarter': return `${pad(Math.floor(number / 4), 4)}-Q${(number % 4) + 1}`
-    case 'month': return `${pad(Math.floor(number / 12), 4)}-${pad((number % 12) + 1)}`
-    case 'week': {
-      const monday = FIRST + number * 7
-      // the year of a week is that of its Thursday
-      const year = Number(writeDay(monday + 3).slice(0, 4))
-      const first = parseDay(`${pad(year, 4)}-01-04`)!
-      return `${pad(year, 4)}-W${pad(Math.floor((monday - (first - ((((first - FIRST) % 7) + 7) % 7))) / 7) + 1)}`
-    }
-    case 'day': return writeDay(FIRST + number)
-    default: return String(number)
-  }
-}
-
-function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | null): string | null {
-  if (cell === null) return null
-  switch (key.kind) {
-    case 'part': return partRead(key.part, wholeIn(cell))
-    case 'choice': return key.cases[wholeIn(cell)]?.then ?? key.otherwise
-    case 'number': return numberRead(column, exactOf(cell), column.kind !== 'whole')
-    default: {
-      if (column.kind === 'text') return cell === '' ? null : cell
-      if (column.kind === 'flag') return wholeIn(cell) === 0 ? 'false' : 'true'
-      if (column.kind === 'time') { const minutes = wholeIn(cell); const day = Math.floor(minutes / 1440); return `${writeDay(FIRST + day)} ${pad(Math.floor((minutes - day * 1440) / 60))}:${pad((minutes - day * 1440) % 60)}` }
-      return numberRead(column, exactOf(cell), false)
-    }
-  }
-}
-
-/** More digits than somebody reads come from a division alone. */
-function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean): string | null {
-  if (value === null) return null
-  if (kind === 'day') return writeDay(FIRST + Number(value.over / value.under))
-  if (digits !== null) return writtenWith(value, digits)
-  return isDivided ? writtenWith(value, /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, 10)
 }

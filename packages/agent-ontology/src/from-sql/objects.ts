@@ -4,11 +4,11 @@ import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
-import { columnOf, columnsPlace, placeOf, tableKey, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
-import { descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
+import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
+import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
-import { Names, plainName, titleFrom } from './names.ts'
+import { Names, plainName, singular, titleFrom } from './names.ts'
 
 /** What people say for some values of a column, as texts whatever the column holds. */
 export interface ValueWord {
@@ -93,12 +93,13 @@ const sourceOf = (reader: Pick<DatabaseReader, 'name'>, place: string, at: strin
  * One table as a draft. `key` is the key that was found by counting when the table declares none. A draft without a key can be read and
  * changed; it can only be approved with one, because the format asks for it.
  */
-export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, table: TableDescription, options: {
+export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, described: TableDescription, options: {
   key: FoundKey | null; linked: ReadonlySet<string>; questions?: readonly OpenQuestion[]; meaning?: TableMeaning; at: string
   /** The connection through which agents shall answer questions out of this table. Without it, the draft says nothing about questions. */
   ask?: string
 }): Find {
   const { key, linked, meaning, at, ask } = options
+  const table = asUsual(described)
   const { fields, names: fieldNames, leftOut } = fieldsOf(table, new Set([...(key?.columns ?? []), ...linked]))
   const place = placeOf(table)
   const open: OpenPoint[] = []
@@ -125,15 +126,17 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   for (const question of options.questions ?? []) open.push({ kind: 'question', code: question.code, risk: 'middle', text: question.text })
   const ordering = [...(isOrder(table.comment) ? ['the table'] : []), ...table.columns.filter(({ comment }) => isOrder(comment)).map(({ name }) => `"${name}"`)]
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
+  const noticed = noticedIn(table, fieldNames)
+  if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
   if (ask !== undefined) open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
-  const words = names.tableWords(table)
-  const described = descriptionFrom(table.comment)
+  const words = table.list ? names.tableWords(table).map(singular) : names.tableWords(table)
+  const said = table.list ? { description: `One row for each item of "${table.list.path.replaceAll('[]', '')}" in the documents of "${table.list.of}".` } : descriptionFrom(table.comment)
   return {
     kind: 'object',
     content: {
       id: idWish(words, table),
       title: meaning?.title ?? titleFrom(words, table.name),
-      ...(described.description !== undefined ? described : meaning?.description !== undefined ? { description: meaning.description } : {}),
+      ...(said.description !== undefined && !(table.list && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
       table: place,
       ...(hasKey ? { key: keyFields } : {}),
       fields,
@@ -142,6 +145,22 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     },
     ...(open.length > 0 ? { open } : {}),
   }
+}
+
+const KIND_WORDS: Partial<Record<ColumnKind, string>> = { text: 'a text', integer: 'a number', decimal: 'a number', boolean: 'true or false', date: 'a day', moment: 'a time', json: 'a document of its own', list: 'a list' }
+const MOST_NOTICED = 6
+
+/** Which fields are missing in some documents, and which are of another kind there. Nothing in the database says it, so a person should have seen it. */
+function noticedIn({ columns, list }: TableDescription, names: ReadonlyMap<string, string>): string | null {
+  const count = (many: number): string => many.toLocaleString('en-US')
+  // of a list only what its items have: the rest stands with the documents themselves
+  const seen = columns.flatMap((column) => (column.seen && names.has(column.name) && (!list || column.name.startsWith(list.path)) ? [{ name: column.name, ...column.seen }] : []))
+  const said = [
+    ...seen.filter(({ others }) => others.length > 0).map(({ name, others }) => `"${name}" is ${new Intl.ListFormat('en').format(others.slice(0, 3).map(({ kind, count: many }) => `${KIND_WORDS[kind] ?? 'something else'} in ${count(many)}`))}`),
+    ...seen.filter(({ missing }) => missing > 0).sort((a, b) => b.missing - a.missing).map(({ name, missing }) => `"${name}" is missing in ${count(missing)}`),
+  ]
+  if (said.length === 0) return null
+  return `${count(seen[0]!.documents)} ${list ? 'items' : 'documents'} were looked at: ${said.slice(0, MOST_NOTICED).join(', ')}${said.length > MOST_NOTICED ? `, and ${said.length - MOST_NOTICED} more like that` : ''}. A value that cannot be read as the others counts as nothing.`
 }
 
 /** What agents may do with each field, what people say for it and for its values, and a few values. Gives what only a person can answer. */

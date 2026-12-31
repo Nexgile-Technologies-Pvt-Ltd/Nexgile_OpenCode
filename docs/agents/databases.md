@@ -358,7 +358,7 @@ call:
 - Every digit of a number is kept: 34 of them in MongoDB (`Decimal128`), and 38 in DynamoDB. Give such a field the type text, or `format: decimal` for an amount.
 - `is_empty` finds documents without the field, with `null` in it, with a text without a letter (`""`), or with an empty list.
 - Capital letters matter, also where the collection takes "open" and "Open" for the same.
-- They take no query of your own, and people cannot ask them [questions in plain language](questions.md). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
+- They take no query of your own. People can ask MongoDB [questions in plain language](questions.md#documents-of-mongodb), and DynamoDB not: [why](questions.md#why-dynamodb-takes-no-questions). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
 
 ## Prepare MongoDB
 
@@ -387,6 +387,8 @@ For one machine, `host` is its address and `srv` is left out. Without `port` it 
 - **MongoDB has no read that would hold back a write**, so an account that can change anything is refused, also in another database, with the right that is too much. The roles `readWrite`, `dbOwner` and `atlasAdmin` have such rights. A role of your own may have `find`, `listCollections`, `listIndexes`, `collStats` and what else only looks.
 - To see only some collections, make a role of your own: `db.createRole({ role: "agents", privileges: [{ resource: { db: "shop", collection: "orders" }, actions: ["find", "listIndexes", "collStats"] }], roles: [] })`.
 - A read without an index goes through the whole collection, and MongoDB ends it after 5 seconds. Make an index for what a read compares and sorts by.
+- For [questions](questions.md#documents-of-mongodb), make an index for the day by which people ask, such as `placed_at`, and one for each field by which another collection finds these documents. The right `collStats` is
+  needed to say what a question would read, and `read` has it.
 - `begins_with` is for texts. For whole numbers and days it means what a person means: "49" finds 4900012, and "2027-07" finds the days of July.
 - A `Date` is a moment, and comes in UTC. A day in a condition begins at midnight in the `time_zone` of the connection. An `ObjectId` and a `UUID` are texts in the output, and such a text finds them.
 - A view is read like a collection. What the database keeps for itself (`system.…`) is not read.
@@ -455,13 +457,15 @@ A [question in plain language](questions.md#how-a-question-runs) is a query that
 and what it would read is compared with `most_megabytes` of the connection:
 
 ```yaml
-kind: postgresql               # also mysql and mariadb, and the warehouses above
+kind: postgresql               # also mysql, mariadb and mongodb, and the warehouses above
 most_megabytes: 500            # without it, 500
 ```
 
 - PostgreSQL, MySQL and MariaDB say how they would go through their tables, and the Runtime makes bytes of it with the sizes of these tables. It is what the planner expects and no
   measurement, and a table that `analyze` never saw is guessed. So the time holds beside it: the database ends a question after five seconds.
-- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. MongoDB and DynamoDB take no questions in plain language.
+- MongoDB says whether it has an index for the first step of a question. With one, the documents that fit are counted, up to the limit. Without one it is the whole collection. The Runtime makes bytes
+  of it with the size of the collection (`$collStats`). A view has no size, and there the time alone is the limit.
+- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. DynamoDB takes no [questions in plain language](questions.md#why-dynamodb-takes-no-questions).
 - A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
 
 ## Reads in the name of a person
@@ -571,6 +575,6 @@ At the first look it already says when a read can never make its output of a col
 
 The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
 
-A database of documents has no catalogue of its fields, so there the Runtime looks at up to 200 documents, the oldest and the newest ones of a collection of MongoDB, or some of a table of DynamoDB, and at the rule for documents that MongoDB can have (`$jsonSchema`). A field that none of them has any more can still be in another one, so the owner of the entry is asked, and the entry goes on. It is stopped when the collection or the table is gone.
+A database of documents has no catalogue of its fields, so there the Runtime looks at up to 1,000 documents, the oldest and the newest ones of a collection of MongoDB, or some of a table of DynamoDB, and at the rule for documents that MongoDB can have (`$jsonSchema`). A field that none of them has any more can still be in another one, so the owner of the entry is asked, and the entry goes on. It is stopped when the collection or the table is gone.
 
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. The others hide a table that the account may not read, so there it counts as gone, and its entries are stopped.

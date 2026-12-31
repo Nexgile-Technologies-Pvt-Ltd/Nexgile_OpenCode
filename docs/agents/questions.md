@@ -224,7 +224,7 @@ What is refused, each time with a sentence that says what to write instead:
 2. **The query is held against the map** as it is on this day, with the roles that the person has now. What does not fit is refused with a sentence, and the
    model may put it right twice. A third time nothing is asked, and the agent says what it could not find out.
 3. **The database says what the question would read** before it runs, and one that would read more than the connection allows is not run (`too_expensive`).
-   PostgreSQL, MySQL, MariaDB, Snowflake and BigQuery say it: `most_megabytes` in the [settings of the connection](databases.md#what-a-question-may-read), 500
+   PostgreSQL, MySQL, MariaDB, Snowflake, BigQuery and MongoDB say it: `most_megabytes` in the [settings of the connection](databases.md#what-a-question-may-read), 500
    when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
 4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
    what would make the question smaller: a shorter time, fewer tables, one group of rows.
@@ -263,6 +263,7 @@ In a [conversation](conversations.md) of the Console the answer stands there in 
   only a part of a table, and never when they see all of it. The agent is told the same with the rule, such as `region == "north"`, and says it beside the numbers, so that
   nobody takes the turnover of their own region for that of the company. A rule that names a column of which agents never hear is not told to it.
 - **How this was asked**: the query that ran, its values, the tables, the numbers with one meaning, how many lines came back, how much was read of how much, and which day was "today".
+  For [MongoDB](#documents-of-mongodb) it also says in words how the answer was found, and how many documents were looked at.
 
 When a word of the question can mean two things in the map, the agent asks the person back and names them. When the tables do not hold what somebody asks for, it says "I
 cannot answer this from these tables" and what is missing. Both are told to the model, and the 60 questions below measure how well it keeps to it.
@@ -340,7 +341,7 @@ A meaning is changed in Studio and comes with the next release, as every entry o
 
 `apps/agent-runtime/src/__tests__/sixty` has a made-up company with 1,200 orders, 60 questions of its people in five roles, in English and German, with the answer that is right, and ten
 questions that the tables cannot answer. Each change of the Runtime asks them all with a scripted model, which shows that every one of them can be asked, that the numbers come out and that nobody sees
-a row of another role. How well a real model does is measured with one command, on your own database for tests:
+a row of another role. On MongoDB they are asked by `mongodb.container.ts` beside it (`bun run test:databases`). How well a real model does is measured with one command, on your own database for tests:
 
 ```sh
 TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sixty/real-models.ts models.yaml
@@ -363,6 +364,93 @@ query, the days and the condition below each answer, so whoever reads it can see
 In a [test of the package](tests.md) a question goes the same way: the map and the rows of the person of the test hold there too. The person needs a role:
 `person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no
 email address, so a role whose rows go by `${person.email}` sees none there. In a [test made from a real case](tests.md#from-a-real-case) the answer comes from the test, and the query is still held against the map.
+
+## Documents of MongoDB
+
+A collection of [MongoDB](databases.md#prepare-mongodb) is asked like a table. The map says what its documents mean, the model writes the same `SELECT`, and the same
+program holds it against the map. Only the end is another one: in place of SQL the program writes a pipeline.
+
+### A collection, and a list inside of it
+
+An order often holds its lines as a list. "Which products did we send most of?" goes over these lines and not over the orders, so each such list is a table of its own.
+Its name is the collection, a point, and the list with `[]` behind it:
+
+```yaml
+# ontology/objects/order.yaml
+title: Orders
+table: orders
+key: [order_no]
+fields:
+  order_no: { type: string, title: Order, column: _id, agents_may: [show, join] }
+  region: { type: string, title: Region, column: ship_to.region, agents_may: [show, group] }     # a field inside of another one
+  total: { type: string, format: decimal, currency: EUR, title: Total, column: total, agents_may: [show, add_up] }
+
+# ontology/objects/order-line.yaml
+title: Order lines
+table: orders.lines[]                  # one row for each item of the list "lines"
+key: []
+fields:
+  order_no: { type: string, title: Order, column: _id, agents_may: [show, join] }                # from the document around it
+  sku: { type: string, title: Article, column: "lines[].sku", agents_may: [show, group] }        # from the item
+  pieces: { type: integer, title: Pieces, column: "lines[].pieces", agents_may: [show, add_up] }
+```
+
+- A list inside of a list is one more table, `orders.lines[].serials[]`, up to three of them inside of each other. A list of plain values has its value under the name of
+  the list: `column: "tags[]"`.
+- **Rules about rows hold for each table.** The rule of the orders does not reach the lines by itself, so write one for them too. It can name a field of the document around
+  them, such as `region == "DE"` with `column: ship_to.region`.
+- **A field is read by what the map says it is.** One document has `total` as a number, the next one as the text `"1204.50"`: both count. A day can be a `Date`, or a text such as
+  `2027-03-04`. What cannot be read so, such as `03.04.2027` for a day or "n/a" for an amount, is an empty value, and never an error or a guess.
+- Text without a letter, `null` and a field that is not there are all the same: empty.
+- A list inside of documents is for questions. [A read with its own call](databases.md#databases-of-documents) takes the documents, and reads `lines.sku` as a list.
+
+**A draft** comes from the documents, because MongoDB has no list of its fields. The Runtime looks at up to 1,000 of them, the oldest and the newest ones, and at the rule for
+documents (`$jsonSchema`) when the collection has one. It offers each list as a table, and writes beside the entry what a person has to know: "1,000 documents were looked at: "total"
+is a text in 12, "shippedAt" is missing in 204." Without a model the names of the fields are the titles, and somebody puts them into words.
+
+### From the question to the pipeline
+
+- **The program knows eight steps** and no other one: `$match`, `$project`, `$set`, `$unwind`, `$lookup`, `$group`, `$sort` and `$limit`. The operators inside of them stand in a list too. None
+  writes, runs a program, or reads a collection that the question does not name. Right before the pipeline leaves, a second program holds it against these lists once more.
+- **No text of the model is a field, a step or an operator.** A text of the question is a value: `"$gt"` and `"$name"` are looked for as these letters.
+- **A first step that an index can help** takes the documents that can matter, by the days, the values and the rows that the person may see. Then each value is read as the map says, and all
+  conditions are held against it exactly.
+- **Several tables of one document** are read together: orders with their lines cost one look at the orders. That needs a key that no two documents have alike, `_id` or a field with a
+  unique index.
+- **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
+  one, because the database would read all of that collection again for each row.
+
+| Limit | What holds |
+| --- | --- |
+| Time | five seconds, `maxTimeMS`. Then the database ends it |
+| What is read | `most_megabytes` of the connection, 500 without it. The database says before whether it has an index for the first step, and how many documents fit it. Without an index it is the whole collection. More than the limit is refused with both numbers |
+| Memory | what MongoDB gives to one step, 100 MB. It may not write to its disk for it (`allowDiskUse: false`), so a question that needs more is refused |
+| Lines | those of the read, at most 1,000 |
+
+### How it was found
+
+Under **How this was asked** the answer has the way in words, with the names of the map, then the steps in one line, how many documents were looked at, and the whole pipeline:
+
+> It goes through “Order lines”, each together with what belongs to it from “Orders”. Only rows with this count: Placed at is from Mar 1, 2027 to Mar 7, 2027. There is one line for each value of Article. The
+> largest Pieces comes first. Only the first 3 lines are taken.
+>
+> `$match  $unwind lines  $group sku  $sort  $limit 3`, 1,204 documents looked at
+
+A program writes this sentence from the question that ran, and not the model. Whoever knows no MongoDB can see from it that the wrong days or the wrong rows were counted, and say so under
+[**Was that right?**](#was-that-right). The [record](record.md) keeps the way too.
+
+### Why DynamoDB takes no questions
+
+DynamoDB finds documents by a key. It does not add them up or group them, and it joins nothing. "The three best sellers of March" would mean that the Runtime reads the whole table, page by page, pays for each of them,
+and adds up in its own memory. So DynamoDB stays with [reads that somebody has written](databases.md#prepare-dynamodb): they name the key, and each one costs what its author knows. The
+[checks of the map](map-checks.md) say so at a table of DynamoDB that has `questions`. When people need to ask such data, take it to a warehouse or to PostgreSQL first, as
+Amazon offers it (export to S3, zero-ETL to Redshift), and connect that.
+
+### How far this was tried
+
+On MongoDB 8.0 and 4.4, with the [60 questions](#how-well-it-answers): all have the same numbers as on PostgreSQL, once with a collection for each table, and once with documents as they grow over the years, with the lines
+inside of the orders and with numbers and days in several forms. Of a cluster that is spread over several machines (sharded): MongoDB looks from one collection into another one that is spread only since 5.1, and before that such a question is
+refused. Atlas speaks the same protocol, and was not tried.
 
 ## Tables from files
 
@@ -512,7 +600,8 @@ name that the object gives for it, and a value is handed over beside the query.
 
 `packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `patterns.ts` finds the examples that fit a question and the one that a query follows, `checkQuestion` holds a query against it and gives a tree
 without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
-nine databases from this tree. `packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and
-`packages/agent-runtime/src/ontology-checks/__tests__/asked-tests.ts` holds the two against each other on every database. `packages/agent-spec/src/own-tables` reads what
+nine databases from this tree. For MongoDB `writePipeline` beside it writes the steps, `guard.ts` has the lists of what may stand in them, and `way.ts` says in words how an answer was found.
+`packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
+`packages/agent-runtime/src/ontology-checks/__tests__` hold the others against it on every database. `packages/agent-spec/src/own-tables` reads what
 people have written into the cells of a sheet, and holds the file of a package against its business object.
 `packages/agent-spec/src/testing/question-attacks.ts` has the attacks that must never come through. Whoever adds a word to the language adds it to all of them.
