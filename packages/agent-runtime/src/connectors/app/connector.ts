@@ -820,7 +820,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     async findWrite(call, signal): Promise<FoundWrite | null> {
       const operation = operationOf('write', call.operation)
       const wanted = outputSchemaOf(call.outputSchema)
-      let found: { times: number } | null = null
+      let found: { times: number; goesOn: boolean } | null = null
       const outcome = await withNewFields(call, () => through('read', call, async (opened) => {
         const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         const { app, fields } = opened.settings
@@ -834,7 +834,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { own, reading, shape } = openedFor(action, wanted)
         const { value, notes, at } = await lookedFor(system, call, action, { input, run: values }, own)
         const { entries } = answer.list === undefined && !Array.isArray(value) ? { entries: valueAt(value, answer.value ?? [], values) === undefined ? [] : [entryIn(value, answer, reading, values)] } : entriesIn(value, answer, reading, values, system.name, (one) => mark === undefined || isOurs(one, mark, values))
-        found = { times: entries.length }
+        found = { times: entries.length, goesOn: valueAt(value, ['goesOn'], values) === true }
         if (entries.length === 0) return nothing
         const whole = await withOwnFields(system, call, action, input, own, entries.slice(0, 1))
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
@@ -848,9 +848,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const isAboutUs = kind === 'refused' && code !== 'bad_input' && !isBusy(code)
         return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const }) }
       }
-      const { times } = (found ?? {}) as { times?: number }
+      const { times, goesOn } = (found ?? {}) as { times?: number; goesOn?: boolean }
       if (times === undefined) return null
-      return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
+      return times === 0 ? { kind: 'not_found', ...(goesOn && { goesOn }) } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
     },
 
     async happened({ areaId, connection, since, until, chosen, renew = false, remembered = null, ...named }, signal): Promise<AskedForStart> {

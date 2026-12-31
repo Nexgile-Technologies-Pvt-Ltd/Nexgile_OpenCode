@@ -103,6 +103,16 @@ describe('a project from a template', () => {
     later(16 * MINUTE)
     expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_known' })
   })
+  test('is made once in a hundred lost answers, also when the line breaks while its sections are made', async () => {
+    for (let count = 0; count < 100; count++) {
+      fault({ fault: 'lost_answer', method: 'POST', path: count % 3 === 0 ? '/sections' : '/instantiateProject', times: 1 })
+      await untilDone(world.call('make-project', { name: `Meeting ${count}`, template: 'Team meeting', sections: ['Only'] }), 40_000)
+      later(20 * SECOND)
+    }
+    const names = state().projects.map((one: any) => one.name).filter((name: string) => name.startsWith('Meeting '))
+    expect([names.length, new Set(names).size]).toEqual([100, 100])
+    expect(state().sections.filter((one: any) => one.name === 'Only')).toHaveLength(100)
+  }, 60_000)
   test('forty tasks need fewer than sixty requests and seconds', async () => {
     await does('template', { name: 'Fair', tasks: 40, sections: ['Before', 'At the fair', 'After'] })
     const [begun, before] = [Date.now(), world.apps.log.length]
@@ -419,5 +429,21 @@ describe('a connection that is kept to some projects', () => {
     const menu = task('The menu is broken on phones')
     await notDone('delete-comment', { comment: menu.comments[0].gid }, /works only in the projects/, 'not_allowed')
     await notDone('remove-file', { file: menu.files[0].gid }, /works only in the projects/, 'not_allowed')
+  })
+})
+
+describe('names as people type them', () => {
+  const { read, done, project } = asanaWorld()
+  test('with 200 letters, umlauts, emoji, letters from right to left and signs of a page: they stand there as they were typed', async () => {
+    for (const name of ['Ä'.repeat(200), 'Eröffnung 🏪👩‍👩‍👧 Käsegasse', 'متجر جديد في فيينا', '<b>Shop</b> & "Co" \'x\'', 'null', '0', '2027']) {
+      const { project: number } = await done('make-project', { name, sections: [`In ${name}`.slice(0, 200)], team: 'Shops' })
+      await done('make-section', { project: number, name })
+      await done('make-task', { project: number, section: name, title: name })
+      await done('make-tag', { name })
+      expect(project(name).gid).toBe(number)
+      expect((await read('read-project', { project: name })).sections.map((one: any) => one.name)).toEqual([`In ${name}`.slice(0, 200), name])
+      expect(await read('find-tasks', { project: name })).toMatchObject([{ title: name, places: [{ name }] }])
+      expect((await read('find-tags', { words: name })).map((one: any) => one.name)).toContain(name)
+    }
   })
 })

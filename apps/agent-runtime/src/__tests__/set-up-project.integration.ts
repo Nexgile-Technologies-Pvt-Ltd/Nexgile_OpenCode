@@ -192,6 +192,39 @@ test('a template that needs a day which the order does not have, and a day and a
   expect((await ends(await setUp({ order: 'not-yet-right', name: 'Made now', dates: [{ name: 'Opening day', day: '2030-05-06' }] }))).result).toBe('ready')
 }, 90_000)
 
+/** Asana needs so many seconds to copy a template. */
+async function whileCopying(seconds: number, does_: () => Promise<void>): Promise<void> {
+  says = () => ({ work: [{ title: 'Order a clock', part: 'Topics', day: 1, about: 'other' }], open: [] })
+  await does('asana', 'jobs', { seconds })
+  await does_().finally(() => does('asana', 'jobs', { seconds: 0 }))
+}
+const named = (name: string) => [asana().projects.filter((one: any) => one.name === name).length, asana().tasks.filter((one: any) => one.name === 'Order a clock' && one.places.some(({ project }: any) => project === name)).length]
+
+test('Asana needs half a minute for the copy: the run waits, and goes on soon after it is ready', () => whileCopying(30, async () => {
+  const began = performance.now()
+  const id = await setUp({ name: 'Slow shop', template: 'Team meeting' })
+  expect((await ends(id)).result).toBe('ready')
+  const took = performance.now() - began
+  console.log(`a copy of 30 seconds: ${Math.round(took / 100) / 10} seconds`)
+  expect(took).toBeGreaterThan(29_000)
+  expect(took).toBeLessThan(50_000)
+  expect(named('Slow shop')).toEqual([1, 1])
+}), 90_000)
+
+test('Stop is pressed while Asana still copies the template: nothing more is made, and when the stop is over the project is there once with everything in it', () => whileCopying(6, async () => {
+  const id = await setUp({ name: 'Stopped shop', template: 'Team meeting' })
+  await until('Asana copies the template', () => named('Stopped shop')[0] === 1, 20_000)
+  const from = world.apps.log.length
+  const { status, body } = await world.ask(otto, 'POST', `${AREA}/stops`, { covers: 'area', form: 'pause', reason: 'Something is wrong' })
+  expect([status, body.error]).toEqual([201, undefined])
+  await until('the run is held', async () => (await run(id)).state === 'paused', 30_000)
+  await Bun.sleep(2_000)
+  expect(calls(from).filter((what) => !what.startsWith('GET'))).toEqual([])
+  expect((await world.ask(otto, 'DELETE', `${AREA}/stops/${body.stop.stopId}`, { reason: 'It was nothing' })).status).toBe(204)
+  expect((await ends(id)).result).toBe('ready')
+  expect(named('Stopped shop')).toEqual([1, 1])
+}), 120_000)
+
 test('a template with forty tasks: at most 60 requests, and less than a minute', async () => {
   await does('asana', 'template', { name: 'Large opening', tasks: 40, sections: ['One', 'Two', 'Three', 'Four'] })
   says = () => ({ work: Array.from({ length: 5 }, (_, n) => ({ title: `Something more ${n + 1}`, part: 'Two', day: n + 1, about: 'other' })), open: [] })

@@ -7,12 +7,12 @@
  */
 import { BadInput, NotDone, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText, stillComing } from '../common.ts'
+import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
 import { freeFrom, isDay, offFree } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShowParts } from '../shown.ts'
 import {
-  type Asks, get, gidOf, gone, isLike, isOurs, isWithin, lettersOf, list, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, one, onlyOpen, oneOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send,
+  type Asks, get, GID, gidOf, gone, isLike, isOurs, isWithin, lettersOf, list, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, one, onlyOpen, oneOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send,
   suggested, textsIn, theOne, type Values, withPeople, within, WORKSPACE, WRITTEN,
 } from './shared.ts'
 
@@ -54,7 +54,7 @@ const findTemplates: AppFunction = async (parts) => {
 interface Template { gid: string; name: string; dates: JsonObject[]; roles: JsonObject[]; team: Json; about: Json }
 async function templateIn(parts: Asks, value: Json | undefined): Promise<Template> {
   const name = String(value).trim()
-  const template = /^\d+$/.test(name) ? name : theOne(await suggested(parts, 'project_template', name), name, { what: 'template', see: 'The action that finds templates shows their names.' })
+  const template = GID.test(name) ? name : theOne(await suggested(parts, 'project_template', name), name, { what: 'template', see: 'The action that finds templates shows their names.' })
   const answer = await get(parts, { path: '/project_templates/{template}', values: { template } }, { opt_fields: 'name,description,team.name,requested_dates,requested_roles' }, { takes: [402, 404] })
   if (answer.status === 404) throw new BadInput(`There is no template ${template} any more, or this account does not see it. The action that finds templates shows which ones there are.`)
   const found = one(paidFor(answer, TEMPLATES))
@@ -161,10 +161,10 @@ export async function madeOnce(parts: FunctionParts, kind: Made, name: string, o
   await write({ made })
   return made
 }
-/** Whether it is there with everything that belongs to it. Nothing found: the call goes on where the one before it ended. */
+/** Whether it is there with everything that belongs to it. When it is not, and Asana is not at it any more, the call goes on at once where the one before it ended. */
 export const isMade = (kind: Made): AppFunction => async (parts) => {
   const { known, now } = parts
-  if (known === null) return { found: [] }
+  if (known === null) return NOTHING_BEGUN
   if (isObject(known.made)) {
     // whoever has deleted it meanwhile does not want a second one, so a person has to say what goes on when it is not there
     const { permalink_url: link } = one(await get(parts, { path: `/${kind}s/{number}`, values: { number: known.there! } }, { opt_fields: 'permalink_url' }))
@@ -175,7 +175,7 @@ export const isMade = (kind: Made): AppFunction => async (parts) => {
     throw new NotReady(`Asana is still making the ${kind}.`)
   }
   if (!isText(known.there) && !isText(known.job) && stillComing(now(), known.begunAt) > 0) throw new NotReady(`No answer came from Asana, and it may still make the ${kind}.`)
-  return { found: [] }
+  return { found: [], goesOn: true }
 }
 
 // ── What belongs to a new project ─────────────────────────────────────────────
@@ -315,7 +315,7 @@ const changeProject: AppFunction = async (parts) => {
 const isSaid = (field: string, wanted: Json, there: Json | undefined): boolean =>
   field === 'html_notes' ? lettersOf(wanted) === lettersOf(there) : field === 'owner' ? gidOf(there) === wanted : (there ?? null) === wanted
 const changedProject: AppFunction = async (parts) => {
-  if (!isObject(parts.known?.was)) return { found: [] }
+  if (!isObject(parts.known?.was)) return NOTHING_BEGUN
   const project = await sameProject(parts)
   const { data, before: there } = await changesOf(parts, parts.input, project)
   return { found: Object.entries(data).every(([field, wanted]) => isSaid(field, wanted, there[field])) ? [{ project, link: there.permalink_url!, before: parts.known.was }] : [] }
@@ -532,7 +532,7 @@ const addPeople: AppFunction = async (parts) => {
   return { project, people, changed }
 }
 const peopleAdded: AppFunction = async (parts) => {
-  if (parts.known === null) return { found: [] }
+  if (parts.known === null) return NOTHING_BEGUN
   const project = await projectIn(parts, parts.input.project)
   const level = isText(parts.input.may) ? LEVELS[parts.input.may]! : null
   const { all } = await joining(parts, parts.input, project)

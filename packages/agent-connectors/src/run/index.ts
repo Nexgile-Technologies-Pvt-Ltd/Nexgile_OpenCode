@@ -182,7 +182,8 @@ export interface FunctionParts {
  * Gives the answer as if one request had given it: `answer` of the description says what becomes of it. For a list, all its entries. Beside the list, it
  * can say `more: true`, and in `fields` which fields of the company there are, when it has seen that in the answer and nobody has to ask for them. A
  * start with `remembers` gives in `remember` what the next look has to know. It is kept only when every entry beside it has its run, so with `more: true`
- * it leaves out what it has not told yet.
+ * it leaves out what it has not told yet. A function that looks for what a call has done can say `goesOn: true` beside a list with nothing in it: a part is there, nothing is on its
+ * way, and the same call does the rest from what is written down.
  */
 export type AppFunction = (parts: FunctionParts) => Promise<Json>
 
