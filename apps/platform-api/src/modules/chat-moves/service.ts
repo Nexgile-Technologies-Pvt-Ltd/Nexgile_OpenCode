@@ -190,6 +190,10 @@ function queueOf(db: Db): ReturnType<typeof createJobQueue> {
 const enqueue = (deps: Pick<MovesDeps, 'db'>, tx: OrgTx, move: MoveRow) =>
   queueOf(deps.db).enqueue({ kind: TAKE_JOB, orgId: move.orgId, payload: { orgId: move.orgId, moveId: move.id }, dedupeKey: `${TAKE_JOB}:${move.id}:${move.tries}`, maxAttempts: TAKE_ATTEMPTS }, tx)
 
+/** Between the joined parts and the row that names them lie milliseconds; after these five seconds the other one is not there any more. */
+const WRITTEN_DOWN_TURNS = 25
+const WRITTEN_DOWN_PAUSE_MS = 200
+
 /** All parts are there, or it is to be tried once more: the workspace takes the chat. Asked again, it answers how far that is. */
 export async function finishMove(deps: MovesDeps, at: MoveAddress, by: Mover): Promise<MoveRow> {
   const move = await deps.db.withOrg(at.orgId, async (tx) => {
@@ -217,11 +221,18 @@ export async function finishMove(deps: MovesDeps, at: MoveAddress, by: Mover): P
     )
   } catch (error) {
     // The same was asked twice at once, and the other one was faster: with its row when both joined the parts, or before that
-    const after = await deps.db.withOrg(at.orgId, (tx) => ownMove(tx, at, by.userId), { userId: by.userId, name: 'chat_moves.finish_again' })
+    const read = () => deps.db.withOrg(at.orgId, (tx) => ownMove(tx, at, by.userId), { userId: by.userId, name: 'chat_moves.finish_again' })
+    let after = await read()
+    // The parts are joined, and the other one writes that down in this moment. Whoever heard "gone" now would send the chat once more.
+    const isGone = error instanceof MultipartIncompleteError && error.reason === 'upload_gone'
+    for (let turn = 0; isGone && after.state === 'uploading' && turn < WRITTEN_DOWN_TURNS; turn++) {
+      await Bun.sleep(WRITTEN_DOWN_PAUSE_MS)
+      after = await read()
+    }
     if (after.state === 'taking' || after.state === 'taken') return after
     if (!(error instanceof MultipartIncompleteError)) throw error
     if (after.state !== 'uploading') return after
-    if (error.reason !== 'upload_gone') throw conflict('parts_missing', 'Send every part first.', {})
+    if (!isGone) throw conflict('parts_missing', 'Send every part first.', {})
     throw GONE()
   }
   return taking!

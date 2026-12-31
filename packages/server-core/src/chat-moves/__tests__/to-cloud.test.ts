@@ -144,9 +144,10 @@ describe('the way of a chat into the cloud', () => {
     const engine = d.start()
     const { id } = await engine.send(REQUEST)
     await step(engine, 'taking')
-    expect(rest(d)).toEqual([`${id}.json`, `${id}.move`])
+    // A window hears of a step while that is written down
+    expect(rest(d).filter(name => !name.endsWith('.tmp'))).toEqual([`${id}.json`, `${id}.move`])
     if (process.platform !== 'win32') {
-      for (const name of rest(d)) expect(statSync(join(d.folder, name)).mode & 0o077).toBe(0)
+      for (const name of [`${id}.json`, `${id}.move`]) expect(statSync(join(d.folder, name)).mode & 0o077).toBe(0)
       expect(statSync(d.folder).mode & 0o077).toBe(0)
     }
     expect(readFileSync(join(d.folder, `${id}.json`), 'utf8')).not.toContain('good')
@@ -259,6 +260,17 @@ describe('a move that is cut off', () => {
     const second = other.start()
     await second.send(REQUEST)
     expect(await step(second, 'failed')).toMatchObject({ problem: 'too_late', canGoOn: true })
+  })
+
+  it('does not begin again while the workspace makes a chat of what was sent, although it heard that it is gone', async () => {
+    const d = desk()
+    d.cloud.problems = [{ on: /finish$/, problem: { status: 409, code: 'conflict', reason: 'upload_gone' }, times: 1 }]
+    d.cloud.isFinishedMeanwhile = true
+    const engine = d.start()
+    await engine.send(REQUEST)
+    await step(engine, 'done')
+    expect([...d.cloud.moves.values()].map(({ move }) => move.state)).toEqual(['taken'])
+    expect(d.marks).toHaveLength(1)
   })
 })
 

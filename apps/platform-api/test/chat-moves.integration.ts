@@ -36,6 +36,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runn
 import { issueTestGrant } from './helpers/oauth.ts'
 import { authHeaders } from './helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+import { guestRows } from './helpers/guests.ts'
 
 setDefaultTimeout(60_000)
 
@@ -278,6 +279,54 @@ describe('who may', () => {
     expect(runner.calls).toHaveLength(0)
   })
 
+  test('whoever works in one workspace gets nothing of another one, and a guest of a project gets no workspace at all', async () => {
+    const [theirs, other] = [await workspace(), await workspace()]
+    const seenBy = (who: Person) => app.call(who, 'POST', `/api/v1/orgs/${A}/chat-moves/targets`, { remotes: [] })
+    await w.t.admin`delete from workspace_access where workspace_id = ${other} and user_id = ${P.editor.userId}`
+    const id = Bun.randomUUIDv7()
+    await begin(P.owner, other, id, 1000)
+    expect(await everything(P.editor, other, id)).toEqual([404, 404, 404, 404, 404, 404])
+    expect((await seenBy(P.editor)).body.workspaces.map((x: { id: string }) => x.id)).not.toContain(other)
+    expect(await everything(P.editor, theirs, id)).toEqual([200, 200, 404, 404, 404, 404])
+
+    const email = `cli5-guest-${Date.now().toString(36)}@guests.test`
+    const guest = await w.signIn(email)
+    const projectId = Bun.randomUUIDv7()
+    await w.t.admin.begin(async (tx) => {
+      await tx`insert into spec_projects (id, org_id, key, name, visibility, created_by) values (${projectId}, ${A}, 'CLIG', 'Guests', 'private', ${P.owner.userId})`
+      await tx`insert into spec_project_members (project_id, org_id, user_id, role) values (${projectId}, ${A}, ${P.owner.userId}, 'owner')`
+    })
+    await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: guest.userId, email, role: 'editor', now: w.clock.now })
+    expect(await everything(guest, other, id)).toEqual([404, 404, 404, 404, 404, 404])
+    expect((await seenBy(guest)).status).toBe(404)
+  })
+
+  test('a body that is not what the route takes: refused with the name of the field, and nothing is begun', async () => {
+    const ws = await workspace()
+    const send = async (rest: string, body: string | Uint8Array<ArrayBuffer>, type = 'application/json') => {
+      const res = await app.fetch(`${BASE}${path(ws, rest)}`, { method: 'POST', body, headers: { ...authHeaders(P.editor, new URL(BASE).origin), 'content-type': type } })
+      return { status: res.status, text: await res.text() }
+    }
+    const id = Bun.randomUUIDv7()
+    const bad: Array<[rest: string, body: unknown, field: string]> = [
+      ['', {}, 'sizeBytes'], ['', { id }, 'sizeBytes'], ['', { sizeBytes: 5 }, 'id'], ['', { id, sizeBytes: '5' }, 'sizeBytes'], ['', { id, sizeBytes: 5, workspace: ws }, 'workspace'],
+      ['/ask', {}, 'folders'], ['/ask', { folders: 'x' }, 'folders'], ['/ask', { folders: [], more: 1 }, 'more'],
+    ]
+    for (const [rest, body, field] of bad) {
+      const said = await send(rest, JSON.stringify(body))
+      expect([rest, body, said.status]).toEqual([rest, body, 400])
+      expect(said.text).toContain(field)
+    }
+    for (const rest of ['', '/ask']) {
+      expect((await send(rest, '')).status).toBe(400)
+      expect((await send(rest, '{"id":')).status).toBe(400)
+      expect((await send(rest, new Uint8Array([0x7b, 0x22, 0xff, 0xfe, 0x22, 0x7d]))).status).toBe(400)
+      expect([400, 415]).toContain((await send(rest, 'id=1', 'application/x-www-form-urlencoded')).status)
+      expect([400, 413]).toContain((await send(rest, JSON.stringify({ id, sizeBytes: 5, folders: 'x'.repeat(12 * 1024 * 1024) }))).status)
+    }
+    expect((await get(P.editor, ws, id)).status).toBe(404)
+  })
+
   test('an own role: whoever may start threads and change files there brings chats in, with one of the two rights nobody does', async () => {
     const ws = await workspace()
     const home = 'https://github.com/cli5-shop/shop-demo'
@@ -433,6 +482,33 @@ describe('the way there', () => {
     expect(new Uint8Array(await new Response(await app.deps.objects.read(A, object_id)).arrayBuffer())).toEqual(new Uint8Array(bytes))
     await work(id)
     expect(moveOf(await get(P.editor, ws, id)).state).toBe('taken')
+  })
+
+  test('finished twice, and the parts are joined while nobody wrote it down yet: the second call waits for the first', async () => {
+    const ws = await workspace()
+    const id = Bun.randomUUIDv7()
+    await begin(P.editor, ws, id, 700)
+    await part(P.editor, ws, id, 1, file(700))
+    const store = w.deps.objectStore
+    const join = store.completeMultipart
+    let isJoined = () => {}
+    const joined = new Promise<void>((resolve) => { isJoined = resolve })
+    store.completeMultipart = async (...args) => {
+      const answer = await join.apply(store, args)
+      isJoined()
+      await Bun.sleep(500)
+      return answer
+    }
+    try {
+      const first = finish(P.editor, ws, id)
+      await joined
+      const second = await finish(P.editor, ws, id)
+      expect([second.status, second.body.move?.state]).toEqual([200, 'taking'])
+      expect((await first).body.move?.state).toBe('taking')
+    } finally {
+      store.completeMultipart = join
+    }
+    expect(await queued(id)).toHaveLength(1)
   })
 
   test('what was sent is gone from the storage: start again', async () => {

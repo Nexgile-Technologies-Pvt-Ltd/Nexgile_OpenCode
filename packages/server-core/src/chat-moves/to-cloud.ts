@@ -109,6 +109,7 @@ export const chatAddress = (address: string, orgSlug: string, workspaceId: strin
 export class ChatsToCloud {
   private readonly moves = new Map<string, Kept>()
   private readonly running = new Map<string, Running>()
+  private readonly writing = new Map<string, Promise<void>>()
   /** Those that nobody answers at this moment. */
   private readonly cutOff = new Set<string>()
   private offer: { address: string | null; at: number; isOffered: boolean } | null = null
@@ -176,6 +177,8 @@ export class ChatsToCloud {
     await this.start()
     const move = this.moves.get(id)
     if (!move) return null
+    // A window hears of the failure while that is still written down
+    if (move.step === 'failed') await this.running.get(id)?.done
     if (move.step === 'failed' && move.canGoOn) {
       Object.assign(move, { problem: null, canGoOn: false, step: move.phase === 'make' ? 'packing' : move.phase === 'send' ? 'sending' : 'taking' } satisfies Partial<Kept>)
       await this.keep(move)
@@ -253,11 +256,24 @@ export class ChatsToCloud {
 
   private async keep(move: Kept): Promise<void> {
     this.moves.set(move.id, move)
-    await mkdir(this.o.folder, { recursive: true, mode: 0o700 })
-    const path = this.pathOf(move.id, 'json')
-    await writeFile(`${path}.tmp`, JSON.stringify(move), { mode: 0o600 })
-    await rename(`${path}.tmp`, path)
+    await this.inTurn(move.id, async () => {
+      await mkdir(this.o.folder, { recursive: true, mode: 0o700 })
+      const path = this.pathOf(move.id, 'json')
+      await writeFile(`${path}.tmp`, JSON.stringify(move), { mode: 0o600 })
+      await rename(`${path}.tmp`, path)
+    })
     this.o.changed(this.say())
+  }
+
+  /** What is written and removed of one move happens one after the other: somebody presses "Try again" while its failure is written down. */
+  private async inTurn(id: string, work: () => Promise<void>): Promise<void> {
+    const mine = (this.writing.get(id) ?? Promise.resolve()).catch(() => {}).then(work)
+    this.writing.set(id, mine)
+    try {
+      await mine
+    } finally {
+      if (this.writing.get(id) === mine) this.writing.delete(id)
+    }
   }
 
   private async forget(move: Kept): Promise<void> {
@@ -266,7 +282,9 @@ export class ChatsToCloud {
   }
 
   private async removeFiles({ id }: Kept): Promise<void> {
-    await Promise.all([rm(this.pathOf(id, 'json'), { force: true }), rm(this.pathOf(id, 'move'), { force: true })])
+    await this.inTurn(id, async () => {
+      await Promise.all([rm(this.pathOf(id, 'json'), { force: true }), rm(this.pathOf(id, 'move'), { force: true })])
+    })
   }
 
   // ── the way ───────────────────────────────────────────────────────────────
@@ -294,9 +312,27 @@ export class ChatsToCloud {
         const begin = error instanceof BeginAgain ? error : move.phase !== 'make' && isGone(error) ? new BeginAgain() : null
         if (!begin) throw error
         if (again > 0) throw new MoveStopped(begin.problem, true)
+        // One that is only late would become a second chat beside the new one
+        if (!(await this.isThrownAway(move, signal))) {
+          await this.keep(Object.assign(move, { phase: 'wait', step: 'taking' } satisfies Partial<Kept>))
+          continue
+        }
         // The same chat, as it is now
         await this.keep(Object.assign(move, { cloudId: randomUUID(), phase: 'make', step: 'packing', bytes: 0, sentBytes: 0 } satisfies Partial<Kept>))
       }
+    }
+  }
+
+  /** Whether nothing comes of what was sent under this number any more. False: the workspace has the chat, or makes it already. */
+  private async isThrownAway(move: Kept, signal: AbortSignal): Promise<boolean> {
+    const { orgId, workspaceId } = move.request.target
+    try {
+      await this.call(move, signal, client => client.call('chatMoves.drop', { params: { orgId, workspaceId, moveId: move.cloudId } }, { signal, retry: false }))
+      return true
+    } catch (error) {
+      if (error instanceof PlatformApiError && error.status === 409) return false
+      if (isGone(error)) return true
+      throw error
     }
   }
 

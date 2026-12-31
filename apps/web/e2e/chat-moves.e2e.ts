@@ -136,7 +136,7 @@ test.describe('a chat of the own computer goes on in a workspace @gitlab', () =>
       const status = git(folder, 'status', '--porcelain')
       expect(status.trimEnd().split('\n')).toHaveLength(3)
 
-      const { chatId } = await app('make', { folder, messages: conversation(cue) }) as { chatId: string }
+      const { chatId } = await app('make', { folder, messages: conversation(cue), localSource: 'Notes of the shop' }) as { chatId: string }
       const target = { orgId: org.id, orgSlug: org.slug, organisation: org.name, workspaceId: workspace.id, workspace: 'shop' }
       const sent = await app('send', { chatId, cloud: { address: stack.web, target, keys: 'leave' } }, token) as Sent
       test.info().annotations.push({ type: 'the move of 20 MB', description: `${sent.ms} ms, ${sent.move.bytes} bytes` })
@@ -144,6 +144,8 @@ test.describe('a chat of the own computer goes on in a workspace @gitlab', () =>
       expect(sent.move.bytes).toBeGreaterThan(20 * 1024 * 1024)
       expect(sent.ms).toBeLessThan(MOVED_WITHIN_MS)
       expect(sent.look.keys.map(key => key.path)).toEqual(['test/pay.ts'])
+      // Its source runs on the computer: that is said before, and the agent hears it there
+      expect(sent.look.lacks.sources).toMatchObject([{ name: 'Notes of the shop', why: 'local' }])
       expect(sent.targets).toMatchObject({ state: 'ok', organisations: [{ workspaces: [{ id: workspace.id, hasRepository: true }], repository: FAKE_GITLAB_PROJECT }] })
       expect(sent.marks).toMatchObject([{ way: 'out', lastMessageId: 'm-end', other: { side: 'cloud', address: sent.move.url } }])
       // Nothing changed on the computer, nothing was pushed, and nothing is left of the way
@@ -167,6 +169,8 @@ test.describe('a chat of the own computer goes on in a workspace @gitlab', () =>
       await expect(page.getByText('I looked at the folder here.').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
       expect(bodies[0]!.split('<chat_moved>')).toHaveLength(2)
       expect(bodies[0]!).toContain('It goes on here, in a cloud workspace')
+      expect(bodies[0]!).toContain('These sources are not connected here: ')
+      expect(bodies[0]!).toContain('Notes of the shop')
       for (const secret of [KEY, 'only-here']) expect(bodies.join('\n')).not.toContain(secret)
       expect(bodies[0]!).not.toContain(home)
       const [here, log, files, place] = results[0]!.split('==').map(part => part.trim())

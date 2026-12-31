@@ -12,6 +12,7 @@ import type { KeyDecision } from '@nexgile/shared/chat-moves/types'
 import type { MoveTarget } from '@nexgile/shared/chat-moves/to-cloud'
 import { generateSessionId } from '@nexgile/shared/sessions'
 import { getWorkspaces } from '@nexgile/shared/config'
+import { createSource } from '@nexgile/shared/sources'
 import { createWorkspaceAtPath } from '@nexgile/shared/workspaces'
 import { SessionManager } from '../../sessions/SessionManager'
 import { gitSays } from '../git-call'
@@ -29,6 +30,8 @@ interface Settings {
   move?: string
   messages?: StoredMessage[]
   sources?: string[]
+  /** A source of this computer that the chat works with, by its name */
+  localSource?: string
   cloud?: { address: string; target: MoveTarget; keys: KeyDecision }
 }
 
@@ -103,6 +106,7 @@ async function run(): Promise<unknown> {
     mkdirSync(join(folder, 'attachments'), { recursive: true })
     for (let i = 0; i < 5; i++) writeFileSync(join(folder, 'attachments', `file ${i}.txt`), `attachment ${i}\n`)
     writeFileSync(join(folder, 'plans', 'plan.md'), `# Plan\nChange ${settings.folder}/src/total.ts\n`)
+    if (settings.localSource) managed.enabledSourceSlugs = [(await createSource(root, { name: settings.localSource, provider: 'files', type: 'local', local: { path: settings.base } })).slug]
     managed.messages = JSON.parse(JSON.stringify(settings.messages ?? []).replaceAll('<folder>', settings.folder ?? '').replaceAll('<chat>', folder).replaceAll('<space>', join(folder, '../..'))).map(storedToMessage)
     manager.persistSession(managed)
     await manager.flushSession(session.id)
