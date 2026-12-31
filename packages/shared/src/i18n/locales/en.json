@@ -11788,6 +11788,7 @@
   "specs.automations.runErrors.invalidAction": "The action can no longer run: its spec, document or work item is gone, or the job is not one an automation may run.",
   "specs.automations.runErrors.invalidTarget": "There was no document to work on.",
   "specs.automations.runErrors.lost": "The run stopped answering and was marked failed.",
+  "specs.automations.runErrors.modelAway": "The model did not answer.",
   "specs.automations.runErrors.noWorkspace": "The agent could not go on: the person this automation runs as has no cloud workspace that holds a repository of this project.",
   "specs.automations.runErrors.notPermitted": "The agent could not go on: the person this automation runs as, or its restrictions, do not allow it any more.",
   "specs.automations.runErrors.orgPaused": "Canceled: all of your organisation's automations were paused.",

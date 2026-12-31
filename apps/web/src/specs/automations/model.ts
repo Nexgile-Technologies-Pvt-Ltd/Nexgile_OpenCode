@@ -648,6 +648,7 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   limit_reached: 'specs.automations.runErrors.agentFailed',
+  model_away: 'specs.automations.runErrors.modelAway',
   code_unavailable: 'specs.agent.errors.codeUnavailable',
   context_full: 'specs.agent.chat.errors.contextFull',
 }

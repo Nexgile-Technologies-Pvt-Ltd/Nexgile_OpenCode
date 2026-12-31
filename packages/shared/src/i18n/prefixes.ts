@@ -533,6 +533,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
+  'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
+  'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',
