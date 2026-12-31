@@ -2436,7 +2436,7 @@ actions:
           type: array
           title: Each new row, so that it can be taken out again
           maxItems: 500
-          items: { type: object, properties: { row: { type: integer, title: Number of the row in the sheet }, state: { type: string, title: "What stands in it, as a sum", maxLength: 100 } }, required: [row, state] }
+          items: { type: object, properties: { row: { type: integer, title: Number of the row in the sheet }, state: { type: string, title: Checksum of what stands in it, maxLength: 100 } }, required: [row, state] }
       required: [rows, table, sheet]
     bounds: *bound_book
     code: add-rows
