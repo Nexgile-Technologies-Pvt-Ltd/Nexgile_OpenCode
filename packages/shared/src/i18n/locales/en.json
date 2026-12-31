@@ -18077,7 +18077,6 @@
   "specs.depth.more_other": "Show {{count}} more",
   "specs.depth.none": "This page has no requirement yet. Write one, or ask the agent for the first ones. Then you see here which cases it answers and which are open.",
   "specs.depth.notChecked": "cases not checked yet",
-  "specs.depth.notCheckedShort": "not checked",
   "specs.depth.notNeeded.action": "Not needed",
   "specs.depth.notNeeded.hint": "One sentence. Everybody who reads the page sees it, and the agent does not ask again.",
   "specs.depth.notNeeded.label": "Why does {{requirement}} not need “{{name}}”?",

@@ -33,7 +33,7 @@ const VIEWER = 'viewer@acme.test'
 const OUTSIDER = 'owner@globex.test'
 
 const words = (key: string, values: Record<string, string | number> = {}) => en(`specs.depth.${key}${values.count === undefined ? '' : values.count === 1 ? '_one' : '_other'}`, values)
-const mark = (page: Page, which: 'counts' | 'open' | 'unchecked') => page.locator(`[data-bar-mark][data-depth-mark="${which}"]`)
+const mark = (page: Page, which: 'counts' | 'open' | 'unchecked') => page.locator(`[data-bar-mark]${which === 'unchecked' ? '[data-depth-unchecked]' : `[data-depth-mark="${which}"]`}`)
 const panel = (page: Page) => page.locator('[data-depth-panel]')
 const one = (page: Page, id: string, of = RETRY) => panel(page).locator(`[data-case="${id}"][data-case-of="${of}"]`)
 const treeRow = (page: Page, title: string) => page.locator('[data-document-tree] [role="treeitem"]').filter({ hasText: title }).first()
