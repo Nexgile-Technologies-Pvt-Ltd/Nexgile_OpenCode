@@ -1,0 +1,421 @@
+/**
+ * PRQ-6, the runner's side: whose name a session's commits, pushes and pull requests get. Real sockets, the real credential
+ * helper and real Git; only the platform's answers are made up here.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { RunnerPersonGit, RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
+import { chatHooks, setPersonInHooks } from '@nexgile/server-core/threads/worktrees'
+import { personGitNote, type AccountAsk, type GitTurnPerson } from '@nexgile/shared/git/person-git'
+import { SESSION_GIT_ENV, sessionGitEnv, sessionGitName, sessionGitPlace } from '@nexgile/shared/sandbox'
+import { credentialHelperValue } from '../../github/gitconfig.ts'
+import { readGitHubHost } from '../../github/host.ts'
+import type { GitHubTokenBroker } from '../../github/token-broker.ts'
+import { setLogWriters } from '../../log.ts'
+import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
+import { createPersonGitConnection } from '../connection.ts'
+import { createPersonGit, GRACE_MS, type PersonGitSessions } from '../index.ts'
+
+const HELPERS = resolve(import.meta.dir, '../../../../../infra/runner/bin')
+const OLIVIA = '0193a000-0000-7000-8000-000000000001'
+const EDDIE = '0193a000-0000-7000-8000-000000000002'
+const SHOP = '0193a000-0000-7000-8000-0000000000a1'
+const SHOP_WEB = '0193a000-0000-7000-8000-0000000000a2'
+const PUSH_BASE = 'https://platform.test/api/v1/git-person'
+const PAGE = 'https://app.nexgile.test/account/git-accounts'
+const FULL = 'ghs_full0123456789abcdefghijklmnopqrstuv' // gitleaks:allow: a test value
+const READ = 'ghs_read0123456789abcdefghijklmnopqrstuv' // gitleaks:allow: a test value
+const TALK = 'ghs_talk0123456789abcdefghijklmnopqrstuv' // gitleaks:allow: a test value
+const PUSH_TOKEN = 'made-up-access-for-one-push-0123456789'
+const person = (id: string): GitTurnPerson => ({ kind: 'person', id })
+const NOBODY: GitTurnPerson = { kind: 'nobody' }
+
+// Unix sockets that shell scripts reach by their path: the runner's image is Linux
+describe.skipIf(process.platform === 'win32')('a session acts for the person who works', () => {
+  let dir: string
+  let home: string
+  let restoreLog: () => void
+  const lines: string[] = []
+
+  let clock: number
+  let isOn: boolean
+  let away: boolean
+  let choice: Pick<RunnerPersonGit, 'identity' | 'required'>
+  /** What the platform knows of each person at github.com. */
+  let accounts: Map<string, Pick<RunnerPersonGit['servers'][number], 'person' | 'needs'>>
+  let pushRefusal: PlatformApiError | null
+  let pulls: RunnerPersonPullRequest[]
+  let asked: string[]
+  let firsts: number
+  let git: PersonGitSessions
+  let asks: Array<[string, AccountAsk]>
+
+  const LINKED = { person: { login: 'olivia-dev', name: 'Olivia Müller', email: '41+olivia-dev@users.noreply.github.com' }, needs: null }
+  const accountNeeded = () => new PlatformApiError('x', 409, 'account_needed', 'x', 'Link your GitHub account again (Account, Git accounts).')
+
+  const platform: PlatformApi = {
+    baseUrl: 'https://platform.test',
+    async call({ route, body, schema }) {
+      if (away) throw new PlatformApiError(route, null, undefined, 'away')
+      asked.push(route)
+      if (route === 'person-git/push') {
+        if (pushRefusal) throw pushRefusal
+        return schema!.parse({ username: 'nexgile-person', token: PUSH_TOKEN, expiresAt: new Date(Date.now() + 600_000).toISOString() })
+      }
+      if (route === 'person-git/pull') {
+        pulls.push(body as RunnerPersonPullRequest)
+        return schema!.parse({ number: 7, url: 'https://github.com/acme/shop/pull/7', nodeId: 'PR_7', draft: false, author: 'olivia-dev' })
+      }
+      const { userId } = body as { userId: string | null }
+      const account = userId ? accounts.get(userId) ?? { person: null, needs: 'not_linked' as const } : { person: null, needs: null }
+      return schema!.parse({ ...choice, isHere: userId !== null, pushBase: PUSH_BASE, accountsPage: PAGE, servers: choice.identity === 'bot' ? [] : [{ provider: 'github', host: 'github.com', repositories: [{ id: SHOP, fullName: 'acme/shop' }, { id: SHOP_WEB, fullName: 'acme/shop-web' }], ...account }] })
+    },
+  }
+  const broker = (token: string) => ({ get: async () => ({ token, expiresAt: Date.now() + 3_600_000, repositories: ['acme/shop'], installations: [{ token, repositories: ['acme/shop'] }], botLogin: 'nexgile[bot]', commitIdentity: { name: 'nexgile[bot]', email: 'bot@users.noreply.github.com' } }), allows: (name: string) => name.toLowerCase() === 'acme/shop', refused: () => false }) as unknown as GitHubTokenBroker
+
+  const start = () => {
+    git = createPersonGit({
+      connection: createPersonGitConnection({ api: platform, pullApi: platform, token: () => 'nrs_x', now: () => clock }),
+      isOn: () => isOn,
+      onFirst: async () => { firsts++ },
+      root: join(dir, 'git'),
+      homeDir: home,
+      helper: credentialHelperValue(HELPERS),
+      host: readGitHubHost(() => undefined, 'production', []).github,
+      allowHttp: false,
+      hostTokens: { forGit: async () => ({ kind: 'not_connected' as const, reason: 'host', repository: null }) } as never,
+      brokers: { full: broker(FULL), read: broker(READ), talk: broker(TALK) },
+      hooksDir: () => chatHooks(join(dir, 'hooks')),
+      addressOf: ({ host }) => ({ webBase: `https://${host}`, sshHost: host }),
+      now: () => clock,
+      lookMs: 20,
+    })
+    asks = []
+    git.onAsk((ask, state) => asks.push([state, ask]))
+  }
+
+  /** What a command of the session finds. */
+  const envOf = (id: string): Record<string, string> => ({
+    PATH: `${HELPERS}:${resolve(process.execPath, '..')}:${process.env.PATH}`,
+    HOME: home,
+    GIT_TERMINAL_PROMPT: '0',
+    LC_ALL: 'C',
+    ...(git.commandEnv(id, {})),
+  })
+  // not `spawnSync`: the sockets answer in this process
+  const run = async (id: string, cwd: string, ...command: string[]) => {
+    const child = Bun.spawn(command, { cwd, env: envOf(id), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+    const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    return { out: out.trim(), err: err.trim(), code }
+  }
+  const credential = async (id: string, address: string) => {
+    const child = Bun.spawn(['git', 'credential', 'fill'], { cwd: dir, env: envOf(id), stdin: new Blob([`url=${address}\n\n`]), stdout: 'pipe', stderr: 'pipe' })
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    return { password: /^password=(.*)$/m.exec(out)?.[1], err }
+  }
+  const checkout = (name = 'shop', origin = 'https://github.com/acme/shop.git') => {
+    const folder = join(dir, `${name}-${Math.random().toString(36).slice(2)}`)
+    spawnSync('git', ['init', '-q', '-b', 'main', folder])
+    spawnSync('git', ['remote', 'add', 'origin', origin], { cwd: folder })
+    return folder
+  }
+  const commit = async (id: string, folder: string) => {
+    const done = await run(id, folder, 'git', 'commit', '-q', '--allow-empty', '-m', 'Fix the total')
+    return { ...done, commit: done.code === 0 ? (await run(id, folder, 'git', 'log', '-1', '--format=%an <%ae>%n%B')).out : null }
+  }
+  const session = (id: string, who: GitTurnPerson | (() => GitTurnPerson), hasHooks = false) => git.turnBegins({ id, hasHooks, person: typeof who === 'function' ? who : () => who })
+
+  beforeAll(() => {
+    dir = mkdtempSync('/tmp/pg-')
+    home = join(dir, 'home')
+    mkdirSync(home)
+    writeFileSync(join(home, '.gitconfig'), `[credential]\n\thelper = ${HELPERS}/git-credential-nexgile\n\tuseHttpPath = true\n[user]\n\tname = nexgile[bot]\n\temail = bot@users.noreply.github.com\n`)
+    // the hooks have the lines of this feature only where sessions have folders
+    process.env[SESSION_GIT_ENV] = `${join(dir, 'git')}:${join(dir, 'shared.sock')}`
+    setPersonInHooks(true)
+  })
+  afterAll(() => {
+    delete process.env[SESSION_GIT_ENV]
+    setPersonInHooks(false)
+    rmSync(dir, { recursive: true, force: true })
+  })
+  beforeEach(() => {
+    lines.length = 0
+    const add = (line: string) => void lines.push(line)
+    restoreLog = setLogWriters({ info: add, warn: add, error: add })
+    clock = Date.now()
+    isOn = true
+    away = false
+    choice = { identity: 'person', required: true }
+    accounts = new Map([[OLIVIA, LINKED]])
+    pushRefusal = null
+    pulls = []
+    asked = []
+    firsts = 0
+    start()
+  })
+  afterEach(() => {
+    git.stop()
+    restoreLog()
+    expect(lines.filter((line) => [FULL, READ, TALK, PUSH_TOKEN].some((secret) => line.includes(secret)))).toEqual([])
+  })
+
+  test('switched off, or with our bot, nothing is there and nothing is asked twice', async () => {
+    isOn = false
+    expect(await session('s1', person(OLIVIA))).toEqual([])
+    expect(asked).toEqual([])
+    isOn = true
+    choice = { identity: 'bot', required: false }
+    expect(await session('s1', person(OLIVIA))).toEqual([])
+    expect(git.commandEnv('s1', {})).toEqual({})
+    expect(readdirSync(join(dir, 'git'))).toEqual([])
+    expect(firsts).toBe(0)
+    expect(await git.handsOf(OLIVIA)).toEqual({})
+    expect(await git.openPull({ sessionId: 's1' }, 'github.com', 'acme/shop', { title: 't', body: '', head: 'x', base: 'main', draft: false })).toBeNull()
+  })
+
+  test('a commit has the name and the address of the person, also in a checkout that has another name in its settings', async () => {
+    expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'person', provider: 'github', host: 'github.com', login: 'olivia-dev', name: 'Olivia Müller' }])
+    const folder = checkout()
+    spawnSync('git', ['config', 'user.name', 'project_1_bot'], { cwd: folder })
+    spawnSync('git', ['config', 'user.email', 'project_1_bot@noreply.gitlab.test'], { cwd: folder })
+    expect((await commit('s1', folder)).commit).toBe('Olivia Müller <41+olivia-dev@users.noreply.github.com>\nFix the total')
+    // an amend of a commit keeps the person, and a commit without the hooks has their name too
+    expect((await run('s1', folder, 'git', 'commit', '--amend', '--no-verify', '--allow-empty', '--reset-author', '-qm', 'x', '--quiet')).code).toBe(0)
+    expect((await run('s1', folder, 'git', 'log', '-1', '--format=%ae')).out).toBe('41+olivia-dev@users.noreply.github.com')
+  })
+
+  test('a push goes to the platform with an access for it, however the remote names the repository; fetching stays with a token that reads', async () => {
+    await session('s1', person(OLIVIA))
+    for (const origin of ['https://github.com/acme/shop.git', 'https://github.com/acme/shop', 'git@github.com:acme/shop.git', 'ssh://git@github.com/acme/shop.git']) {
+      const folder = checkout('shop', origin)
+      expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe(`${PUSH_BASE}/${SHOP}.git`)
+      expect((await run('s1', folder, 'git', 'remote', 'get-url', 'origin')).out).toBe(origin)
+    }
+    // the names of others begin the same way: one that is connected too, and one that is not
+    const other = (name: string) => run('s1', checkout(name, `https://github.com/acme/${name}.git`), 'git', 'remote', 'get-url', '--push', 'origin')
+    expect((await other('shop-web')).out).toBe(`${PUSH_BASE}/${SHOP_WEB}.git`)
+    expect((await credential('s1', (await other('shop-api')).out)).err).toContain('not connected')
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(READ)
+    expect((await credential('s1', 'https://github.com/acme/other.git')).password).toBeUndefined()
+    expect((await credential('s1', `${PUSH_BASE}/0193a000-0000-7000-8000-0000000000ff.git`)).err).toContain('not connected')
+  })
+
+  test('no file of a session holds an access', async () => {
+    await session('s1', person(OLIVIA))
+    await credential('s1', `${PUSH_BASE}/${SHOP}.git`)
+    await credential('s1', 'https://github.com/acme/shop.git')
+    const found = spawnSync('grep', ['-rlE', `${FULL}|${READ}|${TALK}|${PUSH_TOKEN}`, dir], { encoding: 'utf8' }).stdout
+    expect(found).toBe('')
+    expect(JSON.stringify(git.commandEnv('s1', {}))).not.toContain('ghs_')
+    const folder = join(dir, 'git', sessionGitName('s1'))
+    expect(statSync(folder).mode & 0o077).toBe(0)
+    expect(sessionGitPlace('s1')).toEqual({ folder, sharedSocket: join(dir, 'shared.sock') })
+  })
+
+  test('each session acts for its own person at the same time', async () => {
+    accounts.set(EDDIE, { person: { login: 'eddie', name: 'Eddie', email: 'eddie@acme.test' }, needs: null })
+    await Promise.all([session('s1', person(OLIVIA)), session('s2', person(EDDIE))])
+    const [a, b] = [checkout(), checkout()]
+    const [one, two] = await Promise.all([commit('s1', a), commit('s2', b)])
+    expect(one.commit).toStartWith('Olivia Müller <')
+    expect(two.commit).toStartWith('Eddie <')
+  })
+
+  describe('somebody without an account, where one is required', () => {
+    test('nothing is committed or pushed; the person is asked once, and it goes on when the account is there', async () => {
+      const at = await session('s1', person(EDDIE))
+      expect(at).toEqual([{ as: 'nobody', why: 'not_linked', provider: 'github', host: 'github.com' }])
+      expect(personGitNote(at)).toContain('it is refused, and the person sees a card')
+      const folder = checkout()
+      const refused = await commit('s1', folder)
+      expect(refused.code).not.toBe(0)
+      expect(refused.err).toContain('Link your GitHub account (Account, Git accounts)')
+      expect((await run('s1', folder, 'git', 'commit', '--no-verify', '-q', '--allow-empty', '-m', 'x')).code).not.toBe(0)
+      expect((await run('s1', folder, 'git', 'push', 'origin', 'HEAD')).code).not.toBe(0)
+      expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).err).toContain('Link your GitHub account')
+      const ask: AccountAsk = { sessionId: 's1', personId: EDDIE, provider: 'github', host: 'github.com', needs: 'not_linked', page: PAGE }
+      expect(asks).toEqual([['needed', ask]])
+
+      accounts.set(EDDIE, { person: { login: 'eddie', name: 'Eddie', email: 'eddie@acme.test' }, needs: null })
+      for (let i = 0; asks.length < 2 && i < 200; i++) await Bun.sleep(20)
+      expect(asks.at(-1)).toEqual(['there', ask])
+      expect((await commit('s1', folder)).commit).toStartWith('Eddie <eddie@acme.test>')
+    })
+
+    test('an account that ended: commits keep the name, and nothing goes out, also not as the bot', async () => {
+      choice = { identity: 'person', required: false }
+      accounts.set(OLIVIA, { ...LINKED, needs: 'ended' as never })
+      expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'nobody', why: 'ended', provider: 'github', host: 'github.com' }])
+      expect((await commit('s1', checkout())).commit).toStartWith('Olivia Müller <')
+      const { password, err } = await credential('s1', `${PUSH_BASE}/${SHOP}.git`)
+      expect(password).toBeUndefined()
+      expect(err).toContain('Link your GitHub account again')
+      expect(asks.map(([state, ask]) => [state, ask.needs])).toEqual([['needed', 'ended']])
+    })
+  })
+
+  test('an account that is unlinked while the session works: the platform refuses the next push, and it is asked for', async () => {
+    await session('s1', person(OLIVIA))
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    pushRefusal = accountNeeded()
+    accounts.delete(OLIVIA)
+    const { password, err } = await credential('s1', `${PUSH_BASE}/${SHOP}.git`)
+    expect(password).toBeUndefined()
+    expect(err).toContain('Link your GitHub account again (Account, Git accounts).')
+    expect(asks.map(([state, ask]) => [state, ask.needs])).toEqual([['needed', 'not_linked']])
+  })
+
+  test('where it is not required, somebody without an account has the bot, as before', async () => {
+    choice = { identity: 'person', required: false }
+    expect(await session('s1', person(EDDIE))).toEqual([{ as: 'bot', why: 'not_linked', provider: 'github', host: 'github.com' }])
+    const folder = checkout()
+    expect((await commit('s1', folder)).commit).toBe('nexgile[bot] <bot@users.noreply.github.com>\nFix the total')
+    expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe('https://github.com/acme/shop.git')
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    expect(asks).toEqual([])
+  })
+
+  test('a schedule, an event or a service: nobody asked, so it is the bot, also where a name is required', async () => {
+    expect(await session('s1', NOBODY)).toEqual([{ as: 'bot', why: 'no_person', provider: 'github', host: 'github.com' }])
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+  })
+
+  test('two people in one turn: from the second one on it is nobody\'s', async () => {
+    let who = person(OLIVIA)
+    await session('s1', () => who)
+    who = { kind: 'several' }
+    git.turnChanged('s1')
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).err).toContain('More than one person')
+    await Bun.sleep(50)
+    const refused = await commit('s1', checkout())
+    expect(refused.err).toContain('More than one person')
+    expect(asks).toEqual([])
+  })
+
+  test('our bot with the person beside it: one line in the message, a merge and an amend too', async () => {
+    choice = { identity: 'bot_with_person', required: false }
+    expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'bot', why: null, provider: 'github', host: 'github.com' }])
+    const folder = checkout()
+    const line = 'Co-authored-by: Olivia Müller <41+olivia-dev@users.noreply.github.com>'
+    const first = await commit('s1', folder)
+    expect(first.commit).toBe(`nexgile[bot] <bot@users.noreply.github.com>\nFix the total\n\n${line}`)
+    await run('s1', folder, 'git', 'commit', '-q', '--amend', '--allow-empty', '--no-edit')
+    expect((await run('s1', folder, 'git', 'log', '-1', '--format=%B')).out.split('\n').filter((l) => l === line)).toHaveLength(1)
+    // the bot's own way out
+    expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe('https://github.com/acme/shop.git')
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    // a schedule has nobody to name
+    await session('s2', NOBODY)
+    expect((await commit('s2', checkout())).commit).toBe('nexgile[bot] <bot@users.noreply.github.com>\nFix the total')
+  })
+
+  test('the hooks of the repository still run, and can refuse', async () => {
+    choice = { identity: 'bot_with_person', required: false }
+    await session('s1', person(OLIVIA))
+    const folder = checkout()
+    writeFileSync(join(folder, '.git/hooks/pre-commit'), '#!/bin/sh\necho "no today" >&2\nexit 1\n', { mode: 0o755 })
+    expect((await commit('s1', folder)).err).toContain('no today')
+  })
+
+  test('after the turn it works on for a moment, then for nobody', async () => {
+    await session('s1', person(OLIVIA))
+    git.turnEnded('s1')
+    clock += GRACE_MS - 1_000
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    clock += 2_000
+    const { password, err } = await credential('s1', `${PUSH_BASE}/${SHOP}.git`)
+    expect(password).toBeUndefined()
+    expect(err).toContain('Nobody works in this session now')
+    expect(asks).toEqual([])
+  })
+
+  test('commands of no session, and of one that did not work yet, push nothing where a name is required', async () => {
+    await session('s1', person(OLIVIA))
+    expect(firsts).toBe(1)
+    const others = sessionGitPlace('never seen')!
+    expect(others.folder).not.toBe(sessionGitPlace('s1')!.folder)
+    const env = { ...envOf('s1'), ...sessionGitEnv(others.folder) }
+    const ask = async (address: string) => {
+      const child = Bun.spawn(['git', 'credential', 'fill'], { cwd: dir, env, stdin: new Blob([`url=${address}\n\n`]), stdout: 'pipe', stderr: 'pipe' })
+      return (await new Response(child.stdout).text())
+    }
+    expect(await ask('https://github.com/acme/shop.git')).toContain(READ)
+    expect(await ask(`${PUSH_BASE}/${SHOP}.git`)).not.toContain('password=')
+  })
+
+  test('the platform does not answer: what was known holds, and nothing goes out in anybody\'s name', async () => {
+    await session('s1', person(OLIVIA))
+    away = true
+    clock += 60_000
+    expect(await session('s1', person(OLIVIA))).toMatchObject([{ as: 'person', login: 'olivia-dev' }])
+    const { password, err } = await credential('s1', `${PUSH_BASE}/${SHOP}.git`)
+    expect(password).toBeUndefined()
+    expect(err).toContain('Try again in a minute')
+    // the bot does not step in
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(READ)
+  })
+
+  test('the organisation goes back to our bot: a session that has a folder is as before, too', async () => {
+    await session('s1', person(OLIVIA))
+    const env = git.commandEnv('s1', {})
+    choice = { identity: 'bot', required: false }
+    clock += 60_000
+    expect(await session('s1', person(OLIVIA))).toEqual([])
+    expect(git.commandEnv('s1', {})).toEqual(env)
+    const folder = checkout()
+    expect((await commit('s1', folder)).commit).toStartWith('nexgile[bot] <')
+    expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe('https://github.com/acme/shop.git')
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+  })
+
+  test('a shell is of the person who opened it, whoever the session works for, until somebody else types', async () => {
+    accounts.set(EDDIE, { person: { login: 'eddie', name: 'Eddie', email: 'eddie@acme.test' }, needs: null })
+    await session('s1', person(OLIVIA))
+    await git.shellOpened('s1', EDDIE)
+    const shell = 'shell of s1'
+    expect((await commit(shell, checkout())).commit).toStartWith('Eddie <')
+    git.shellTyped('s1', EDDIE)
+    expect((await credential(shell, `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    git.shellTyped('s1', OLIVIA)
+    expect((await credential(shell, `${PUSH_BASE}/${SHOP}.git`)).err).toContain('More than one person')
+    // the session itself still works for Olivia
+    expect((await commit('s1', checkout())).commit).toStartWith('Olivia Müller <')
+  })
+
+  test('the buttons of the app are in the name of who pressed them', async () => {
+    const env = await git.handsOf(OLIVIA)
+    const folder = checkout()
+    const child = Bun.spawn(['git', 'commit', '-q', '--allow-empty', '-m', 'By hand'], { cwd: folder, env: { ...process.env, ...envOf('none'), ...env }, stdout: 'pipe', stderr: 'pipe' })
+    expect([await new Response(child.stderr).text(), await child.exited]).toEqual(['', 0])
+    expect(spawnSync('git', ['log', '-1', '--format=%an'], { cwd: folder, encoding: 'utf8' }).stdout.trim()).toBe('Olivia Müller')
+    const pull = { title: 'Fix the total', body: 'why', head: 'fix/total', base: 'main', draft: false }
+    expect(await git.openPull({ personId: OLIVIA }, 'github.com', 'Acme/Shop', pull)).toMatchObject({ number: 7, author: 'olivia-dev' })
+    expect(pulls).toEqual([{ ...pull, userId: OLIVIA, repositoryId: SHOP }])
+    await expect(git.openPull({ personId: EDDIE }, 'github.com', 'acme/shop', pull)).rejects.toThrow('Link your GitHub account')
+    await expect(git.openPull({ personId: OLIVIA }, 'github.com', 'acme/shop', { ...pull, head: 'somebody:fix' })).rejects.toThrow('not in a fork')
+    // a session waits for an account, a button says it
+    expect(asks).toEqual([])
+  })
+
+  test('a deleted session leaves nothing', async () => {
+    await session('s1', person(OLIVIA))
+    await git.shellOpened('s1', OLIVIA)
+    const folders = [sessionGitName('s1'), sessionGitName('shell of s1')].map((name) => join(dir, 'git', name))
+    expect(folders.every((folder) => existsSync(folder))).toBe(true)
+    git.forget('s1')
+    for (let i = 0; folders.some((folder) => existsSync(folder)) && i < 100; i++) await Bun.sleep(10)
+    expect(folders.filter((folder) => existsSync(folder))).toEqual([])
+  })
+
+  test('the settings of gh lead to the socket of the session', async () => {
+    await session('s1', person(OLIVIA))
+    const folder = join(dir, 'git', sessionGitName('s1'))
+    expect(readFileSync(join(folder, 'gh/config.yml'), 'utf8')).toContain(`http_unix_socket: ${folder}/github.sock`)
+    expect(await fetch('http://api.github.com/repos/acme/shop/pulls', { unix: join(folder, 'github.sock'), method: 'POST', body: JSON.stringify({ title: 'T', head: 'acme:fix', base: 'main' }) }).then((r) => r.json())).toMatchObject({ number: 7, html_url: 'https://github.com/acme/shop/pull/7' })
+    expect(pulls).toEqual([{ title: 'T', body: '', head: 'fix', base: 'main', draft: false, userId: OLIVIA, repositoryId: SHOP }])
+  })
+})

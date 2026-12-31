@@ -8,11 +8,11 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { setLogWriters } from '../../log.ts'
-import { NOT_CONNECTED_MESSAGE, startCredentialSocket, type CredentialSocket, type CredentialSource } from '../credential-socket.ts'
+import { NOT_CONNECTED_MESSAGE, startCredentialSocket, type CredentialAnswer, type CredentialSocket, type CredentialSource } from '../credential-socket.ts'
 import { readGitHubHost, type GitHubHost } from '../host.ts'
 import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from '../token-broker.ts'
 import { GitHostTokens } from '../../gitlab/host-tokens.ts'
@@ -257,7 +257,7 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket (https GitHub, NEXGILE_ENV=sta
   test('a stale socket file is replaced; a file that is not a socket is refused', async () => {
     const path = join(dir, 'c.sock')
     // A runner killed with SIGKILL leaves its socket file: made here by a child process that is killed.
-    const { writeFileSync, existsSync } = await import('node:fs')
+    const { existsSync } = await import('node:fs')
     const child = spawn(process.execPath, ['-e', `require('node:net').createServer().listen(${JSON.stringify(path)}, () => console.log('up'))`], { stdio: ['ignore', 'pipe', 'inherit'] })
     await new Promise<void>(r => child.stdout!.once('data', () => r()))
     child.kill('SIGKILL')
@@ -270,6 +270,80 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket (https GitHub, NEXGILE_ENV=sta
     const plain = join(dir, 'plain-file')
     writeFileSync(plain, 'x')
     await expect(startCredentialSocket({ path: plain, broker, host: hostOf('https://github.com', 'staging'), allowHttp: false })).rejects.toThrow('exists and is not a socket')
+  })
+})
+
+describe.skipIf(!UNIX_SOCKETS)('the socket of a session whose commits stand in a person\'s name (PRQ-6)', () => {
+  let socket: CredentialSocket
+  let path: string
+  let answer: { git: CredentialAnswer | null | Error; gh: CredentialAnswer | null }
+  let commits: number
+  const asked: unknown[] = []
+  beforeAll(async () => {
+    path = join(dir, 'p.sock')
+    socket = await startCredentialSocket({
+      path, broker, host: hostOf('http://127.0.0.1:4110'), allowHttp: true,
+      person: {
+        async forGit(...question) {
+          asked.push(question)
+          if (answer.git instanceof Error) throw answer.git
+          return answer.git
+        },
+        forGh: async () => answer.gh,
+        commitRefused: async () => { commits++; throw new Error('nobody listens') },
+      },
+    })
+  })
+  afterAll(() => socket.close())
+  beforeEach(() => {
+    answer = { git: null, gh: null }
+    commits = 0
+    asked.length = 0
+  })
+  const connected = 'protocol=http\nhost=127.0.0.1:4110\npath=acme-dev/hello-world.git\n\n'
+  /** The `gh` of the image, before one that prints what it got. */
+  const gh = async () => {
+    const run = Bun.spawn([join(HELPER, '../gh'), 'auth', 'status'], { env: { PATH: process.env.PATH, NEXGILE_GIT_CREDENTIAL_SOCKET: path, NEXGILE_REAL_GH: join(ghDir, 'gh-real') }, stdout: 'pipe', stderr: 'pipe' })
+    const [out, err] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text()])
+    return out + err
+  }
+  let ghDir: string
+  beforeAll(() => {
+    ghDir = join(dir, 'gh')
+    mkdirSync(ghDir)
+    writeFileSync(join(ghDir, 'gh-real'), '#!/bin/sh\necho "token=$GH_TOKEN config=$GH_CONFIG_DIR"\n', { mode: 0o755 })
+  })
+
+  test('what holds for the session comes first, and without it what holds for all', async () => {
+    answer.git = { username: 'nexgile', password: 'nps_short' }
+    expect((await helper(path, 'protocol=HTTP\nhost=App.Nexgile.Test\npath=api/v1/git-person/r1.git\n\n')).stdout).toBe('username=nexgile\npassword=nps_short\n')
+    expect(asked).toEqual([['http', 'app.nexgile.test', 'api/v1/git-person/r1.git']])
+    answer.git = null
+    expect((await helper(path, connected)).stdout).toBe(`username=x-access-token\npassword=${TOKEN}\n`)
+  })
+
+  test('what refuses says why, and our bot does not stand in', async () => {
+    answer.git = { error: 'unavailable', message: 'Link your GitHub account again (Account, Git accounts).' }
+    expect(await helper(path, connected)).toMatchObject({ stdout: 'quit=1\n', stderr: expect.stringContaining('Link your GitHub account again') })
+    answer.git = new Error('of the inside')
+    const broken = await helper(path, connected)
+    expect(broken.stdout).toBe('quit=1\n')
+    expect(broken.stderr).not.toContain('of the inside')
+    expect(broken.stdout).not.toContain(TOKEN)
+  })
+
+  test('gh gets the folder of its settings and no token', async () => {
+    answer.gh = { token: 'by-the-runner', host: 'github.com', config: '/run/nexgile/git/abc/gh' }
+    expect(await gh()).toBe('token=by-the-runner config=/run/nexgile/git/abc/gh\n')
+    answer.gh = { error: 'unavailable', message: 'Link your GitHub account.' }
+    expect(await gh()).toContain('Link your GitHub account.')
+  })
+
+  test('a hook that refused a commit tells it, and hears nothing', async () => {
+    expect(await helper(path, '', 'commit')).toMatchObject({ code: 0, stdout: '', stderr: '' })
+    expect(commits).toBe(1)
+    expect(await ask(path, '{"op":"commit","path":"x"}\n')).toEqual({ error: 'bad_request' })
+    expect(commits).toBe(1)
   })
 })
 

@@ -35,6 +35,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
+import { CO_AUTHOR_SETTING, NO_COMMIT_SETTING } from '@nexgile/shared/git/person-git'
 import { commandSecrets } from '@nexgile/shared/agent/secret-output'
 import { childStartFailure } from '@nexgile/shared/utils/child-command-wrapper'
 import type { ThreadRecord, ThreadSetup, ThreadWorktreeKept } from '@nexgile/shared/threads/types'
@@ -220,6 +221,51 @@ export function isHostedRemote(url: string): boolean {
   if (!url) return false
   if (/^(https?|ssh|git):\/\//i.test(url)) return true
   return /^[^/\\\s]+@[^/\s:]+:/.test(url) || (/^[^/\\\s:]{2,}:[^/]/.test(url) && !/^[a-z]+:\/\//i.test(url))
+}
+
+/**
+ * A folder of git hooks: each runs the repository's own hook of its name first, found as git finds it with the first `settings`
+ * of the environment's (`GIT_CONFIG_COUNT`) alone, and those that see the message then do what `after` says.
+ */
+function writeHooks(dir: string, whose: string, settings: number, after: (name: string) => string[]): void {
+  mkdirSync(dir, { recursive: true })
+  for (const name of THREAD_HOOK_NAMES) {
+    const own = [`if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`]
+    const file = join(dir, name)
+    writeFileSync(file, [
+      '#!/bin/sh',
+      `# ${whose}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? ', then adds the trailers' : ''}.`,
+      `hooks_dir=$(GIT_CONFIG_COUNT=${settings} git rev-parse --git-path hooks 2>/dev/null)`,
+      ...(TRAILER_HOOKS.has(name) ? [...own, `  "$hooks_dir/${name}" "$@" || exit $?`, 'fi', ...after(name)] : [...own, `  exec "$hooks_dir/${name}" "$@"`, 'fi']),
+      'exit 0',
+      '',
+    ].join('\n'))
+    chmodSync(file, 0o755)
+  }
+}
+
+let isPersonInHooks = false
+/** From now on the hooks read the settings of `personGitHookLines`. The cloud runner says so before the first thread. */
+export function setPersonInHooks(isOn: boolean): void {
+  isPersonInHooks = isOn
+}
+
+/**
+ * PRQ-6, in the cloud: no commit in our bot's name where only the person's counts and their account is missing (the runner is told
+ * so, and asks them), and the line that names them beside our bot. The settings are the runner's (`person-git/config.ts` there).
+ */
+const personGitHookLines = (): string[] => !isPersonInHooks ? [] : [
+  `why=$(git config --get ${NO_COMMIT_SETTING})`,
+  'if [ -n "$why" ]; then printf \'%s\\n\' "$why" >&2; git-credential-nexgile commit >/dev/null 2>&1; exit 1; fi',
+  `beside=$(git config --get ${CO_AUTHOR_SETTING})`,
+  'if [ -n "$beside" ]; then git interpret-trailers --in-place --if-exists addIfDifferent --trailer "Co-authored-by: $beside" "$1" || exit $?; fi',
+]
+
+/** The hooks with which a chat that is no thread does the same. Returns their folder. */
+export function chatHooks(hooksBase = join(CONFIG_DIR, 'thread-hooks')): string {
+  const dir = join(hooksBase, 'chat')
+  writeHooks(dir, 'Nexgile chat', 0, name => (name === 'prepare-commit-msg' ? personGitHookLines() : []))
+  return dir
 }
 
 export class ThreadWorktrees {
@@ -551,38 +597,14 @@ export class ThreadWorktrees {
    */
   commandEnv(projectId: string, threadId: string, env: NodeJS.ProcessEnv = process.env, secretNames: readonly string[] = []): Record<string, string> {
     const dir = this.hooksDir(threadId)
-    mkdirSync(dir, { recursive: true })
     const existing = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10)
     const index = Number.isFinite(existing) && existing > 0 ? existing : 0
     // The co-author line too: an agent that forgot it would amend its commit, which waits on the person
     const trailers = [...(getCoAuthorPreference() ? [CO_AUTHOR_TRAILER] : []), threadTrailer(projectId, threadId)]
-    for (const name of THREAD_HOOK_NAMES) {
-      const lines = [
-        '#!/bin/sh',
-        `# Nexgile thread ${threadId}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? ', then adds the trailers' : ''}.`,
-        `hooks_dir=$(GIT_CONFIG_COUNT=${index} git rev-parse --git-path hooks 2>/dev/null)`,
-      ]
-      if (TRAILER_HOOKS.has(name)) {
-        lines.push(
-          `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
-          `  "$hooks_dir/${name}" "$@" || exit $?`,
-          'fi',
-          ...(name === 'prepare-commit-msg' ? secretCheckLines(secretNames) : []),
-          `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
-          'exit 0',
-        )
-      } else {
-        lines.push(
-          `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
-          `  exec "$hooks_dir/${name}" "$@"`,
-          'fi',
-          'exit 0',
-        )
-      }
-      const file = join(dir, name)
-      writeFileSync(file, lines.join('\n') + '\n')
-      chmodSync(file, 0o755)
-    }
+    writeHooks(dir, `Nexgile thread ${threadId}`, index, name => [
+      ...(name === 'prepare-commit-msg' ? [...secretCheckLines(secretNames), ...personGitHookLines()] : []),
+      `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
+    ])
     return {
       GIT_CONFIG_COUNT: String(index + 1),
       [`GIT_CONFIG_KEY_${index}`]: 'core.hooksPath',

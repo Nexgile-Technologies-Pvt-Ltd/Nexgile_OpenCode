@@ -73,6 +73,11 @@ export type RunnerLogEvent =
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'
+  // PRQ-6: what sessions do in a person's name
+  | 'git.api_request'
+  | 'git.person_account'
+  | 'git.person_folder'
+  | 'git.person_pull'
   | 'gitlab.request'
   | 'azure_devops.request'
   | 'bitbucket.request'

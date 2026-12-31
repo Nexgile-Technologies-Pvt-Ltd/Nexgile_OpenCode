@@ -57,6 +57,7 @@ export function onDisabledFeaturesChanged(listener: (disabled: ReadonlySet<strin
 
 let enabled: ReadonlySet<string> = new Set()
 let enabledFile: string | null = null
+let hasHeard = false
 const enabledListeners = new Set<() => void>()
 
 /** Whether the platform said that `key` is on for this workspace. */
@@ -64,8 +65,17 @@ export function isFeatureEnabled(key: string): boolean {
   return enabled.has(key)
 }
 
+/**
+ * Whether the platform said in this run of the runner what is on. Before that a feature that may not be missed (PRQ-6: a commit in
+ * the wrong name stays wrong) asks the platform itself.
+ */
+export function haveFeaturesBeenHeard(): boolean {
+  return hasHeard
+}
+
 /** Takes the heartbeat answer's `enabledFeatures` (absent: none is on). */
 export function setEnabledFeatures(keys: readonly string[] | undefined): void {
+  hasHeard = true
   const next = new Set(keys ?? [])
   if (next.size === enabled.size && [...next].every(k => enabled.has(k))) return
   enabled = next
@@ -105,4 +115,5 @@ export function resetDisabledFeatures(): void {
   listeners.clear()
   enabledListeners.clear()
   enabledFile = null
+  hasHeard = false
 }

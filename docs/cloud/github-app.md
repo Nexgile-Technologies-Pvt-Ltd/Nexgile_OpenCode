@@ -284,7 +284,9 @@ expires, and concurrent requests for one key share one call. It is never written
 
 | Set | Permissions | For |
 |---|---|---|
-| `runner` | contents, pull requests and issues write; checks, statuses, actions and metadata read | PLT-15, a workspace runner. The only set a runner may get (`purpose: 'runner'`) |
+| `runner` | contents, pull requests and issues write; checks, statuses, actions and metadata read | PLT-15, a workspace runner. A runner may get this set and the two below, nothing else (`purpose: 'runner'`) |
+| `runner_talk` | as `runner`, with contents read | PRQ-6: `gh` in a session whose commits stand in a person's name; the runner keeps the token |
+| `runner_read` | contents and metadata read | PRQ-6: fetching in such a session |
 | `drift_check` | checks and issues write; contents, pull requests and metadata read | SAG-06, inside platform-api only |
 | `review` | checks, pull requests and issues write; contents and metadata read | PRQ-1, the [automatic review](automatic-review.md), inside platform-api only: comments, summary and check. It cannot write code |
 | `review_resolve` | contents and pull requests write, metadata read | PRQ-1, for one call only: GitHub asks for contents write to close or open a conversation of a pull request |

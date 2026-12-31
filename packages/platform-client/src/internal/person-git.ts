@@ -59,6 +59,8 @@ export const RunnerPersonGit = z.object({
   isHere: z.boolean(),
   /** Below it is each repository as `<id>.git`, as the runner reaches it. */
   pushBase: z.url({ protocol: /^https?$/ }).max(2048),
+  /** Where the person links their accounts, for a link in the chat. */
+  accountsPage: z.url({ protocol: /^https?$/ }).max(2048),
   servers: z.array(RunnerPersonGitServer).max(20),
 })
 export type RunnerPersonGit = z.infer<typeof RunnerPersonGit>

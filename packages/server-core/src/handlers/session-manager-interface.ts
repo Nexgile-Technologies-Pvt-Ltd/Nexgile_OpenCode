@@ -31,6 +31,7 @@ import type {
   SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
+import type { PersonGitHost } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
 
@@ -177,6 +178,9 @@ export interface ISessionManager {
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
+  /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
+  readonly personGitHost?: PersonGitHost | null
+  setPersonGitHost?(host: PersonGitHost | null): void
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
   mayHaveCoworkSpecs?(sessionId: string): boolean
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */

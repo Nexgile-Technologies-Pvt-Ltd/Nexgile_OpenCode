@@ -53,6 +53,40 @@ asks the platform instead (`apps/platform-api/src/modules/git/person/`):
 - **Limits:** 2 GB for a push, [as at GitHub](https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit), 50 branches and tags in one,
   and 120 requests a minute for a person. A push signed with `git push --signed` is not passed on.
 
+## In the workspace
+
+The cloud runner decides for each session, each turn and each Git server whose name counts (`apps/cloud-runner/src/person-git/`), and prepares it
+before the agent's first command. While the feature is off, or the organisation has our bot, none of this is made and every command has what it had before.
+
+| Who works | Whose name |
+| --- | --- |
+| One known person wrote what the turn answers | The person's |
+| A schedule, an event or a service token began it | Our bot's, always |
+| Two people wrote into the same turn | Our bot's; nobody's where the person's is required |
+| The person has no account linked, or is not in the workspace now | The same |
+| The access of the person ended, or their organisation wants its own sign-in first | Nobody's, until the account is linked again |
+
+- **A folder for each session** beside the runner's credential socket (`/run/nexgile/git/<name>`) has the session's Git settings and two sockets: one for the
+  access that Git asks for, one for `gh`. The sandbox of the session shows this folder alone, read-only, and not the socket that all shared before.
+  When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it.
+- **`git commit`** gets the person's name and address as settings of the command, which count more than those of the checkout. A hook refuses a commit
+  that would have our bot's name where only the person's may stand.
+- **`git push`** goes to the platform's address (`pushInsteadOf`), and the access for it is asked for at that moment. **`git fetch`** goes to the Git server as
+  before, with an access of our App that only reads.
+- **`gh`** gets no access at all, only the address of its socket. The runner sends on what it asks with an access of our App that cannot write to a
+  repository. It asks the platform to open a pull request, and refuses every other way to open one. A merge has our App's own access, under the same
+  approval as before.
+- **The terminal** of a session is of the person who opened it, until somebody else types into it. **Create PR** and the Changes panel act for the person
+  who pressed the button.
+- **After a turn** its person counts for two minutes more, for what the turn started. A session that rests does nothing in anybody's name.
+- **What waits for an account** says so to the agent, and the chat shows the person a card that leads to their Git accounts. The runner looks every 15 seconds
+  whether the account is there, for an hour, and the chat then goes on by itself.
+
+An answer about names is used for 30 seconds, so a new choice of the organisation counts at the latest half a minute later. Whether something may be
+pushed or opened is asked each time.
+
+GitHub is the only server where people can sign in so far. At the others our bot does the work with the connection's own access, as before.
+
 ## How it begins
 
 1. The person presses **Link** under Account, Git accounts. The address they are sent to has a random state of 32 bytes, of which only the SHA-256 is

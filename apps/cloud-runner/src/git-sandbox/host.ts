@@ -61,10 +61,11 @@ export async function runGitSandboxHost(
     limitRun: () => config.limitRun,
     loadSettings: () => gitSandboxSettings(env),
     idPrefix: 'git',
+    runnersOwn: true,
     onLaunch: outcome => send({ t: 'launch', outcome }),
   })
   const hidden = [...new Set([...runnerHiddenPaths(config.paths), ...sensitivePaths(config.paths.homeDir, 'linux', config.paths.configDir), config.dir])]
-  const context: GitPlanContext = { hidden, worktreeRoots: config.worktreeRoots }
+  const context: GitPlanContext = { hidden, worktreeRoots: config.worktreeRoots, ...(config.paths.sessionGitDir ? { sessionGitDir: config.paths.sessionGitDir } : {}) }
   try {
     const sandbox = await startGitSandbox({
       dir: config.dir,

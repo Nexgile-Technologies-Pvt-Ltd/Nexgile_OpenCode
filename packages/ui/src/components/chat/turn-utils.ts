@@ -764,7 +764,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       // Flush current turn first (mark as interrupted if info message)
       // An Agent Stop hook's confirm card comes after a finished turn (E7-5)
       // A skill suggestion's card too (SKL-08)
-      const isInterruption = message.role === 'info' && !message.hookConfirm && !message.skillProposal
+      const isInterruption = message.role === 'info' && !message.hookConfirm && !message.skillProposal && !message.gitAccount
       // For error/warning (not info), the previous turn is complete
       if (currentTurn && !isInterruption) currentTurn.isComplete = true
       flushCurrentTurn(isInterruption)

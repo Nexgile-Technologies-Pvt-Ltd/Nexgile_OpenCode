@@ -28,6 +28,7 @@ import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/ty
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
+import type { ActingAt } from '@nexgile/shared/git/person-git'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
@@ -397,6 +398,10 @@ export interface ManagedSession {
   // Per-session env overrides for SDK subprocess (e.g., ANTHROPIC_BASE_URL).
   // Stored on managed session so it persists across agent recreations (auth-retry, etc.)
   envOverrides?: Record<string, string>
+  /** Whose name counts at each Git server for the turn (PRQ-6), what the agent's program got for it, and that an account came. */
+  turnGit?: ActingAt[]
+  agentGitEnv?: string
+  gitAccountThere?: string
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

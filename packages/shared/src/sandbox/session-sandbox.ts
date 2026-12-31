@@ -19,6 +19,7 @@ import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, ty
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
+import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
 export interface SandboxStatus {
@@ -124,6 +125,11 @@ export interface SessionSandboxOptions {
    * which must not see the others' programs either.
    */
   screen?: () => string | null;
+  /**
+   * Whose Git access the commands get where sessions have one of their own (PRQ-6, `session-git.ts`). Read on every command; null:
+   * the one that all share. Default: the session's.
+   */
+  gitOf?: () => string | null;
   /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
@@ -367,7 +373,16 @@ export class SessionSandbox {
   /** Extra binds that exist, resolved. */
   private extraBinds(): { path: string; writable: boolean }[] {
     const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
-    return binds.filter(b => b.path && existsSync(b.path)).map(b => ({ path: resolve(b.path), writable: b.writable }));
+    const git = this.ownGit();
+    return [
+      ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
+      ...(git ? [{ path: git.folder, writable: false }] : []),
+    ];
+  }
+
+  private ownGit(): SessionGitPlace | null {
+    const of = this.options.gitOf ? this.options.gitOf() : this.options.sessionId;
+    return of === null ? null : sessionGitPlace(of);
   }
 
   /** The screen's socket folder. Its socket comes and goes with the screen, and a command that runs sees it come. */
@@ -530,6 +545,8 @@ export class SessionSandbox {
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
     if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
+    const ownGit = this.ownGit();
+    if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {

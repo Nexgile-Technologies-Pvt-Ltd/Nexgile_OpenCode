@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
-import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/sandbox'
+import { detectSandboxBackend, OTHER_COMMANDS, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
@@ -46,6 +46,7 @@ describe('commandEnv', () => {
       NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
+    expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
     expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
   })
 
@@ -266,6 +267,41 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     expect(gone).toEqual(['terminal:a:false'])
     await launcher.launch(req({ purpose: 'terminal', sessionId: 'a' }))
     expect(made).toEqual(['terminal:a:false', 'terminal:a:true', 'terminal:b:false', 'terminal:a:false'])
+  })
+
+  it.skipIf(process.platform === 'win32')('PRQ-6: each command has the Git access of whose it is, and the runner\'s own commands the runner\'s', async () => {
+    const dir = mkdtempSync('/tmp/nx-own-git-')
+    const before = process.env[SESSION_GIT_ENV]
+    process.env[SESSION_GIT_ENV] = `${dir}:/run/nexgile/git-credentials.sock`
+    const folderOf = (id: string) => join(dir, sessionGitName(id))
+    try {
+      for (const id of ['chat', shellOf('chat'), OTHER_COMMANDS]) {
+        mkdirSync(folderOf(id))
+        writeFileSync(join(folderOf(id), 'credentials.sock'), '')
+      }
+      const made = { paths, env: rules, limitRun: () => [], createSandbox: () => ({ wrapSpawn: async (f: string, a: string[]) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }) }
+      const launcher = createSandboxLauncher(made)
+      const seen = async (over: Partial<LaunchRequest>, env: Record<string, string> = {}, from = launcher) => (await from.launch(req({ ...over, env: { PATH: '/usr/bin', NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock', ...env } }))).env
+      const own = (id: string) => ({ NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf(id)}/credentials.sock`, GIT_CONFIG_GLOBAL: `${folderOf(id)}/gitconfig`, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'include.path', GIT_CONFIG_VALUE_0: `${folderOf(id)}/command` })
+      expect(await seen({ sessionId: 'chat', purpose: 'mcp' })).toMatchObject(own('chat'))
+      // a dev server is the session's, the shell where people type is not
+      expect(await seen({ sessionId: 'chat', purpose: 'terminal' })).toMatchObject(own('chat'))
+      expect(await seen({ sessionId: 'chat', purpose: 'terminal', interactive: true })).toMatchObject(own(shellOf('chat')))
+      expect(await seen({ purpose: 'setup' })).toMatchObject(own(OTHER_COMMANDS))
+      // one without a folder of its own does not get the runner's
+      expect(await seen({ sessionId: 'another', purpose: 'hook' })).toMatchObject(own(OTHER_COMMANDS))
+      expect(await seen({ sessionId: 'chat' }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: '/hooks' })).toMatchObject({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_VALUE_0: '/hooks', GIT_CONFIG_KEY_1: 'include.path' })
+      const runners = { NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' }
+      expect(await seen({ sessionId: 'chat', purpose: 'script' })).toMatchObject(runners)
+      expect(await seen({ sessionId: 'chat' }, {}, createSandboxLauncher({ ...made, runnersOwn: true }))).toMatchObject(runners)
+      // nobody's name counts here any more: as without all this
+      rmSync(folderOf(OTHER_COMMANDS), { recursive: true })
+      expect(await seen({ purpose: 'setup' })).toMatchObject(runners)
+    } finally {
+      if (before === undefined) delete process.env[SESSION_GIT_ENV]
+      else process.env[SESSION_GIT_ENV] = before
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('puts limit-run in front of bwrap, and the sandbox\'s variables over the command\'s', async () => {

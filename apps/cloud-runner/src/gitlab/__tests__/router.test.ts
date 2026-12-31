@@ -265,6 +265,51 @@ describe('RunnerThreadGitHost', () => {
     expect(await r.requestsBy('/w/none')).toBe('agent')
   })
 
+  describe('in the name of who asked (PRQ-6)', () => {
+    const branch = { head: 'nexgile/fix', base: 'main', title: 'Fix', body: 'Why' }
+    const by = { sessionId: 'chat' }
+    function named(opened: { number: number; url: string } | null, shown: Array<Record<string, unknown> | null> = [null, null]) {
+      const calls: unknown[] = []
+      const github = { prForBranch: async () => shown.shift() ?? null, prCreate: async () => { calls.push('by our bot'); return { number: 1 } } } as unknown as ThreadGitHost
+      const run: CommandRunner = async (_command, args) => ({ code: 0, stdout: args[0] === 'remote' ? 'https://github.com/acme/api.git\n' : 'origin/trunk\n', stderr: '' })
+      const nothing = recording('other', [])
+      const r = new RunnerThreadGitHost({ github, gitlab: nothing, azure_devops: nothing, bitbucket: nothing, githubHost: () => 'github.com', entries: () => ENTRIES, copies: () => COPIES, run, openAsPerson: async (...asked) => { calls.push(asked); return opened } })
+      return { r, calls }
+    }
+
+    test('is opened by the platform; the base is the one of the clone where none is named', async () => {
+      const { r, calls } = named({ number: 7, url: 'https://github.com/acme/api/pull/7' })
+      expect(await r.prCreate('/w/gh', { ...branch, by })).toMatchObject({ number: 7, url: 'https://github.com/acme/api/pull/7', title: 'Fix', state: 'open' })
+      await r.prCreate('/w/gh', { ...branch, base: undefined, by })
+      expect(calls).toEqual([
+        [by, 'https://github.com/acme/api.git', { ...branch, draft: false }],
+        [by, 'https://github.com/acme/api.git', { ...branch, base: 'trunk', draft: false }],
+      ])
+    })
+
+    test('stays with our bot where the person\'s name does not count, or nobody is named', async () => {
+      const { r, calls } = named(null)
+      await r.prCreate('/w/gh', { ...branch, by })
+      await r.prCreate('/w/gh', branch)
+      expect(calls).toEqual([[by, 'https://github.com/acme/api.git', { ...branch, draft: false }], 'by our bot', 'by our bot'])
+    })
+
+    test('a refusal is the answer, never our bot', async () => {
+      const { r, calls } = named(null)
+      r['o'].openAsPerson = async () => { throw new Error('Link your GitHub account again.') }
+      await expect(r.prCreate('/w/gh', { ...branch, by })).rejects.toThrow('Link your GitHub account again.')
+      expect(calls).toEqual([])
+    })
+
+    test('one that is open already is the answer, and one that was closed is not', async () => {
+      const open = { number: 3, state: 'draft' }
+      expect(await named(null, [open]).r.prCreate('/w/gh', { ...branch, by })).toMatchObject(open)
+      const { r, calls } = named({ number: 8, url: 'u' }, [{ number: 3, state: 'closed' }, { number: 8, state: 'open', checks: 'pending' }])
+      expect(await r.prCreate('/w/gh', { ...branch, by })).toMatchObject({ number: 8, checks: 'pending' })
+      expect(calls).toHaveLength(1)
+    })
+  })
+
   test('a request\'s calls go to the host of its address', async () => {
     const { r, calls } = router(ORIGINS)
     const gh = { number: 1, url: 'https://github.com/acme/api/pull/1', repo: 'acme/api' }

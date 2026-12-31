@@ -12,8 +12,10 @@ import {
   type SourceControlStatusResult,
   type SourceControlSyncResult,
 } from '@nexgile/shared/protocol'
-import type { RpcServer } from '@nexgile/server-core/transport'
+import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { personBehind } from '../message-author'
+import { withGitEnv } from '../../services/source-control/git-exec'
 import {
   commit,
   createBranch,
@@ -55,6 +57,11 @@ type Paths = string[] | 'all'
 
 export function registerSourceControlHandlers(server: RpcServer, deps: HandlerDeps): void {
   const sc = RPC_CHANNELS.sourceControl
+  /** In a cloud workspace a commit and a push get the name that the organisation chose (PRQ-6). */
+  const inTheirName = async <T>(ctx: RequestContext, work: () => Promise<T>): Promise<T> => {
+    const person = personBehind(ctx.principal)
+    return withGitEnv(person ? await deps.sessionManager.personGitHost?.handsOf(person) ?? {} : {}, work)
+  }
 
   server.handle(sc.STATUS, async (_ctx, dir: string): Promise<SourceControlStatusResult> => getStatus(dir))
   server.handle(sc.INIT, async (_ctx, dir: string): Promise<SourceControlStatusResult> => initRepository(dir))
@@ -63,14 +70,14 @@ export function registerSourceControlHandlers(server: RpcServer, deps: HandlerDe
   server.handle(sc.DISCARD, async (_ctx, dir: string, paths: Paths | 'merge'): Promise<void> => discard(dir, paths))
   server.handle(sc.FILE_DIFF, async (_ctx, dir: string, path: string, staged: boolean, origPath?: string): Promise<SourceControlFileDiff> =>
     fileDiff(dir, path, !!staged, origPath))
-  server.handle(sc.COMMIT, async (_ctx, dir: string, message: string): Promise<SourceControlCommitResult> => commit(dir, message))
+  server.handle(sc.COMMIT, async (ctx, dir: string, message: string): Promise<SourceControlCommitResult> => inTheirName(ctx, () => commit(dir, message)))
   server.handle(sc.BRANCHES, async (_ctx, dir: string): Promise<SourceControlBranch[]> => listBranches(dir))
   server.handle(sc.CREATE_BRANCH, async (_ctx, dir: string, name: string, from?: string): Promise<void> => createBranch(dir, name, from))
   server.handle(sc.SWITCH_BRANCH, async (_ctx, dir: string, name: string, remote?: boolean): Promise<void> => switchBranch(dir, name, !!remote))
   server.handle(sc.FETCH, async (_ctx, dir: string): Promise<void> => fetchRemotes(dir))
-  server.handle(sc.PULL, async (_ctx, dir: string): Promise<void> => pull(dir))
-  server.handle(sc.PUSH, async (_ctx, dir: string): Promise<{ published: boolean }> => push(dir))
-  server.handle(sc.SYNC, async (_ctx, dir: string): Promise<SourceControlSyncResult> => sync(dir))
+  server.handle(sc.PULL, async (ctx, dir: string): Promise<void> => inTheirName(ctx, () => pull(dir)))
+  server.handle(sc.PUSH, async (ctx, dir: string): Promise<{ published: boolean }> => inTheirName(ctx, () => push(dir)))
+  server.handle(sc.SYNC, async (ctx, dir: string): Promise<SourceControlSyncResult> => inTheirName(ctx, () => sync(dir)))
 
   // The message comes from the session's own model connection (its mini model), as titles do
   server.handle(sc.GENERATE_COMMIT_MESSAGE, async (_ctx, sessionId: string, dir: string): Promise<SourceControlCommitMessageResult> => {

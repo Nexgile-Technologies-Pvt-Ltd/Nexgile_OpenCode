@@ -21,7 +21,7 @@
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
  * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
-import { accessSync, constants, mkdirSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
@@ -46,7 +46,7 @@ import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
 import { GitHostTokens, webPortsOf, type HostToken } from '../gitlab/host-tokens.ts'
 import { GitLabClient } from '../gitlab/client.ts'
-import { azureRepositoryOf, azureRepositoryOfCoords, bitbucketRepositoryOf, bitbucketRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
+import { azureRepositoryOf, azureRepositoryOfCoords, bitbucketRepositoryOf, bitbucketRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost, type RunnerThreadGitHostOptions } from '../gitlab/router.ts'
 import { watchedPrOf } from '../gitlab/map.ts'
 import { ThreadGitLab } from '../gitlab/thread-gitlab.ts'
 import { AzureDevOpsClient } from '../azure-devops/client.ts'
@@ -99,6 +99,17 @@ export interface GitHubAccessHandle {
   /** RPO-10: what indexes them, once the code index runs. */
   setReleaseCode(code: ReleaseCode): void
   socket: CredentialSocket
+  /**
+   * PRQ-6: a new socket at the same address. Commands that run already keep the old one, which answers no more: from now on each
+   * session has its own.
+   */
+  renewSocket(): Promise<void>
+  /** PRQ-6: what opens a pull request in the name of who asked for it. */
+  setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson']): void
+  /** PRQ-6: GitHub tokens for less than the runner may do. */
+  smallerBrokers: Record<'read' | 'talk', GitHubTokenBroker>
+  /** PRQ-6: a Git server of the workspace as the checkouts' remotes name it. */
+  addressOf(server: { provider: string; host: string }): { webBase: string; sshHost: string | null }
   /** RUN-05: repository trust, set once the engine is loaded. */
   setTrust(trust: TrustHooks | null): void
   /** The workspace and one project per connected repository; before the engine starts. */
@@ -159,6 +170,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   for (const name of [...GITHUB_TOKEN_VARS, ...GITLAB_TOKEN_VARS, ...AZURE_DEVOPS_TOKEN_VARS, ...BITBUCKET_TOKEN_VARS]) delete env[name]
 
   let hooks: GitHubHostHooks | null = null
+  let openAsPerson: RunnerThreadGitHostOptions['openAsPerson']
   let trust: TrustHooks | null = null
   const decorated = (status: CloudWorkspaceStatus) => (trust ? trust.decorate(status) : status)
   let identity: GitHubAccess['commitIdentity'] | null = null
@@ -219,6 +231,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     return bot
   }
 
+  const smaller = (use: 'read' | 'talk') => new GitHubTokenBroker({ api: opts.api, sessionToken: opts.sessionToken, host: cfg.github, use })
+  const smallerBrokers = { read: smaller('read'), talk: smaller('talk') }
   const broker = new GitHubTokenBroker({
     api: opts.api,
     sessionToken: opts.sessionToken,
@@ -236,8 +250,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   })
 
   let socket: CredentialSocket
+  const openSocket = (path: string) => startCredentialSocket({ path, broker, host: cfg.github, allowHttp, hostTokens })
   try {
-    socket = await startCredentialSocket({ path: socketPath, broker, host: cfg.github, allowHttp, hostTokens })
+    socket = await openSocket(socketPath)
   } catch (error) {
     throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: cannot listen on the credential socket (${error instanceof Error ? error.message : String(error)})`)
   }
@@ -267,7 +282,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     identityFor,
     egressRefusal: url => egressRefusal(url, env),
     onChange: status => pushCloudWorkspaceStatus(decorated(status)),
-    onConnected: (names, ids) => broker.setConnected(names, ids),
+    onConnected: (names, ids) => {
+      for (const one of [broker, smallerBrokers.read, smallerBrokers.talk]) one.setConnected(names, ids)
+    },
     onConnectedHosts: (repos, ids) => hostTokens.setConnected(repos, ids),
     // Nobody works in an agent's checkouts: they follow the default branch
     followDefault: registration.workspace.kind === 'specs_agent',
@@ -364,7 +381,22 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     setReleaseCode(next) {
       releaseCode = next
     },
-    socket,
+    get socket() { return socket },
+    async renewSocket() {
+      const old = socket
+      socket = await openSocket(`${socketPath}.next`)
+      await old.close()
+      renameSync(socket.path, socketPath)
+    },
+    setOpenAsPerson(open) {
+      openAsPerson = open
+    },
+    smallerBrokers,
+    addressOf({ provider, host }) {
+      if (provider === 'github') return { webBase: cfg.github.webBase, sshHost: cfg.github.hostname }
+      const entry = hostTokens.current().find(e => e.provider === provider && e.host === host)
+      return entry ? { webBase: entry.webBase, sshHost: sshOf(entry).sshHost } : { webBase: `https://${host}`, sshHost: null }
+    },
     setTrust(next) {
       trust = next
     },
@@ -413,6 +445,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         githubHost: () => cfg.github.host,
         entries: () => hostTokens.current(),
         run: next.runCommand,
+        openAsPerson: async (by, cloneUrl, pull) => (openAsPerson ? openAsPerson(by, cloneUrl, pull) : null),
         copies: () => checkouts.connected().flatMap(r => (r.readOnlyCopy ? [r.cloneUrl] : [])),
       }))
       // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read) or its pull request on
@@ -462,6 +495,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       stopListening()
       if (largeFileHost() === largeFiles) setLargeFileHost(null)
       await socket.close()
+      rmSync(socketPath, { force: true })
     },
   }
 }

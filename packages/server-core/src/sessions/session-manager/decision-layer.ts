@@ -238,6 +238,7 @@ export async function steerQueuedIfDecided(
     if (agent.takePendingSteers && payload.messageId) (managed.acceptedSteers ??= new Map()).set(payload.messageId, payload)
     ;(managed.turnSteers ??= []).push(payload.message)
     noteSteerAuthor(managed, payload.options)
+    this.personGitHost?.turnChanged(managed.id)
     userMessage.isQueued = false
     userMessage.steered = true
     sessionLog.info('mid-stream send steered after decision', { sessionId: managed.id, messageId: payload.messageId })

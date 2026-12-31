@@ -261,7 +261,7 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
 
 ### git-credentials
 
-`POST /internal/v1/runner/git-credentials` with `{ "repositoryIds"?: [...] }` (RUN-03 asks before each fetch or push,
+`POST /internal/v1/runner/git-credentials` with `{ "repositoryIds"?: [...], "use"?: "read" | "talk" }` (RUN-03 asks before each fetch or push,
 and when a token is near its end):
 
 ```json
@@ -277,6 +277,9 @@ and when a token is near its end):
   workspace's repositories answers 403 `forbidden` (`details.reason: repository_not_in_workspace`) before GitHub is
   called, and logs `runner_git_credentials_refused`. An empty list, or a workspace whose repositories were all
   removed, answers `{ "credentials": [] }`.
+- `use` asks for less, of GitHub's installations alone (PRQ-6): `read` gives tokens that read the repositories (set
+  `runner_read`), `talk` those that also write pull requests and issues and still not the repository (`runner_talk`). A
+  session whose commits stand in a person's name works with these ([person-git-tokens.md](../security/person-git-tokens.md)).
 - `host` (with its port when it has one, as Git's credential protocol sends it) and `apiUrl` are `GITHUB_WEB_URL` and
   `GITHUB_API_URL` as the runner reaches them (the provider's `reachableFromRunner`), so `host` always matches the
   `cloneUrl` hosts of `register`.

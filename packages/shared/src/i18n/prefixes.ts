@@ -67,6 +67,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   fileLinkMenu: 'shared',
   fileViewer: 'shared',
   filter: 'shared',
+  gitAccountCard: 'shared',
   hints: 'shared',
   historyMenu: 'shared',
   historyView: 'shared',

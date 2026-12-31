@@ -4,6 +4,8 @@
  *
  * - `runner` (PLT-15, a workspace runner): contents, pull requests and issues write; checks, statuses, actions and
  *   metadata read. A runner can never get checks write, so it cannot forge the drift check.
+ * - `runner_talk`, `runner_read` (PRQ-6, the same runner where commits stand in a person's name): what `runner` holds without
+ *   writing to the repository, and reading it alone. A session's commands work with these, so that no push goes past the choice.
  * - `drift_check` (SAG-06, inside platform-api only, never handed to a runner): checks write, contents and pull
  *   requests read, issues write (its optional comment), metadata read.
  * - `spec_export` (SPC-13): contents and pull requests write, metadata read.
@@ -57,6 +59,8 @@ export const APP_EVENTS = ['check_run', 'check_suite', 'issue_comment', 'pull_re
 
 export const PERMISSION_SETS = {
   runner: { contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },
+  runner_talk: { contents: 'read', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },
+  runner_read: { contents: 'read', metadata: 'read' },
   drift_check: { checks: 'write', contents: 'read', pull_requests: 'read', issues: 'write', metadata: 'read' },
   spec_export: { contents: 'write', pull_requests: 'write', metadata: 'read' },
   spec_pr_sync: { pull_requests: 'read', checks: 'read', statuses: 'read', contents: 'read', metadata: 'read' },
@@ -77,7 +81,7 @@ export type PermissionSetName = keyof typeof PERMISSION_SETS
 export type TokenPurpose = 'runner' | 'platform' | 'dev_script'
 
 /** Sets that may be handed to a runner. */
-export const RUNNER_PERMISSION_SETS: readonly PermissionSetName[] = ['runner']
+export const RUNNER_PERMISSION_SETS: readonly PermissionSetName[] = ['runner', 'runner_talk', 'runner_read']
 
 const RANK: Record<string, number> = { read: 1, write: 2, admin: 3 }
 

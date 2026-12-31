@@ -143,6 +143,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
       chosen = asked.map((id) => own.get(id)!)
       if (chosen.length === 0) return { credentials: [] }
     }
+    if (body.use) chosen = chosen.filter((r) => r.provider === 'github')
     const byInstallation = new Map<string, WorkspaceRepository[]>()
     const byConnection = new Map<string, WorkspaceRepository[]>()
     const imports = chosen.filter((r) => r.provider === 'import')
@@ -225,7 +226,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
           orgId: p.orgId,
           installationId,
           repositoryIds: list.map((r) => r.id),
-          permissionSet: 'runner',
+          permissionSet: body.use ? `runner_${body.use}` : 'runner',
           purpose: 'runner',
           runnerInstanceId: p.runnerInstanceId,
           requestId: meta.requestId,

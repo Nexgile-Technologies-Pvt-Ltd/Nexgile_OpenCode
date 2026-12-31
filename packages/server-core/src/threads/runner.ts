@@ -3077,6 +3077,7 @@ export class ThreadRunner {
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
           body: threadPrBody(thread),
+          ...(thread.sessionId ? { by: { sessionId: thread.sessionId } } : {}),
         })
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
         return this.adoptPr(workspaceId, project, threadId, created)
@@ -3165,7 +3166,7 @@ export class ThreadRunner {
    * from the thread's pushed branch with its last report as the body; the others send the thread
    * that instruction as the person's message.
    */
-  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton): Promise<ThreadPrActionResult> {
+  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     const shown = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
@@ -3183,10 +3184,11 @@ export class ThreadRunner {
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
         body: threadPrBody(thread),
+        ...(personId ? { by: { personId } } : {}),
       })
       this.adoptPr(workspaceId, project, threadId, created, 'person')
       // THR-13: one in each other repository whose branch is pushed, each linking the others.
-      if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId)
+      if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId, personId)
       return { pr: created }
     }
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
@@ -3217,14 +3219,14 @@ export class ThreadRunner {
   }
 
   /** THR-13: **Create PR** in each other repository of the thread with its branch pushed and no PR yet. */
-  private async createRepoPrs(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+  private async createRepoPrs(workspaceId: string, project: LoadedProject, threadId: string, personId?: string): Promise<void> {
     const { workspaceRootPath: root, config } = project
     const thread = this.threadOf(project, threadId)
     for (const repo of thread.repos ?? []) {
       if (repo.pr) continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
-      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread) })
+      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread), ...(personId ? { by: { personId } } : {}) })
       this.patch(project, threadId, th => {
         th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
       })

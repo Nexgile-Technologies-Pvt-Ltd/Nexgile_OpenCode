@@ -63,6 +63,7 @@ export type {
   HookConfirmChoice,
   HookConfirmState,
   SkillProposalCard,
+  GitAccountCard,
   SkillCommandsRan,
   // Auth-related types
   CredentialInputMode,

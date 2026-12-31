@@ -99,6 +99,7 @@ import { modeNameForSlug } from "./input/mode-text"
 import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from "./input/structured/SupervisedReviewRequest"
 import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
+import { GitAccountCard } from "./chat-display/GitAccountCard"
 import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
@@ -1907,6 +1908,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                         >
                           <HookConfirmCard message={turn.message} sessionId={session?.id} />
+                        </TurnFrame>
+                      )
+                    }
+
+                    // An account at a Git server that something waits for (PRQ-6)
+                    if (turn.type === 'system' && turn.message.gitAccount) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <GitAccountCard card={turn.message.gitAccount} />
                         </TurnFrame>
                       )
                     }

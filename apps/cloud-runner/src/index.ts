@@ -562,6 +562,7 @@ const [
   { createRunnerLibrarySkills },
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
+  { startPersonGit },
   { EnvironmentBuilds },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -608,6 +609,7 @@ const [
   import('./library-skills.ts'),
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
+  import('./person-git/start.ts'),
   import('./environment/channels.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
@@ -615,6 +617,10 @@ const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // this helper gives up sooner than the others.
 const specsConnection = platformApi && session
   ? createSpecsConnection({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 3_000, backoffMs: 250 * cfg.timeScale }), token: session.token, configDir: cfg.configDir })
+  : null
+// PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
+const personGit = platformApi && session && github && !building
+  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token })
   : null
 setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -849,6 +855,7 @@ if (sandboxForced) {
     workspaceRoot: cfg.workspaceRoot,
     // RUN-03 sets it when GitHub access starts (a runner with a platform)
     ...(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
+    ...(personGit ? { sessionGitDir: personGit.root } : {}),
     tokenFiles,
     toolFolders: toolFolders(cfg.homeDir),
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
@@ -1140,6 +1147,7 @@ const terminals = createRunnerTerminals({
       : null
   },
   portAnswers: port => portRouter.answers(port),
+  ...(personGit ? { personGit } : {}),
   appVersion: version,
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
@@ -1564,6 +1572,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
     keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
+    if (personGit) sessionManager.setPersonGitHost(personGit)
     await sessionManager.initialize()
     // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it
     void sessionManager.waitForSessionsLoaded()
@@ -1647,6 +1656,7 @@ const shutdown = createShutdown({
         librarySkills?.stop()
         specsConnection?.stop()
         taskStarts?.stop()
+        personGit?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()

@@ -18,7 +18,7 @@ import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/thread
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { authorOf } from '../message-author'
+import { authorOf, personBehind } from '../message-author'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
@@ -550,12 +550,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   threadAction(RPC_CHANNELS.threads.RETRY_SETUP, (ws, p, t) => getThreadsService().runner.retrySetup(ws, p, t))
   threadAction(RPC_CHANNELS.threads.START_ANYWAY, (ws, p, t) => getThreadsService().runner.startAnyway(ws, p, t))
   // THR-15: a PR card's button, checked against the buttons the thread shows now.
-  server.handle(RPC_CHANNELS.threads.PR_ACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, action: unknown) => {
+  server.handle(RPC_CHANNELS.threads.PR_ACTION, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, action: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (!isThreadPrButton(action)) throw new Error(`Not a pull request button: ${String(action)}`)
-    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action)
+    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal))
   })
 
   // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.

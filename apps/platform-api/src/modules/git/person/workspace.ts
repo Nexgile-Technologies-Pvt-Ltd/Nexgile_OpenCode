@@ -13,6 +13,7 @@ import { worksHere } from '../../../cowork/access.ts'
 import { runnersApiBase } from '../../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../../specs/code-imports/workspaces.ts'
 import { gitHostOf } from '../../runners/deliveries.ts'
+import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import type { PersonGit } from './service.ts'
 
 /** Below it is each repository as `<id>.git` (proxy.ts). */
@@ -56,7 +57,7 @@ export async function repositoriesHere(tx: OrgTx, gitHubUrl: string, workspaceId
 }
 
 interface Deps {
-  config: Pick<PlatformConfig, 'specsAgent'>
+  config: Pick<PlatformConfig, 'specsAgent' | 'publicUrl'>
   people: PersonGit
   now: number
   /** An address as the runner reaches it. */
@@ -66,7 +67,7 @@ interface Deps {
 /** Whose name counts in a workspace for the person who works in a session, and what is missing for it at each Git server. */
 export async function personGitOf({ config, people, now, reachable }: Deps, tx: OrgTx, workspaceId: string, userId: string | null): Promise<RunnerPersonGit> {
   const choice = await people.choiceOf(tx, userId ?? undefined)
-  const answer: RunnerPersonGit = { ...choice, isHere: false, pushBase: reachable(personPushBase(config)), servers: [] }
+  const answer: RunnerPersonGit = { ...choice, isHere: false, pushBase: reachable(personPushBase(config)), accountsPage: `${config.publicUrl.replace(/\/+$/, '')}${GIT_ACCOUNTS_PATH}`, servers: [] }
   if (choice.identity === 'bot') return answer
   answer.isHere = userId !== null && (await worksHere(tx, workspaceId, userId, new Date(now)))
   const who = answer.isHere ? userId : null

@@ -101,6 +101,7 @@
     "./sandbox/command-launcher": "./src/sandbox/command-launcher.ts",
     "./sandbox/http-relay": "./src/sandbox/http-relay.ts",
     "./sandbox/settings": "./src/sandbox/settings.ts",
+    "./git/person-git": "./src/git/person-git.ts",
     "./sandbox/command-env": "./src/sandbox/command-env.ts",
     "./prompts": "./src/prompts/index.ts",
     "./prompts/artifacts-section": "./src/prompts/artifacts-section.ts",

@@ -241,6 +241,7 @@ export async function handleGraphql(
   }
   const payload = (input: Args, p: Pull) => ({ clientMutationId: input.clientMutationId ?? null, pullRequest: prNode(p) })
 
+  const repoByNodeId = (id: unknown) => state.fixtures.repositories.find(r => `R_fake${r.id}` === id)
   const root = {
     repository: ({ owner, name }: Args) => {
       const r = state.repo(`${owner}/${name}`)
@@ -250,9 +251,14 @@ export async function handleGraphql(
     viewer: viewerNode,
     user: ({ login }: Args) => (state.user(String(login)) ? actorNode(String(login)) : null),
     rateLimit: () => ({ cost: 1, limit: 5000, nodeCount: 1, remaining: 4999, used: 1, resetAt: new Date(state.now() + 3_600_000).toISOString() }),
-    node: ({ id }: Args) => { const p = state.pullByNodeId(String(id)); return p && state.canRead(actor, p.repo) ? prNode(p) : null },
+    node: ({ id }: Args) => {
+      const repo = repoByNodeId(id)
+      if (repo) return state.canRead(actor, repo.fullName) ? repoNode(repo) : null
+      const p = state.pullByNodeId(String(id))
+      return p && state.canRead(actor, p.repo) ? prNode(p) : null
+    },
     createPullRequest: ({ input }: { input: Args }) => {
-      const repo = state.fixtures.repositories.find(r => `R_fake${r.id}` === input.repositoryId)
+      const repo = repoByNodeId(input.repositoryId)
       if (!repo || !state.canRead(actor, repo.fullName)) throw new FakeGitHubError(404, `Could not resolve to a node with the global id of '${String(input.repositoryId)}'`)
       if (!state.canWrite(actor, repo.fullName, 'pull_requests')) throw new FakeGitHubError(403, 'Resource not accessible by integration')
       try {

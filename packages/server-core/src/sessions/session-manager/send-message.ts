@@ -71,6 +71,7 @@ import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
+import { beginTurnGit, turnGitNote } from './person-git'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
 
@@ -398,6 +399,7 @@ export async function sendAdmittedMessage(
     if (steered) {
       (managed.turnSteers ??= []).push(message)
       noteSteerAuthor(managed, options)
+      this.personGitHost?.turnChanged(sessionId)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
     }
@@ -934,6 +936,8 @@ export async function sendAdmittedMessage(
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
     const specsNote = isCompactCommand ? null : await this.takeCoworkSpecsNote(managed, _isAuthRetry)
     if (specsNote) turnContext.push(specsNote)
+    const gitNote = isCompactCommand ? null : turnGitNote(managed)
+    if (gitNote) turnContext.push(gitNote)
     // The agent's emoji reaction to the person's messages this turn takes (in the background), once
     // its prompt has passed the hooks that may refuse it: a prompt a hook refused reaches no model,
     // not even the one picking the emoji (#561). Not again for a resend of the same turn.
@@ -1273,6 +1277,8 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
       sendSpan.mark('oauth.refreshed')
     }
   }
+
+  await beginTurnGit.call(this, managed)
 
   // Get or create the agent (lazy loading). Its internal cold-session build
   // now sees fresh tokens (or correctly-needs_auth failed sources, since

@@ -22,6 +22,7 @@ import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
+import { endTurnGit } from './person-git'
 
 /**
  * Centralized setter for session processing state.
@@ -43,6 +44,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
     if (!this.quitting) managed.turnInFlight = undefined
     this.persistSession(managed)
+    endTurnGit.call(this, managed)
   }
 }
 

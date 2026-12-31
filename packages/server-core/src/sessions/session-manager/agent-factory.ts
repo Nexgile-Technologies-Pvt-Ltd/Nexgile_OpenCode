@@ -99,6 +99,7 @@ import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completi
 import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
+import { agentGitEnv } from './person-git'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -263,6 +264,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // use the correct model for summarization (instead of hardcoded Haiku)
       ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
     }
+    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides))
     managed.envOverrides = envOverrides
 
     // ============================================================

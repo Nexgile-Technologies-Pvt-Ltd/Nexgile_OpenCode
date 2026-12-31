@@ -67,8 +67,10 @@ import * as autoModel from './session-manager/auto-model'
 import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
+import * as personGit from './session-manager/person-git'
 import { actsForOf } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { PersonGitHost } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
@@ -277,6 +279,9 @@ export class SessionManager implements ISessionManager {
   /** Where the specs of a Cowork workspace's repositories come from (CWK-1): the cloud runner sets it. */
   coworkSpecsHost: CoworkSpecsHost | null = null
   private stopCoworkSpecs: (() => void) | null = null
+  /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
+  personGitHost: PersonGitHost | null = null
+  private stopPersonGit: (() => void) | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -481,6 +486,12 @@ export class SessionManager implements ISessionManager {
       stopSkill()
       stopTelling?.()
     }
+  }
+
+  setPersonGitHost(host: PersonGitHost | null): void {
+    this.personGitHost = host
+    this.stopPersonGit?.()
+    this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
   }
 
   mayHaveCoworkSpecs(sessionId: string): boolean {

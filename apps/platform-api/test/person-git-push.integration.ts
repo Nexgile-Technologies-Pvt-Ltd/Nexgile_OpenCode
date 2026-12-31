@@ -171,7 +171,7 @@ beforeEach(async () => {
 describe('what a runner hears of whose name counts', () => {
   test('our bot: nothing about anybody; with a name: what GitHub shows, and what is missing', async () => {
     await choose('bot')
-    expect(await status(eddie)).toEqual({ identity: 'bot', required: false, isHere: false, pushBase: expect.stringMatching(/\/api\/v1\/git-person$/), servers: [] })
+    expect(await status(eddie)).toEqual({ identity: 'bot', required: false, isHere: false, pushBase: expect.stringMatching(/\/api\/v1\/git-person$/), accountsPage: expect.stringMatching(/\/account\/git-accounts$/), servers: [] })
     await choose('person', true)
     const repositories = [{ id: repositoryId, fullName: ALPHA }, { id: betaId, fullName: 'octo-org/beta' }]
     const host = new URL(g.fake.webUrl).host

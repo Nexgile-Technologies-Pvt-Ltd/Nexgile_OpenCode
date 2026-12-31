@@ -540,6 +540,20 @@ describe('the kill switch: cloud.terminal (N4)', () => {
   })
 })
 
+describe('whose name the commits of a shell get (PRQ-6)', () => {
+  it('is said before the shell starts, and again by whoever types into it', async () => {
+    const said: string[] = []
+    const { rpc, launched } = setup({ personGit: {
+      shellOpened: async (sessionId, person) => { said.push(`opened ${sessionId} ${person}, ${launched.length} started`) },
+      shellTyped: (sessionId, person) => { said.push(`typed ${sessionId} ${person}`) },
+    } })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'git push\r')
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(said).toEqual([`opened s1 ${A.sub}, 0 started`, `typed s1 ${A.sub}`, `typed s1 ${B.sub}`])
+  })
+})
+
 describe('shared terminals (C15)', () => {
   it('logs a write by another member once a minute per terminal and writer, with both subs and never the input', async () => {
     const { rpc, logged, clock, pty } = setup()

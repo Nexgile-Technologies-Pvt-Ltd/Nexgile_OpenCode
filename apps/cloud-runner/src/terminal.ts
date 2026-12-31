@@ -58,6 +58,7 @@ import {
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, type LogLevel, type RunnerLogEvent } from './log.ts'
+import type { PersonGitSessions } from './person-git/index.ts'
 import type { MetricsRegistry } from './telemetry/metrics.ts'
 import { redactText } from './telemetry/redact.ts'
 
@@ -113,6 +114,8 @@ export interface RunnerTerminalsOptions {
   env?: () => Readonly<Record<string, string | undefined>>
   /** Whether a dev server answers on a port (the port router's answer: each is on a network of its own). */
   portAnswers?: (port: number) => Promise<boolean>
+  /** Whose name a shell's commits get, where an organisation chose the person's (PRQ-6). */
+  personGit?: Pick<PersonGitSessions, 'shellOpened' | 'shellTyped'>
   appVersion?: string
   limits?: TerminalLimits
   flushIntervalMs?: number
@@ -266,6 +269,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     }
     const launch = launcher()
     if (!launch) return { ...TERMINAL_SHELL, args: [...TERMINAL_SHELL.args] }
+    // its id is the session's (PRQ-6)
+    await options.personGit?.shellOpened(context.sessionId, opening.get(context.sessionId) ?? null)
     const plan = await launch({
       command: TERMINAL_SHELL.file,
       args: [...TERMINAL_SHELL.args],
@@ -383,6 +388,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     if (!entry) return
     const at = now()
     entry.lastInputAt = at
+    if (entry.kind === 'shell') options.personGit?.shellTyped(terminalId, writer)
     if (!writer) return
     if (!entry.openedBy) {
       // Nobody known opened it (a dev server of a session without a member): the first writer is its owner
