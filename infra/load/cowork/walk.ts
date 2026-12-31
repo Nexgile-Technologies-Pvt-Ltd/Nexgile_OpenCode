@@ -154,7 +154,7 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
     if (inspect) await inspect(world, load)
     await load.stop()
     return {
-      size, quiet, troubles: afters, steps: stepped, limits: [...load.limits].map(([sentence, count]) => ({ sentence, count })).sort((a, b) => b.count - a.count), leaks: platform.leaks, answersRead: platform.read,
+      size: world.size, quiet, troubles: afters, steps: stepped, limits: [...load.limits].map(([sentence, count]) => ({ sentence, count })).sort((a, b) => b.count - a.count), leaks: platform.leaks, answersRead: platform.read,
       hung: sum(platform.hung.counts), hungAt: examples(platform.hung).map(({ what, count }) => ({ what, count })), wordless: examples(platform.wordless).map(({ what, example }) => `${what}: ${example}`), givenUp: load.givenUp, queries, fullTables: tables,
       alarms: await world.alarms.rang(began, Date.now()), brokenAlarms: await world.alarms.broken(),
     }

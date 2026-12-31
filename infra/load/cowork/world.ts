@@ -14,7 +14,7 @@ import { acceptLegalDocuments } from '../../../apps/platform-api/test/helpers/si
 import { addMember, BASE, createOrg, orgsWorld, type OrgRef, type OrgsWorld, type Person } from '../../../apps/platform-api/test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../apps/platform-api/src/flags/store.ts'
 import { insertToken } from '../../../apps/platform-api/src/modules/api-tokens/store.ts'
-import { insertCredential, newRunnerToken } from '../../../apps/platform-api/src/modules/runners/credentials.ts'
+import { type CredentialKind, insertCredential, newRunnerToken } from '../../../apps/platform-api/src/modules/runners/credentials.ts'
 import { assignPlan } from '../../../apps/platform-api/src/modules/usage/plans.ts'
 import { openObjectStore, OBJECTS_KEY, type ObjectStore } from '../agents/object-store.ts'
 import { hasDocker } from '../agents/container.ts'
@@ -23,6 +23,7 @@ import { freePort, Program } from '../specs/program.ts'
 import { Alarms } from './alarms.ts'
 import { PLAN_SETTINGS } from './plans.ts'
 import { Platform } from './platform.ts'
+import { hasRunnerImage, RealWorkspaces } from './real.ts'
 import { APP_PORT, type Behaviour, type Held, type Setup } from './runner.ts'
 import { Way } from './way.ts'
 
@@ -38,14 +39,16 @@ export interface Size {
   previews: number
   /** Calls of programs that wait for the next change of a thread. */
   waitingCalls: number
+  /** Workspaces that are real (`real.ts`); a program plays the others. */
+  real: number
 }
-export const FULL: Size = { organisations: 10, people: 2_000, threads: 400, messagesPerSecond: 50, pullRequestsPerHour: 200, previews: 100, waitingCalls: 1_000 }
+export const FULL: Size = { organisations: 10, people: 2_000, threads: 400, messagesPerSecond: 50, pullRequestsPerHour: 200, previews: 100, waitingCalls: 1_000, real: 3 }
 
 export function sizeAt(scale: number): Size {
   const of = (n: number, least: number) => Math.max(least, Math.round(n * scale))
   return {
     organisations: Math.max(3, Math.min(FULL.organisations, of(FULL.organisations, 3))), people: of(FULL.people, 12), threads: of(FULL.threads, 10), messagesPerSecond: of(FULL.messagesPerSecond, 2),
-    pullRequestsPerHour: of(FULL.pullRequestsPerHour, 60), previews: of(FULL.previews, 6), waitingCalls: of(FULL.waitingCalls, 20),
+    pullRequestsPerHour: of(FULL.pullRequestsPerHour, 60), previews: of(FULL.previews, 6), waitingCalls: of(FULL.waitingCalls, 20), real: of(FULL.real, 1),
   }
 }
 
@@ -81,6 +84,8 @@ export interface CoworkWorld {
   w: OrgsWorld
   size: Size
   sides: Side[]
+  /** The workspaces that are real. */
+  real: RealWorkspaces | null
   platform: Platform
   api: Program[]
   worker: Program
@@ -113,7 +118,9 @@ export async function together<T, R>(all: readonly T[], most: number, one: (item
 
 export async function coworkWorld(input: { size: Size; log: (line: string) => void }): Promise<CoworkWorld> {
   if (!(await hasDocker())) throw new Error('The walk with many at once needs Docker on Linux: its database, its object storage and its alarms run in containers.')
-  const { log, size } = input
+  const { log } = input
+  const size = input.size.real > 0 && !hasRunnerImage() ? { ...input.size, real: 0 } : input.size
+  if (size !== input.size) log('this machine has no runner image (`bun run runner:image`), so no workspace of this walk is real')
   const ends: Array<() => Promise<unknown>> = []
   const close = async () => {
     for (const end of ends.splice(0).reverse()) await end().catch((error: unknown) => log(`while ending: ${error instanceof Error ? error.message : String(error)}`))
@@ -137,11 +144,15 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
 
     // ── organisations and people ────────────────────────────────────────────
     const stamp = Date.now().toString(36)
-    const sides = await together(Array.from({ length: size.organisations }), 5, async (_, n): Promise<Side> => {
+    const makeSide = async (n: number): Promise<Side> => {
       const mark = `mark${n}x${stamp}`
       const owner = await w.signIn(`owner-${mark}@load.test`)
       return { org: await createOrg(w, owner, `Shop ${mark}`, `shop-${mark}`), mark, isLarge: n === 0, owner, people: [owner], spaces: [], addresses: [], tokens: [], previews: [], shares: [] }
-    })
+    }
+    const sides = await together(Array.from({ length: size.organisations }), 5, (_, n) => makeSide(n))
+    /** The one whose workspaces are real: a neighbour like the others, without people who only read. */
+    const realSide = size.real > 0 ? await makeSide(sides.length) : null
+    const everySide = realSide ? [...sides, realSide] : sides
     const large = sides[0]!
     const others = sides.slice(1)
     /** Whose the n-th of so many things is. */
@@ -155,11 +166,12 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     })
     lap(`${size.people} people in ${sides.length} organisations are signed in`)
 
-    for (const key of FLAGS) await changeFlag(w.t.db, key, () => ({ enabled: true, allowOrgs: sides.map(side => side.org.id) }) as never, { reason: 'the walk', operator: 'walk@load.test', audit: w.deps.auditSink })
+    for (const key of FLAGS) await changeFlag(w.t.db, key, () => ({ enabled: true, allowOrgs: everySide.map(side => side.org.id) }) as never, { reason: 'the walk', operator: 'walk@load.test', audit: w.deps.auditSink })
     await w.deps.flags.refresh()
-    for (const side of sides) {
-      await assignPlan({ db: w.t.db, auditSink: w.deps.auditSink }, { org: side.org.id, planId: 'default', overrides: { 'runners.running.max': 1000 } as never, operator: 'walk' })
-      await shareAiConnection(w, side.owner, side.org.id)
+    for (const side of everySide) {
+      await assignPlan({ db: w.t.db, auditSink: w.deps.auditSink }, { org: side.org.id, planId: 'default', overrides: { 'runners.running.max': 1000, 'workspaces.max': 1000 } as never, operator: 'walk' })
+      // the real ones ask a made-up model of this machine
+      if (side !== realSide) await shareAiConnection(w, side.owner, side.org.id)
     }
 
     // ── workspaces ──────────────────────────────────────────────────────────
@@ -167,7 +179,7 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     const workspaces = Math.max(sides.length, Math.ceil(size.threads / THREADS_PER_WORKSPACE), size.previews)
     const setup: Setup = { workspaces: [], internal: [], heads: '', shares: [] }
     const installations = new Map<string, string>()
-    for (const [n, side] of sides.entries()) {
+    for (const [n, side] of everySide.entries()) {
       const id = Bun.randomUUIDv7()
       const [account, external] = [`shop-${side.mark}`, 900_000 + n]
       installations.set(side.org.id, id)
@@ -177,10 +189,9 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
         insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
         values (${id}, ${side.org.id}, 'github', ${String(external)}, ${account}, 'organization', 'selected', ${PERMISSIONS}::jsonb, ${side.owner.userId}, ${now}, ${now})`
     }
-    for (let n = 0; n < workspaces; n++) {
-      // each one has at least one
-      const side = n < sides.length ? sides[n]! : sideOf(n, workspaces)
-      const [id, instance, repository, token] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), newRunnerToken('session')]
+    /** A workspace that runs, and the token of its runner. */
+    const makeSpace = async (side: Side, n: number, kind: CredentialKind): Promise<{ space: Space; instance: string; token: string }> => {
+      const [id, instance, repository, token] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), newRunnerToken(kind)]
       const name = `shop-${side.mark}/repo-${n}`
       github.state.fixtures.repositories.push({ fullName: name, id: 70_000_000 + n, private: true, defaultBranch: 'main' })
       github.state.fixtures.installations.find(({ account }) => account === `shop-${side.mark}`)!.repositories.push(name)
@@ -197,9 +208,16 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
       await w.t.admin`
         insert into runner_instances (id, org_id, workspace_id, provider_ref, resource_class, image, created_at, started_at, ready_at, last_heartbeat_at)
         values (${instance}, ${side.org.id}, ${id}, ${`walk-${instance}`}, 'small', 'walk', ${now}, ${now}, ${now}, ${now})`
-      await w.t.db.withOrg(side.org.id, tx => insertCredential(tx, { workspaceId: id, runnerInstanceId: instance, kind: 'session', token, at: now }))
+      await w.t.db.withOrg(side.org.id, tx => insertCredential(tx, { workspaceId: id, runnerInstanceId: instance, kind, token, at: now }))
       await w.deps.keys.createWorkspaceKey(side.org.id, id)
-      side.spaces.push({ id, orgId: side.org.id, repository: name, repositoryId: repository })
+      return { space: { id, orgId: side.org.id, repository: name, repositoryId: repository }, instance, token }
+    }
+    for (let n = 0; n < workspaces; n++) {
+      // each one has at least one
+      const side = n < sides.length ? sides[n]! : sideOf(n, workspaces)
+      const { space, token } = await makeSpace(side, n, 'session')
+      const { id } = space
+      side.spaces.push(space)
       setup.workspaces.push({ orgId: side.org.id, workspaceId: id, token })
       if (n >= SHARES) continue
       const share = Bun.randomUUIDv7()
@@ -212,7 +230,9 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
       side.shares.push(share)
       setup.shares.push({ workspaceId: id, sharedChatId: share })
     }
-    for (const side of sides) {
+    const real = realSide && await RealWorkspaces.prepare(realSide, size.real, n => makeSpace(realSide, workspaces + n, 'bootstrap'))
+    if (real) ends.push(() => real.close())
+    for (const side of everySide) {
       // a caller may let 200 calls wait at the same time
       const waiting = Math.ceil(size.waitingCalls * (side.isLarge ? SHARE_OF_THE_LARGE : (1 - SHARE_OF_THE_LARGE) / others.length))
       for (let n = 0; n < Math.ceil(waiting / 150) + 1; n++) {
@@ -249,7 +269,7 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     const [rpc, walk] = await firstLine(player)
     const origin = new URL(BASE).origin
     const env = {
-      NEXGILE_TEST_RUNNER_URL: rpc, PLATFORM_PUBLIC_URL: BASE, PLATFORM_TRUST_PROXY_HOPS: '1', PLATFORM_VALIDATE_RESPONSES: '0', PLATFORM_RATE_LIMIT_STORE: 'postgres',
+      NEXGILE_TEST_RUNNER_URL: rpc, NEXGILE_TEST_REAL_RUNNERS: JSON.stringify(real?.endpoints ?? {}), PLATFORM_PUBLIC_URL: BASE, PLATFORM_TRUST_PROXY_HOPS: '1', PLATFORM_VALIDATE_RESPONSES: '0', PLATFORM_RATE_LIMIT_STORE: 'postgres',
       DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '20', PLATFORM_PREVIEWS_ADDRESS: 'http://previews.localhost', ...githubEnvOf(github),
       HND_CLOUD_RUNS_ACTIVE_PER_ORG: '1000', PLATFORM_MAX_RUNNING_RUNNERS: '5000',
       // as the image of platform-api sets it
@@ -284,7 +304,7 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
 
     // ── what is made through the platform itself ────────────────────────────
     // owners first: they accept for their organisation too
-    await together(sides, 8, side => acceptLegalDocuments(one.address, side.owner.cookie, { headers: { origin } }))
+    await together(everySide, 8, side => acceptLegalDocuments(one.address, side.owner.cookie, { headers: { origin } }))
     await together(sides.flatMap(side => side.people.slice(1)), 24, (person, n) => acceptLegalDocuments([one, two][n % 2]!.address, person.cookie, { headers: { origin } }))
     lap('everybody accepted the legal documents')
     const tokenOf = new Map(setup.workspaces.map(({ workspaceId, token }) => [workspaceId, token]))
@@ -293,12 +313,12 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
       const said = await fetch(`${setup.internal[0]}/internal/v1/runner/tasks`, { method: 'POST', headers: { authorization: `Bearer ${tokenOf.get(space.id)}`, 'content-type': 'application/json' }, body: JSON.stringify({ tasks }) })
       if (!said.ok) throw new Error(`the tasks of a workspace answered ${said.status} ${await said.text()}`)
       for (const task of tasks) {
-        const made = await platform.ask({ side, person: side.owner }, 'POST', `/api/v1/orgs/${side.org.id}/workspaces/${space.id}/tasks/${encodeURIComponent(task.id)}/address`, { as: 'make an address', body: { madeAt: null } })
+        const made = await platform.askPatiently({ side, person: side.owner }, 'POST', `/api/v1/orgs/${side.org.id}/workspaces/${space.id}/tasks/${encodeURIComponent(task.id)}/address`, { as: 'make an address', body: { madeAt: null } })
         if (made.status !== 201) throw new Error(`an address for a task answered ${made.status} ${made.text}`)
         side.addresses.push({ path: new URL((made.body as { url: string }).url).pathname, taskId: task.id, workspaceId: space.id })
       }
       if (n < size.previews) {
-        const shared = await platform.ask({ side, person: side.owner }, 'POST', `/api/v1/orgs/${side.org.id}/workspaces/${space.id}/previews`, { as: 'share an app', body: { port: APP_PORT, sessionId: `chat-${space.id}` } })
+        const shared = await platform.askPatiently({ side, person: side.owner }, 'POST', `/api/v1/orgs/${side.org.id}/workspaces/${space.id}/previews`, { as: 'share an app', body: { port: APP_PORT, sessionId: `chat-${space.id}` } })
         if (shared.status !== 200) throw new Error(`sharing an app answered ${shared.status} ${shared.text}`)
         const { name } = (shared.body as { preview: { name: string } }).preview
         side.previews.push({ name, workspaceId: space.id, cookie: await platform.enter(side, side.owner, name) })
@@ -308,18 +328,29 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
 
     // every repository gets reviews
     await together(sides.flatMap(side => side.spaces.map(({ repositoryId }) => ({ side, repositoryId }))), 8, async ({ side, repositoryId }) => {
-      const on = await platform.ask({ side, person: side.owner }, 'PUT', `/api/v1/orgs/${side.org.id}/review/repositories/${repositoryId}`, { as: 'turn reviews on', body: { isOn: true } })
+      const on = await platform.askPatiently({ side, person: side.owner }, 'PUT', `/api/v1/orgs/${side.org.id}/review/repositories/${repositoryId}`, { as: 'turn reviews on', body: { isOn: true } })
       if (on.status !== 200) throw new Error(`turning reviews on answered ${on.status} ${on.text}`)
     })
     lap('every repository gets reviews')
+
+    if (real) {
+      const inside = new Way(setup.internal)
+      ends.push(() => inside.close())
+      await real.start({ platform, github, internal: inside.address, issuer: BASE, gateway: one.address.replace('http', 'ws'), log })
+      lap(`${size.real} real workspaces run`)
+    }
 
     const alarms = await Alarms.watch({ 'api-1': internal[0], 'api-2': internal[1], worker: internal[2] })
     ends.push(() => alarms.close())
     const sql = new SQL(w.t.url, { max: 3 })
     ends.push(() => sql.close())
     return {
-      w, size, sides, platform, api: [one, two], worker, database, github, objects, sql, alarms, close,
-      held: async () => (await (await fetch(`${walk}/held`)).json()) as Held,
+      w, size, sides, real, platform, api: [one, two], worker, database, github, objects, sql, alarms, close,
+      held: async () => {
+        const played = (await (await fetch(`${walk}/held`)).json()) as Held
+        const there = await real?.held(sql)
+        return there ? { ...played, runs: [...played.runs, ...there.runs], threads: [...played.threads, ...there.threads] } : played
+      },
       behave: async how => void (await fetch(`${walk}/behave`, { method: 'POST', body: JSON.stringify(how) })),
     }
   } catch (error) {

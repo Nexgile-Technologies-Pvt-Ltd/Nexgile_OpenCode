@@ -18,7 +18,7 @@ export function linesOf({ size, quiet, troubles, leaks, answersRead }: CoworkRun
   return [
     { what: `${n(size.people)} people signed in`, number: `p95 ${n(quiet.large.p95)} ms`, isOk: quiet.large.p95 <= P95_MOST_MS },
     { what: 'The organisations beside the large one', number: `p95 ${n(quiet.neighbours.p95)} ms`, isOk: quiet.neighbours.p95 <= P95_MOST_MS },
-    { what: `${n(size.threads)} threads`, number: `memory ${n(memory)} MB`, isOk: comparison.afterMs !== null },
+    { what: `${n(size.threads)} threads${size.real > 0 ? `, and those of ${n(size.real)} real workspaces` : ''}`, number: `memory ${n(memory)} MB`, isOk: comparison.afterMs !== null },
     { what: `${n(size.messagesPerSecond)} messages a second`, number: `${count('lost')} lost, ${count('doubled')} double`, isOk: count('lost') + count('doubled') === 0 },
     { what: `${n(size.pullRequestsPerHour)} pull requests an hour`, number: `${n(comparison.looked.pullRequests)} with a review`, isOk: comparison.differences.every(({ what }) => !/review|pull request/.test(what)) },
     { what: 'Answers with an error', number: `${n(quiet.failed)} of ${n(quiet.requests)}`, isOk: quiet.failed / Math.max(1, quiet.requests) < FAILED_MOST },

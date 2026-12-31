@@ -101,6 +101,15 @@ export class Platform {
     return answer
   }
 
+  /** As `ask`, by a program with patience: where a limit says when to come again, it comes again then. For what is made before the walk begins. */
+  async askPatiently(...request: Parameters<Platform['ask']>): Promise<Answer> {
+    for (let times = 0; ; times++) {
+      const answer = await this.ask(...request)
+      if (answer.status !== 429 || !answer.retryAfter || times >= 5) return answer
+      await Bun.sleep(answer.retryAfter * 1_000)
+    }
+  }
+
   leave = (): void => this.over.abort()
 
   note(side: Side, as: string, from: number, { status, text, body }: Answer): void {

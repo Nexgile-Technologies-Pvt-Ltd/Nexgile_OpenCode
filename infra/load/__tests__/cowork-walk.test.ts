@@ -16,7 +16,7 @@ afterAll(async () => {
 
 test('the full size is the one of the issue, and a small one has something of each part', () => {
   expect(sizeAt(1)).toEqual(FULL)
-  expect(FULL).toEqual({ organisations: 10, people: 2_000, threads: 400, messagesPerSecond: 50, pullRequestsPerHour: 200, previews: 100, waitingCalls: 1_000 })
+  expect(FULL).toEqual({ organisations: 10, people: 2_000, threads: 400, messagesPerSecond: 50, pullRequestsPerHour: 200, previews: 100, waitingCalls: 1_000, real: 3 })
   for (const n of Object.values(sizeAt(0.01))) expect(n).toBeGreaterThan(0)
   expect(sizeAt(0.01).organisations).toBeGreaterThan(1)
 })

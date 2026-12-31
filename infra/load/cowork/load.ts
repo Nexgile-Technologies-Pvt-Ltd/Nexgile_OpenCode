@@ -20,8 +20,10 @@ export interface Pace {
   visit: number | null
   /** Seconds between two messages to a thread that works. */
   threadMessage: number | null
+  /** Seconds between two messages at the address of a real workspace, and between two threads there: its agent is a program that starts each time. */
+  real: number | null
 }
-const PACE: Pace = { page: 60, visit: 2_000, threadMessage: 60 }
+const PACE: Pace = { page: 60, visit: 2_000, threadMessage: 60, real: 20 }
 
 const pick = <T>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)]!
 /** What a person's browser asks for when a page of Cowork opens. */
@@ -79,7 +81,7 @@ export class Load {
   private side = (): Side => (Math.random() < SHARE_OF_THE_LARGE ? this.world.sides[0]! : pick(this.world.sides.slice(1)))
 
   start(): this {
-    const { size, sides } = this.world
+    const { size, sides, real } = this.world
     const people = sides.flatMap(side => side.people.map(person => ({ side, person })))
     for (const asker of people) {
       this.forever(() => this.listen(asker))
@@ -90,6 +92,14 @@ export class Load {
     for (let n = 0; n < size.waitingCalls; n++) this.forever(() => this.wait(n))
     if (size.pullRequestsPerHour > 0) this.each(() => 3_600_000 / (size.pullRequestsPerHour * this.factor), () => this.pull())
     for (const side of sides) for (const preview of side.previews) this.each(() => (this.pace.visit ?? 2_000) / this.factor, () => this.pace.visit !== null && this.visit(side, preview))
+    for (const address of real?.side.addresses ?? []) {
+      const space = real!.side.spaces.find(({ id }) => id === address.workspaceId)!
+      this.each(() => (this.pace.real ?? 20) * 1_000, () => this.pace.real !== null && this.message(real!.side, address))
+      this.forever(async () => {
+        await Bun.sleep((this.pace.real ?? 20) * 1_000 * (0.5 + Math.random()))
+        if (this.pace.real !== null && !this.isOver) await this.follow(real!.side, space)
+      })
+    }
     return this
   }
 
@@ -178,9 +188,13 @@ export class Load {
   /** One place of a build: it starts a thread, writes to it, and starts the next one when this one is finished. */
   private async thread(place: number): Promise<void> {
     const side = place < this.world.size.threads * SHARE_OF_THE_LARGE ? this.world.sides[0]! : this.world.sides[1 + (place % (this.world.sides.length - 1))]!
-    const [token, space, key] = [pick(side.tokens), pick(side.spaces), crypto.randomUUID()]
     if (Math.random() < 0.9) await Bun.sleep(Math.random() * 10_000)
-    if (this.isOver) return
+    if (!this.isOver) await this.follow(side, pick(side.spaces))
+  }
+
+  /** One thread, from its start to its end. */
+  private async follow(side: Side, space: Side['spaces'][number]): Promise<void> {
+    const [token, key] = [pick(side.tokens), crypto.randomUUID()]
     this.open.threads++
     const got = await this.untilTaken('a thread', () => this.platform.ask({ side, token }, 'POST', `/api/v1/orgs/${side.org.id}/threads`, {
       as: 'start a thread', headers: { 'idempotency-key': key }, body: { task: `Repair the build ${side.mark}`, workspaceId: space.id, repository: space.repository, budgetUsd: 5 },
