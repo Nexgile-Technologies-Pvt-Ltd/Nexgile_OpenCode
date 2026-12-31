@@ -15,7 +15,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { RESOURCE_CLASS_NAMES, WorkspacePlace } from './workspaces.ts'
+import { PLAIN_RESOURCE_CLASS_NAMES, WorkspacePlace } from './workspaces.ts'
 
 /** Machines that the threads of one workspace may have at once, those whose disk still waits to be deleted included. */
 export const THREAD_MACHINES_MAX = 20
@@ -53,7 +53,7 @@ export const ThreadMachine = z.strictObject({
   problem: z.enum(THREAD_MACHINE_PROBLEMS).nullable(),
   /** When it is tried again by itself. */
   retryAt: Timestamp.nullable(),
-  resourceClass: z.enum(RESOURCE_CLASS_NAMES),
+  resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES),
   cpus: z.number().positive(),
   memoryMiB: z.number().int().positive(),
   diskGiB: z.number().int().positive(),
@@ -96,7 +96,7 @@ export type ThreadMachineLoad = z.infer<typeof ThreadMachineLoad>
 export const StartThreadMachineBody = z.strictObject({
   threadId: ThreadId,
   /** The size, within what the plan of the organisation allows. Without it a thread gets the size of the workspace; a machine that is there keeps its own. */
-  resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
+  resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES).optional(),
 })
 
 export const UpdateThreadMachineBody = z.strictObject({

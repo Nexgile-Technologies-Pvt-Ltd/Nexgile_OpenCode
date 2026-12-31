@@ -125,7 +125,7 @@ The account needs the role **Model Armor User** (`roles/modelarmor.user`).
 | `hate_speech`, `harassment`, `sexually_explicit`, `dangerous` | hate, hate, sexual content, threats |
 | `LOW_AND_ABOVE`, `MEDIUM_AND_ABOVE`, `HIGH` | low, medium, high |
 | `pi_and_jailbreak` | The text speaks to the model |
-| `sdp` with places | The rule of the area for this kind of personal data holds. A kind that we do not know is hidden |
+| `sdp` with places | The rule of the area for this kind of personal data holds. A kind that we do not know is hidden, and so is one that [comes one by one](personal-data.md#what-is-found) as long as the area has no rule for it |
 | `sdp` with a changed text | What it took out is hidden |
 | `malicious_uris` | A dangerous link: what `found` says |
 | `csam` | It is stopped |

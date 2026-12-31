@@ -7,15 +7,16 @@
  */
 import { ChannelProblem, type ChannelEvent, type RawEvent } from '@nexgile/agent-runtime/chat'
 import { MadeUpChannel } from '@nexgile/agent-runtime/chat/testing'
-import type { FlagKey } from '@nexgile/platform-client'
+import type { FlagKey, PreparedChatProgram } from '@nexgile/platform-client'
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import { registerCoworkChatJobs, chatEnvOf } from '../../src/cowork/chat/jobs.ts'
 import type { ChatEnv } from '../../src/cowork/chat/env.ts'
 import type { ChatProgramKind } from '../../src/cowork/chat/kinds.ts'
-import { HEAR_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
+import { CHECK_JOB, HEAR_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
 import { linkAccount, seeAccount } from '../../src/cowork/chat/store.ts'
 import { chatThreadListener } from '../../src/cowork/chat/threads.ts'
 import { registerCoworkThreadJobs } from '../../src/cowork/threads/dispatcher.ts'
+import { chatFetch } from '../../src/cowork/chat/network.ts'
 import { onThreadChange, STOP_JOB, WORK_JOB } from '../../src/cowork/threads/service.ts'
 import { changeFlag } from '../../src/flags/store.ts'
 import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
@@ -61,20 +62,35 @@ export interface Shown {
 }
 export type FakeProblem = 'busy' | 'away' | 'login' | 'refused' | 'gone' | 'lost_answer'
 
+/** What a chat program sends when somebody does something. `also`: some tell of one thing twice. */
+export type Sent = RawEvent & { also?: RawEvent[] }
+type Sends = Sent | Promise<Sent>
+
 export interface ChatFake {
   kind: ChatProgramKind
-  /** What the form gets. */
-  fields: Record<string, string>
+  /** Which way of its kind connects it. */
+  way: string
+  /** What the form gets, when somebody has made the app there. */
+  fields(prepared: PreparedChatProgram): Record<string, string> | Promise<Record<string, string>>
+  /** Where the made-up service answers. */
+  at?: string
+  /** Somebody lets the app in on the page of the chat program. The address to which it sends them back. */
+  agrees?(open: string): Promise<string>
+  /** Where goes what the chat program sends by itself. */
+  leadsTo?(post: (raw: RawEvent) => Promise<{ status: number; body: string }>): void
+  /** Somebody of the company, and a channel, where the chat program gives them their numbers. */
+  person?(name: string): Promise<Account>
+  room?(name: string, isClosed: boolean): Promise<Room>
   thread(room: Room, name: string): Spot
   own(account: Account): Spot
   /** Each gives what the chat program sends for it. */
-  write(w: Written): RawEvent
-  press(by: Account, at: Spot, shown: Shown, label: string, fields?: Record<string, string>): RawEvent
-  edit(w: Written & { key: string; text: string }): RawEvent
-  erase(w: Omit<Written, 'text'> & { key: string }): RawEvent
-  added(room: Room): RawEvent
-  removed(room: Room): RawEvent
-  renamed(room: Room & { isArchived?: boolean }): RawEvent
+  write(w: Written): Sends
+  press(by: Account, at: Spot, shown: Shown, label: string, fields?: Record<string, string>): Sends
+  edit(w: Written & { key: string; text: string }): Sends
+  erase(w: Omit<Written, 'text'> & { key: string }): Sends
+  added(room: Room): Sends
+  removed(room: Room): Sends
+  renamed(room: Room & { isArchived?: boolean }): Sends
   /** The same with a wrong proof, or one of another day. */
   forged(raw: RawEvent): RawEvent
   /** The messages of the bot in a place, the first one first. */
@@ -85,6 +101,9 @@ export interface ChatFake {
   without(at: Spot, isGone: boolean): void
   /** How many messages it holds of the bot in all places. */
   count(): number
+  /** What it does by itself is done. */
+  rest?(): Promise<void>
+  stop?(): Promise<void>
 }
 
 const plainText = (markdown: string): string => markdown.replace(/^```[^\n]*$\n?/gm, '').replace(/\*\*|^_|_$/gm, '').replace(/\\([\\`*_{}[\]()#+\-.!|<>~&@:])/g, '$1')
@@ -126,15 +145,22 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
       title: 'Made-up chat',
       door: 'slack',
       guide: 'chat-programs.md',
-      fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }],
-      connect: async ({ token }) => {
-        if (token !== secret) throw new ChannelProblem('login', 'invalid_auth')
-        const { bot } = await channel.about()
-        return { outsideId: workspace, name: 'acme-dev', botName: bot, settings: {}, credential: { token } }
-      },
+      rights: [],
+      ways: [
+        {
+          way: 'token',
+          fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }],
+          connect: async ({ token }) => {
+            if (token !== secret) throw new ChannelProblem('login', 'invalid_auth')
+            const { bot } = await channel.about()
+            return { outsideId: workspace, name: 'acme-dev', botName: bot, settings: { way: 'token' }, credential: { token } }
+          },
+        },
+      ],
       open: () => channel,
     },
-    fields: { token: secret },
+    way: 'token',
+    fields: () => ({ token: secret }),
     thread: (room, name) => ({ id: `${room.id}/${name}`, room }),
     own: (account) => ({ id: `dm:${account.id}`, room: null }),
     write({ by, in: at, text, at: when, key = `k${++n}`, files: given = [], aside, stranger }) {
@@ -196,10 +222,13 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   answersApproval: { with: 'taken' | 'over' | 'in_app' | Error }
   /** Errors of jobs, which the queue would try again. */
   errors: string[]
-  /** Like the request of the chat program. */
-  post(raw: RawEvent, programId?: string): Promise<{ status: number; body: string }>
+  /** Like the requests of the chat program. The answer is that of the first one. */
+  post(sent: Sends, programId?: string): Promise<{ status: number; body: string }>
   /** Posts, and does everything that is due then. */
-  hear(raw: RawEvent): Promise<void>
+  hear(sent: Sends): Promise<void>
+  /** Fills in the form as an administrator, and goes through the page of the chat program where it has one. */
+  connect(o?: { programId?: string; fields?: Record<string, string>; who?: Person }): Promise<Answer>
+  newRoom(name: string, isClosed: boolean): Promise<Room>
   /** Runs the jobs until nothing is due within `forMs`. `workers`: so many at the same time, each with a memory of its own. */
   settle(forMs?: number, o?: { workers?: number }): Promise<void>
   /** Time goes by, and what is due happens. */
@@ -220,27 +249,49 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   close(): Promise<void>
 }
 
-const OURS = [HEAR_JOB, SEND_JOB, WORK_JOB, STOP_JOB]
+const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
 
-export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F): Promise<ChatWorld<F>> {
+export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>): Promise<ChatWorld<F>> {
   const T = await threadsWorld(tag)
   const { w, P, A } = T
-  const fake = make(() => w.clock.now)
+  const fake = await make(() => w.clock.now)
   const env = chatEnvOf(w.deps)
   ;(env.kinds as Map<string, ChatProgramKind>).set(fake.kind.kind, fake.kind)
   env.runnerCalls = T.runner.deps
+  if (fake.at !== undefined) Object.assign(env.kindDeps, { at: fake.at, fetch: chatFetch(undefined, fake.at) })
   const flag: ChatWorld['flag'] = async (key, on) => {
     await changeFlag(w.t.db, key, () => ({ enabled: on, ...(on ? { allowOrgs: [A, T.c.orgB.id] } : {}) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DOR-4 test' })
+    // the first may be a reading that began before the change: whoever asks meanwhile is given that one
+    await w.deps.flags.refresh()
     await w.deps.flags.refresh()
   }
   await flag('cloud.chat_programs', true)
   await flag('cloud.start_outside', true)
   const unwatch = onThreadChange('cowork_chat', chatThreadListener(env))
   const api: ChatWorld['api'] = (who, method, path, body) => w.call(who, method, `/api/v1/orgs/${A}${path}`, body)
-  const connected = await api(P.admin, 'POST', '/chat-programs', { kind: fake.kind.kind, fields: fake.fields })
-  if (connected.status !== 200 && connected.status !== 201) throw new Error(`the program was not connected: ${connected.status} ${connected.text}`)
-  const programId = connected.body.item.id as string
+  const post: ChatWorld['post'] = async (sent, id = programId) => {
+    const { also = [], ...first } = await sent
+    const answers: Array<{ status: number; body: string }> = []
+    for (const { headers, body } of [first, ...also]) {
+      const res = await w.fetch(`http://localhost:8080/api/v1/webhooks/chat/${id}`, { method: 'POST', headers: { 'content-type': 'application/json', ...Object.fromEntries(headers) }, body: body as unknown as string })
+      answers.push({ status: res.status, body: await res.text() })
+    }
+    return answers[0]!
+  }
+  let programId = ''
+  fake.leadsTo?.((raw) => post(raw))
+  const connect: ChatWorld['connect'] = async ({ programId: again, fields, who = P.admin } = {}) => {
+    const { kind } = fake.kind
+    const prepared = await api(who, 'POST', '/chat-programs/prepare', { kind, way: fake.way, ...(again === undefined ? {} : { programId: again }) })
+    if (prepared.status !== 200) return prepared
+    if (programId === '') programId = prepared.body.programId as string
+    const answer = await api(who, 'POST', '/chat-programs', { kind, way: fake.way, programId: prepared.body.programId, fields: fields ?? (await fake.fields(prepared.body as PreparedChatProgram)) })
+    return answer.status === 200 && answer.body.open ? w.call(who, 'GET', (await fake.agrees!(answer.body.open as string)).replace(/^https?:\/\/[^/]+/, '')) : answer
+  }
+  const connected = await connect()
+  const isIn = connected.body?.item?.id === programId || connected.headers.get('location')?.endsWith('?connected=ok') === true
+  if (!isIn) throw new Error(`the program was not connected: ${connected.status} ${connected.text} ${connected.headers.get('location')}`)
 
   const approvals: ChatWorld['approvals'] = []
   const answersApproval: ChatWorld['answersApproval'] = { with: 'taken' }
@@ -280,18 +331,14 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
     }
   }
 
+  const somebody = async (name: string): Promise<Account> => (fake.person ? fake.person(name) : { id: `U-${name.replace(/\W+/g, '').toLowerCase()}`, name })
   const world: ChatWorld<F> = {
     T, fake, env, programId, approvals, answersApproval, errors, flag, api,
-    who: {
-      owner: { id: 'U-owner', name: 'Olivia O.' }, admin: { id: 'U-admin', name: 'Adam A.' }, dana: { id: 'U-dana', name: 'Dana D.' }, ravi: { id: 'U-ravi', name: 'Ravi R.' }, viewer: { id: 'U-viewer', name: 'Victor V.' },
-      mia: { id: 'U-mia', name: 'Mia M.' },
-    },
-    async post({ headers, body }, id = programId) {
-      const res = await w.fetch(`http://localhost:8080/api/v1/webhooks/chat/${id}`, { method: 'POST', headers: { 'content-type': 'application/json', ...Object.fromEntries(headers) }, body: body as unknown as string })
-      return { status: res.status, body: await res.text() }
-    },
-    async hear(raw) {
-      const { status, body } = await world.post(raw)
+    who: { owner: await somebody('Olivia O.'), admin: await somebody('Adam A.'), dana: await somebody('Dana D.'), ravi: await somebody('Ravi R.'), viewer: await somebody('Victor V.'), mia: await somebody('Mia M.') },
+    post, connect,
+    newRoom: async (name, isClosed) => (fake.room ? fake.room(name, isClosed) : { id: `C-${name}`, name, ...(isClosed ? { isClosed } : {}) }),
+    async hear(sent) {
+      const { status, body } = await post(sent)
       if (status !== 200) throw new Error(`the event was answered ${status} ${body}`)
       await world.settle()
     },
@@ -301,7 +348,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
         const jobs = (await w.t.admin`
           update jobs set status = 'running' where id in (select id from jobs where kind = any(${`{${OURS.join(',')}}`}::text[]) and status in ('queued', 'failed') and run_at <= ${new Date(Math.max(until, w.clock.now))} order by run_at, created_at limit ${workers})
           returning id, org_id, kind, payload, run_at, attempts`) as Job[]
-        if (jobs.length === 0) return
+        if (jobs.length === 0) return fake.rest?.()
         w.clock.now = Math.max(w.clock.now, ...jobs.map((job) => job.run_at.getTime()))
         await Promise.all(jobs.map((job, at) => run(job, registries[at % registries.length]!)))
       }
@@ -342,6 +389,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
     },
     async close() {
       unwatch()
+      await fake.stop?.()
       await T.close()
     },
   }

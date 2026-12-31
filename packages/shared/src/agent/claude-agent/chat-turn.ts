@@ -47,6 +47,7 @@ import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getS
 import { chooseSubagentModel } from '../core/subagent-model.ts'
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
 import { isModelAllowed } from '../../managed-settings/match.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -403,7 +404,7 @@ export async function* chatTurn(
       };
 
     const options: Options = {
-      ...getDefaultOptions(cliEnvOverrides(sessionId, this.config.envOverrides), this.connectionEnv ?? undefined),
+      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, this.config.envOverrides), this.connectionEnv ?? undefined)),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
@@ -681,7 +682,7 @@ export async function* chatTurn(
             // With an organization model allow-list (managed settings, issue #79) subagents run on the
             // session's (allowed) model: no model is filled in, and one the call names that the list does
             // not allow (aliases such as "haiku" included) is removed.
-            const managedModels = getRuntimeManagedSettings()
+            const managedModels = getRuntimeManagedSettings(sessionId)
             const isAgentCall = input.tool_name === 'Agent' || input.tool_name === 'Task'
             const agentCallInput = checkResult.type === 'modify' ? checkResult.input : toolInput
             const stripSubagentModel = isAgentCall && !!managedModels.allowedModels
@@ -953,7 +954,7 @@ export async function* chatTurn(
       mcpServers,
       // With an organization MCP allow-list (managed settings, issue #79) the CLI starts only the servers
       // the app passes (already checked), never ones from .mcp.json or ~/.claude.json.
-      ...(getRuntimeManagedSettings().allowedMcpServers ? { strictMcpConfig: true } : {}),
+      ...(getRuntimeManagedSettings(sessionId).allowedMcpServers ? { strictMcpConfig: true } : {}),
       ...(sdkSandbox ? { sandbox: sdkSandbox } : {}),
       // No `canUseTool`: `permissionMode: 'bypassPermissions'` shadows it (SDK never calls it,
       // and since SDK 0.3.198 the combination triggers a runtime warning on every query).

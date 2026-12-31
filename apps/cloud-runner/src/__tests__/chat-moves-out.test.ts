@@ -68,6 +68,7 @@ function runnerOf(w: World) {
     lacks: { sources: [], browser: false, computer: false }, settings: { sources: [] },
     messages: [{ id: 'm1', type: 'user', content: 'Why?', timestamp: 1 }, { id: 'm2', type: 'assistant', content: 'The tax.', timestamp: 2 }],
   }
+  const disk = { written: async () => {} }
   const steps = { asked: [] as Array<'after_step' | 'now' | null>, left: 0, waits: false }
   const marks: Array<[string, string, ChatMoveMark | null]> = []
   const engine: ChatMovesEngine = {
@@ -84,7 +85,7 @@ function runnerOf(w: World) {
       else if (how === 'after_step' && !steps.waits) steps.left = Math.max(0, steps.left - 1)
       return steps.left === 0
     },
-    markChatMoved: (...args) => { marks.push(args) },
+    markChatMoved: async (...args) => { await disk.written(); marks.push(args) },
   }
   const platform = { full: false, refuse: null as Refuse | null, calls: [] as string[], size: 0, parts: new Map<number, Uint8Array>(), files: [] as Uint8Array[] }
   const configDir = join(w.dir, 'config')
@@ -117,7 +118,7 @@ function runnerOf(w: World) {
   })
   const folder = join(configDir, 'chat-moves-out')
   const args = (more: Partial<ChatMovesGiveArgs> = {}): ChatMovesGiveArgs => ({ moveId: randomUUID(), chatId: chat.id, has: [], stop: 'after_step', ...more })
-  return { w, chat, steps, marks, platform, folder, create, moves: create(), args, left: () => (existsSync(folder) ? readdirSync(folder).sort() : []) }
+  return { w, chat, steps, disk, marks, platform, folder, create, moves: create(), args, left: () => (existsSync(folder) ? readdirSync(folder).sort() : []) }
 }
 type Runner = ReturnType<typeof runnerOf>
 
@@ -286,6 +287,22 @@ describe('the chat is on the computer', () => {
     expect(runner.left()).toEqual([])
     expect(await runner.moves.out.gone({ moveId: args.moveId, chatId: 'bright-lake' })).toEqual({ isTold: false })
     expect(runner.marks).toHaveLength(1)
+  })
+
+  it('what is needed to say it stays until the chat says it on the disk', async () => {
+    const runner = runnerOf(world())
+    const args = runner.args()
+    await given(runner, args)
+    const kept = runner.left()
+    expect(kept).toContain(`${args.moveId}.json`)
+    let written = () => {}
+    runner.disk.written = () => new Promise<void>(resolve => { written = resolve })
+    const told = runner.moves.out.gone({ moveId: args.moveId, chatId: 'bright-lake' })
+    await Bun.sleep(20)
+    expect(runner.left()).toEqual(kept)
+    written()
+    expect(await told).toEqual({ isTold: true })
+    expect(runner.left()).toEqual([])
   })
 
   it('nobody told it, and the runner started again: the chat that comes back proves it', async () => {

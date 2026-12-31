@@ -221,6 +221,17 @@ describe.each(SERVICES)('%s', (_name, kind, special) => {
     expect([one.there(), await counts()]).toEqual([['Limit 200.'], { there: 1 }])
   })
 
+  test('corrected right after somebody has deleted it there: the service had shown it, so it is gone, and nobody waits for it as for a new one', async () => {
+    await used(['Limit 100.'])
+    expect(await counts()).toEqual({ there: 1 })
+    one.cloud!.kept.clear()
+    const [memory] = (await one.desk.list('finance', { text: null, package: null, agent: null, after: null, limit: 5 })).memories
+    expect(await one.desk.correct('finance', memory!.id, { number: 1, version: 1 }, { text: 'Limit 200.', reason: 'New contract.' }, OLGA)).toBe('done')
+    // the tools that ask by a name wait a minute for their list
+    await rounds(3, 30_000)
+    expect([one.there(), await counts()]).toEqual([[], { missing: 1 }])
+  })
+
   test('a program was killed before it could send it: whoever finds it later sends it, and waits until the service shows it', async () => {
     Object.assign(one.does, { showsLateMs: MINUTE, listsLateMs: MINUTE })
     await used()

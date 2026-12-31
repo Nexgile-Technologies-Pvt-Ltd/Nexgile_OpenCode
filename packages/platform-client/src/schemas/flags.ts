@@ -45,7 +45,11 @@ export const FLAG_KEYS = [
   'cloud.git_relay',
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
+  // PRQ-7: commits that a Git server calls verified
+  'cloud.signed_commits',
   'cloud.own_machines',
+  // MCH-10: the size with a graphics card in our own cloud
+  'cloud.gpu_size',
   // EVR-3: dictation in the person's language, everywhere one writes
   'cloud.dictation_languages',
   // EVR-1: messages on phones and computers
@@ -56,9 +60,13 @@ export const FLAG_KEYS = [
   'cloud.person_budgets',
   // CTL-3: roles that an organisation puts together itself
   'cloud.own_roles',
+  // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
+  'cloud.rule_sets',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
+  // SHW-6: an open build of VS Code in the browser, for each person of a workspace
+  'cloud.web_editor',
   'cloud.handoff',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one
@@ -68,6 +76,8 @@ export const FLAG_KEYS = [
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
   'cloud.thread_machines',
+  // CTL-4: the addresses from which an organisation is reached
+  'cloud.ip_list',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
@@ -287,6 +297,8 @@ export const FLAG_KEYS = [
   'specs.model_words',
   // PRQ-1: pull requests are reviewed by themselves, in the repositories that an owner or admin chose
   'cloud.auto_review',
+  // PRQ-9: small pull requests are approved by a rule of the organisation, once an owner opened its lock
+  'cloud.auto_approve',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

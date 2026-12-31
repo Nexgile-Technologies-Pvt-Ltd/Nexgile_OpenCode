@@ -7,6 +7,11 @@ interface ImportMetaEnv {
   readonly NEXGILE_WEB_PUBLIC_RELEASE?: string
   /** The frames origin (WEB-13, `frames/`), e.g. `https://frames.<separate domain>`; http://127.0.0.1:5181 when unset. */
   readonly NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN?: string
+  /**
+   * The address below which previews have theirs (SHW-6), the same as platform-api's `PLATFORM_PREVIEWS_ADDRESS`: the app may show the editor of a
+   * workspace in a frame (`build/security-headers.ts`). Unset, the editor opens in a tab of its own.
+   */
+  readonly NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS?: string
   /** The Nexgile account server's own registration page (decision D4); `/sign-up` links to it when set (WEB-03). */
   readonly NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL?: string
   /** The Nexgile account server's profile page, where name and email change; `/account` links to it when set (WEB-03). */

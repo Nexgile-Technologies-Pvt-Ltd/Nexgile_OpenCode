@@ -535,6 +535,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'set_in_tracker',
   // SRC-15: the knowledge file is there, and its label keeps it from the model that asks
   'kept_by_label',
+  // DOR-3: what was asked does not fit how the thread of Cowork stands now (`details.reason`)
+  'conflict',
 ] as const
 export type SpecsMcpErrorCode = (typeof SPECS_MCP_ERROR_CODES)[number]
 

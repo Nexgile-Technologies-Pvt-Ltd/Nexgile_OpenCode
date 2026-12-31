@@ -81,7 +81,7 @@ describe('writing', () => {
     expect(all).toHaveLength(CONTENT_SHAPES.length * CONTENT_PLACES.length)
     // the kinds of GRD-7 come with their group, and one that is written already can stay
     expect(kindsFor(true)).toEqual(CONTENT_SHAPES)
-    expect(kindsFor(false)).toEqual(CONTENT_SHAPES.filter((kind) => !['link', 'date', 'time', 'age', 'device_number'].includes(kind)))
+    expect(kindsFor(false)).toEqual(CONTENT_SHAPES.filter((kind) => !['link', 'date', 'time', 'age', 'device_number', 'town', 'country', 'region', 'organisation', 'job'].includes(kind)))
     expect(kindsFor(false, 'date').filter((kind) => !kindsFor(false).includes(kind))).toEqual(['date'])
     expect(new Set(all.map(({ kind, place }) => `${kind} ${place}`)).size).toBe(all.length)
   })

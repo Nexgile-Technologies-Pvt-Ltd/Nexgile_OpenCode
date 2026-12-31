@@ -13,7 +13,9 @@ import {
   type ProjectEvent,
   type ProjectEventsStatus,
   type SubscribeProjectEventsOptions,
+  notePageIsAbout,
 } from '../events.ts'
+import { CROWD_ELSEWHERE_GAP_MS, CROWD_GAP_MS } from '../crowd.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -731,6 +733,59 @@ describe('in a crowd (crowd.ts)', () => {
     b.close()
   })
 
+  test('a page of one thing hears of its changes first, and of all others later; a list hears of all of them first, and sums of none', () => {
+    FakeEventSource.made = []
+    let now = 0
+    const waiting = new Set<{ at: number; run: () => void }>()
+    const clock = { now: () => now, random: () => 0, after: (ms: number, run: () => void) => {
+      const one = { at: now + ms, run }
+      waiting.add(one)
+      return () => void waiting.delete(one)
+    } }
+    const pass = (ms: number) => {
+      const until = now + ms
+      for (let next = [...waiting].sort((a, b) => a.at - b.at)[0]; next && next.at <= until; next = [...waiting].sort((a, b) => a.at - b.at)[0]) {
+        waiting.delete(next)
+        now = next.at
+        next.run()
+      }
+      now = until
+    }
+    const page: string[] = []
+    const sums: string[] = []
+    const list: string[] = []
+    const all = { EventSource: FakeEventSource, crowdClock: clock }
+    const subscribed = [
+      subscribeProjectEvents(ORG, PROJECT, (e) => page.push(e.id), all),
+      subscribeProjectEvents(ORG, PROJECT, (e) => sums.push(e.id), { ...all, isAbout: () => false }),
+      subscribeProjectEvents(ORG, PROJECT, (e) => list.push(e.id), { ...all, isAbout: () => true }),
+    ]
+    const es = FakeEventSource.made[0]!
+    es.open()
+    const isOver = notePageIsAbout(PROJECT, [DOC, 'spec-1'])
+    es.send(crowded('5'))
+    es.send(crowded('6', { documentId: 'doc-2' }))
+    es.send(crowded('7', { documentId: undefined, specId: 'spec-1' }))
+    // what somebody may do here is about every page
+    es.send(crowded('8', { documentId: undefined, objectType: 'member' }))
+    pass(0)
+    expect([page, sums, list]).toEqual([['5', '7', '8'], [], ['5', '6', '7', '8']])
+    pass(50 * CROWD_ELSEWHERE_GAP_MS)
+    // each of them once
+    expect([page, sums, list]).toEqual([['5', '7', '8', '6'], ['5', '6', '7', '8'], ['5', '6', '7', '8']])
+    // a change of the person's own brings all that waits, wherever it was
+    es.send(crowded('9', { documentId: 'doc-2' }))
+    es.send(JSON.stringify(event('10', { documentId: 'doc-2' })))
+    expect([page.slice(4), sums.slice(4), list.slice(4)]).toEqual([['9', '10'], ['9', '10'], ['9', '10']])
+    // the next page of the tab is a list
+    isOver()
+    es.send(crowded('11', { documentId: 'doc-2' }))
+    pass(50 * CROWD_GAP_MS)
+    expect([page.at(-1), sums.at(-1)]).toEqual(['11', '10'])
+    for (const one of subscribed) one.close()
+    expect(waiting.size).toBe(0)
+  })
+
   test('what agents do is told later too when many pages hear it', () => {
     FakeEventSource.made = []
     const { clock, run } = handClock()
@@ -759,6 +814,8 @@ describe('in a crowd (crowd.ts)', () => {
   })
 
   test('a number of pages that is none is left out', () => {
+    expect(parseProjectEvent(JSON.stringify({ ...event('5'), specId: 'spec-1' }))).toEqual({ ...event('5'), specId: 'spec-1' })
+    expect(parseProjectEvent(JSON.stringify({ ...event('5'), specId: 7 }))).toEqual(event('5'))
     for (const pages of [0, -1, 1.5, '50', null, Number.NaN]) expect(parseProjectEvent(JSON.stringify({ ...event('5'), pages }))).toEqual(event('5'))
     expect(parseProjectEvent(JSON.stringify({ ...event('5'), pages: 50 }))).toEqual({ ...event('5'), pages: 50 })
   })

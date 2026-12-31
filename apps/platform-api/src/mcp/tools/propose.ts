@@ -890,14 +890,14 @@ async function withLinksToPages(deps: McpToolDeps, ctx: McpToolContext, place: T
 }
 
 /** TIM-1: what the answer has written of the page is noted for its person and for its next part; the page leaves the earlier answer that began it. */
-async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, place: TurnPlace, made: AgentChatProposal, so: WrittenSoFar, { outline, cases }: Pick<ProposeDocumentInput, 'outline' | 'cases'>): Promise<string> {
+async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, place: TurnPlace, made: AgentChatProposal, so: WrittenSoFar, { markdown, outline, cases }: Pick<ProposeDocumentInput, 'markdown' | 'outline' | 'cases'>): Promise<string> {
   if (made.kind !== 'document' || made.change) return ''
   const { page, joined } = so
   if (page && page.messageId !== place.turn.messageId) await takeFromEarlier(tx, place.turn.chatId, page)
   const kind = kindOfPage(made)
   const isDeep = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
   const noted = isDeep
-    ? await notePiece(tx, place.turn, { page: { proposalId: made.id, before: page?.proposal.id }, title: made.title, kind, text: made.markdown, whole: true, outline: outline ?? page?.page?.planned })
+    ? await notePiece(tx, place.turn, { page: { proposalId: made.id, before: page?.proposal.id }, title: made.title, kind, text: made.markdown, given: markdown, whole: true, outline: outline ?? page?.page?.planned })
     : null
   const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind, cases }, page?.proposal.markdown ?? null) : ''
   return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : []) + shallow

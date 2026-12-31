@@ -24,6 +24,7 @@ const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_c
 const CONTENT_KINDS = all<ContentKind>({
   card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, name: true, address: true, birth_date: true, user_name: true, tax_id: true, national_id: true, health_id: true, passport: true,
   driving_licence: true, number_plate: true, bank_code: true, ip_address: true, mac_address: true, location: true, own: true, link: true, date: true, time: true, age: true, device_number: true,
+  town: true, country: true, region: true, organisation: true, job: true,
 })
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, file: true, outside_check_failed: true, own_check_failed: true, too_deep: true, harm_not_checked: true })
@@ -137,6 +138,7 @@ const around = (view: RunEventView) => ({ ...other, repeats: isFirst(view) ? (vi
 /** Each way in which each event can come. */
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['person', 'api', 'schedule', 'event', 'workflow'] as const).map((kind): RunEvent => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind, id: kind === 'person' ? 'person-1' : kind === 'api' ? 'key-1' : `${kind}-1` }, input: { customer: 'Ada Example' } })),
+  { type: 'run.started', v: 1, workflow: 'call:address', startedBy: { kind: 'schedule', id: 'call._k3f9a2xy' }, input: null },
   ...['ClamAV', null].map((lookedBy): RunEvent => ({ type: 'file.came', v: 1, requestKey: 'ask-freight', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-2', lookedBy })),
   { type: 'file.sent', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'd', until: '2027-01-15T09:15:00.000Z' },
   { type: 'file.fetched', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2' },
@@ -380,6 +382,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The input holds something that must not leave.', details: { found: [{ kind: 'iban', count: 2 }], by: null }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
   { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
+  { type: 'action.failed', v: 2, requestKey: 'read', attemptId: null, problem: { code: 'still_at_work', message: 'Run 7 of Ada Example is not over yet.', by: null }, saw: null, allowedBy: [] },
   { type: 'step.finished', v: 2, step: 'read-letter', result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, observationIds: [] },
   { type: 'run.finished', v: 2, result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, costUsd: '0.01' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' },
@@ -458,7 +461,7 @@ describe('every event has a sentence in every language', () => {
     const ofSystems = [
       'answer_invalid', 'bad_answer', 'bad_connection', 'bad_operation', 'bad_secret', 'day_used_up', 'error_in_answer', 'expression',
       'items_failed', 'no_connection', 'no_secret', 'not_found', 'overdue', 'person_needed', 'read_only', 'redirected',
-      'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'too_large', 'value_not_allowed', 'version_changed',
+      'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'still_at_work', 'too_large', 'value_not_allowed', 'version_changed',
     ]
     // what a knowledge base says to a step that brings it a document
     const ofBases = ['bad_key', 'base_deleted', 'base_not_open', 'kept_of_a_person', 'not_in_time', 'not_its_document', 'person_not_allowed', 'refused_by_owner', 'stands_outside', 'taken_out', 'unreadable']

@@ -28,6 +28,8 @@ describe('what a flag says already (SOU-2)', () => {
     const shown = { readable: true as const, name: 'x', document: null, anchor: null, fileId: null, code: null, quote: null, offer: null }
     const side = (other: CommentPlace | null, says = 'It says so.') => sideOfFlag({ id: 't1', other, says })
     expect(side({ ...shown, type: 'file', name: 'handbook.md', fileId: 'f1' })).toMatchObject({ who: 'file', name: 'handbook.md', says: 'It says so.', file: { id: 'f1', version: null, passage: null } })
+    // an agent that begins with the name of the file: it stands there once
+    expect(side({ ...shown, type: 'file', name: 'handbook.md', fileId: 'f1' }, 'handbook.md: "14 days"')).toMatchObject({ name: 'handbook.md', says: '"14 days"' })
     // with its words it opens at them, by the comment or the flag that quotes them
     expect(side({ ...shown, type: 'file', name: 'handbook.md', fileId: 'f1', quote: '14 days' })).toMatchObject({ file: { id: 'f1', passage: 't1' } })
     expect(side({ ...shown, type: 'ticket', name: 'SHOP-7', ticket: { key: 'SHOP-7', comment: null, url: 'https://jira.test/SHOP-7' } })).toMatchObject({ who: 'ticket', name: 'SHOP-7', url: 'https://jira.test/SHOP-7' })

@@ -19,7 +19,7 @@ import { peerAddress } from '../peers.ts'
 import { LINE_PATH, MACHINE_PLATFORM_URL, PROTOCOLS, signedText } from '../wire/messages.ts'
 import { signRelease, type Release } from '../wire/release.ts'
 import { FAST, machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
-import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
 
@@ -104,6 +104,26 @@ describe('a key', () => {
     expect((await pair(pairBody(old.key))).status).toBe(400)
     expect((await rows('machine.pair_refused', old.info.id)).map((r) => r.details.reason)).toEqual(['expired'])
     expect((await pair(pairBody(last.key))).status).toBe(200)
+  })
+
+  test('of somebody who left, or may not look after machines any more, pairs nothing (LST-5)', async () => {
+    const { owner } = m.ctx.members.A
+    const member = `/api/v1/orgs/${A()}/members/`
+    for (const [name, then] of [
+      ['leaver', (who: Person) => call(owner, 'DELETE', member + who.userId)],
+      ['goer', (who: Person) => call(who, 'DELETE', member + who.userId)],
+      ['demoted', (who: Person) => call(owner, 'PATCH', member + who.userId, { role: 'editor' })],
+    ] as const) {
+      const who = await m.w.signIn(`${name}-${crypto.randomUUID().slice(0, 8)}@pairing.test`)
+      await addMember(m.w, A(), who, 'admin')
+      const [before, after] = [await m.key(who), await m.key(who)]
+      expect([name, (await pair(pairBody(before.key, { name: `of-${name}` }))).status]).toEqual([name, 200])
+      expect([name, (await then(who)).status < 300]).toEqual([name, true])
+      const refused = await pair(pairBody(after.key, { name: `after-${name}` }))
+      expect([name, refused.status, refused.body.error.details[0].reason]).toEqual([name, 400, 'key_invalid'])
+      expect((await rows('machine.pair_refused', after.info.id)).map((r) => r.details.reason)).toEqual(['maker_gone'])
+      expect((await m.list()).items.some((x) => x.name === `after-${name}`)).toBe(false)
+    }
   })
 
   test('of an organisation that is off, or gone, pairs nothing', async () => {
@@ -477,7 +497,7 @@ describe('the connection', () => {
       expect(again.welcomes[0]!.outdated).toBe(true)
       expect((await m.shown(id)).state).toBe('outdated')
       const places = await call(m.ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/workspace-places`)
-      expect(places.body.items).toContainEqual({ kind: 'own_machines', problem: 'outdated', isUsual: false })
+      expect(places.body.items).toContainEqual({ kind: 'own_machines', problem: 'outdated', isUsual: false, cards: [] })
       wants.min = before
       expect((await m.shown(id)).state).toBe('works')
       await again.stop()

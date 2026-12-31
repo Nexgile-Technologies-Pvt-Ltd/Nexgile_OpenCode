@@ -269,6 +269,14 @@ describe('checks of others', () => {
     expect(answer).toMatchObject({ verdict: 'refuse', value: '[ssn 1 kfzqt] [card 1 kfzqt]', refusedBy: { name: 'vendor', reason: 'violence' }, marks: [{ kind: 'speaks_to_model', by: 'vendor', count: 1 }] })
   })
 
+  test('a kind that comes one by one is hidden without a rule for it, as before anybody could ask for it, and with a rule as the rule says', async () => {
+    const found = vendor(async () => ({ values: [{ kind: 'age', text: 0, start: 0, end: 2 }, { kind: 'link', text: 0, start: 6, end: 10 }] }))
+    const seen = async (rules: Record<string, string>) => (await setUp(everywhere(rules), [found]).check('42 on shop')).value
+    expect(await seen({})).toBe('[own 1 kfzqt] on [own 2 kfzqt]')
+    expect(await seen({ age: 'note' })).toBe('42 on [own 1 kfzqt]')
+    expect(await seen({ link: 'note', age: 'hide' })).toBe('[age 1 kfzqt] on shop')
+  })
+
   test('it cannot take a sign apart, and places that are none do nothing', async () => {
     const bad = [[6, 10], [-1, 3], [2, 2], [0, 999], [0.5, 2], [Number.NaN, 2]].map(([start, end]) => ({ kind: 'iban' as const, text: 0, start: start!, end: end! }))
     const { check } = setUp(undefined, [vendor(async () => ({ values: [...bad, { kind: 'iban', text: 9, start: 0, end: 1 }] }))])

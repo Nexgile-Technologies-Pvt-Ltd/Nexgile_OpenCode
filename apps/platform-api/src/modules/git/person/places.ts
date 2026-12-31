@@ -9,6 +9,8 @@ import type { Notifier } from '../../../notifications/notify.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import { serverName } from './hosts.ts'
 import type { LinkEnd, PersonGit, Who } from './service.ts'
+import { keyPageOf } from '../signing/hosts.ts'
+import type { CommitSigning } from '../signing/service.ts'
 
 /** Where the browser goes from a Git server's sign-in page. `for=commits` tells the page that it was not for what agents read (BRN-4). */
 export const linkEndLocation = (end: LinkEnd): string => `${GIT_ACCOUNTS_PATH}?${'linked' in end ? `linked=${end.linked}` : `error=${end.error}`}&for=commits`
@@ -48,7 +50,7 @@ async function placesOf(tx: OrgTx, people: PersonGit, userId: string): Promise<P
 }
 
 /** The person's organisations that put their people's names on commits. */
-export async function gitOrganisationsOf(db: Db, people: PersonGit, userId: string): Promise<PersonGitOrganisation[]> {
+export async function gitOrganisationsOf(db: Db, people: PersonGit, signing: CommitSigning, userId: string): Promise<PersonGitOrganisation[]> {
   const orgs = await db.withUser(
     userId,
     (tx) => tx.named('git.person.organisations')<{ id: string; slug: string; name: string; personal: boolean }>`
@@ -62,7 +64,14 @@ export async function gitOrganisationsOf(db: Db, people: PersonGit, userId: stri
       org.id,
       async (tx) => {
         const choice = await people.choiceOf(tx, userId)
-        return choice.identity === 'bot' ? null : { ...org, ...choice, places: await placesOf(tx, people, userId) }
+        if (choice.identity === 'bot') return null
+        const signs = choice.identity === 'person' && signing.isOn({ orgId: org.id, userId })
+        const own = signs ? await signing.keysOf(tx, userId) : null
+        const places = await placesOf(tx, people, userId)
+        return {
+          ...org, ...choice, places: own ? places.map((p) => ({ ...p, signature: own.key?.checks[p.baseUrl] ?? null, keyPage: keyPageOf(p.provider, p.baseUrl) })) : places,
+          ...(own ? { signing: signing.shown(own, await signing.commentFor(tx)) } : {}),
+        }
       },
       { userId, name: 'git.person.places' },
     )

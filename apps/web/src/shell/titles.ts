@@ -26,6 +26,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgNew: 'web.titles.newOrg',
   oauthDone: 'web.titles.oauthDone',
   invite: 'web.titles.invite',
+  wayBack: 'web.titles.wayBack',
   guestInvite: 'web.titles.guestInvite',
   setupStep: 'web.titles.setupStep',
   preview: 'web.titles.preview',

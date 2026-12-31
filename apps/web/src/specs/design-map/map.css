@@ -826,12 +826,14 @@
   & [data-box-line] { font-size: var(--fs-label); line-height: 1.5; }
 
   & > .map-switch {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4rem), 1fr));
+    /* each as wide as its word: no word is broken on a phone */
+    flex-wrap: wrap;
     padding: .25rem;
     border: 1px solid var(--border);
     border-radius: .75rem;
     background: var(--surface-sunken);
+
+    & > button { flex: 1 1 auto; }
   }
 
   & [data-box-show] {

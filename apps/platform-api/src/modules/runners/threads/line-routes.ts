@@ -11,7 +11,7 @@
  * - **What is said** is neither read nor kept nor logged here.
  */
 import type { OrgTx } from '@nexgile/db'
-import { COWORK_RIGHTS, mayThere, worksThere, type ROUTES } from '@nexgile/platform-client'
+import { COWORK_RIGHTS, mayThere, plainSizeOf, worksThere, type ROUTES } from '@nexgile/platform-client'
 import { THREAD_MACHINES_FLAG, type RunnerThreadLineAnswer, type RunnerThreadMachineAnswer, type RunnerThreadMachines } from '@nexgile/platform-client/internal'
 import { RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall } from '@nexgile/shared/protocol'
 import { AuthzRefusal } from '../../../authz/authorize.ts'
@@ -99,8 +99,8 @@ export function threadLineHandlers(deps: AppDeps): {
             return {
               isOn: canCopy && deps.flags.isEnabled(THREAD_MACHINES_FLAG, { orgId: p.orgId }),
               max: await deps.runners.quota.runningMax(tx, { lock: false }),
-              sizes: [...(await deps.runners.quota.classes(tx))],
-              ownSize: ws.resourceClass,
+              sizes: (await deps.runners.quota.classes(tx)).filter((size) => size !== 'gpu'),
+              ownSize: plainSizeOf(ws.resourceClass),
               items: await deps.threadMachines.read(tx, ws.id, false),
             }
           },

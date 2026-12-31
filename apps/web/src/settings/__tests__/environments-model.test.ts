@@ -4,10 +4,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { ENVIRONMENT_BUILD_CAUSES, ENVIRONMENT_BUILD_FAILURES, ENVIRONMENT_BUILD_STATES, isActiveBuild, PlatformApiError, type PlatformErrorCode, type EnvironmentBuildDetails, type EnvironmentBuildView, type EnvironmentReading, type EnvironmentView } from '@nexgile/platform-client'
+import { ENVIRONMENT_BUILD_CAUSES, ENVIRONMENT_BUILD_FAILURES, ENVIRONMENT_BUILD_STATES, isActiveBuild, PlatformApiError, type PlatformErrorCode, type EnvironmentBuildDetails, type EnvironmentBuildView, type EnvironmentComparison, type EnvironmentReading, type EnvironmentView } from '@nexgile/platform-client'
 import {
-  activeWords, buildRows, builtText, causeWords, chosenOf, clock, environmentName, environmentProblem, failureKey, firstLine, folderFault, givesOf, logText, noteKey, NOTE_CODES, notesOf,
-  repositoriesLine, runsNow, stateOf, tookOf, tookText,
+  activeWords, buildRows, builtText, causeWords, chosenOf, clock, comparisonParts, environmentName, environmentProblem, failureKey, firstLine, folderFault, givesOf, goodBefore, logText, noteKey, NOTE_CODES, notesOf,
+  repositoriesLine, runsNow, stateOf, tookOf, tookText, versionIn, versionsText,
 } from '../pages/environments-model'
 import { A, B, build, details, environment, step } from './environments-fixtures'
 
@@ -193,6 +193,43 @@ describe('the log', () => {
   })
 })
 
+describe('versions', () => {
+  test('the address names a version, or nothing that is one', () => {
+    expect(['14', '1', '999999999'].map(versionIn)).toEqual([14, 1, 999_999_999])
+    expect([null, '', '0', '-1', '1.5', '014', '1e3', 'x', '9999999999'].map(versionIn)).toEqual(Array(9).fill(null))
+  })
+
+  test('a version is compared with the good one before it, whatever the order of the list', () => {
+    const list = [build({ number: 14 }), build({ number: 13, state: 'failed' }), build({ number: 11 }), build({ number: 12 })]
+    expect([15, 14, 12, 11, 1].map(number => goodBefore(list, number))).toEqual([14, 12, 11, null, null])
+  })
+
+  const side = (number: number, bytes: number | null) => build({ number, bytes })
+  const pack = (name: string, from: string[], to: string[], isDirect = false) => ({ name, ecosystem: 'npm' as const, from, to, isDirect })
+  const comparison = (over: Partial<EnvironmentComparison> = {}): EnvironmentComparison => ({
+    from: side(13, 2_236_857_830), to: side(14, 2_254_857_830), files: [], commits: [],
+    packages: { changed: [pack('vite', ['6.0.1'], ['6.0.3'], true)], added: [], removed: [], counts: { changed: 1, added: 12, removed: 0 } }, ...over,
+  })
+  const say = (c: EnvironmentComparison) => comparisonParts(c, bytes => `${bytes / 1e6} MB`)
+    .map(({ key, values }) => Object.entries(values ?? {}).reduce((text, [name, value]) => text.replace(`{{${name}}}`, String(value)), words[key] ?? words[`${key}_${values?.count === 1 ? 'one' : 'other'}`] ?? `missing ${key}`)).join(', ')
+
+  test('the line of the target, and what it says of other changes', () => {
+    expect(say(comparison())).toBe('vite 6.0.1 → 6.0.3, 12 packages more, +18 MB')
+    // Only what the project itself asks for has its name; two versions beside each other are both said
+    expect(say(comparison({ packages: { changed: [pack('esbuild', ['1'], ['2']), pack('react', ['18.3.1', '19.0.0'], ['19.0.0'], true)], added: [], removed: [], counts: { changed: 30, added: 0, removed: 1 } } })))
+      .toBe('react 18.3.1, 19.0.0 → 19.0.0, 29 other packages changed, 1 package fewer, +18 MB')
+    expect(say(comparison({ packages: { changed: [], added: [], removed: [], counts: { changed: 1, added: 1, removed: 0 } }, to: side(14, 2_236_000_000) }))).toBe('1 package changed, 1 package more, -0.85783 MB'.replace('-', words['web.settings.environments.compare.smaller']!.replace('{{size}}', '')))
+    // Nothing is known of an old build: only what is known is said
+    expect(say(comparison({ packages: null, to: side(14, null) }))).toBe('')
+    expect(say(comparison({ packages: { changed: [], added: [], removed: [], counts: { changed: 0, added: 0, removed: 0 } }, files: [{ repository: 'a/b', path: 'x', from: null, to: '' }], to: side(14, 2_236_857_830) })))
+      .toBe(`${words['web.settings.environments.compare.descriptionChanged']}, ${words['web.settings.environments.compare.samePackages']}`)
+  })
+
+  test('one that came or went has one side', () => {
+    expect([versionsText({ from: ['1'], to: ['2', '3'] }), versionsText({ from: [], to: ['2'] }), versionsText({ from: ['1'], to: [] })]).toEqual(['1 → 2, 3', '2', '1'])
+  })
+})
+
 describe('refusals and the form', () => {
   const refused = (status: number, code: PlatformErrorCode, detail?: unknown) => new PlatformApiError({ status, code, message: 'English for a log', details: detail, routeId: 'environments.create' })
   test('each reason of the platform has its words', () => {
@@ -202,6 +239,11 @@ describe('refusals and the form', () => {
     }
     expect(environmentProblem(refused(409, 'conflict', { reason: 'exists', environmentId: B })).there).toBe(B)
     expect(environmentProblem(refused(409, 'conflict', { reason: 'too_many', max: 100 })).values).toEqual({ count: 100 })
+    // The refusals of a pin and of a comparison name the version
+    for (const reason of ['not_good', 'copy_gone', 'no_build', 'still_building']) {
+      const { key, values } = environmentProblem(refused(409, 'conflict', { reason, number: 7 }))
+      expect([reason, values, words[key]?.includes('{{number}}')]).toEqual([reason, { number: 7 }, true])
+    }
     expect(environmentProblem(refused(409, 'version_conflict', { version: 3 })).key).toBe('web.settings.environments.problem.changedMeanwhile')
     expect(environmentProblem(refused(403, 'forbidden')).key).toBe('web.settings.notAllowed')
     expect(environmentProblem(refused(404, 'not_found')).gone).toBe(true)

@@ -86,6 +86,10 @@ export const StudioJudgeTryNew = z.strictObject({
 })
 export type StudioJudgeTryNew = z.input<typeof StudioJudgeTryNew>
 
+/** Its id alone: what the agents wrote is stored encrypted, and the answer to a press is kept for a day as it is, for whoever sends it twice. */
+export const StudioJudgeTryMade = z.strictObject({ id: Id })
+export type StudioJudgeTryMade = z.infer<typeof StudioJudgeTryMade>
+
 export const STUDIO_JUDGE_TRY_STATES = ['waiting', 'running', 'done', 'failed', 'stopped'] as const
 export const StudioJudgeTry = z.strictObject({
   id: Id,

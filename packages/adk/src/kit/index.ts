@@ -24,6 +24,7 @@ export type { DocumentToKeep, KeepEach, KeepOne, KeptDocument } from './kept-doc
 export { kept } from './kept.ts'
 export type { Kept, KeptList, KeptListSpec, KeptValue, KeptValueSpec, KeptWay } from './kept.ts'
 export { aboutFile, action, askTables, example, link, number, object, read, rule } from './map.ts'
+export type { PublicProofSpec, PublicSpec, PublicWordsSpec } from './public-agent.ts'
 export type { ActionCall, ActionEntry, ActionSpec, Answer, AskedColumn, AskTablesSpec, Cell, ColumnRight, CountLimit, EffectKind, FormulaWords, LinkSpec, NeededApproval, NoApproval, NoLimit, NumberSpec, ObjectEntry, ObjectSpec, PersonExpr, QuestionsSpec, Range, ReadCall, ReadEntry, ReadSpec, RoleRows, RuleEntry, RuleSpec, Sent, SumLimit, VariantSpec, VariantsSpec } from './map.ts'
 export { otherAgent, otherWorkflow } from './others.ts'
 export type { Other, OtherAgent, OtherAnswerSpec, OtherSpec, OtherWorkflow } from './others.ts'

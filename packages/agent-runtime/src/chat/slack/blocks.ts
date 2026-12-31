@@ -26,6 +26,8 @@ const LONGEST_NAME = 150
 /** A home page has at most 100 blocks. */
 const MOST_AGENTS = 30
 const MOST_WAITING = 10
+/** Of each list of a bot that works on tasks. */
+const MOST_LISTED = 10
 
 /** A text that no program reads for a sign: neither a person nor a whole channel is called by it. */
 export const escaped = forSlack
@@ -125,7 +127,7 @@ export function wordsOf({ text, agent, buttons = [] }: Message, { isAll = false 
   return all.length <= MOST_OF_WORDS ? all : `${all.slice(0, MOST_OF_WORDS).replace(/(?:&[a-z]*|[\uD800-\uDBFF])$/, '')}…`
 }
 
-export function homeOf({ language, text, agents, waiting, buttons }: HomePage): Block[] {
+export function homeOf({ language, text, agents, waiting, lists = [], buttons }: HomePage): Block[] {
   const more = agents.length - MOST_AGENTS
   const said = (word: Parameters<typeof say>[1], values?: Record<string, string>): string => plainText(say(language, word, values))
   return [
@@ -136,6 +138,15 @@ export function homeOf({ language, text, agents, waiting, buttons }: HomePage): 
       ...(waiting.entries.length === 0 ? [rich([words(said('home_nothing_waits'))])] : waiting.entries.slice(0, MOST_WAITING).map(({ title, until, link }) => rich([{ type: 'link', url: link, text: shortened(title, 300) }, words(`\n${said('home_until', { at: until })}`)]))),
       ...(waiting.more > 0 ? [small(said('home_more', { count: String(waiting.more) }))] : []),
       ...buttonsOf([{ label: said('home_inbox'), link: waiting.link }]),
+    ]),
+    ...lists.flatMap(({ title, nothing, entries, more: others }) => [
+      heading(title),
+      ...(entries.length === 0 && nothing !== undefined ? [rich([words(nothing)])] : []),
+      ...entries.slice(0, MOST_LISTED).map((entry) => {
+        const url = addressIn(entry.link)
+        return rich([url === null ? words(shortened(entry.title, 300), { bold: true }) : { type: 'link', url, text: shortened(entry.title, 300) || url }, words(`\n${shortened(entry.text, 500)}`)])
+      }),
+      ...(others > 0 ? [small(said('home_more', { count: String(others) }))] : []),
     ]),
     ...(agents.length === 0 ? [] : [
       heading(said('home_agents')),

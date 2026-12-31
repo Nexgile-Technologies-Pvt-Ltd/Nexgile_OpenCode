@@ -1,7 +1,7 @@
 /** DPH-5: what counts as an answer, what the two agents are asked, and what of their answers counts. */
 import { describe, expect, test } from 'bun:test'
 import { buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, criterionText, parseDepthFill, parseDepthFind, parseDepthLook, type DepthGap, type FirstSaid } from '../depth-check.ts'
-import { isSameFinding, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage } from '../depth-shown.ts'
+import { isSameFinding, isSameQuestion, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage, type ShownSource } from '../depth-shown.ts'
 
 const CASES: AskedCase[] = ['normal_way', 'wrong_input', 'limits', 'no_right', 'done_twice'].map((id) => ({ id, name: `Name of ${id}`, question: `What about ${id}?`, notNeeded: `Never ${id}.` }))
 const IDS = CASES.map((c) => c.id)
@@ -175,6 +175,25 @@ describe('the page beside its sources', () => {
     expect(findOf([])!.size).toBe(0)
     expect(parseDepthFind('It fits.', { page: PAGE })).toBeNull()
   })
+
+  // each of these stood in the answer of a real model
+  test('a finding whose own reason says that it is none is thrown away, and one that only sounds like it stays', () => {
+    const contradicts = (why: string) => findOf([{ requirement: 'R1', kind: 'unclear', where: 'R1.2', words: 'above 5,000 euros', why }])!.size
+    for (const why of [
+      'No: not the same thing. Placeholder removed.',
+      'No, this is a limit of approval and not of matching. Not a finding.',
+      'Not a row: the 2,500 euro figure is history from before 2024.',
+      'Same rule; no contradiction in fact — this row is removed below.',
+      'Nein, das ist dieselbe Grenze. Kein Widerspruch.',
+    ]) expect([why, contradicts(why)]).toEqual([why, 0])
+    for (const why of [
+      'No source says who that is.',
+      'Nobody says what happens when a row is deleted, and the table has no row for exactly 5,000 euros.',
+      'Not a word says whose manager it is.',
+      'Nothing says whether the two agree on the day.',
+      'Keine Quelle sagt, wer das ist.',
+    ]) expect([why, contradicts(why)]).toEqual([why, 1])
+  })
   test('at most twenty of one page', () => {
     const words = Array.from({ length: 30 }, (_, i) => `rule number ${i} about thing${i} word${i}`)
     const found = findOf(words.map((w, i) => ({ requirement: 'R1', kind: 'left_out', where: 'S1', words: w, why: `Why ${i}` })), { ...PAGE, sources: [{ ...PAGE.sources[0]!, text: words.join('\n') }] })!
@@ -289,6 +308,23 @@ describe('the writer', () => {
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R1.2' }])).toEqual([])
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R2.1' }, { gap: 'G3', do: 'remove', where: 'R1.2' }])).toMatchObject([{ gap: 'G5', filled: { do: 'remove', where: 'R2.1' } }])
   })
+  test('WLK-1: what a person decided settles a finding, by its own words and only where a source holds decisions', () => {
+    const decision: ShownSource = { key: 'S3', name: 'Open points', kind: 'page', date: null, text: 'OP-1: 5,000 or 10,000 euros?\nDecided: One approval is enough up to 10,000 euros.', isDecision: true }
+    const page: DepthPage = { ...PAGE, sources: [...PAGE.sources, decision] }
+    const decided = (entries: unknown, of: DepthPage = page) => parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: entries })}\n\`\`\``, { page: of, gaps, people })
+    const says = { gap: 'G3', do: 'decided', where: 'S3', words: 'One approval is enough up to 10,000 euros' }
+    expect(decided([says])).toEqual([{ gap: 'G3', with: null, filled: { do: 'decided', where: 'S3', words: 'One approval is enough up to 10,000 euros' } }])
+    // a meeting is no decision of the project, made-up words are none, and a case is answered by the page
+    expect(decided([{ ...says, where: 'S2', words: 'we decided that one approval' }, { ...says, words: 'nobody said this at all' }, { ...says, gap: 'G1' }])).toEqual([])
+    expect(fill([says])).toEqual([])
+    const change = { gap: 'G3', do: 'change', where: 'R1.2', text: 'IF the amount is above 10,000 euros THEN THE system SHALL ask for a second approval', from: 'S3', words: 'enough up to 10,000 euros' }
+    expect(decided([change])).toMatchObject([{ filled: { do: 'change', isDecided: true } }])
+    expect(decided([{ ...change, from: 'S2' }])![0]!.filled).not.toHaveProperty('isDecided')
+    const prompt = (of: DepthPage) => buildDepthFillPrompt({ page: of, gaps, cases: CASES, people, language: 'English' })
+    expect(prompt(page)).toContain('a person of the project decided it since (S3)')
+    expect(prompt(page)).toContain('S3 is what people of the project decided or answered.')
+    expect(prompt(PAGE)).not.toMatch(/`decided`|is what people of the project/)
+  })
   test('what the page says already is named by its words, for each case that it answers, and is not asked', () => {
     const rule = { do: 'answered', where: 'R2.1', words: 'ask for a reason' }
     expect(fill([{ gap: 'G1', ...rule, also: ['G4', 'G5', 'G2'] }])).toEqual(['G1', 'G4', 'G2'].map((gap) => ({ gap, with: gap === 'G1' ? null : 'G1', filled: { do: 'answered', where: 'R2.1', words: 'ask for a reason' } })))
@@ -307,6 +343,11 @@ describe('the writer', () => {
     // one of an earlier check is asked again: its comment stays, with new answers
     const ours = { ...input, page: { ...input.page, questions: input.page.questions.map((q) => ({ ...q, isOurs: true })) } }
     expect(parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: [ask('G1', 'Who may approve on a Sunday?')] })}\n\`\`\``, ours)).toMatchObject([{ gap: 'G1', filled: { do: 'question' } }])
+  })
+  test('the same question, whatever stands behind it in a list; another word is another question', () => {
+    const q = 'Can a rejection be taken back, and by whom?'
+    expect([isSameQuestion(q, `${q} (REQ-APR-002)`), isSameQuestion(`${q} (REQ-APR-001, REQ-APR-002)`, 'can a rejection be taken back and by whom'), isSameQuestion(q, `${q} (AC-APR-002.4; REQ-APR-001)`)]).toEqual([true, true, true])
+    expect([isSameQuestion(q, 'Can an approval be taken back, and by whom?'), isSameQuestion(q, `${q} (within 24 hours)`), isSameQuestion('', '?'), isSameQuestion('(REQ-APR-001)', '(REQ-APR-002)')]).toEqual([false, false, false, false])
   })
   test('something left out or open that the page says or asks is closed by it; what is wrong with a criterion is not', () => {
     const at = { do: 'answered', where: 'R2.1', words: 'ask for a reason' }

@@ -62,6 +62,7 @@ export function settingsProblem(error: unknown): SettingsProblem {
   }
   if (code === 'validation_failed') return { key: 'web.settings.invalid', fields: invalidFields(error) }
   if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
+  if (code === 'address_refused') return { key: 'cloud.errors.addressRefused' }
   if (status === 403 || code === 'forbidden') return { key: 'web.settings.notAllowed', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'web.settings.gone', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }

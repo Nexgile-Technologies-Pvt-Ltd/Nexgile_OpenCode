@@ -6,12 +6,12 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { type CameAlong, type Json, type JsonObject, placeOfFile, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
+import { type CameAlong, type Json, type JsonObject, placeOfFile, STILL_AT_WORK, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
 import { isAway } from '../../store/index.ts'
-import { paused } from '../deadline.ts'
+import { isTime, paused } from '../deadline.ts'
 import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
 import { fileOf, readFile } from './body.ts'
 
@@ -95,7 +95,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         } catch (error) {
           // only a clear no is one: whatever else came of a change, it may have happened
           if (changes && !(error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent'))) isChanged = true
-          throw error
+          throw how.within !== undefined && isTime(error) && !signal.aborted ? new TookLonger(`${what} did not answer within ${how.within / 1_000} seconds.`) : error
         }
         isChanged ||= changes && (how.hasDone?.(last.value) ?? last.status < 400)
         return answerFor(last)
@@ -132,7 +132,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     if (error instanceof WrongFunction) throw error
     if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message, false, error.clearInMs)
     if (error instanceof NotDone) throw new CallFailure(wasChanged ? 'not_known' : 'refused', 'server_refused', error.message)
-    if (error instanceof NotReady) throw notSent(TOO_MANY_CALLS)(error.message)
+    if (error instanceof NotReady) throw notSent(codeOf(error))(error.message)
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
       : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)
       // it did not find in an answer what has to be there
@@ -147,6 +147,8 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     for (const turn of turns) await turn.end(!isOpen)
   }
 }
+
+const codeOf = (error: NotReady): string => (error instanceof StillAtWork ? STILL_AT_WORK : TOO_MANY_CALLS)
 
 /** Nobody has to be told which right is missing (`KeptClosed`). */
 export class NoRightHelps extends CallFailure {}
@@ -169,7 +171,7 @@ export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
 /** What a function says that only asks, so nothing was changed, whatever it is. Everything else stays as it is. */
 export function saidByQuestion(error: unknown): unknown {
   if (error instanceof NotYet) return new CallFailure('not_sent', 'timeout', error.message, true, error.clearInMs)
-  if (error instanceof NotReady) return new CallFailure('not_sent', TOO_MANY_CALLS, error.message)
+  if (error instanceof NotReady) return new CallFailure('not_sent', codeOf(error), error.message)
   if (error instanceof NotDone) return new CallFailure('refused', 'server_refused', error.message)
   return error
 }

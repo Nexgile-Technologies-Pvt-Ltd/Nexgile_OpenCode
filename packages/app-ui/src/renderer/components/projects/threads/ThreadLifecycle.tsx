@@ -65,6 +65,8 @@ export function ThreadResumeLine({ workspaceId, projectSlug, thread, held }: { w
   const reason = thread.stopped?.reason
   // A thread Pause stopped says so on its own line (ThreadLimitLine); here only its Resume, once the project runs again.
   if (reason === 'paused' && held) return null
+  // CTL-6: its state says what it waits for, and it goes on by itself
+  if (reason === 'rules') return null
   return (
     <div className="flex items-center gap-2 px-3 pb-2 text-label-sm text-secondary" data-testid="thread-resume-line" data-stop-reason={reason}>
       {reason !== 'paused' && <PowerOff className="size-3.5 shrink-0" aria-hidden="true" />}

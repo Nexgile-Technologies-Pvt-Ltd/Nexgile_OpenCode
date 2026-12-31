@@ -24,7 +24,7 @@ import {
   ChatMovesDropArgs, ChatMovesGiveArgs, ChatMovesGoneArgs, ChatMovesLookArgs, ChatMovesPrepareArgs, ChatMovesTakeArgs, TRANSFER_CONTENT_TYPE, TRANSFER_PART_BYTES, TRANSFER_PART_TIMEOUT_SECONDS, TRANSFER_SIZE_HEADER,
   type ChatMovesDropResult, type ChatMovesPrepareResult, type ChatMovesTakeResult,
 } from '@nexgile/platform-client/internal'
-import { gitSays } from '@nexgile/server-core/chat-moves/git-call'
+import { commitsHere } from '@nexgile/server-core/chat-moves/commits-here'
 import { CannotTakeError } from '@nexgile/server-core/chat-moves/git-apply'
 import { NewerMoveError } from '@nexgile/server-core/chat-moves/manifest'
 import { PackFileError } from '@nexgile/server-core/chat-moves/pack-file'
@@ -87,7 +87,7 @@ export interface ChatMovesEngine {
   tellBeside(id: string, mark: ChatMoveMark): Promise<void>
   chatToMove(id: string, workspaceId: string, options?: { isLook?: boolean }): Promise<ChatToMove | null>
   endStep(id: string, how: 'after_step' | 'now' | null): Promise<boolean>
-  markChatMoved(id: string, moveId: string, mark: ChatMoveMark | null): void
+  markChatMoved(id: string, moveId: string, mark: ChatMoveMark | null): Promise<void>
 }
 
 export interface RunnerChatMovesOptions {
@@ -140,20 +140,7 @@ export class RunnerChatMoves {
     assertOn()
     this.o.used()
     const checkouts = folders.map(folder => (folder.inside === undefined ? this.checkoutOf(folder.remotes.map(remote => remote.url)) : null))
-    const has = await Promise.all(folders.map(async (folder, i) => {
-      // A submodule lies in the folder around it, in the checkout as here
-      let place = checkouts[i]
-      const inner: string[] = []
-      for (let at = folder; at.inside !== undefined && at.inside < i; at = folders[at.inside]!) {
-        inner.unshift(at.at ?? '')
-        place = checkouts[at.inside] ?? place
-      }
-      const root = place && inner.length ? join(place, ...inner.flatMap(name => name.split('/'))) : place
-      if (!root || inner.some(name => name.split('/').includes('..')) || !existsSync(join(root, '.git'))) return []
-      const found: string[] = []
-      for (const sha of folder.commits) if (await gitSays(root, ['cat-file', '-e', `${sha}^{commit}`])) found.push(sha)
-      return found
-    }))
+    const has = await commitsHere(folders, checkouts)
     return { has, known: checkouts.map(checkout => checkout !== null), sources: this.o.sources() }
   }
 

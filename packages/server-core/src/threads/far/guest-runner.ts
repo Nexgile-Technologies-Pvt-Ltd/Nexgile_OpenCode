@@ -33,6 +33,7 @@ export class GuestThreadRunner extends ThreadRunner {
         break
       case 'stop':
         if (note.reason === 'coordinator') await this.stopForCoordinator(workspaceId, projectId, threadId, note.why ?? '')
+        else if (note.reason === 'rules') await this.stopForRules(workspaceId, project, thread, note.why ?? '')
         else await this.stop(workspaceId, projectId, threadId)
         break
       case 'resume':

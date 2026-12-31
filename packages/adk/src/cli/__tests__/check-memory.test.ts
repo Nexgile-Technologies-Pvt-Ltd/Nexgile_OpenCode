@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { buildCli, type TestCli } from './cli.ts'
-import { type Change, changed, EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, MISTAKES, type OwnMemory, startMemory } from './memory-double.ts'
+import { type Change, changed, EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, type OwnMemory, startMemory } from '../../../../../infra/dev/own-memory-example.ts'
+import { MISTAKES } from './memory-double.ts'
 
 // a service that does not show what it should is asked for ten seconds, and a machine can be busy
 setDefaultTimeout(90_000)
@@ -44,6 +45,30 @@ describe('the examples of the guide', () => {
     expect(blocks('ts')[0]).toBe(EXAMPLE_IN_TYPESCRIPT)
     expect(blocks('python')[0]).toBe(EXAMPLE_IN_PYTHON)
     for (const text of [EXAMPLE_IN_TYPESCRIPT, EXAMPLE_IN_PYTHON]) expect(text.split('\n').length).toBeLessThan(100)
+  })
+  test.each([['typescript', EXAMPLE_IN_TYPESCRIPT], ['python', EXAMPLE_IN_PYTHON]] as const)('in %s, what cannot be written counts for nothing: a disk that is full is no mistake of the one who asks, and nothing is called deleted that would come back', async (language, text) => {
+    const service = await startMemory(text, language)
+    const ask = async (method: string, path: string, body?: unknown) => {
+      const answer = await fetch(`${service.address}/areas/one/${path}`, { method, headers: { authorization: `Bearer ${MEMORY_KEY}` }, ...(body !== undefined && { body: typeof body === 'string' ? body : JSON.stringify(body) }) })
+      const said = await answer.text()
+      return { status: answer.status, json: said === '' ? null : JSON.parse(said) }
+    }
+    try {
+      const entry = { key: 'k-1', owner: 'o-1', memory: 'm-1', text: 'Has a dog.', until: '2027-12-31T00:00:00.000Z' }
+      const { id } = (await ask('POST', 'entries', entry)).json
+      // a folder in the place of the file that it writes first
+      mkdirSync(join(service.folder, 'memory.json.new'))
+      expect([
+        (await ask('POST', 'entries', { ...entry, key: 'k-2' })).status, (await ask('PUT', `entries/${id}`, { text: 'Has a cat.', until: entry.until })).status, (await ask('DELETE', `entries/${id}`)).status, (await ask('DELETE', 'owners/o-1')).status,
+      ]).toEqual([500, 500, 500, 500])
+      expect((await ask('GET', 'entries')).json.entries).toEqual([expect.objectContaining({ id, text: 'Has a dog.' })])
+      rmSync(join(service.folder, 'memory.json.new'), { recursive: true })
+      expect([(await ask('DELETE', 'owners/o-1')).status, (await ask('GET', `entries/${id}`)).status, service.kept()]).toEqual([204, 404, []])
+      // and what is a mistake of the one who asks is said as one
+      expect([(await ask('POST', 'entries', '{')).status, (await ask('POST', 'entries', 'null')).status]).toEqual([400, 400])
+    } finally {
+      service.close()
+    }
   })
   test('what a person reads is short', async () => {
     const { out, exit } = await check(startMemory(EXAMPLE_IN_TYPESCRIPT))
@@ -105,6 +130,20 @@ describe('the command', () => {
   test('says that nobody is there', async () => {
     expect(await cli.call(['check-memory', 'http://localhost:1'], withKey)).toMatchObject({ exit: 4, error: expect.stringContaining('Cannot reach the service') })
   })
+})
+
+test('whoever stops it in the middle leaves nothing there', async () => {
+  const service = await startMemory(EXAMPLE_IN_TYPESCRIPT)
+  try {
+    const { exit } = await cli.call(['check-memory', service.address], { ...withKey, started: (child) => {
+      // it has written its long list by then
+      const looks = setInterval(() => { if (service.kept().length > 40) { clearInterval(looks); child.kill('SIGINT') } }, 5)
+      child.on('exit', () => clearInterval(looks))
+    } })
+    expect({ hasEnded: exit !== 0, kept: service.kept() }).toEqual({ hasEnded: true, kept: [] })
+  } finally {
+    service.close()
+  }
 })
 
 test('the guide is there', () => expect(existsSync(page)).toBe(true))

@@ -28,6 +28,8 @@ export interface HostCheck {
   name: string
   state: 'passed' | 'failed' | 'pending' | 'skipped'
   url: string | null
+  /** Skipped because somebody or something stopped it: nobody knows what it would have said. */
+  isStopped?: true
 }
 
 /** One of the open pull requests, as a list of the host shows it. */
@@ -118,7 +120,7 @@ export function checkOf(c: PrCheck): HostCheck {
   const isDone = c.__typename === 'StatusContext' || c.status?.toUpperCase() === 'COMPLETED'
   const state = !isDone || said === 'PENDING' || said === 'EXPECTED' || said === '' ? 'pending' : said === 'SUCCESS' ? 'passed' : said === 'SKIPPED' || said === 'NEUTRAL' || said === 'CANCELLED' || said === 'STALE' ? 'skipped' : 'failed'
   const url = c.detailsUrl ?? c.targetUrl ?? null
-  return { name: c.name ?? c.context ?? 'check', state, url: url && /^https?:\/\//i.test(url) ? url : null }
+  return { name: c.name ?? c.context ?? 'check', state, url: url && /^https?:\/\//i.test(url) ? url : null, ...(state === 'skipped' && (said === 'CANCELLED' || said === 'STALE') ? { isStopped: true as const } : {}) }
 }
 
 /** The checks and the review in the words that a card of a pull request has. */

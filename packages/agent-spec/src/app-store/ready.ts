@@ -13,7 +13,7 @@ import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'answer-comments', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'repair-mistake', 'set-up-project', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'answer-comments', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'repair-mistake', 'plan-sprint', 'set-up-project', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -125,6 +125,13 @@ export const READY: readonly Ready[] = [
     description: 'Somebody writes an issue. An agent reads it, and a small mistake is repaired on a branch of its own, with a test that shows it. A person sees every changed line before a pull request is opened, and nothing is ever merged by itself. What is larger than a small mistake, or what nobody can find out, goes to the team.',
   },
   {
+    id: 'plan-sprint',
+    area: 'it',
+    title: 'Plan a sprint',
+    needs: ['cnx', 'fil', 'flw', 'qua'],
+    description: 'Which issues of the backlog may go into the next sprint say your own rules. An agent chooses among them for the goal of the sprint, and code counts that no more goes in than the team can do. The product owner sees the list before the sprint starts in Jira. When it is over, what is still open goes into the next one, and there is a page about what was done.',
+  },
+  {
     id: 'set-up-project',
     area: 'operations',
     title: 'Set up a project',
@@ -159,6 +166,7 @@ const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryRea
   enquiries: () => import('./files/enquiries.ts'),
   offer: () => import('./files/offer.ts'),
   'prepare-visit': () => import('./files/prepare-visit.ts'),
+  'plan-sprint': () => import('./files/plan-sprint.ts'),
   'set-up-project': () => import('./files/set-up-project.ts'),
   'leave-request': () => import('./files/leave-request.ts'),
   expenses: () => import('./files/expenses.ts'),

@@ -14,7 +14,7 @@ import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { OwnMachine } from './support/machine.ts'
-import { ago, answerWith, FLAG, m, machinesPage, picture, refuse, row, type Answers } from './support/machines-page.ts'
+import { ago, answerWith, FLAG, m, machinesPage, picture, place, placesAre, placeSelect, refuse, row, type Answers } from './support/machines-page.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
@@ -23,10 +23,8 @@ import { stack } from './support/stack.ts'
 import { asOwner, deleteWorkspaces } from './support/workspace.ts'
 
 const p = (key: string, values?: Record<string, string | number>) => m(`pools.${key}`, values)
-const place = (key: string, values?: Record<string, string | number>) => en(`cloud.newWorkspace.place.${key}`, values)
 const card = (page: Page) => page.locator('[data-machine-pools]')
 const poolRow = (page: Page, name: string) => card(page).locator('[data-machine-pool]', { hasText: name })
-const placeSelect = (page: Page) => page.getByLabel(place('label'), { exact: true })
 /** The marks that keep a name of another script apart are not seen. */
 const plain = (text: string) => text.replace(/[\u2068\u2069]/g, '')
 
@@ -172,17 +170,6 @@ test.describe('with a real machine', () => {
 })
 
 /** Answers the places of a new workspace, and gives back the bodies with which one was asked for. */
-async function placesAre(page: Page, org: TestOrg, places: () => WorkspacePlaces, created: (route: Route) => Promise<void> = route => route.abort()): Promise<unknown[]> {
-  const asked: unknown[] = []
-  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/workspace-places`, route => route.fulfill({ json: places() }))
-  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/workspaces`, async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback()
-    asked.push(route.request().postDataJSON())
-    return created(route)
-  })
-  return asked
-}
-
 test.describe('with the answers put in', () => {
   test.beforeEach(async ({ org }) => setFlag(FLAG, '--allow-org', org.slug))
   test.afterEach(async ({ org }) => setFlag(FLAG, '--remove-allow-org', org.slug))
@@ -339,8 +326,8 @@ test.describe('with the answers put in', () => {
     consoleGuard.allow(/status of 409/)
     const { repositories } = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     await page.setViewportSize({ width: 1440, height: 1200 })
-    const at = (n: number, over: Partial<WorkspacePlaces['items'][number]> = {}, pool: Partial<NonNullable<WorkspacePlaces['items'][number]['pool']>> = {}): WorkspacePlaces['items'][number] => ({ kind: 'pool', problem: null, isUsual: false, ...over, pool: { id: id(70 + n), name: `Pool ${n}`, whenFull: 'wait', ...pool } })
-    const cloud = { kind: 'cloud' as const, problem: null, isUsual: false }
+    const at = (n: number, over: Partial<WorkspacePlaces['items'][number]> = {}, pool: Partial<NonNullable<WorkspacePlaces['items'][number]['pool']>> = {}): WorkspacePlaces['items'][number] => ({ kind: 'pool', problem: null, isUsual: false, cards: [], ...over, pool: { id: id(70 + n), name: `Pool ${n}`, whenFull: 'wait', ...pool } })
+    const cloud = { kind: 'cloud' as const, problem: null, isUsual: false, cards: [] }
     let places: WorkspacePlaces = { items: [cloud, at(0, { isUsual: true, problem: 'full' }), at(1, { problem: 'too_small' }), at(2, { problem: 'away' }, { whenFull: 'cloud' })], rule: null, conflict: null }
     let created: (route: Route) => Promise<void> = route => refuse(route, 409, 'conflict', { reason: 'only_on_machines', rule: 'repository', pools: ['Vault'] })
     const asked = await placesAre(page, org, () => places, route => created(route))
@@ -393,16 +380,20 @@ test.describe('with the answers put in', () => {
     await answerWith(page, org, { items, pools: hundred })
     const { value: took } = await alone(async () => {
       const times: number[] = []
+      // the app has started; what its start takes is measured in performance.e2e.ts
+      await page.goto(`/o/${org.slug}/settings/api-tokens`)
+      const link = `nav a[href="${machinesPage(org)}"]`
       for (let i = 0; i < 20; i++) {
-        await page.goto(`/o/${org.slug}/settings/api-tokens`)
-        const link = `nav a[href="${machinesPage(org)}"]`
-        await expect(page.locator(link)).toBeVisible()
+        await page.locator(`nav a[href="/o/${org.slug}/settings/api-tokens"]`).click()
+        await expect(card(page)).toHaveCount(0)
+        // that page is whole: its own answers are there
+        await expect(page.locator('[data-org-tokens-empty]')).toHaveCount(2)
         times.push(await pressToShown(page, link, '[data-machine-pools="100"] tbody tr, [data-settings-table="machines"] tbody tr', 600))
       }
       return times
     })
     const p95 = percentile(took, 0.95)
-    console.log(`[pools] 500 machines in 100 pools, from the press to the rows: p50 ${percentile(took, 0.5)} ms, p95 ${p95} ms`)
+    console.log(`[pools] 500 machines in 100 pools, from the press to the rows: p50 ${percentile(took, 0.5)} ms, p95 ${p95} ms, the first one ${took[0]} ms`)
     if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
     for (const name of odd.slice(3)) await expect(row(page, name).locator('[data-machine-open]')).toHaveText(name)
     // a long one is cut in the table, and whole for whoever points at it and where it is opened

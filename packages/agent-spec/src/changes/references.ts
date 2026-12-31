@@ -32,6 +32,8 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   agents(agent: Model['agents'][string], add) {
     add('models', agent.model, ['model'])
     add('models', agent.chat?.history?.model, ['chat', 'history', 'model'])
+    agent.chat?.public?.tools.forEach(({ use }, index) => add(PART_OF[toolOf(use).kind], toolOf(use).id, ['chat', 'public', 'tools', index, 'use']))
+    add('workflows', agent.chat?.public?.hand_over?.workflow, ['chat', 'public', 'hand_over', 'workflow'])
     add('models', agent.memory?.propose?.model, ['memory', 'propose', 'model'])
     add('models', agent.sources?.model, ['sources', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))

@@ -35,6 +35,7 @@ import {
   hostsText,
   BUILD_PRESETS,
   CONTAINER_PRESETS,
+  EDITOR_PRESET,
   mergeHosts,
   NETWORK_PRESETS,
   networkControls,
@@ -101,18 +102,18 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
   )
 }
 
-const PRESET_GROUPS = [
+const presetGroups = (hasEditor: boolean, hasContainers: boolean) => [
   { id: 'presets-sources', labelKey: 'web.settings.network.presetsLabel', presets: NETWORK_PRESETS },
-  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: BUILD_PRESETS },
-  { id: 'presets-containers', labelKey: 'web.settings.network.presetsContainers', presets: CONTAINER_PRESETS },
-] as const
+  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: hasEditor ? [...BUILD_PRESETS, EDITOR_PRESET] : BUILD_PRESETS },
+  ...(hasContainers ? [{ id: 'presets-containers', labelKey: 'web.settings.network.presetsContainers', presets: CONTAINER_PRESETS }] : []),
+]
 
 /** The editable list: one host per line, the presets, each wrong line's words, and Save. */
 function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[]): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
-  const hasContainers = useSetFlag('cloud.containers', org.orgId)
+  const groups = presetGroups(useFlag('cloud.web_editor', org.orgId), useSetFlag('cloud.containers', org.orgId))
   const [text, setText] = useState(() => hostsText(saved))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -205,7 +206,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             data-network-hosts=""
           />
           <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">
-            {PRESET_GROUPS.filter(group => group.id !== 'presets-containers' || hasContainers).map(group => (
+            {groups.map(group => (
               <div key={group.id} className="flex flex-col gap-2 @min-[27rem]:flex-row @min-[27rem]:items-baseline @min-[27rem]:gap-3" role="group" aria-labelledby={`${id}-${group.id}`}>
                 <span className="text-label-sm font-medium @min-[27rem]:w-28 @min-[27rem]:shrink-0" id={`${id}-${group.id}`}>{t(group.labelKey)}</span>
                 <div className="flex flex-wrap gap-2 @max-[18rem]:flex-col">

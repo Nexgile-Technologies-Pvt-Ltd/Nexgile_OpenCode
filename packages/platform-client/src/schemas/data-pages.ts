@@ -1,0 +1,186 @@
+/**
+ * Answers to questions about data that people keep, and questions that are asked by the clock (WIS-5; docs/cloud/data-questions.md). An answer is a card: one number,
+ * or a few rows, counted in two ways (`@nexgile/shared/databases/answer`). A page keeps its two questions and asks them again with the rights of whoever opens it.
+ *
+ * POST   /api/v1/orgs/:orgId/data-answers                                     data.askAgain        data.ask, and a question of their own or of a workspace that they are in
+ * GET    /api/v1/orgs/:orgId/data-pages                                       data.pages           data.ask
+ * POST   /api/v1/orgs/:orgId/data-pages                                       data.keepPage        as data.askAgain
+ * GET    /api/v1/orgs/:orgId/data-pages/:pageId                               data.page            data.ask
+ * PATCH  /api/v1/orgs/:orgId/data-pages/:pageId                               data.updatePage      data.ask, and their own page or data.manage
+ * DELETE /api/v1/orgs/:orgId/data-pages/:pageId                               data.deletePage      the same
+ * POST   /api/v1/orgs/:orgId/data-pages/:pageId/answers                       data.openPage        data.ask; `keep` as data.updatePage
+ * GET    /api/v1/orgs/:orgId/data-pages/:pageId/places                        data.places          data.ask
+ * POST   /api/v1/orgs/:orgId/data-pages/:pageId/schedules                     data.addSchedule     data.ask
+ * PATCH  /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId         data.updateSchedule  their own
+ * DELETE /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId         data.deleteSchedule  their own
+ * POST   /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs    data.sendNow         their own
+ *
+ * A page is there only for who may ask its database: for all others it answers 404, with no number, no name and no word of its question. While `cloud.data_agent` is
+ * off every route answers 403 `feature_disabled`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { DATA_LIMITS } from './data-connections.ts'
+import { TimeZone } from './workspaces.ts'
+
+export const DATA_PAGE_LIMITS = {
+  /** Of an organisation. */
+  pages: 5_000,
+  /** Of one person for one page. */
+  schedules: 5,
+  /** Of one person in an organisation. */
+  schedulesOfPerson: 100,
+  /** What a page says about its last times. */
+  runs: 10,
+  runsKeptDays: 180,
+  /** Channels to choose from. */
+  rooms: 200,
+  points: 500,
+} as const
+
+// ── the card ────────────────────────────────────────────────────────────────
+
+const Text = z.string().max(2_000)
+const Column = z.string().min(1).max(1_000).nullable()
+const Version = z.number().int().min(1).max(2_147_483_647)
+const Person = z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable() })
+const Connection = z.strictObject({ id: Id, name: z.string().max(DATA_LIMITS.nameChars) })
+
+/** What is said about the rows: which column has the number, and in what it is counted. */
+export const DataAnswerLook = z.strictObject({
+  question: z.string().min(1).max(300), unit: z.string().max(40).nullable(), period: z.string().max(120).nullable(), dataUntil: z.string().max(120).nullable(), why: z.string().max(1_000).nullable(),
+  valueColumn: Column, labelColumn: Column, seriesColumn: Column, row: z.enum(['first', 'last', 'all']), checkColumn: Column, checkedHow: z.string().max(300).nullable(), because: z.string().max(1_000).nullable(),
+})
+export type DataAnswerLook = z.infer<typeof DataAnswerLook>
+
+const NumberText = z.string().max(1_000)
+export const DataAnswerCard = z.strictObject({
+  version: z.literal(1), kind: z.enum(['number', 'rows', 'nothing']), question: Text, connection: z.string().max(200), value: NumberText.nullable(), unit: Text.nullable(), period: Text.nullable(), dataUntil: Text.nullable(), askedAt: Timestamp.nullable(),
+  change: z.strictObject({ percent: z.number().nullable(), value: NumberText, label: Text }).nullable(),
+  points: z.strictObject({ labels: z.array(Text).max(DATA_PAGE_LIMITS.points), series: z.array(z.strictObject({ name: Text, values: z.array(NumberText.nullable()).max(DATA_PAGE_LIMITS.points) })).max(8), isCut: z.boolean() }).nullable(),
+  why: Text.nullable(), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), tables: z.array(z.string().max(600)).max(200), bytes: z.number().min(0).nullable(), usd: z.number().min(0).nullable(),
+  check: z.strictObject({ state: z.enum(['same', 'differs', 'none']), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), value: NumberText.nullable(), how: Text.nullable(), because: Text.nullable() }),
+  notes: z.array(z.strictObject({ id: Id.optional(), about: Text, note: Text, by: z.string().max(200).nullable() })).max(20), asked: Id.nullable(), checked: Id.nullable(), look: DataAnswerLook.nullable(),
+})
+export type DataAnswerCard = z.infer<typeof DataAnswerCard>
+
+/**
+ * Why there is no number. `away`: the database did not answer, and it can be tried again. `limit`: the question or the day is over a limit. `closed`: something in it may
+ * not be seen any more, or is gone. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
+ */
+export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'no_rows', 'no_value', 'other'] as const
+export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text })
+export type DataNoAnswer = z.infer<typeof DataNoAnswer>
+
+// ── pages ───────────────────────────────────────────────────────────────────
+
+/** `again`: asks again when somebody opens it. `kept`: shows the numbers of then, with their date. */
+export const DATA_PAGE_OPENS = ['again', 'kept'] as const
+export type DataPageOpens = (typeof DATA_PAGE_OPENS)[number]
+
+const Entry = z.strictObject({
+  id: Id, title: z.string().max(DATA_LIMITS.titleChars), connection: Connection, opensWith: z.enum(DATA_PAGE_OPENS), keptAt: Timestamp, createdBy: Person, createdAt: Timestamp, updatedAt: Timestamp, version: Version,
+  /** The person's own orders by the clock that go on. */
+  schedules: z.number().int().min(0),
+  may: z.strictObject({ change: z.boolean() }),
+})
+export const DataPageEntry = Entry
+export type DataPageEntry = z.infer<typeof DataPageEntry>
+
+/** Each week on some days (1 is Monday), or on a day of each month. */
+export const DataWhen = z.union([
+  z.strictObject({ days: z.array(z.number().int().min(1).max(7)).min(1).max(7) }),
+  z.strictObject({ monthDay: z.number().int().min(1).max(28) }),
+])
+export type DataWhen = z.infer<typeof DataWhen>
+const Time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 08:00')
+
+export const DATA_WHEN_AWAY = ['later', 'left_out'] as const
+export const DATA_RUN_STATES = ['waiting', 'sent', 'left_out', 'failed'] as const
+export const DATA_PAUSES = ['person', 'no_right', 'no_place'] as const
+
+const RoomOf = z.strictObject({ id: Id, name: z.string().max(300).nullable(), program: z.string().max(300) })
+/** `me`: in the app and by email. `chat`: the person's own chat with the bot. Null in a channel or a program: it is gone. */
+export const DataGoesTo = z.union([z.strictObject({ to: z.literal('me') }), z.strictObject({ to: z.literal('chat'), program: z.strictObject({ id: Id, name: z.string().max(300) }).nullable() }), z.strictObject({ to: z.literal('channel'), room: RoomOf.nullable() })])
+export type DataGoesTo = z.infer<typeof DataGoesTo>
+
+export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable() })
+export type DataScheduleRun = z.infer<typeof DataScheduleRun>
+export const DataSchedule = z.strictObject({
+  id: Id, when: DataWhen, time: Time, timeZone: z.string().max(100), goesTo: DataGoesTo, whenAway: z.enum(DATA_WHEN_AWAY),
+  /** `person`: paused by hand. `no_right`: the person may not ask this database any more. `no_place`: it cannot be sent to where it should go. */
+  paused: z.enum(DATA_PAUSES).nullable(), nextAt: Timestamp.nullable(), version: Version, createdAt: Timestamp, runs: z.array(DataScheduleRun).max(DATA_PAGE_LIMITS.runs),
+})
+export type DataSchedule = z.infer<typeof DataSchedule>
+
+export const DataPage = Entry.extend({
+  statement: z.string().max(DATA_LIMITS.statementChars), checkStatement: z.string().max(DATA_LIMITS.statementChars).nullable(), look: DataAnswerLook,
+  /** The numbers of `keptAt`. Null: what may be seen in this database has changed since, so nobody gets them. */
+  kept: DataAnswerCard.nullable(),
+  workspaceId: Id.nullable(), sessionId: z.string().max(200).nullable(),
+  mySchedules: z.array(DataSchedule).max(DATA_PAGE_LIMITS.schedules),
+  /** For whoever may change the page: how many orders of other people go with it. */
+  othersSchedules: z.number().int().min(0),
+})
+export type DataPage = z.infer<typeof DataPage>
+
+// ── bodies ──────────────────────────────────────────────────────────────────
+
+const Words = z.string().trim().refine(isOneLine, { message: 'must be one line' }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
+const Title = Words.pipe(z.string().min(1).max(DATA_LIMITS.titleChars))
+/** An answer that is there: its questions by their ids in the record, and what was said about their rows. No number is in it: it is counted again. */
+const Said = z.strictObject({ asked: Id, checked: Id.nullable(), look: DataAnswerLook, notes: z.array(Id).max(20).default([]) })
+export const DataAnswerBody = Said
+export type DataAnswerBody = z.input<typeof DataAnswerBody>
+export const DataPageBody = Said.extend({
+  /** Made by whoever keeps it: the same one sent twice is one page. */
+  id: Id, title: Title, opensWith: z.enum(DATA_PAGE_OPENS).default('again'), workspaceId: Id.nullable().default(null), sessionId: z.string().min(1).max(200).nullable().default(null),
+})
+export type DataPageBody = z.input<typeof DataPageBody>
+export const DataPagePatch = z.strictObject({ expectedVersion: Version, title: Title.optional(), opensWith: z.enum(DATA_PAGE_OPENS).optional() })
+export type DataPagePatch = z.input<typeof DataPagePatch>
+
+const GoesToBody = z.union([z.strictObject({ to: z.literal('me') }), z.strictObject({ to: z.literal('chat'), programId: Id }), z.strictObject({ to: z.literal('channel'), roomId: Id })])
+const ScheduleBody = z.strictObject({ when: DataWhen, time: Time, timeZone: TimeZone, goesTo: GoesToBody, whenAway: z.enum(DATA_WHEN_AWAY) })
+/** `id`: made by whoever schedules it, so that the same one sent twice is there once. */
+export const DataScheduleBody = ScheduleBody.extend({ id: Id })
+export type DataScheduleBody = z.input<typeof DataScheduleBody>
+export const DataSchedulePatch = ScheduleBody.partial().extend({ expectedVersion: Version, isPaused: z.boolean().optional() })
+export type DataSchedulePatch = z.input<typeof DataSchedulePatch>
+
+const Org = z.strictObject({ orgId: Id })
+const OfPage = Org.extend({ pageId: Id })
+const OfSchedule = OfPage.extend({ scheduleId: Id })
+const Answer = z.strictObject({ page: DataPage })
+const at = '/api/v1/orgs/:orgId/data-pages' as const
+const people = { auth: 'session', scope: 'org' } as const
+
+export const DATA_PAGE_ROUTES = {
+  'data.askAgain': defineRoute({
+    id: 'data.askAgain', method: 'POST', path: '/api/v1/orgs/:orgId/data-answers', params: Org, body: DataAnswerBody, response: z.strictObject({ card: DataAnswerCard.nullable(), no: DataNoAnswer.nullable() }), answerSeconds: 110, ...people,
+  }),
+  'data.pages': defineRoute({ id: 'data.pages', method: 'GET', path: at, params: Org, query: PageQuery.extend({ query: z.string().trim().min(1).max(200).optional(), connectionId: Id.optional() }), response: Page(DataPageEntry), ...people }),
+  'data.keepPage': defineRoute({ id: 'data.keepPage', method: 'POST', path: at, params: Org, body: DataPageBody, response: z.strictObject({ page: DataPage.nullable(), no: DataNoAnswer.nullable() }), answerSeconds: 110, ...people }),
+  'data.page': defineRoute({ id: 'data.page', method: 'GET', path: `${at}/:pageId`, params: OfPage, response: Answer, ...people }),
+  'data.updatePage': defineRoute({ id: 'data.updatePage', method: 'PATCH', path: `${at}/:pageId`, params: OfPage, body: DataPagePatch, response: Answer, ...people }),
+  'data.deletePage': defineRoute({ id: 'data.deletePage', method: 'DELETE', path: `${at}/:pageId`, params: OfPage, response: z.strictObject({ ok: z.literal(true) }), ...people }),
+  /** Asks again, with the rights of whoever opens it. `keep`: its numbers take the place of the kept ones. */
+  'data.openPage': defineRoute({
+    id: 'data.openPage', method: 'POST', path: `${at}/:pageId/answers`, params: OfPage, body: z.strictObject({ keep: z.boolean().default(false) }), response: z.strictObject({ page: DataPage, card: DataAnswerCard.nullable(), no: DataNoAnswer.nullable() }), answerSeconds: 110, ...people,
+  }),
+  /** Where this person can have an answer sent to, beside the app and email. */
+  'data.places': defineRoute({
+    id: 'data.places', method: 'GET', path: `${at}/:pageId/places`, params: OfPage,
+    response: z.strictObject({
+      email: z.boolean(), chats: z.array(z.strictObject({ id: Id, name: z.string().max(300) })).max(50), rooms: z.array(RoomOf.extend({ isPrivate: z.boolean() })).max(DATA_PAGE_LIMITS.rooms),
+      /** There is a chat program, and this person has no account of it linked. */
+      canLink: z.boolean(),
+    }), ...people,
+  }),
+  'data.addSchedule': defineRoute({ id: 'data.addSchedule', method: 'POST', path: `${at}/:pageId/schedules`, params: OfPage, body: DataScheduleBody, response: Answer, status: 201, idempotency: 'supported', ...people }),
+  'data.updateSchedule': defineRoute({ id: 'data.updateSchedule', method: 'PATCH', path: `${at}/:pageId/schedules/:scheduleId`, params: OfSchedule, body: DataSchedulePatch, response: Answer, ...people }),
+  'data.deleteSchedule': defineRoute({ id: 'data.deleteSchedule', method: 'DELETE', path: `${at}/:pageId/schedules/:scheduleId`, params: OfSchedule, response: Answer, ...people }),
+  /** Asks now and sends it to where it goes. The answer comes at once, and the page says when it was sent. */
+  'data.sendNow': defineRoute({ id: 'data.sendNow', method: 'POST', path: `${at}/:pageId/schedules/:scheduleId/runs`, params: OfSchedule, response: Answer, status: 202, idempotency: 'supported', ...people }),
+} as const

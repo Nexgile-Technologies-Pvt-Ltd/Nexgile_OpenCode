@@ -157,7 +157,7 @@ describe('what the page shows', () => {
   })
 
   test('without the part "settings", the page only shows', async () => {
-    const readsOnly = await t.start({ parts: () => [], env: { CLOUD_KEY: KEY } }, t.settings((text) => text.replaceAll('features: [models, settings]', 'features: [models]')))
+    const readsOnly = await t.start({ parts: () => [], env: { CLOUD_KEY: KEY } }, t.settings((text) => text.replaceAll('features: [models, settings]', 'features: [models]'), ['settings']))
     const { body } = await call(readsOnly, who.administrator, 'GET', MODELS)
     expect(body.roles.map((one: { setting: unknown }) => one.setting)).toEqual([null, null])
     await readsOnly.stop()

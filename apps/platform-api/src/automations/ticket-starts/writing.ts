@@ -31,12 +31,12 @@ import { productOf } from '../../trackers/products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../../trackers/read.ts'
 import { writerCredential } from '../../trackers/send/store.ts'
 import { findTracker, type TrackerRow } from '../../trackers/store.ts'
-import type { OwnComment, TalkAccount, TicketTalk } from '../../trackers/talk.ts'
+import type { OwnComment, TalkAccount, TicketTalk, TrackerTalk } from '../../trackers/talk.ts'
 import type { Refused } from '../../trackers/writer.ts'
 import type { HearOptions, TicketAgentDeps } from './decide.ts'
 import { enqueueHearTicket, enqueueWrite, TICKET_WRITE_JOB } from './queue.ts'
 import {
-  agentProject, commentsOfRound, endWriting, itemOfTicket, noteProblem, otherAtWork, ownAmong, isOwn, questionAnswered, readComment, readRun, saveComment, saveRun, takeWriting, wantComment, writingOf,
+  agentProject, commentsOfRound, endWriting, insertNews, itemOfTicket, noteProblem, otherAtWork, ownAmong, isOwn, questionAnswered, readComment, readRun, saveComment, saveRun, takeWriting, wantComment, writingOf,
   type AgentComment, type AgentRun,
 } from './store.ts'
 import { canAnswer, PULL_REQUEST_FOLLOWS_MS, refusalComment, waitsForPullRequest, wantedComments, type Refusal, type WantedComment } from './words.ts'
@@ -50,6 +50,8 @@ export const LOUD_CHANGES_EVERY_MS = 5 * 60_000
 /** A tracker that does not answer, or refuses, is asked again for so long. */
 const TRIES_FOR_MS = 2 * 86_400_000
 const CLOSED_WAIT_MS = 15 * 60_000
+/** Where the tracker shows the work of an agent (`steps`), somebody can stop it there, and only a look tells that. */
+export const LOOKS_EVERY_MS = 60_000
 /** Clocks differ: a comment of ours that is looked for can seem older than the moment it was sent. */
 const CLOCKS_MS = 2 * 60_000
 
@@ -60,6 +62,12 @@ export interface TicketWriteDeps extends TicketAgentDeps {
   /** `ticket_agent_comments_total{kind,result}` */
   wrote?: { inc(labels: { kind: string; result: string }): void }
 }
+
+/** Who does not show steps gets the comment alone. */
+const shownBy = (talk: TrackerTalk, { step, ...comment }: OwnComment): OwnComment => (talk.steps && step ? { ...comment, step } : comment)
+
+const ATWORK: ReadonlySet<ThreadRow['state']> = new Set(['queued', 'starting', 'working'])
+const earlier = (a: Date | null, b: Date): Date => (a !== null && a < b ? a : b)
 
 const isRefused = (r: { id: string } | Refused | null): r is Refused => r !== null && !('id' in r)
 
@@ -81,18 +89,18 @@ export function createTicketWriteHandler(deps: TicketWriteDeps, options: HearOpt
     }
 
     /** Writes one comment, or changes it. Answers what is wrong when the tracker refuses it. */
-    async function bring(talk: TicketTalk, accounts: readonly TalkAccount[], row: AgentComment, w: Pick<WantedComment, 'comment' | 'said' | 'tells'>): Promise<{ row: AgentComment; refused: Refused | null }> {
+    async function bring(talk: TicketTalk, knowsKeys: boolean, accounts: readonly TalkAccount[], row: AgentComment, w: Pick<WantedComment, 'comment' | 'said' | 'tells'>): Promise<{ row: AgentComment; refused: Refused | null }> {
       const digest = digestOf(w.comment)
       const keep = (patch: Parameters<typeof saveComment>[2]) => inTx('comment', (tx) => saveComment(tx, row, patch))
       const count = (result: string) => deps.wrote?.inc({ kind: row.kind, result })
       if (row.externalId === null) {
-        const there = row.triedAt === null ? null : await lookFor(talk, accounts, row, w.comment)
+        const there = row.triedAt === null || knowsKeys ? null : await lookFor(talk, accounts, row, w.comment)
         if (there !== null) {
           // it arrived, and what it says may be older than what is wanted now: the next look compares
           row = await keep({ externalId: there, state: 'there', writtenAt: row.triedAt })
         } else {
           row = await keep({ triedAt: ctx.now() })
-          const made = await talk.write(row.ticketId, w.comment)
+          const made = await talk.write(row.ticketId, w.comment, row.id)
           if (isRefused(made)) {
             count('refused')
             return { row: await keep({ triedAt: null, state: 'refused' }), refused: made }
@@ -149,8 +157,9 @@ export function createTicketWriteHandler(deps: TicketWriteDeps, options: HearOpt
         failures = scene.run.writeFailures
         first = scene.thread.updatedAt
         const now = ctx.now()
-        const wanted = wantedComments({ run: scene.run, thread: scene.thread, comments: scene.comments, writing: scene.writing, link: pageOf(scene.thread, deps.publicUrl), now })
-        const quiet = productOf(tracker.kind).talk!.quietChanges
+        const its = productOf(tracker.kind).talk!
+        const wanted = wantedComments({ run: scene.run, thread: scene.thread, comments: scene.comments, writing: scene.writing, link: pageOf(scene.thread, deps.publicUrl), now }).map((w) => ({ ...w, comment: shownBy(its, w.comment) }))
+        const quiet = its.quietChanges
         // the pull request of a finished run is told a moment later
         let next: Date | null = waitsForPullRequest(scene.thread, now) ? new Date(scene.thread.endedAt!.getTime() + PULL_REQUEST_FOLLOWS_MS) : null
         const due: Array<{ row: AgentComment; w: WantedComment }> = []
@@ -165,19 +174,31 @@ export function createTicketWriteHandler(deps: TicketWriteDeps, options: HearOpt
         if (due.length > 0) {
           const talk = await open(tracker)
           for (const { row, w } of due) {
-            const came = await bring(talk, scene.accounts, row, w)
+            const came = await bring(talk, its.knowsKeys === true, scene.accounts, row, w)
             refused = came.refused ?? refused
             if (came.row.state === 'there' && came.row.digest !== digestOf(w.comment)) next = now
           }
           await inTx('wrote', (tx) => noteProblem(tx, tracker!.id, refused && !refused.gone ? 'comment_refused' : null, now))
           if (refused) ctx.log.info('A tracker did not take a comment of an agent', { event: 'ticket_agents.comment_refused', org_id: orgId, run_id: id, gone: refused.gone })
         }
+        const place = its.steps && scene.run.state === 'working' && ATWORK.has(scene.thread.state) ? scene.comments.find((c) => c.kind === 'status' && c.state === 'there')?.externalId : undefined
+        if (its.steps && scene.run.state === 'working' && ATWORK.has(scene.thread.state)) next = earlier(next, new Date(now.getTime() + LOOKS_EVERY_MS))
+        if (place) await lookForStop(await open(tracker), scene.run, place, now)
         await end(0, next ?? undefined)
         return due.length > 0 ? 'written' : 'nothing'
       } catch (err) {
         const again = (at: Date) => end(Math.min(failures + 1, 1_000), at, true).then(() => 'waiting' as const)
         return failed(err, tracker, failures, first, again, async () => { await end(failures) })
       }
+    }
+
+    /** Whether somebody stopped it where the tracker shows its work: the job that hears of the ticket ends it. */
+    async function lookForStop(talk: TicketTalk, run: AgentRun, place: string, now: Date): Promise<void> {
+      const stop = await talk.stopped?.(place, now)
+      if (!stop) return
+      await inTx('stop_seen', async (tx) => {
+        if (await insertNews(tx, { trackerId: run.trackerId, address: run.address }, { kind: 'stop', ticket: run.ticketId, by: stop.by, at: now, change: stop.change }, now)) await enqueueHearTicket(tx, { address: run.address, ticketId: run.ticketId }, now)
+      })
     }
 
     /** The answer to somebody who may not give the agent work. */
@@ -189,11 +210,12 @@ export function createTicketWriteHandler(deps: TicketWriteDeps, options: HearOpt
       })
       const { why, account } = scene?.row.words ?? {}
       if (!scene || !account || !why || scene.row.state === 'gone') return 'nothing'
-      const comment = refusalComment(account, why as Refusal)
+      const its = productOf(scene.tracker.kind).talk!
+      const comment = shownBy(its, refusalComment(account, why as Refusal))
       if (scene.row.externalId !== null && scene.row.digest === digestOf(comment)) return 'nothing'
       const later = (at: Date) => inTx('answer_later', (tx) => enqueueWrite(tx, { commentId: id }, at)).then(() => 'waiting' as const)
       try {
-        const { refused } = await bring(await open(scene.tracker), scene.accounts, scene.row, { comment, said: why, tells: true })
+        const { refused } = await bring(await open(scene.tracker), its.knowsKeys === true, scene.accounts, scene.row, { comment, said: why, tells: true })
         await inTx('answered', (tx) => noteProblem(tx, scene.tracker.id, refused && !refused.gone ? 'comment_refused' : null, ctx.now()))
         return 'written'
       } catch (err) {

@@ -20,6 +20,7 @@ import { steady } from '../support/waits.ts'
 import { EDDIE, TEAM, VICTOR } from './support/connections-shop.ts'
 import { box, expectSound, faults, legend, list, map, named, query, sheet, showAs, shows, view } from './support/design-map.ts'
 import { designs, designShop, type DesignShop } from './support/design-shop.ts'
+import { openFacts } from './support/facts.ts'
 import { putFeatures, type FeatureRow } from './support/feature-rows.ts'
 import { openStill } from './support/measure.ts'
 import { p95, seedDocuments } from './support/spec-editor.ts'
@@ -224,6 +225,48 @@ test.describe('the features on the map', () => {
       // a drag moves nothing for somebody who may not say it
       await expect(tray(victor)).not.toContainText(m('features.trayHint'))
     })
+  })
+
+  test('from the map to a design and back to its parts; the place of a design that nobody wrote; the overview beside the map', async ({ page, browser, specsTeam, fakeGithub }) => {
+    test.setTimeout(240_000)
+    const team = await specsTeam(browser, TEAM)
+    const shop = await featureShop(team, fakeGithub, 'WAY')
+    await clientOf(team).call('specs.projectDocs.create', { params: shop.at, body: { kind: 'system_design', name: 'whole-shop', title: 'The whole shop', scope: 'overview' } })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const tree = page.locator('[data-map-tree]')
+    const overview = tree.locator('[data-map-tree-document]').filter({ hasText: 'The whole shop' })
+
+    await openShown(page, team, shop.url(), map(page))
+    // the map itself, then every page about all of it: the shop's own, and the one made above
+    await expect(tree.locator('ul').first().locator('a')).toHaveText([m('whole'), 'Whole system', 'The whole shop'])
+    await overview.click()
+    await expect(page).toHaveURL(/\/design\/whole-shop$/)
+    await page.goBack()
+
+    // nobody wrote its design: the place of it is one press away
+    await inTray(page, 'Gift cards').click()
+    await card(page).locator('[data-map-way="design"]').click()
+    await page.locator('[data-side-sheet] [data-about-design-place="gift-cards"]').click()
+    await expect(page).toHaveURL(/\/design\/gift-cards$/)
+    await expect(page.locator('[data-design-place]')).toBeVisible()
+    await page.goBack()
+
+    // a design that is written, and from its page to the parts of its feature
+    await openShown(page, team, shop.url(), map(page))
+    await mark(page, 'Place an order', 'Checkout service').click()
+    await card(page).locator('[data-map-way="design"]').click()
+    await page.locator('[data-side-sheet] [data-about-design]').click()
+    await expect(page).toHaveURL(/\/design\/placing-an-order/)
+    await openFacts(page)
+    await page.locator('[data-feature-design-on-map]').click()
+    await expect(card(page).locator('h2')).toContainText('Place an order')
+    await expect.poll(() => strong(page)).toEqual(['Checkout service', 'Payment gateway', 'Web shop'])
+
+    await turn(team, false)
+    await openShown(page, team, shop.url(), map(page))
+    await expect(tree.locator('[data-map-tree-whole]')).toBeVisible()
+    await expect(overview).toHaveCount(0)
+    await turn(team)
   })
 
   test('a person says where a feature lives: carried, ticked, taken back; two people at once; a word that stays', async ({ page, browser, specsTeam, fakeGithub }) => {

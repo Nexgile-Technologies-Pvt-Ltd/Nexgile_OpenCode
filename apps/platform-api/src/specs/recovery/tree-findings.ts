@@ -5,7 +5,7 @@
  * on after any stop from what is stored. The agent of the tree gets every finding with an id that says its part, and files
  * that no reader gave a place as findings of their own: nothing gets lost between the two.
  */
-import { faultyNames, inOrder, nameFault, PRODUCT_TREE_LIMITS, treeCodes, treeParents, type AgentLeftOut, type PartAnswer, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage } from '@nexgile/spec-model/product-reading'
+import { faultyNames, inOrder, nameFault, plainName, PRODUCT_TREE_LIMITS, treeCodes, treeParents, type AgentLeftOut, type PartAnswer, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage } from '@nexgile/spec-model/product-reading'
 import { ID_PREFIX_REGEX } from '@nexgile/spec-model/requirement-ids'
 import { placesByOwner, type FoundThing } from './tree-places.ts'
 
@@ -174,7 +174,7 @@ export function withoutPlace(tree: TreeAnswer, findings: readonly TreeFinding[],
 export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folders: ReadonlySet<string>): TreeAnswer {
   const known = new Map(pages.map((p) => [p.key, p.name]))
   const about = new Map(pages.flatMap((p) => (p.about ? [[p.key, p.about] as const] : [])))
-  const named = tree.features.map((f): TreeFeature => (f.page !== null && known.has(f.page) ? { ...f, name: known.get(f.page)! } : f))
+  const named = withPagesByName(tree.features, pages).map((f): TreeFeature => (f.page !== null && known.has(f.page) ? { ...f, name: known.get(f.page)! } : f))
   const faults = new Map(faultyNames(named, folders).map((f) => [f.code, f.fault]))
   const used = new Set(named.map((f) => f.name))
   const features = named.map((f): TreeFeature => {
@@ -191,6 +191,18 @@ export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folde
   const codes = treeCodes(missing.map((p) => ({ code: '', name: p.name, parent: null })), features.map((f) => f.code))
   const all = [...features, ...missing.map((p, i): TreeFeature => ({ code: codes[i]!, name: p.name, does: '', under: null, from: [], alsoReads: [], page: p.key, differs: [] }))]
   return { ...tree, features: pagesInPlace(all.map((f) => (f.does === '' && f.page !== null ? { ...f, does: about.get(f.page) ?? '' } : f)), pages) }
+}
+
+/** WLK-3: a feature with the name of a page that the tree does not have is that page: the answer forgot to say so. */
+function withPagesByName(features: readonly TreeFeature[], pages: readonly TreePage[]): TreeFeature[] {
+  const there = new Set(features.flatMap((f) => f.page ?? []))
+  const missing = new Map(pages.flatMap((p) => (there.has(p.key) ? [] : [[plainName(p.name), p.key] as const])))
+  return features.map((f) => {
+    const page = f.page === null ? missing.get(plainName(f.name)) : undefined
+    if (page === undefined) return f
+    missing.delete(plainName(f.name))
+    return { ...f, page }
+  })
 }
 
 /**

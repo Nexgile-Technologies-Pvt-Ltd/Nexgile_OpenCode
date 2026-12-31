@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import { CALLS_TO_DO_WITHOUT, checkMemory, INSTEAD_OF_CALL, MEMORY_CHECKS, type MemoryAnswer, type MemoryAsk, memoryCheckLines, type MemoryCheckLine } from '@nexgile/agent-spec/memory-service'
+import { CALLS_TO_DO_WITHOUT, checkMemory, INSTEAD_OF_CALL, MEMORY_CHECKS, type MemoryAnswer, type MemoryAsk, memoryCheckLines, type MemoryCheckLine, untilTidy } from '@nexgile/agent-spec/memory-service'
 import type { Command, Surroundings } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
 import { addressOf, NoAnswer, noAnswer, sender } from '../http.ts'
@@ -66,16 +66,18 @@ export const checkMemoryService: Command = {
     const headers = headersOf(lists.header)
     const send = sender(address, around.env)
     const signal = around.untilStopped()
+    const ending = untilTidy(signal)
     let last: unknown = null
 
     const ask: MemoryAsk = async ({ method, path, body }, which): Promise<MemoryAnswer> => {
       const sent = body === null ? null : JSON.stringify(body)
       const began = performance.now()
       const took = (): number => performance.now() - began
+      const until = ending()
       try {
         const response = await new Promise<IncomingMessage>((resolve, reject) => {
           const request = send(path, {
-            method, signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]),
+            method, signal: AbortSignal.any([until, AbortSignal.timeout(PATIENCE_MS)]),
             headers: { ...headers, accept: 'application/json', 'user-agent': 'nexgile-agent-runtime', ...(which !== 'none' && { authorization: `Bearer ${which === 'right' ? key : WRONG_KEY}` }), ...(sent !== null && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(sent) }) },
           }, resolve)
           request.on('error', reject)
@@ -90,7 +92,7 @@ export const checkMemoryService: Command = {
         }
         return { status: response.statusCode!, json: parsed(Buffer.concat(parts).toString('utf8')), ms: took() }
       } catch (error) {
-        signal.throwIfAborted()
+        until.throwIfAborted()
         const isLate = ['TimeoutError', 'AbortError'].includes((error as Error).name)
         last = isLate ? new NoAnswer() : error
         return { status: null, why: isLate ? `gives no answer within ${PATIENCE_MS / 1000} seconds` : `breaks the connection (${(error as NodeJS.ErrnoException).code ?? 'unknown error'})`, ms: took() }

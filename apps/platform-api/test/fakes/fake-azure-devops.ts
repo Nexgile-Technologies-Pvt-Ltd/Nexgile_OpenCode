@@ -37,7 +37,7 @@ import { assertionHolds, type AppCertificate } from './certificate.ts'
 import { createFakeAzureBuilds } from './fake-azure-builds.ts'
 import { createFakeAzureBoards, type AzureMessage, type FakeAzureBoards } from './fake-azure-boards.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
-import { answerGit, completePullRequest, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
+import { answerGit, completePullRequest, look, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
@@ -127,7 +127,8 @@ export interface FakeAzureOrganisation {
   /** `count` repositories `r-0001`, … in a project. */
   fill(project: string, count: number): void
   /** A service principal (by its client id) or a person (by e-mail address) as a user, with the projects it is in. */
-  user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): void
+  /** Its id. */
+  user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): string
   removeUser(identity: string): void
   /** PRQ-8: identities that may see no build and no test ("View builds"). */
   readonly noBuilds: Set<string>
@@ -566,12 +567,14 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
             const from = context.git.head(branch) ?? context.git.head(w.from ?? repo.defaultBranch ?? 'main')
             const sha = context.git.write(branch, files, { message: w.message, at: w.at ?? new Date(now()), parent: from })
             if (!sha) throw new Error(`fake Azure DevOps: ${branch} moved`)
+            for (const pr of context.pulls) look(context, pr)
             return sha
           },
           pullRequests: context.pulls,
           pullRequest: (seed) => makePullRequest(context, seed),
           build(branch, jobs, b = {}) {
-            const id = org.builds.run({ projectId: project.id, repositoryId: repo.id, branch, commit: context.git.head(branch) ?? repo.branches[branch] ?? '', jobs, pipeline: b.pipeline })
+            for (const pr of context.pulls) look(context, pr)
+            const id = org.builds.run({ at: now(), projectId: project.id, repositoryId: repo.id, branch, commit: context.git.head(branch) ?? repo.branches[branch] ?? '', jobs, pipeline: b.pipeline })
             if (b.policy !== undefined) {
               const name = b.pipeline ?? 'checks'
               const status = BUILD_POLICY_STATUS[org.builds.stateOf(id)]
@@ -604,6 +607,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         if (o.licensingSource) user.licensingSource = o.licensingSource
         if (o.projects) user.projects = new Map(Object.entries(o.projects).map(([name, role]) => [handle.project(name).id, role]))
         org.users.set(key, user)
+        return user.id
       },
       removeUser(identity) {
         org.users.delete(identity.toLowerCase())

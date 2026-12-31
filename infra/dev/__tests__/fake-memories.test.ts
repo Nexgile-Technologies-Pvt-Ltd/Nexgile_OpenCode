@@ -135,7 +135,7 @@ test('beside the made-up document systems, which have the addresses of the sign-
 })
 
 test('says what is wrong with its options', () => {
-  expect(parseArgs(['--keep', '/tmp/x'], {})).toEqual({ port: 4173, keep: '/tmp/x' })
+  expect(parseArgs(['--keep', '/tmp/x'], {})).toEqual({ port: 4173, keep: '/tmp/x', pages: null })
   expect(parseArgs(['--keep', '/tmp/x', '--port', '4999'], { NEXGILE_DEV_MEMORIES_PORT: '4273' }).port).toBe(4999)
   expect(() => parseArgs(['--port', '1'], {})).toThrow('--keep names the folder')
   expect(() => parseArgs(['--port', 'x', '--keep', 'y'], {})).toThrow('--port takes a number')

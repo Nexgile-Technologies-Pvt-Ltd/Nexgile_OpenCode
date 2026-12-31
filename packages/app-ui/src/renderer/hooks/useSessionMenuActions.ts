@@ -31,6 +31,7 @@ import { extractLabelId, toggleLabelInList } from '@nexgile/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
 import { showFileLabel } from '@/lib/file-place'
 import { hostShowsSavedFiles } from '@/host'
+import { exportChatMarkdown } from './export-chat'
 
 export interface UseSessionMenuActionsOptions {
   item: SessionMeta
@@ -140,32 +141,7 @@ export function useSessionMenuActions({
     }
   }, [sessionId, t])
 
-  const exportMarkdown = React.useCallback(async () => {
-    try {
-      const result = await window.electronAPI.sessionCommand(sessionId, { type: 'exportMarkdown' }) as
-        { success: true; markdown: string; fileName: string } | { success: false; error?: string } | undefined
-      if (!result?.success) {
-        toast.error(t('toast.exportFailed'), { description: (result && 'error' in result && result.error) || t('toast.unknownError') })
-        return
-      }
-      const saved = await window.electronAPI.saveTextFile({
-        defaultFileName: result.fileName,
-        content: result.markdown,
-        title: t('sessionMenu.exportMarkdownTitle'),
-        filters: [{ name: 'Markdown', extensions: ['md'] }],
-      })
-      if (!saved) return // cancelled
-      toast.success(t('toast.chatExported'), {
-        description: saved.filePath,
-        action: hostShowsSavedFiles() ? {
-          label: showFileLabel(t),
-          onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
-        } : undefined,
-      })
-    } catch (error) {
-      toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
-    }
-  }, [sessionId, t])
+  const exportMarkdown = React.useCallback(() => exportChatMarkdown(sessionId, t), [sessionId, t])
 
   const exportedToast = React.useCallback((filePath: string) => {
     toast.success(t('toast.chatExported'), {

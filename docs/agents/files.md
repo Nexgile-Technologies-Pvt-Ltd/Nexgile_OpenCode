@@ -436,7 +436,7 @@ Over the API, `GET /files/{file}/pages` has `reading` for the file and `found` f
 
 **How well it reads** then shows for each kind how much was right: words by hand that are the same, fields of tables, formulas, values of charts within 5 percent, the words and the day of stamps, signatures there or not, and boxes. It also counts the words that the reader made up on empty and dirty pages. The numbers stand beside each page of a file too, as long as the same reader reads. The last 20 measurements are kept.
 
-The reader on this machine got this on the 200 pages: handwriting 91 percent, tables 99, formulas 90, charts 98, stamps 97, signatures 96, boxes 92, and no made-up word. Your scans are other ones, so a look at some of them says more than these numbers.
+The reader on this machine got this on the 200 pages: handwriting 91 percent, tables 99, formulas 92, charts 98, stamps 97, signatures 96, boxes 92, and no made-up word. Your scans are other ones, so a look at some of them says more than these numbers.
 
 | Route | What it does | Who |
 | --- | --- | --- |
@@ -485,7 +485,7 @@ areas:
         services: []   # none. [azure-document-intelligence] allows that one alone. Without it, each of the three
 ```
 
-The three were tried with made-up services that refuse what the documents of their vendors say is refused, and not yet with a real account.
+The three were tried with made-up services that refuse what the documents of their vendors say is refused, and not yet with a real account. [The local stack](local-stack.md#the-made-up-page-readers) has them, to try all of this without one.
 
 ## Files in an answer
 

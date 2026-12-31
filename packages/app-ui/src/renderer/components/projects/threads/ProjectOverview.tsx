@@ -24,6 +24,7 @@ import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artif
 import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
 import { LiveFileGalleryCard } from '@/components/artifacts/LiveFileGalleryCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDownToLine,
@@ -59,6 +60,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { StarSpinner } from '@nexgile/ui'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -96,6 +98,7 @@ import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
 import { THREAD_COLORS, type ProjectThreadsState, type ThreadColor, type ThreadMarksPatch, type ThreadRecord } from '@nexgile/shared/threads/types'
 import { requestListKey } from '@nexgile/shared/threads/pull-requests'
 import { threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { useThreadEditorPlace } from './thread-editor-place'
 import {
   THREAD_FILTERS,
   isSnoozed,
@@ -172,8 +175,9 @@ function useAgo() {
 }
 
 /** The reason a thread waits, when it waits on something: what its report waits on, or why it stopped. */
-function waitReason(thread: ThreadRecord): string | undefined {
+function waitReason(thread: ThreadRecord, t: TFunction): string | undefined {
   const state = threadState(thread)
+  if (thread.heldBack && state !== 'working' && state !== 'resolved') return thread.heldBack.sets.length > 0 ? t('threads.state.setsOfRules', { count: thread.heldBack.sets.length, names: thread.heldBack.sets.join(', ') }) : undefined
   if (state === 'resolved' || state === 'working' || state === 'queued') return undefined
   if (thread.stopped?.why) return thread.stopped.why
   const report = thread.lastReport?.report
@@ -595,12 +599,13 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const [snoozeUntil, setSnoozeUntil] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const state = threadState(thread)
-  const reason = waitReason(thread)
+  const reason = waitReason(thread, t)
   const snoozed = isSnoozed(thread, now)
   // THR-11: Apply to my folder and Move back to my folder; a refusal is a red line until the next try.
   const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => navigate(routes.view.allSessions(sessionId)))
   const moveBack = moveBackState(thread)
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const editorPlace = useThreadEditorPlace(thread)
   const summary = state === 'finished' && !reason ? thread.lastReport?.report.summary : undefined
   const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
@@ -714,6 +719,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
             <Columns3 className="h-3.5 w-3.5" />
             <span className="flex-1">{t(thread.attempt ? 'threads.overview.menu.compareAttempts' : 'threads.overview.menu.sideBySide')}</span>
           </StyledDropdownMenuItem>
+          <OpenInVsCodeItem place={editorPlace} />
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem onClick={() => setRenaming(true)} data-testid="overview-menu-rename">
             <Pencil className="h-3.5 w-3.5" />

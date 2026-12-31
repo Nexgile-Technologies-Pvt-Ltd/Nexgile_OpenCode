@@ -432,7 +432,8 @@ export interface SessionToolContext {
   repositoryWiki?(args: Record<string, unknown>): Promise<string>;
 
   /**
-   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`). Gives the
+   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
+   * `database_answer`). Gives the
    * text for the model, also when it refuses. Injected by backend (SessionManager).
    */
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;

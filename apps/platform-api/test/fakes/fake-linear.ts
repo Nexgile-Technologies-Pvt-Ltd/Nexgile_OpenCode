@@ -72,11 +72,15 @@ export interface FakeLinear extends SourceFake {
   key(key: string, of: { person: string; scopes: string[]; teams?: string[] }): void
   /** Whether the app may sign in for itself. */
   appSignsIn(on: boolean): void
+  /** The id of a person, or of the app. */
+  personId(person: string): Promise<string>
   /** The id of a team, which a tracker has as the id of its project. */
   teamId(key: string): Promise<string>
   team(key: string, name?: string, isPrivate?: boolean): Promise<string>
   rename(team: string, to: string, name?: string): void
   leave(team: string, person: string): void
+  /** Of one team. */
+  label(team: string, name: string): void
   /** The key of the new one. */
   add(team: string, values: LinearValues & { title: string }): string
   fill(team: string, count: number): void
@@ -93,6 +97,8 @@ export interface FakeLinear extends SourceFake {
   view(issue: string): LinearIssueIs
   sessions(issue: string): LinearSession[]
   stop(issue: string, person?: string): void
+  /** Somebody sends the agent of an issue away. */
+  dismiss(issue: string, person?: string): void
   /** The changes that were asked for through the interface, by their names. */
   readonly writes: string[]
   /** An administrator makes a webhook by hand; the secret that Linear thinks of. */
@@ -154,12 +160,14 @@ export function createFakeLinear({ now = Date.now }: { now?: () => number } = {}
     keyOf: linearKey,
     key: (key, { person, scopes, teams }) => run('key', { key, person, scopes, ...(teams ? { teams } : {}) }),
     appSignsIn: (on) => run('client_credentials', { on }),
+    personId: async (person) => (await asked('query ($name: String!) { users(filter: { displayName: { eq: $name } }) { nodes { id } } }', { name: person })).users.nodes[0].id,
     teamId: async (key) => (await asked('query ($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id } } }', { key })).teams.nodes[0].id,
     async team(key, name = key, isPrivate = false) {
       run('new_team', { key, name, private: isPrivate })
       return fake.teamId(key)
     },
     rename: (team, to, name) => run('rename_team', { team, to, ...(name === undefined ? {} : { name }) }),
+    label: (team, name) => void run('new_label', { team, name }),
     leave: (team, person) => run('member', { team, person, in: false }),
     add: (team, values) => (run('issue', { team, ...values }) as { issue: string }).issue,
     fill(team, many) {
@@ -180,6 +188,7 @@ export function createFakeLinear({ now = Date.now }: { now?: () => number } = {}
     },
     sessions: (issue) => state().sessions.filter((one) => one.issue === issue),
     stop: (issue, person = 'mia') => run('stop', { issue, person }),
+    dismiss: (issue, person = 'mia') => run('dismiss', { issue, person }),
     get writes() {
       return state().changes
     },

@@ -4,6 +4,7 @@
  */
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { type Unreadable } from '@nexgile/agent-spec/documents'
+import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { isOldOfficeType, OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { readableFile } from '@nexgile/file-readers/read-file'
@@ -36,7 +37,7 @@ export function shownOf(cell: SheetCell | undefined): string | null {
   }
 }
 
-export async function readTableBegin(file: Uint8Array, type: string, { sheet, rows: most, columns: mostColumns, letters }: TableBeginOrder): Promise<TableBegin> {
+export async function readTableBegin(file: FileBytes, type: string, { sheet, rows: most, columns: mostColumns, letters }: TableBeginOrder): Promise<TableBegin> {
   try {
     const { bytes, contentType } = await readableFile(file, type)
     const rows: SheetRow[] = []

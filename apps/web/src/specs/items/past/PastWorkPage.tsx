@@ -28,7 +28,7 @@ import { WithProject } from '../../pages/ProjectHomePage'
 import { workItemsPath } from '../../paths'
 import { KindsNav } from '../../views/KindsNav'
 import { DivideDialog, FeatureDialog, JoinDialog, JoinPhasesDialog, MakeItemsDialog, MoveDialog, RenameDialog, StartDialog, TakeBackDialog } from './dialogs'
-import { isAtWork, ITEM_SHEET, LEFT_OUT_SHEET, mayCorrect, PAST_SHOWS, pastWorkProblem, seenOf, SHOW_KEYS, toTakeOver, type PastProblem, type PastShow } from './model'
+import { isAtWork, ITEM_SHEET, LEFT_OUT_SHEET, mayCorrect, mayStartFirst, PAST_SHOWS, pastWorkProblem, seenOf, SHOW_KEYS, toTakeOver, type PastProblem, type PastShow } from './model'
 import { PastItems, type ItemsPlace, type ItemTask } from './PastItems'
 import { LeftOutSheet, PastItemSheet } from './PastSheets'
 import { PhaseSection } from './PhaseSection'
@@ -82,7 +82,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   useEffect(() => {
     if (start !== '1' || !past) return
     setAddress((now) => ({ ...now, start: '' }))
-    if (past.allowed.includes('start')) setOpen({ kind: 'start' })
+    if (past.reading === null ? mayStartFirst(past) : past.allowed.includes('start')) setOpen({ kind: 'start' })
   }, [start, past, setAddress])
 
   // ── the phases that are open ────────────────────────────────────────────────

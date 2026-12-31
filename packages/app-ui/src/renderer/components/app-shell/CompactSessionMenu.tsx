@@ -46,14 +46,17 @@ import {
   MessageSquare,
   Pencil,
   RefreshCw,
+  ArrowDownToLine,
   ArrowUpToLine,
   Send,
+  SquareCode,
   SquareTerminal,
   Tag,
   Trash2,
 } from 'lucide-react'
 
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { cn } from '@/lib/utils'
 import {
   Drawer,
@@ -80,7 +83,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { showFileLabel } from '@/lib/file-place'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useWebEditor } from '@/host'
 
 type View = 'root' | 'status' | 'labels'
 
@@ -160,6 +163,8 @@ export function CompactSessionMenu({
   const { t } = useTranslation()
   const canGoToCloud = useCanGoToCloud(item)
   const openToCloud = useOpenChatToCloud()
+  const toComputer = useAskedToComputer(item)
+  const askToComputer = useAskToComputer()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -194,6 +199,7 @@ export function CompactSessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  const webEditor = useWebEditor()
 
   const flatLabelItems = React.useMemo(
     (): LabelMenuItem[] => createLabelMenuItems(labels),
@@ -264,6 +270,7 @@ export function CompactSessionMenu({
               onShowTerminal={closeAfter(onShowTerminal)}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
               onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
+              onGoToComputer={toComputer ? closeAfter(() => askToComputer(toComputer)) : undefined}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -276,6 +283,7 @@ export function CompactSessionMenu({
               onRename={closeAfter(onRename)}
               onRefreshTitle={closeAfter(actions.refreshTitle)}
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
+              onOpenInVsCode={webEditor && item.workingDirectory ? closeAfter(() => webEditor.open({ folder: item.workingDirectory })) : undefined}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
               onExportMarkdown={closeAfter(actions.exportMarkdown)}
@@ -328,6 +336,7 @@ interface RootPaneProps {
   onShowTerminal?: () => void
   onSendToWorkspace?: () => void
   onGoToCloud?: () => void
+  onGoToComputer?: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -340,6 +349,7 @@ interface RootPaneProps {
   onRename?: () => void
   onRefreshTitle?: () => void
   onOpenInNewWindow?: () => void
+  onOpenInVsCode?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
   onExportMarkdown?: () => void
@@ -363,6 +373,7 @@ function RootPane({
   onShowTerminal,
   onSendToWorkspace,
   onGoToCloud,
+  onGoToComputer,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -375,6 +386,7 @@ function RootPane({
   onRename,
   onRefreshTitle,
   onOpenInNewWindow,
+  onOpenInVsCode,
   onShowInFinder,
   onCopyPath,
   onExportMarkdown,
@@ -404,6 +416,7 @@ function RootPane({
         <Row icon={<Send className="h-4 w-4" />} label={t('sessionMenu.sendToWorkspace')} onTap={onSendToWorkspace} />
       )}
       {onGoToCloud && <Row icon={<ArrowUpToLine className="h-4 w-4" />} label={t('chat.toCloud.title')} onTap={onGoToCloud} />}
+      {onGoToComputer && <Row icon={<ArrowDownToLine className="h-4 w-4" />} label={t('chat.toComputer.title')} onTap={onGoToComputer} />}
 
       <Separator />
 
@@ -458,6 +471,7 @@ function RootPane({
       {onOpenInNewWindow && (
         <Row icon={<AppWindow className="h-4 w-4" />} label={t('sessionMenu.openInNewWindow')} onTap={onOpenInNewWindow} />
       )}
+      {onOpenInVsCode && <Row icon={<SquareCode className="h-4 w-4" />} label={t('workbench.vsCode.openIn')} onTap={onOpenInVsCode} />}
       <Row
         icon={<FolderOpen className="h-4 w-4" />}
         label={showFileLabel(t)}

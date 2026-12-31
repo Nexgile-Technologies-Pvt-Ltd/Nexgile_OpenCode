@@ -1,8 +1,8 @@
-/** WHL-6: on the home while the project has code and nothing says what it does (`lacksWholeProduct`): one press to the page that starts it. */
+/** WHL-6: on the home while the project has code or documents and nothing says what the product does (`lacksWholeProduct`): one press to the page that starts it. */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpenCheck } from 'lucide-react'
-import { PRIMARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { SPECS_CONTROL, SPECS_PANEL } from '../components/specs-styles'
@@ -10,7 +10,8 @@ import { recoveryPath } from '../paths'
 import { START_SAYS, START_TITLE } from '../recovery/start-words'
 import type { HomePlace } from './home-model'
 
-export function WholeProductBlock({ place }: { place: HomePlace }) {
+/** `isSecond`: another block above it holds the way to begin with. */
+export function WholeProductBlock({ place, isSecond = false }: { place: HomePlace; isSecond?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -22,7 +23,7 @@ export function WholeProductBlock({ place }: { place: HomePlace }) {
           <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground">{t(START_SAYS)}</p>
         </div>
       </div>
-      <ShellLink href={recoveryPath(place.orgSlug, place.projectKey)} className={`${PRIMARY_BUTTON_CLASS} ${SPECS_CONTROL}`} data-whole-product="">{t(START_TITLE)}</ShellLink>
+      <ShellLink href={recoveryPath(place.orgSlug, place.projectKey)} className={`${isSecond ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} ${SPECS_CONTROL}`} data-whole-product="">{t(START_TITLE)}</ShellLink>
     </section>
   )
 }

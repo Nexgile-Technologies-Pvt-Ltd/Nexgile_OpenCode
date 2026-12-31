@@ -51,6 +51,9 @@ test.afterEach(async () => {
 
 async function expectFits(page: Page): Promise<void> {
   await expectNoSeriousViolations(page)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expectNoSeriousViolations(page)
+  await page.emulateMedia({ colorScheme: 'light' })
   await page.setViewportSize({ width: 320, height: 720 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expectNoSeriousViolations(page)
@@ -159,7 +162,8 @@ for (const { name, home, own, guide, rights } of TRACKERS) {
 
     await test.step('made by hand: the address, the secret and the events stand there once, in the words of its form; the secret of Linear is entered', async () => {
       await openShown(page, team, settings, page.locator('[data-sync-webhook="none"]'))
-      await expect(page.locator('[data-sync-webhook-action="nexgile"]')).toHaveCount(0)
+      // the key of a person at Linear may be the one of an administrator, who can make it from here
+      await expect(page.locator('[data-sync-webhook-action="nexgile"]')).toHaveCount(home === 'linear' ? 1 : 0)
       await page.locator('[data-sync-webhook-action="person"]').click()
       const told = (what: string) => page.locator(`[data-told="${what}"] dd`).first().innerText()
       const [url, secret] = [await told('url'), home === 'linear' ? '' : await told('secret')]
@@ -193,6 +197,9 @@ for (const { name, home, own, guide, rights } of TRACKERS) {
       await expectSetInTicket(page, 'priority', { value: 'high', shown: en('specs.workItems.priority.high') }, whereItIsSet)
       await issues.change(card, { title: 'Mit Karte bezahlen 💳' })
       await expect(page.locator('[data-item-title]')).toHaveText('Mit Karte bezahlen 💳', { timeout: 30_000 })
+      // the history says whose ticket it was: the key of an issue in Linear looks like one of Jira
+      await reloadShown(page, team, page.locator('[data-item-ticket]'))
+      await expect(page.locator('[data-item-event="title"][data-item-event-source="tracker"]').first()).toContainText(en('specs.workItems.source.ticket', { tracker: name, key: card }))
       await expectSetInTicket(page, 'priority', { value: 'high', shown: en('specs.workItems.priority.high') }, whereItIsSet)
       await expectFits(page)
       await openShown(page, team, settings, page.locator('[data-sync-webhook="heard"]'))

@@ -108,6 +108,24 @@ test('an issue of another team has the keys that it had before', async () => {
   expect(tickets.map((t) => [t.externalId, t.history.flatMap((h) => (h.what === 'key' ? [h.from] : []))])).toEqual([['2', expect.arrayContaining(['SHOP-1', 'OPS-2', 'ENG-4'])]])
 })
 
+test('a label that is made while a copy runs has its name; and an issue with more relations than come along with it has them all', async () => {
+  const { linear } = there
+  const client = clientOf()
+  const keys = Array.from({ length: 9 }, (_, i) => linear.add('SHOP', { title: `Issue ${i}` }))
+  expect((await all(client)).tickets).toHaveLength(9)
+  linear.label('SHOP', 'Vouchers')
+  linear.change(keys[0]!, { labels: ['Vouchers'] })
+  linear.key('writes', { person: 'gus', scopes: ['read', 'write'] })
+  const ask = async (query: string, variables: object) => (await there.session({ token: 'writes' }).request('/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) })).json() as { errors?: unknown }
+  for (const key of keys.slice(1)) {
+    const made = await ask('mutation R($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }', { input: { issueId: keys[0], relatedIssueId: key, type: 'blocks' } })
+    expect(made.errors).toBeUndefined()
+  }
+  const [first] = (await all(client)).tickets
+  expect(first!.labels).toEqual(['Vouchers'])
+  expect(first!.links.map((l) => l.key).toSorted()).toEqual(keys.slice(1).toSorted())
+})
+
 describe('the list', () => {
   test('all pages, in the order in which they were made, whatever changes meanwhile', async () => {
     const { linear } = there
@@ -250,6 +268,7 @@ describe('which issue a message is about', () => {
     const issue = (data: object, more: object = {}) => linearIssueOf({ type: 'Issue', action: 'update', data, ...more }, project)
     expect(issue({ teamId: 't1', number: 7 })).toBe('7')
     expect(issue({ teamId: 't2', number: 3, previousIdentifiers: ['WEB-1', 'SHOP-7'] }, { updatedFrom: { teamId: 't1' } })).toBe('7')
+    expect(issue({ teamId: 't2', number: 3, previousIdentifiers: ['SHOP-7', 'WEB-1'] }, { updatedFrom: { teamId: 't1' } })).toBe('7')
     expect(issue({ teamId: 't2', number: 3, previousIdentifiers: ['SHOP-7'] })).toBeNull()
     expect(linearIssueOf({ type: 'Comment', data: { issue: { teamId: 't1', identifier: 'SHOP-9', team: { key: 'SHOP' } } } }, project)).toBe('9')
     // the team has a new key, and it is not known here yet

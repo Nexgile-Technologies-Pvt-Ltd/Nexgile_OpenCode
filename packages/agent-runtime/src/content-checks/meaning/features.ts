@@ -18,7 +18,7 @@ const SIMPLE = /^[ -~]*$/
 export const plainOf = (word: string): string => (SIMPLE.test(word) ? word : word.normalize('NFD').replace(NO_ACCENT, '').replaceAll('ß', 'ss')).toLowerCase()
 
 /** `Müller` is `Xx`, `IBM` is `XX`, `4711` is `99`, `de` is `xx`. */
-function shapeOf(text: string): string {
+export function shapeOf(text: string): string {
   if (text === '\n') return 'n'
   const first = text[0]!
   if (/\p{N}/u.test(first)) return text.length > 5 ? '9+' : `9${text.length}`

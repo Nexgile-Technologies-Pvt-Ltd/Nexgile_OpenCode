@@ -158,7 +158,7 @@ hard to read or say what nobody meant:
 | `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
 | `content_rules` |  | fields | What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package. |
 | `content_rules.data` |  | list: fields | Personal data, account numbers and keys that the Runtime finds by itself. |
-| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number` | Which values: "name", "birth_date", "iban" and others. |
+| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | Which values: "name", "birth_date", "iban" and others. |
 | `content_rules.data[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
 | `content_rules.data[].then` | yes | `note`, `hide`, `ask`, `refuse` | "note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on. |
 | `content_rules.hidden_as` |  | fields | What is left to read of a hidden date or link. |
@@ -387,6 +387,39 @@ timeout: 5m
 | `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words. |
+| `chat.public` |  | fields | Only for an agent that is made for people without an account, on a website. Then "open_to" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason. |
+| `chat.public.tools` | yes | list: fields | Every tool of the agent, each with the word that people without an account may have it: [{ use: read:search-help }]. One that is not here is refused before the release. An empty list for an agent without tools. |
+| `chat.public.tools[].use` | yes | text | A tool of the agent, as it stands in its list: "read:search-help" or "rule:opening-hours". An action is none: what changes something is a case, which "hand_over" begins. |
+| `chat.public.tools[].proof` |  | fields | How the person has to prove who they are before the agent or they see one word of the result. Needed for everything that says something about a person. |
+| `chat.public.tools[].proof.email` |  | text | The field of the result with the address of the person: "email" or "customer.email". A code goes to this address, and only who types it in sees the result. |
+| `chat.public.tools[].proof.number` |  | text | The field of the result with a number that only this person and the system know, such as the number of the customer. The person types it in, and only when it is the same they see the result. |
+| `chat.public.tools[].proof.asks` |  | fields | Only with "number": what stands above the field in the window: { en: Your customer number }. |
+| `chat.public.tools[].proof.asks.en` |  | text | In English. |
+| `chat.public.tools[].proof.asks.de` |  | text | In German. |
+| `chat.public.texts` | yes | fields | What a visitor reads, in each language. The window takes the language of the page around it, or the first one of this list. |
+| `chat.public.texts.en` |  | fields | In English. |
+| `chat.public.texts.en.name` | yes | text | What stands on top of the window: "Help of the shop". |
+| `chat.public.texts.en.greeting` | yes | text | The first words of the window: "Hello. I answer questions about orders and lamps." |
+| `chat.public.texts.en.data` | yes | text | What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself. |
+| `chat.public.texts.en.questions` |  | list: text | Up to four questions with which somebody can begin: [Where is my order?]. |
+| `chat.public.texts.en.closed` |  | text | What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own. |
+| `chat.public.texts.en.other_way` |  | text | How people reach the company when the agent does not answer: "Call 030 1234567, Monday to Friday from 8 to 17." The window says it when the agent is away or closed. |
+| `chat.public.texts.de` |  | fields | In German. |
+| `chat.public.texts.de.name` | yes | text | What stands on top of the window: "Help of the shop". |
+| `chat.public.texts.de.greeting` | yes | text | The first words of the window: "Hello. I answer questions about orders and lamps." |
+| `chat.public.texts.de.data` | yes | text | What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself. |
+| `chat.public.texts.de.questions` |  | list: text | Up to four questions with which somebody can begin: [Where is my order?]. |
+| `chat.public.texts.de.closed` |  | text | What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own. |
+| `chat.public.texts.de.other_way` |  | text | How people reach the company when the agent does not answer: "Call 030 1234567, Monday to Friday from 8 to 17." The window says it when the agent is away or closed. |
+| `chat.public.look` |  | fields | How the window looks. Without it, it has the colours of the Runtime. |
+| `chat.public.look.color` |  | text | The colour of the top of the window and of its buttons: "#0f3a66". The letters on it are black or white, whichever can be read better. |
+| `chat.public.look.sign` |  | text | What stands on the button that opens the window: a sign such as "?", or a word such as "Help". |
+| `chat.public.privacy` |  | text | The page of the company about data: "https://shop.example/privacy". The window has a link to it. |
+| `chat.public.hand_over` |  | fields | How somebody reaches a person: the window asks for a message and for a way to answer, and a case begins. Without it, the window offers only "other_way". |
+| `chat.public.hand_over.workflow` | yes | text | A workflow of this package. The window asks the person for a message and for a way to answer, and one case begins with them. |
+| `chat.public.hand_over.contact` | yes | text | The field of its input for the way to answer, such as an address or a telephone number: "contact". |
+| `chat.public.hand_over.message` | yes | text | The field of its input for what the person writes: "message". |
+| `chat.public.hand_over.talk` |  | text | The field of its input for the talk so far, as a text. Without it, the case holds only the message. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input. |
@@ -1158,7 +1191,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `take_out` |  | `true` | true: takes the document out of the base. |
 | `fields` |  | by name: any value | What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }. |
 | `readers` |  | list: text | Who may find it: ["role:legal"]. Without it, everybody who may search in the base. |
-| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
+| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
 | `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
 | `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
 
@@ -1979,6 +2012,11 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
+| `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
+| `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
+| `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
+| `country` |  | text | Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection. |
+| `language` |  | text | Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection. |
 
 <!-- end -->
 
@@ -2005,6 +2043,21 @@ question over the facts that a person has approved out of its documents ([knowle
 | --- | --- | --- | --- |
 | `ask_facts` | yes | text | The question, in plain words: "${input.question}". It names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait because of part P-20?" |
 | `limit` | yes | whole number | The most answers. Each comes with the facts that lead to it. |
+
+<!-- end -->
+
+**`web`**, for reads: a search as above, one page (`page`) or a page in a browser (`browse`), as [web.md](web.md#what-a-package-writes)
+shows them. Or a question that a service on the internet answers with its sources:
+
+<!-- fields: ask-web-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `ask_web` | yes | text | The question, in plain words: "${input.question}". A service on the internet answers it from the sites that the area and this package allow, and names its sources. |
+| `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
+| `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
+| `country` |  | text | Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection. |
+| `language` |  | text | Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection. |
 
 <!-- end -->
 
@@ -2919,7 +2972,7 @@ Every check has `kind`.
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number` | What is looked for: "email", "iban". All personal data and all keys when nothing is written, without "date", "time", "age", "link" and "device_number": those are named one by one. |
+| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is looked for: "email", "iban". All personal data and all keys when nothing is written, without "date", "time", "age", "link", "device_number", "town", "country", "region", "organisation" and "job": those are named one by one. |
 
 **`kind: time`**
 

@@ -4,6 +4,7 @@
  * line, and is looked for before it is written.
  */
 import type { PullRequestData } from '../drift/pull-request-job.ts'
+import type { HostCheck } from '../specs/repo-sync/request-to-read.ts'
 import type { ChangedFile, Place } from './diff.ts'
 import type { HostWords } from './hosts/words.ts'
 
@@ -24,6 +25,55 @@ export class HostTrouble extends Error {
   ) {
     super(`${op}: ${kind} (${status})`)
   }
+}
+
+/** PRQ-9: the host does not take an approval, because of a rule of its own (who opened the pull request, a policy of the branch). */
+export class ApprovalRefused extends Error {
+  override name = 'ApprovalRefused'
+  constructor(
+    /** What the host says, as it says it. */
+    readonly says: string,
+  ) {
+    super('the code host does not take the approval')
+  }
+}
+
+/** The account of the connection, by which its approvals and pull requests are known. Null: what the host does not tell. */
+export interface OwnAccount {
+  login: string | null
+  accountId: string | null
+  /** The host says that it is a program: no person approves with it by hand. */
+  isProgram: boolean
+}
+
+export interface StandingApproval {
+  /** As the host names it: the review on GitHub, elsewhere the account. */
+  ref: string
+  /** The commit that it was given for; null: the host does not say. */
+  commit: string | null
+}
+
+/** PRQ-9: approvals in the name of the App, or of the account of the connection. Never of a person who works in Nexgile. */
+export interface ReviewApprovals {
+  /** `summaryId`: our summary of the pull request, whose writer is us where the host tells it in no other way. Null: it does not tell. */
+  us(number: number, summaryId: number | null): Promise<OwnAccount | null>
+  /** Our approval as it stands there now. */
+  standing(number: number, us: OwnAccount): Promise<StandingApproval | null>
+  /** Approves this commit and no other. `moved`: the pull request has a newer one. Throws `ApprovalRefused`. */
+  give(number: number, headSha: string, us: OwnAccount, body: string): Promise<StandingApproval | 'moved'>
+  /** Takes our approval back; none there is fine. */
+  take(number: number, approval: StandingApproval, us: OwnAccount, body: string): Promise<void>
+  /** The checks of this commit one by one, where those of `requestToRead` are fewer, or may be of an older commit. Null: we may not see all of them. */
+  checks?(number: number, headSha: string): Promise<HostCheck[] | null>
+  /** Where an approval has no text of its own: the one comment that says by which rule it was given, made or changed. */
+  note?(number: number, body: string): Promise<void>
+}
+
+/** Whether two names of an account are the same one: by the host's number where both have it, else by the login in whatever letters. */
+export function sameAccount(a: { login: string | null; accountId: string | null }, b: { login: string | null; accountId: string | null }): boolean {
+  if (a.accountId !== null && b.accountId !== null) return a.accountId.toLowerCase() === b.accountId.toLowerCase()
+  const plain = (login: string | null): string | null => login?.replace(/\[bot\]$/i, '').toLowerCase() ?? null
+  return plain(a.login) !== null && plain(a.login) === plain(b.login)
 }
 
 /** One comment of ours beside a line. */
@@ -138,6 +188,7 @@ export interface ReviewHost {
    * costs anything. Left out where the host's App always has its rights.
    */
   mayWriteStill?(at: { number: number; headSha: string }, state: CheckState, url: string): Promise<void>
+  approvals: ReviewApprovals
   /** The check of the commit, made or changed. Returns its number; null: the host finds it by its name. */
   showCheck(at: { number: number; headSha: string }, checkId: number | null, state: CheckState, link: { externalId: string; url: string }): Promise<number | null>
 }
@@ -147,6 +198,8 @@ export const findingMark = (id: string): string => `nexgile-review:finding:${id}
 /** Our answer to the comment that asked for a repair. */
 export const fixMark = (commentId: number): string => `nexgile-review:fix:${commentId}`
 export const SUMMARY_MARK = 'nexgile-review:summary'
+/** PRQ-9: the comment that says by which rule a pull request was approved. */
+export const APPROVAL_MARK = 'nexgile-review:approval'
 const FINDING_MARK = /^(?:<!-- |\[\/\/\]: # \()nexgile-review:finding:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?: -->|\))\s*$/gm
 /** The finding that a comment of ours stands for. The mark is its last line: what the code beside it says does not count. */
 export const findingIn = (body: string | null | undefined): string | null => [...(body ?? '').matchAll(FINDING_MARK)].at(-1)?.[1] ?? null

@@ -7,6 +7,8 @@ import { markOf, sentencesOf } from '@nexgile/agent-spec/claims'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { isHere } from '../../pages/index.ts'
 import type { Texts as Words } from '../../i18n/index.ts'
+import { isOnPaper, wordsAsked } from '../../files/on-paper.ts'
+import { OnPaper } from '../../files/OnPaper.tsx'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button, ButtonLink } from '../../ui/Button.tsx'
@@ -154,7 +156,7 @@ function OfSource({ place, conversation, source, times }: Pick<SourcePanelProps,
   const { document, marks = [] } = source
   const base = document && isHere({ feature: 'knowledge' }, place.area) ? inBase(document) : null
   if (!document) return <Scrolls><BehindTool area={place.area.id} conversation={conversation} id={source.receipt} times={times} /></Scrolls>
-  return base ? <OfBase area={place.area.id} {...base} places={document.places ?? []} marks={marks} times={times} changedAt={document.changedAt} /> : <Elsewhere area={place.area.id} conversation={conversation} source={source} document={document} times={times} />
+  return base ? <OfBase area={place.area.id} {...base} hasPages={isHere({ feature: 'files' }, place.area)} places={document.places ?? []} marks={marks} times={times} changedAt={document.changedAt} /> : <Elsewhere area={place.area.id} conversation={conversation} source={source} document={document} times={times} />
 }
 
 interface Text {
@@ -162,8 +164,8 @@ interface Text {
   text: string
 }
 
-/** The parts of a document. Those that the agent has read are marked, and the first of them stands at the top when it opens. */
-function Texts({ texts, places, marks, isExcerpt }: { texts: readonly Text[]; places: readonly string[]; /** Of the passages that say a sentence of the answer. */ marks: readonly string[]; /** Only what the agent has read of it. */ isExcerpt: boolean }) {
+/** The parts of a document. Those that the agent has read are marked, and the first of them stands at the top when it opens. `below`: more about one of them. */
+function Texts({ texts, places, marks, isExcerpt, below }: { below?(part: { index: number; passages: ReadonlyArray<{ start: number; end: number }>; isFirst: boolean }): ReactNode; texts: readonly Text[]; places: readonly string[]; /** Of the passages that say a sentence of the answer. */ marks: readonly string[]; /** Only what the agent has read of it. */ isExcerpt: boolean }) {
   const { t } = useTexts()
   const found = useMemo(() => texts.map(({ place, text }) => (places.length === 0 || places.includes(place) ? passagesIn(text, marks) : [])), [texts, places, marks])
   const first = useRef<HTMLLIElement>(null)
@@ -186,6 +188,7 @@ function Texts({ texts, places, marks, isExcerpt }: { texts: readonly Text[]; pl
             {isMarked && <p className="text-accent">{t('chat.source.read')}</p>}
             {place !== '' && <p className="font-medium break-words">{visible(place)}</p>}
             <p dir="auto" className="break-words whitespace-pre-wrap"><WithPassages text={text} passages={found[index]!} /></p>
+            {isMarked && below?.({ index, passages: found[index]!, isFirst: index === at })}
           </li>
         )
       })}
@@ -219,14 +222,15 @@ function WithPassages({ text, passages }: { text: string; passages: ReadonlyArra
   )
 }
 
-function OfBase({ area, base, name, version, places, marks, changedAt, times }: { area: string; base: string; name: string; version: number | null; places: readonly string[]; marks: readonly string[]; changedAt: string | null; times: Times }) {
+function OfBase({ area, base, name, version, hasPages, places, marks, changedAt, times }: { area: string; /** Pages that are pictures are shown here. */ hasPages: boolean; base: string; name: string; version: number | null; places: readonly string[]; marks: readonly string[]; changedAt: string | null; times: Times }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const { data, error, isLost } = useAnswer('knowledge_bases.document', { params: { area, base }, query: { name, ...(version !== null && { version }) } })
   if (error) return <Scrolls>{error instanceof ApiError && (error.code === 'not_found' || error.status === 403) ? <Notice>{t('chat.source.gone')}</Notice> : <ErrorNotice error={error} />}</Scrolls>
   if (!data) return <Scrolls><Waiting isLost={isLost} /></Scrolls>
   // whoever changes documents of the base sees that it is there, and not what it says
-  if (data.texts === null) return <Scrolls><Notice>{t('chat.source.gone')}</Notice></Scrolls>
+  const { texts, title, recognised } = data
+  if (texts === null) return <Scrolls><Notice>{t('chat.source.gone')}</Notice></Scrolls>
   const web = data.address === null ? null : onWeb(data.address)
   return (
     <Scrolls>
@@ -242,7 +246,14 @@ function OfBase({ area, base, name, version, places, marks, changedAt, times }: 
           </ButtonLink>
         )}
       </div>
-      <Texts texts={data.texts} places={places} marks={marks} isExcerpt={false} />
+      <Texts
+        texts={texts}
+        places={places}
+        marks={marks}
+        isExcerpt={false}
+        // what was read from a picture can be wrong, so its place stands there at once
+        below={({ index, passages, isFirst }) => hasPages && isOnPaper(recognised, texts[index]!.place) && <OnPaper area={area} base={base} document={{ name, title, version }} part={index + 1} words={wordsAsked(passages)} isOpenFirst={isFirst} />}
+      />
     </Scrolls>
   )
 }

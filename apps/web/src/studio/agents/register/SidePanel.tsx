@@ -159,11 +159,12 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
   const [showsAll, setShowsAll] = useState(false)
   const [dialog, setDialog] = useState<{ form: StudioFolder | null } | { deletes: StudioFolder } | { drops: StudioRegistryView } | null>(null)
   const close = () => setDialog(null)
-  const [tagNow] = manyOf(filters.tag)
-  const chosenTag = tagNow && registryKeyOf(tagNow)
-  const folder = choices.folders.find((one) => one.id === filters.folder)
+  // Of several folders each one is marked, and none can be renamed here
+  const [foldersNow, tagsNow] = [manyOf(filters.folder), manyOf(filters.tag)]
+  const chosenTags = tagsNow.map(registryKeyOf)
+  const folder = foldersNow.length === 1 ? choices.folders.find((one) => one.id === foldersNow[0]) : undefined
   const tags = showsAll ? choices.tags : choices.tags.slice(0, MOST)
-  const place = [folder && written(folder.name), filters.folder === 'none' && t('studio.registry.folders.none'), tagNow && written(tagNow)].filter(Boolean).join(', ')
+  const place = [...foldersNow.map((key) => (key === 'none' ? t('studio.registry.folders.none') : written(choices.folders.find(({ id }) => id === key)?.name ?? ''))), ...tagsNow.map((tag) => written(tag))].filter(Boolean).join(', ')
   const row = (key: string, name: string, count: number, change: Partial<Record<'folder', string | undefined>>, isNow: boolean) => (
     <li key={key} className="min-w-0">
       <ShellLink
@@ -187,8 +188,8 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
         >
           <ul role="list" className="flex max-h-96 min-w-0 flex-col gap-0.5 overflow-y-auto p-0.5" data-registry-folders={choices.folders.length}>
             {row('all', t('studio.registry.folders.all'), choices.inAnyFolder + choices.inNoFolder, { folder: undefined }, filters.folder === undefined)}
-            {choices.folders.map((one) => row(one.id, written(one.name), one.count, { folder: one.id }, filters.folder === one.id))}
-            {row('none', t('studio.registry.folders.none'), choices.inNoFolder, { folder: 'none' }, filters.folder === 'none')}
+            {choices.folders.map((one) => row(one.id, written(one.name), one.count, { folder: one.id }, foldersNow.includes(one.id)))}
+            {row('none', t('studio.registry.folders.none'), choices.inNoFolder, { folder: 'none' }, foldersNow.includes('none'))}
           </ul>
           {mayEdit && folder && (
             <div className="flex min-w-0 flex-wrap gap-x-2" data-folder-actions="">
@@ -201,10 +202,10 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
           <Part title={t('studio.registry.tags')}>
             <ul role="list" className="flex min-w-0 flex-wrap gap-1.5" data-registry-tags={choices.tags.length}>
               {tags.map(({ tag, count }) => {
-                const isNow = registryKeyOf(tag) === chosenTag
+                const isNow = chosenTags.includes(registryKeyOf(tag))
                 return (
                   <li key={tag} className="min-w-0 max-w-full">
-                    <ShellLink href={filtersPath(orgSlug, withFilters(filters, { tag: isNow ? undefined : tag }))} aria-current={isNow ? 'true' : undefined} data-registry-tag={tag} className={`inline-flex min-h-7 max-w-full items-center rounded-full border px-2.5 py-0.5 text-label-sm hover:bg-fill-hover max-lg:min-h-10 ${isNow ? 'border-accent bg-accent-tint font-medium text-accent' : 'border-border'}`}>
+                    <ShellLink href={filtersPath(orgSlug, withFilters(filters, { tag: isNow ? tagsNow.filter((one) => registryKeyOf(one) !== registryKeyOf(tag)) : tag }))} aria-current={isNow ? 'true' : undefined} data-registry-tag={tag} className={`inline-flex min-h-7 max-w-full items-center rounded-full border px-2.5 py-0.5 text-label-sm hover:bg-fill-hover max-lg:min-h-10 ${isNow ? 'border-accent bg-accent-tint font-medium text-accent' : 'border-border'}`}>
                       <span dir="auto" className="min-w-0 wrap-anywhere">{written(tag)}</span><span className="sr-only">, {t('studio.agents.count', { count, number: formatNumber(count) })}</span>
                     </ShellLink>
                   </li>
@@ -239,7 +240,7 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
           onConfirm={async () => {
             await untilGone(client.call('studio.registry.deleteFolder', { params: { orgId, folderId: dialog.deletes.id } }))
             close()
-            if (filters.folder === dialog.deletes.id) onFilters(withFilters(filters, { folder: undefined }))
+            if (foldersNow.includes(dialog.deletes.id)) onFilters(withFilters(filters, { folder: foldersNow.filter((one) => one !== dialog.deletes.id) }))
             else onRead()
           }}
         />
@@ -260,4 +261,4 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
 }
 
 /** Whether there is something to keep, and it is not kept yet. */
-export const canKeep = (filters: Filters, views: readonly StudioRegistryView[]): boolean => (isFiltered(filters) || filters.sort !== EVERYTHING.sort) && !views.some((view) => isSameFilters(view.filters, filters))
+export const canKeep = (filters: Filters, views: readonly StudioRegistryView[]): boolean => (isFiltered(filters) || filters.sort !== EVERYTHING.sort || filters.columns !== undefined) && !views.some((view) => isSameFilters(view.filters, filters))

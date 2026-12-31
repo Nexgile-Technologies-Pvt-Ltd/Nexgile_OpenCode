@@ -5,6 +5,7 @@ import { AnswerSourcesSchema } from './answer-sources.ts'
 import { type DataSchema, DataSchemaSchema, type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { PublicSchema } from './public-agents.ts'
 import { SHEET_KINDS } from './sheet-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
@@ -280,6 +281,7 @@ export const ChatSchema = z.strictObject({
     .superRefine(noneTwice)
     .describe('What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words.')
     .optional(),
+  public: PublicSchema.describe('Only for an agent that is made for people without an account, on a website. Then "open_to" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason.').optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>
 

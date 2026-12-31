@@ -56,9 +56,13 @@ const UNDER_WAY = ['MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'CHERRY_PICK_HEAD', 
 const BUSY = ['rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_LOG']
 
 export async function gitPlaceOf(folder: string): Promise<GitPlace | null> {
-  const root = await gitLine(folder, ['rev-parse', '--show-toplevel'])
+  // One question instead of three: in a workspace each call of Git starts a sandbox. A name with a line break in it is asked one by one
+  const ASKED = ['--show-toplevel', '--absolute-git-dir', '--git-common-dir']
+  const said = await gitLine(folder, ['rev-parse', ...ASKED])
+  if (!said) return null
+  const lines = said.split('\n')
+  const [root, gitDir, commonDir] = lines.length === ASKED.length ? lines : await Promise.all(ASKED.map(what => gitLine(folder, ['rev-parse', what])))
   if (!root) return null
-  const [gitDir, commonDir] = await Promise.all([gitLine(folder, ['rev-parse', '--absolute-git-dir']), gitLine(folder, ['rev-parse', '--git-common-dir'])])
   if (!gitDir || !commonDir) return null
   return { root: resolve(root), gitDir: resolve(gitDir), commonDir: isAbsolute(commonDir) ? resolve(commonDir) : resolve(folder, commonDir) }
 }
@@ -71,26 +75,37 @@ const exists = async (path: string) => (await lstat(path).catch(() => null)) !==
 export async function readGitState(place: GitPlace, env: Record<string, string> = {}): Promise<GitState> {
   const { root, gitDir } = place
   const call = { env }
-  const head = await gitLine(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], call)
-  const [branch, format, statusOutput, busy, underWay] = await Promise.all([
-    gitLine(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], call),
-    gitLine(root, ['rev-parse', '--show-object-format'], call),
-    git(root, ['status', '--porcelain=v2', '-z', '--untracked-files=all', '--ignored=no', '--no-renames', '--ignore-submodules=none', '--no-ahead-behind'], call),
+  const [statusOutput, busy, underWay] = await Promise.all([
+    git(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignored=no', '--no-renames', '--ignore-submodules=none', '--no-ahead-behind'], call),
     Promise.all(BUSY.map(name => exists(join(gitDir, name)))).then(all => all.some(Boolean)),
     Promise.all(UNDER_WAY.map(async name => [name, await readFile(join(gitDir, name), 'utf8').catch(() => null)] as const)),
   ])
+  // Its first lines: `# branch.oid <commit or (initial)>` and `# branch.head <branch or (detached)>`, and what is known of its upstream
+  const all = zeroEnded(statusOutput)
+  const isHeader = (bytes: Buffer) => bytes[0] === 0x23 && bytes[1] === 0x20
+  const headers = new Map(all.filter(isHeader).map(bytes => bytes.toString('utf8').split(' ')).map(([, name, ...value]) => [name!, value.join(' ')]))
+  const oid = headers.get('branch.oid') ?? ''
+  const head = /^[0-9a-f]+$/.test(oid) ? oid : null
+  const named = headers.get('branch.head') ?? '(detached)'
+  // A branch may have that very name
+  const branch = named === '(detached)' ? await gitLine(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], call) : named
+  const isLong = head ? head.length === 64 : (await gitLine(root, ['rev-parse', '--show-object-format'], call)) === 'sha256'
   const state: GitState = {
-    ...place, head, branch, objectFormat: format === 'sha256' ? 'sha256' : 'sha1',
+    ...place, head, branch, objectFormat: isLong ? 'sha256' : 'sha1',
     index: [], intentToAdd: [], changed: [], submodules: [], status: [], nested: [], unnameable: 0, busy,
     underWay: Object.fromEntries(underWay.filter((entry): entry is [string, string] => entry[1] !== null)),
   }
   // A message without a merge, a cherry-pick or a revert is one that `git commit` left behind
   if (!Object.keys(state.underWay).some(name => name.endsWith('_HEAD') || name === 'SQUASH_MSG')) state.underWay = {}
 
-  for (const bytes of zeroEnded(statusOutput)) {
+  let isStaged = false
+  let isOpen = false
+  for (const bytes of all) {
+    if (isHeader(bytes)) continue
     const line = nameOf(bytes)
     if (line === null) {
       state.unnameable++
+      isStaged = isOpen = true
       continue
     }
     const kind = line[0]
@@ -116,6 +131,8 @@ export async function readGitState(place: GitPlace, env: Record<string, string> 
     const [, xy = '..', sub = 'N...'] = parts
     const mode = (kind === '1' ? parts[5] : parts[6]) ?? NO_FILE
     state.status.push(line)
+    if (kind === 'u') isOpen = true
+    if (xy[0] !== '.' || xy[1] === 'A') isStaged = true
     if (sub.startsWith('S')) {
       if (xy[1] !== '.') state.submodules.push(path)
       continue
@@ -129,32 +146,35 @@ export async function readGitState(place: GitPlace, env: Record<string, string> 
     if (change === 'A') state.intentToAdd.push(path)
     state.changed.push({ path, change: mode === NO_FILE ? 'D' : change === 'A' || change === 'T' ? change : 'M', mode })
   }
-  state.index = await indexOf(root, head, call.env)
+  if (isStaged || isOpen) state.index = await indexOf(root, head, call.env, isOpen)
   const announced = new Set(state.intentToAdd)
   // Announced files are not in the index yet: Git shows them with the empty file, and they are announced again instead
   if (announced.size) state.index = state.index.filter(entry => !announced.has(entry.path))
   return state
 }
 
-/** What the index holds that `commit` does not hold, and the other way round. */
-export async function indexOf(root: string, commit: string | null, env: Record<string, string> = {}): Promise<PackedIndexEntry[]> {
+/** What the index holds that `commit` does not hold, and the other way round. `isOpen`: there may be files in conflict. */
+export async function indexOf(root: string, commit: string | null, env: Record<string, string> = {}, isOpen = true): Promise<PackedIndexEntry[]> {
   const entries: PackedIndexEntry[] = []
   const conflicts: PackedIndexEntry[] = []
-  for (const bytes of zeroEnded(await git(root, ['ls-files', '-u', '-z'], { env }))) {
+  // Without a commit everything in the index is new
+  const listed = commit === null ? ['ls-files', '-s', '-z'] : ['diff-index', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', '--ignore-submodules=none', commit, '--']
+  const [open, differs] = await Promise.all([isOpen ? git(root, ['ls-files', '-u', '-z'], { env }) : Buffer.alloc(0), git(root, listed, { env })])
+  for (const bytes of zeroEnded(open)) {
     const line = nameOf(bytes)
     const match = line === null ? null : /^(\d{6}) ([0-9a-f]+) ([123])\t([\s\S]+)$/.exec(line)
     if (match) conflicts.push({ path: match[4]!, mode: match[1]!, sha: match[2]!, stage: Number(match[3]) as 1 | 2 | 3 })
   }
   const inConflict = new Set(conflicts.map(entry => entry.path))
   if (commit === null) {
-    for (const bytes of zeroEnded(await git(root, ['ls-files', '-s', '-z'], { env }))) {
+    for (const bytes of zeroEnded(differs)) {
       const line = nameOf(bytes)
       const match = line === null ? null : /^(\d{6}) ([0-9a-f]+) 0\t([\s\S]+)$/.exec(line)
       if (match) entries.push({ path: match[3]!, mode: match[1]!, sha: match[2]!, stage: 0 })
     }
     return [...entries, ...conflicts]
   }
-  const parts = zeroEnded(await git(root, ['diff-index', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', '--ignore-submodules=none', commit, '--'], { env }))
+  const parts = zeroEnded(differs)
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const path = nameOf(parts[i + 1]!)
     const match = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/.exec(parts[i]!.toString('latin1'))
@@ -198,27 +218,60 @@ export async function ownCommits(state: Pick<GitState, 'root' | 'head'>, limit =
   return (await git(state.root, ['rev-list', `--max-count=${limit}`, state.head, '--not', '--remotes', '--'])).toString('latin1').split('\n').filter(Boolean)
 }
 
+/** The same, each with its parents and its first line. */
+export async function ownWithTitles(state: Pick<GitState, 'root' | 'head'>, limit = 5_000): Promise<Array<{ sha: string; parents: string[]; title: string }>> {
+  if (!state.head) return []
+  const lines = (await git(state.root, ['rev-list', '--format=%P%x00%s', `--max-count=${limit}`, state.head, '--not', '--remotes', '--'])).toString('utf8').split('\n')
+  const own: Array<{ sha: string; parents: string[]; title: string }> = []
+  // `commit <sha>`, then the line that was asked for
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const [parents = '', title = ''] = lines[i + 1]!.split('\0')
+    own.push({ sha: lines[i]!.slice('commit '.length), parents: parents.split(' ').filter(Boolean), title })
+  }
+  return own
+}
+
 export interface ObjectOfCommits { sha: string; path: string; size: number }
 
-/** The files that commits bring along: what `wants` reach and `not` do not, each once. */
+/** The files that commits bring along: what `wants` reach and `not` do not, each content once, with one of its names. */
 export async function filesOfCommits(root: string, wants: readonly string[], not: readonly string[], env: Record<string, string> = {}): Promise<ObjectOfCommits[]> {
-  if (wants.length === 0) return []
+  return (await broughtBy(root, wants, not, env)).files
+}
+
+/** The same with every name: the same content may lie in two files, and Git names an object only once. `wants` are commits. */
+export async function namesOfCommits(root: string, wants: readonly string[], not: readonly string[]): Promise<ObjectOfCommits[]> {
+  const { files, commits } = await broughtBy(root, wants, not)
+  if (files.length === 0) return []
+  const known = new Map(files.map(file => [file.sha, { size: file.size, paths: new Set([file.path]) }]))
+  const changes = zeroEnded(await git(root, ['diff-tree', '--stdin', '--root', '-m', '-r', '-z', '--raw', '--no-commit-id', '--no-abbrev', '--no-renames'], { input: `${commits.join('\n')}\n` }))
+  // `:<mode> <mode> <sha> <sha> <what>`, then its name
+  for (let i = 0; i + 1 < changes.length; i += 2) {
+    const name = nameOf(changes[i + 1]!)
+    if (name !== null) known.get(changes[i]!.toString('latin1').split(' ')[3]!)?.paths.add(name)
+  }
+  return [...known].flatMap(([sha, { size, paths }]) => [...paths].map(path => ({ sha, path, size })))
+}
+
+async function broughtBy(root: string, wants: readonly string[], not: readonly string[], env: Record<string, string> = {}): Promise<{ files: ObjectOfCommits[]; commits: string[] }> {
+  if (wants.length === 0) return { files: [], commits: [] }
   const input = [...wants, ...(not.length ? ['--not', ...not] : [])].join('\n') + '\n'
   const paths = new Map<string, string>()
+  const commits: string[] = []
   for (const bytes of (await git(root, ['rev-list', '--objects', '--stdin'], { input, env })).toString('latin1').split('\n')) {
     const space = bytes.indexOf(' ')
+    if (space === -1 && bytes) commits.push(bytes)
     if (space <= 0 || space === bytes.length - 1) continue
     const sha = bytes.slice(0, space)
     const name = nameOf(Buffer.from(bytes.slice(space + 1), 'latin1'))
     if (name !== null && !paths.has(sha)) paths.set(sha, name)
   }
-  if (paths.size === 0) return []
+  if (paths.size === 0) return { files: [], commits }
   const files: ObjectOfCommits[] = []
   for (const line of (await git(root, ['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'], { input: [...paths.keys()].join('\n') + '\n', env })).toString('latin1').split('\n')) {
     const [sha, type, size] = line.split(' ')
     if (type === 'blob' && sha) files.push({ sha, path: paths.get(sha)!, size: Number(size) })
   }
-  return files
+  return { files, commits }
 }
 
 /** The content of many files of Git at once, in the order asked for. */
@@ -333,13 +386,14 @@ export async function linkTarget(root: string, path: string): Promise<string | n
 
 /** Addresses of the Git hosts, without a name or a password in them. */
 export async function remotesOf(root: string): Promise<Array<{ name: string; url: string }>> {
-  const remotes: Array<{ name: string; url: string }> = []
-  for (const name of ((await gitLine(root, ['remote'])) ?? '').split('\n').filter(Boolean)) {
-    const url = await gitLine(root, ['config', '--get', `remote.${name}.url`])
-    // A folder of this computer leads nowhere from there
-    if (url && !isFolderAddress(url)) remotes.push({ name, url: withoutCredentials(url) })
+  // `<key>\n<value>\0`; of two addresses the last one counts, as Git has it
+  const urls = new Map<string, string>()
+  for (const entry of ((await gitLine(root, ['config', '-z', '--get-regexp', '^remote\\..*\\.url$'])) ?? '').split('\0').filter(Boolean)) {
+    const end = entry.indexOf('\n')
+    if (end > 0) urls.set(entry.slice('remote.'.length, end - '.url'.length), entry.slice(end + 1).trim())
   }
-  return remotes
+  // A folder of this computer leads nowhere from there
+  return [...urls].filter(([, url]) => url && !isFolderAddress(url)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, url]) => ({ name, url: withoutCredentials(url) }))
 }
 
 export function isFolderAddress(url: string): boolean {

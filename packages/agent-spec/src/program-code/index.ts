@@ -15,20 +15,16 @@ import { madeUpFile } from './files.ts'
 import { javaClass, javaCode } from './java.ts'
 import { pythonCode } from './python.ts'
 import { typescriptCode } from './typescript.ts'
+import { CODE_VARIABLES, type CodeLanguage } from './names.ts'
 import { type ExampleFile, holdsFile, treeOf } from './values.ts'
 
 export { CODE_WAYS, type CodeWay } from './call.ts'
+export { type Chosen, chosenIn, kitLine, projectLine, queryOf, runLine, setLine, SHELLS } from './chosen.ts'
+export { type Shell } from './curl.ts'
 export { bytesOf, madeUpFile } from './files.ts'
-export { type ExampleFile, holdsFile, jsonOf, type Json, sampleText, treeOf, type Tree } from './values.ts'
+export { CODE_LANGUAGES, CODE_VARIABLES, type CodeLanguage, MCP_KITS } from './names.ts'
+export { type ExampleFile, holdsFile, jsonOf, type Json, sampleText, treeOf, type Tree, withoutFiles } from './values.ts'
 
-export const CODE_LANGUAGES = ['curl', 'python', 'typescript', 'java', 'csharp'] as const satisfies ReadonlyArray<ProgramLibrary | 'curl'>
-export type CodeLanguage = (typeof CODE_LANGUAGES)[number]
-export const CODE_VARIABLES = { key: 'NEXGILE_ACCESS_KEY', secret: 'NEXGILE_WEBHOOK_SECRET' } as const
-/** The official kits of the protocol MCP with which the examples were run, each with the line that brings it. */
-export const MCP_KITS: Readonly<Record<ProgramLibrary, { name: string; version: string }>> = {
-  python: { name: 'mcp', version: '2.4.1' }, typescript: { name: '@modelcontextprotocol/client', version: '2.6.0' },
-  java: { name: 'io.modelcontextprotocol.sdk:mcp', version: '2.2.1' }, csharp: { name: 'ModelContextProtocol.Core', version: '2.5.0' },
-}
 /** What a key for one example may do with it: the words of `may` when a key is made. */
 export type CodeRight = 'start' | 'files' | 'ask' | 'answer' | 'talk' | 'tool'
 

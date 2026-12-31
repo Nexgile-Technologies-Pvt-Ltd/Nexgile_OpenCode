@@ -481,7 +481,9 @@ describe('the last day', () => {
     expect(await toolProjects(tool)).not.toContain('SHOP')
     expect((await call(ed, 'POST', s.org('/me/api-tokens'), { name: 'Again', scopes: ['specs:read'] })).status).toBe(404)
     expect(GuestOrgs.parse((await call(ed, 'GET', '/api/v1/me/guest-orgs')).body).items).toEqual([])
-    expect([hers.status(), (await call(stays, 'GET', s.of())).status]).toEqual(['read-only', 200])
+    // the day that passed renews her connection too, and it may be under way just now
+    await until(() => hers.status() === 'read-only', 'the page of the one who stays', 5000)
+    expect((await call(stays, 'GET', s.of())).status).toBe(200)
     // SGN-9: the project says that somebody has to take it over
     const left = await call(s.P.lead, 'GET', s.of('/handover'))
     expect(left.body.items.map((p: { userId: string }) => p.userId)).toContain(ed.userId)

@@ -555,7 +555,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid permission mode: ${String(command.mode)}. Valid values: ${PERMISSION_MODE_ORDER.join(', ')}`)
         }
         // The app does not offer a level the organization forbids; asked for anyway, it is refused in words
-        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(), command.mode)
+        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(sessionId), command.mode)
         if (forbidden) throw new Error(forbidden)
         return sessionManager.setSessionPermissionMode(sessionId, command.mode)
       }

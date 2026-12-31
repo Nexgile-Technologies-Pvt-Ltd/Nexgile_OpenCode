@@ -152,7 +152,9 @@ class Parser<T> {
     const isKnown = token.kind === 'sign' ? !['(', ')', ',', '!', '&&', '||'].includes(op) : token.kind === 'word' && ['in', 'not in', 'is', 'is not'].includes(op)
     if (!isKnown) throw new Wrong(`Error in the JQL Query: Expecting operator but got '${token.text}'. The valid operators are '=', '!=', '<', '>', '<=', '>=', '~', '!~', 'IN', 'NOT IN', 'IS' and 'IS NOT'. (line 1, character ${token.at + 1})`)
     const values: Value[] = []
-    if (op === 'in' || op === 'not in') {
+    // a function that gives a list stands there without the brackets of a list
+    if ((op === 'in' || op === 'not in') && SPRINTS.includes(this.word() ?? '')) values.push(this.value())
+    else if (op === 'in' || op === 'not in') {
       this.needs('(')
       do values.push(this.value())
       while (this.takes(','))
@@ -168,7 +170,7 @@ class Parser<T> {
     if (token.kind === 'word' && ['empty', 'null'].includes(token.text.toLowerCase())) return { kind: 'empty' }
     if (token.kind === 'word' && this.takes('(')) {
       this.needs(')')
-      if (!['currentuser', 'now'].includes(token.text.toLowerCase())) throw new Wrong(`Unable to find JQL function '${token.text}()'.`)
+      if (!['currentuser', 'now', ...SPRINTS].includes(token.text.toLowerCase())) throw new Wrong(`Unable to find JQL function '${token.text}()'.`)
       return { kind: 'call', name: token.text.toLowerCase() }
     }
     return { kind: 'value', text: token.text }
@@ -182,7 +184,7 @@ class Parser<T> {
     for (const value of values) {
       if (value.kind === 'empty') continue
       if (value.kind === 'call') {
-        if ((value.name === 'now') !== (field.kind === 'moment')) throw new Wrong(`The function '${value.name}' cannot be used with the field '${name}'.`)
+        if ((value.name === 'now') !== (field.kind === 'moment') || SPRINTS.includes(value.name) !== (name.toLowerCase() === 'sprint')) throw new Wrong(`The function '${value.name}' cannot be used with the field '${name}'.`)
       } else if (field.kind === 'choice' && field.isKnown?.(value.text) === false) throw new Wrong(field.says?.(value.text) ?? `The value '${value.text}' does not exist for the field '${name}'.`)
       else if (field.kind === 'ticket') {
         if (this.world.ticket(value.text) === undefined) throw new Wrong(op.includes('in') || !/^\d+$/.test(value.text) ? `Issue does not exist or you do not have permission to see it: ${value.text}` : `A value with ID '${value.text}' does not exist for the field '${name}'.`)
@@ -195,6 +197,8 @@ class Parser<T> {
   }
 }
 
+/** Those of a sprint. The field answers with their names, each with its brackets. */
+const SPRINTS: readonly string[] = ['opensprints', 'futuresprints', 'closedsprints']
 const LONG = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 } as const
 function momentOf(value: Value, world: Pick<JqlWorld<never>, 'now' | 'moment'>): number {
   if (value.kind !== 'value') return world.now
@@ -237,7 +241,7 @@ function fits<T>(tree: Tree<T>, ticket: T, world: JqlWorld<T>): boolean {
     const there = field.of(ticket)
     // a ticket without a value is in neither of the two answers
     if (there.length === 0) return false
-    return values.some((value) => value.kind !== 'empty' && there.some((names) => names.includes((value.kind === 'call' ? world.me : value.text).toLowerCase()))) !== isNo
+    return values.some((value) => value.kind !== 'empty' && there.some((names) => names.includes((value.kind === 'call' && SPRINTS.includes(value.name) ? `${value.name}()` : value.kind === 'call' ? world.me : value.text).toLowerCase()))) !== isNo
   }
   if (field.kind === 'words') return hasWords(field.of(ticket), wordsOf((first as { text: string }).text, name)) !== isNo
   const own = field.kind === 'ticket' ? world.idOf(ticket) : field.of(ticket)

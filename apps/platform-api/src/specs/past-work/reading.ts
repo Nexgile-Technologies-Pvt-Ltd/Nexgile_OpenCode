@@ -5,9 +5,11 @@
 import type { OrgTx } from '@nexgile/db'
 import type { FeatureToName, WorkToRead } from '@nexgile/spec-model/past-work'
 import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
+import { keptFeatures } from '../recovery/cut.ts'
+import { readFeatures } from '../recovery/tree-store.ts'
 import { takesBack } from './join.ts'
 import { saysNothing } from './sources.ts'
-import { featureCode, type WaitingSource } from './store.ts'
+import { featureCode, latestTreeOf, type WaitingSource } from './store.ts'
 
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
@@ -15,8 +17,40 @@ const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/
 const byCount = (values: readonly string[]): string[] => [...Map.groupBy(values, (v) => v)].sort(([a, x], [b, y]) => y.length - x.length || (a < b ? -1 : 1)).map(([v]) => v)
 
 export interface KnownFeature extends FeatureToName {
+  /** The feature's document; of one that is only agreed, its place in the tree of the run. */
   id: string
   name: string
+}
+
+export const low = (s: string) => s.trim().toLowerCase()
+
+interface AgreedFeature {
+  id: string
+  title: string
+  above: string | null
+  code: Array<{ documentId: string; connectionId: string | null; path: string }>
+}
+
+/**
+ * The features that somebody agreed to in the tree of the newest run, and whose pages nobody accepted yet: right after a run a project has no other
+ * ones. Work that is put under such a name goes to its feature as soon as there is one (`linkFeature`).
+ */
+export async function agreedFeatures(tx: OrgTx, projectId: string, there: ReadonlySet<string>): Promise<AgreedFeature[]> {
+  const runId = await latestTreeOf(tx, projectId)
+  if (runId === null) return []
+  const tree = keptFeatures(await readFeatures(tx, runId))
+  const names = new Map(tree.map((f) => [f.id, f.name]))
+  return tree
+    .filter((f) => f.approvedAt !== null && f.documentId === null && !f.later && !there.has(low(f.name)))
+    .map((f) => {
+      const own = f.places.filter((p) => !p.alsoRead)
+      return {
+        id: f.id,
+        title: f.name,
+        above: f.parentId === null ? null : (names.get(f.parentId) ?? null),
+        code: (own.length > 0 ? own : f.places).map((p) => ({ documentId: f.id, connectionId: p.repositoryId ?? null, path: p.path.replace(/\/?\*$/, '') })),
+      }
+    })
 }
 
 export class Features {
@@ -57,9 +91,10 @@ export class Features {
   static async of(tx: OrgTx, projectId: string): Promise<Features> {
     const arranged = arrangeFeatures(await liveFeatures(tx, projectId))
     const titles = new Map(arranged.map((f) => [f.id, f.title]))
+    const agreed = await agreedFeatures(tx, projectId, new Set(arranged.map((f) => low(f.title))))
     return new Features(
-      arranged.map((f) => ({ id: f.id, title: f.title, above: f.treeParentId === null ? null : (titles.get(f.treeParentId) ?? null) })),
-      await featureCode(tx, projectId),
+      [...arranged.map((f) => ({ id: f.id, title: f.title, above: f.treeParentId === null ? null : (titles.get(f.treeParentId) ?? null) })), ...agreed],
+      [...(await featureCode(tx, projectId)), ...agreed.flatMap((f) => f.code)],
     )
   }
 }

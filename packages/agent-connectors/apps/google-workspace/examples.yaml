@@ -3386,8 +3386,7 @@ actions:
             body:
               requests:
                 - {createNamedRange: {name: "nexgile_call n1umjgbs ${run.uuid}", range: {tabId: t.0, startIndex: 1, endIndex: 31}}}
-                - {insertText: {location: {tabId: t.0, index: 25}, text: "8 "}}
-                - {deleteContentRange: {range: {tabId: t.0, startIndex: 27, endIndex: 28}}}
+                - {insertText: {location: {tabId: t.0, index: 25}, text: "8"}}
                 - {deleteContentRange: {range: {tabId: t.0, startIndex: 24, endIndex: 25}}}
               writeControl: {requiredRevisionId: ALm37BMUh5bF90UERPSlVnTVJiemNyb2tqQ21mLWpmT2JOVDdtLzE}
           answer:
@@ -3399,17 +3398,17 @@ actions:
       written:
         output:
           cells: [{row: b2r2-l6ax0j2qo, column: 2}]
-          before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":2,\"put\":[{\"text\":\"7 \",\"style\":{}}]}]}]"}
+          before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":1,\"put\":[{\"text\":\"7\",\"style\":{}}]}]}]"}
       output:
         document: "1Hyl_tPDOJUgMRbzcrokjCmf-jfObNT7m"
         state: ALm37BMUh5bF90UERPSlVnTVJiemNyb2tqQ21mLWpmT2JOVDdtLzI
         cells: [{row: b2r2-l6ax0j2qo, column: 2}]
-        before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":2,\"put\":[{\"text\":\"7 \",\"style\":{}}]}]}]"}
+        before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":1,\"put\":[{\"text\":\"7\",\"style\":{}}]}]}]"}
     - input: {document: "1Hyl_tPDOJUgMRbzcrokjCmf-jfObNT7m", row: b2r2-blgnoj2qo, column: Price, text: "8 EUR"}
       known:
         output:
           cells: [{row: b2r2-l6ax0j2qo, column: 2}]
-          before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":2,\"put\":[{\"text\":\"7 \",\"style\":{}}]}]}]"}
+          before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":1,\"put\":[{\"text\":\"7\",\"style\":{}}]}]}]"}
       request: {method: GET, path: /documents/1Hyl_tPDOJUgMRbzcrokjCmf-jfObNT7m, query: {includeTabsContent: "true", fields: "documentId,title,revisionId,tabs"}}
       answer:
         title: Contract
@@ -3492,7 +3491,7 @@ actions:
         document: "1Hyl_tPDOJUgMRbzcrokjCmf-jfObNT7m"
         state: ALm37BMUh5bF90UERPSlVnTVJiemNyb2tqQ21mLWpmT2JOVDdtLzI
         cells: [{row: b2r2-l6ax0j2qo, column: 2}]
-        before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":2,\"put\":[{\"text\":\"7 \",\"style\":{}}]}]}]"}
+        before: {steps: "[{\"do\":\"words\",\"at\":\"b2r2-l6ax0j2qo 1\",\"turns\":[{\"from\":0,\"take\":1,\"put\":[{\"text\":\"7\",\"style\":{}}]}]}]"}
   add-table-row:
     - input: {document: "1_km_hCyycD7_DjB3pLGtAEPO_2MN4q6L", block: b2r2-blgnoj2qo, rows: [{cells: [{column: Item, text: Paper}, {column: Price, text: "9 EUR"}]}]}
       request: {method: GET, path: /documents/1_km_hCyycD7_DjB3pLGtAEPO_2MN4q6L, query: {includeTabsContent: "true", fields: "documentId,title,revisionId,tabs"}}

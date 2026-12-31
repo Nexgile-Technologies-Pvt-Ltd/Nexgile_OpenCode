@@ -172,9 +172,9 @@ function analysisOf({ lines, tables = [], formulas = [], ticks = [], signatures:
 const GOOGLE = { project: 'made-up-pages', region: 'eu', processor: '1a2b3c4d5e6f7a8b' }
 
 /** `reads`: an OCR processor finds no tables, and a Form Parser does. */
-export function madeUpDocumentAi({ reads = 'forms' }: { reads?: 'text' | 'forms' } = {}): MadeUpPageService {
+export function madeUpDocumentAi({ reads = 'forms', privateKey }: { reads?: 'text' | 'forms'; privateKey?: string } = {}): MadeUpPageService {
   const does = noFaults()
-  const cloud = madeUpGoogle({ project: GOOGLE.project })
+  const cloud = madeUpGoogle({ project: GOOGLE.project, privateKey })
   const pictures: Uint8Array[] = []
   const invalid = (is: boolean, message: string): void => refuseUnless(is, 400, 'INVALID_ARGUMENT', message)
   const known = (value: unknown, at: string, ...names: string[]): Json => {

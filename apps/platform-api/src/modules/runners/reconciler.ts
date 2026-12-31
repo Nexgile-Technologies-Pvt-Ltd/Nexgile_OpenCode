@@ -73,11 +73,13 @@ import {
   stopInstance,
   transition,
   tryLockWorkspace,
+  updateWorkspace,
   type Actor,
   type InstanceRow,
   type WorkspaceRow,
 } from './store.ts'
 import { VolumeCopyError } from './volume-copies.ts'
+import { smallerAtStart } from '../rule-sets/hold.ts'
 
 /** What a runner ends with when it found the platform away: nothing is wrong with its machine (EX_TEMPFAIL). */
 const TRY_LATER_EXIT = 75
@@ -629,6 +631,7 @@ export class Reconciler {
           await this.move(tx, ws, 'pending', ws.desiredReason ?? 'api_start', at)
           return 'again'
         case 'provisioning':
+          ws = await this.sized(tx, ws)
           await this.chooseDisk(tx, ws)
           await this.move(tx, ws, 'provisioning', ws.desiredReason ?? 'created', at)
           return 'again'
@@ -639,6 +642,7 @@ export class Reconciler {
           await this.move(tx, ws, 'stopping', ws.desiredReason ?? 'api_stop', at)
           return 'again'
         case 'starting': {
+          ws = await this.sized(tx, ws)
           // A reserved Cowork workspace starts from stopped with no volume. Its first
           // driveStarting ensures the volume, and needs the same key as provision().
           if (!ws.volumeRef && !ws.providerRef) {
@@ -668,6 +672,21 @@ export class Reconciler {
       default:
         return 'settled'
     }
+  }
+
+  /** CTL-6: a set of rules that came after somebody chose the size may allow a smaller one only. From then on the workspace has that one. */
+  private async sized(tx: OrgTx, ws: WorkspaceRow): Promise<WorkspaceRow> {
+    const smaller = await smallerAtStart(tx, ws)
+    if (!smaller) return ws
+    await updateWorkspace(tx, ws.id, { resourceClass: smaller.size })
+    await this.o.auditSink.record(
+      {
+        action: 'workspace.updated', orgId: ws.orgId, actor: RECONCILER_ACTOR, target: { type: 'workspace', id: ws.id }, outcome: 'success',
+        details: { fields: ['resource_class'], resource_class: smaller.size, was: ws.resourceClass, rule_set_ids: smaller.setIds.slice(0, 20) },
+      },
+      tx,
+    )
+    return { ...ws, resourceClass: smaller.size }
   }
 
   /** The step before a workspace gets its volume: with what its disk begins. A choice that fails costs time later, never the start. */
@@ -831,6 +850,7 @@ export class Reconciler {
     if (inst) await stopInstance(tx, inst.id, 'crash', at, status.exitCode ?? null)
     this.o.logger.warn('A runner stopped while its workspace should run', { event: 'runner_crashed', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: inst?.id ?? null, phase: status.phase, exit_code: status.exitCode ?? null, restarts_in_window: restarts })
     if (afterCrash(restarts, this.o.config.runners.maxRestarts) === 'crash_loop') return this.fail(tx, ws, 'crash_loop', at, { restarts })
+    ws = await this.sized(tx, ws)
     const image = await this.imageFor(tx, ws)
     await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
     await this.move(tx, ws, 'starting', 'crash_restart', at, { restartCount: ws.restartCount + 1, image })

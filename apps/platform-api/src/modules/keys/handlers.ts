@@ -1,7 +1,7 @@
 /**
  * The secrets routes and the JWKS (PLT-09 steps 4 and 7).
  *
- * GET    /api/v1/orgs/:orgId/secrets                                    secrets.org.list         secret.org.manage
+ * GET    /api/v1/orgs/:orgId/secrets                                    secrets.org.list         secret.org.read
  * PUT    /api/v1/orgs/:orgId/secrets/:name                              secrets.org.put          secret.org.manage
  * DELETE /api/v1/orgs/:orgId/secrets/:name                              secrets.org.delete       secret.org.manage
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets            secrets.workspace.list   workspace.secret.manage (resource grant)
@@ -17,7 +17,7 @@
  * organisation's writes; lists 120 a minute per person. Each route also has its own binder limit (the same 60 a
  * minute per person), which turns floods away before authorization.
  */
-import { JWKS_MAX_AGE_SECONDS, secretNameProblem, type ROUTES, type SecretKind } from '@nexgile/platform-client'
+import { JWKS_MAX_AGE_SECONDS, memberAllows, secretNameProblem, type ROUTES, type SecretKind } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -111,10 +111,14 @@ export function keyHandlers(deps: AppDeps): {
 
   return {
     'secrets.org.list': {
-      authz: { action: 'secret.org.manage', orgFrom: 'params.orgId' },
+      authz: { action: 'secret.org.read', orgFrom: 'params.orgId' },
       rateLimit: LISTS,
       audit: null,
-      handle: (ctx) => list(ctx, { scope: 'org' }),
+      handle: async (ctx) => {
+        const { items } = await list(ctx, { scope: 'org' })
+        // The last signs of a value are for whoever may replace it; who may only see which secrets there are gets none
+        return { items: memberAllows(orgScope(ctx).standing, 'secret.org.manage') ? items : items.map((item) => ({ ...item, valueHint: null })) }
+      },
     },
     'secrets.org.put': {
       authz: { action: 'secret.org.manage', orgFrom: 'params.orgId' },

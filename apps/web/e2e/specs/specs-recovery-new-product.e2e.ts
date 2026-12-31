@@ -61,9 +61,9 @@ async function rowsHold(page: Page): Promise<void> {
         const line = words.getBoundingClientRect()
         const isCut = name.scrollWidth > name.clientWidth + 1 && name.clientWidth < line.width * 0.4
         const isOut = [...words.querySelectorAll('span')].some((x) => x.getBoundingClientRect().right > line.right + 1)
-        // what differs is read whole where it has a line of its own, and where the row is wide
+        // what differs is read whole, on a second line where the first one has no room for it
         const differs = row.querySelector<HTMLElement>('[data-tree-differs] > span')
-        const isShort = differs !== null && (innerWidth < 768 || innerWidth >= 1440) && differs.scrollWidth > differs.clientWidth + 1
+        const isShort = differs !== null && differs.scrollWidth > differs.clientWidth + 1
         return isCut || isOut || isShort ? [`${row.getAttribute('data-tree-code')} ${isCut ? 'cut' : isOut ? 'out' : 'what differs is cut'}`] : []
       })
     })
@@ -124,6 +124,8 @@ test('WHL-7: from the brief through one approval to every page of a product that
 
   await test.step('Get started offers it first and leads to its page', async () => {
     await openShown(owner, team, specsPaths.project(team.orgSlug, KEY), owner.locator('[data-get-started]'))
+    // with documents and no code both ways stand there: first the one that asks what they leave open
+    await expect(owner.locator('[data-get-started-block] ~ [data-whole-product-block] a')).toBeVisible()
     await owner.locator('[data-get-started]').click()
     await expect(card(owner)).toBeVisible({ timeout: 180_000 })
     const first = card(owner).locator('[data-question-option]').first()

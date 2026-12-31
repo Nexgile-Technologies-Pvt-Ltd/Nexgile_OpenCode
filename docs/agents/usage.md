@@ -244,7 +244,7 @@ The month that runs is not over: `isOver` in the JSON says so. Fetch a month fro
 ## For whoever runs the Runtime
 
 - **Size.** One row for each day, agent, model, person and release that there was, eight at the most when many run at once. A month with 1.2 million runs is read in under a second.
-- **Reports for any days** with 5 million runs in a year take 6 to 12 seconds on a machine with four processors, and 21 seconds by person and agent. While three of them take longer than eight seconds, a program begins no other one: whoever asks hears that others wait (503, `reports_wait`).
+- **Reports for any days** with a million runs in a year take 1.5 to 3 seconds on a machine with four processors, and with 5 million 6 to 8 seconds, also by person and agent. While three of them take longer than eight seconds, a program begins no other one: whoever asks hears that others wait (503, `reports_wait`).
 - **Time.** Each call that is written down takes about one millisecond more.
 - **Where it is.** [The tables](database.md) `usage_areas`, `usage_lines`, `usage_days`, `usage_runs` and `usage_gone`. They are in each [backup](restore.md).
 - **Switched off again**, the counting goes on so that no month has a hole, and nobody sees it. Months still go when they are too old, and so do the names of people who left.

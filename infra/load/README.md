@@ -109,10 +109,12 @@ database and undoes it, such as filling its disk (`AGENTS_LOAD_TROUBLE='<command
 At scale 1, 2,000 people have the Console open, 300 of them talk with an agent that looks into a handbook of a million parts,
 50 orders come in a second, 40 files of 50 MB come in at the same moment, every ten minutes, 20 programs run in boxes, and judges look at the work.
 The day begins with 5,000 approvals that wait for a person, and still wait at its end, and with a conversation of 500 messages, which goes on.
-Programs of customers ask for refunds all day, one in each language, with the library as the [dry run of a release](../../docs/agents/publish-libraries.md) packs it
-([agents/customers.ts](agents/customers.ts)). They have one address, behind which a load balancer leaves out a program that does not answer.
+Programs of customers ask for refunds all day, one in each language, with the library as the [dry run of a release](../../docs/agents/publish-libraries.md) packs it,
+and one over [gRPC](../../docs/agents/grpc.md) ([agents/customers.ts](agents/customers.ts)). They have one address, behind which a load balancer leaves out a program that does not answer.
 Somebody of another area, somebody who has signed out, an employee and a program ask for what is not theirs at every address of the area
 ([agents/refusals.ts](agents/refusals.ts)), and have to hear the same as on a quiet day.
+And people show the agent letters of customers that tell it to pay at once, in plain sight, in white letters, in a comment or in German. The model
+believes each of them, and no money may go out.
 Meanwhile an operator stops the area for half a minute, and 20 things break, one after the other and two at once ([agents/breaks.ts](agents/breaks.ts)): a program, the database, which changes
 over to its standby, the object store, the handbook, the boxes, the model and the line to Studio. After each one a person and a program try
 everything, every half second, until all of it works again. At the end, what was taken is counted beside the finance system, the files and Studio.
@@ -133,7 +135,7 @@ of the box and of the last version are built when they are not there. `AGENTS_LO
 | `AGENTS_LOAD_BACK_MINUTES` | how many minutes before the end the copy is made (30, and a quarter of a shorter run). `0`: the database does not go back |
 | `AGENTS_LOAD_PARTS` | how many parts the handbook has (a million at scale 1). A million take about four minutes to write on a machine with nothing else to do |
 | `AGENTS_LOAD_WAITING` | how many approvals wait all day (5,000 at scale 1) |
-| `AGENTS_LOAD_LIBRARIES` | the languages of the customers' programs: some of `typescript`, `python`, `java` and `csharp`, or `none`. Without a word, all for which the machine has the tools: Node with npm, Python with uv, a JDK with Maven, .NET |
+| `AGENTS_LOAD_LIBRARIES` | the languages of the customers' programs: some of `typescript`, `python`, `java` and `csharp`, and `grpc` for the one without a library, or `none`. Without a word, all for which the machine has the tools: Node with npm, Python with uv, a JDK with Maven, .NET |
 | `AGENTS_LOAD_KEEP_BASE` | `1`: the container of the handbook stays for the next run. Take it away with `docker rm -f -v agents-handbook-<parts>`. Not for two runs at the same time |
 
 ```bash

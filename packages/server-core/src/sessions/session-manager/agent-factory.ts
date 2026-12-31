@@ -75,6 +75,7 @@ import { loadLabelConfig } from '@nexgile/shared/labels/storage'
 import { extractLabelId, resolveSessionLabels } from '@nexgile/shared/labels'
 import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
+import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
 import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
@@ -140,7 +141,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     resolvedModel: backendContext.resolvedModel,
   }
   const runtimeSignature = buildBackendRuntimeSignature(sigInput)
-  const restartSignature = buildRestartRequiredSignature(sigInput)
+  const restartSignature = forChat(managed.id, () => buildRestartRequiredSignature(sigInput))
 
   if (!managed.agent) {
     const end = perf.start('agent.create', { sessionId: managed.id })
@@ -942,7 +943,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       commandHash?: string;
       approvalTtlSeconds?: number;
       canRemember?: boolean;
-      alwaysAsk?: 'deletion' | 'protected_path';
+      alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
       denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       allowRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       offerAcceptEdits?: boolean;

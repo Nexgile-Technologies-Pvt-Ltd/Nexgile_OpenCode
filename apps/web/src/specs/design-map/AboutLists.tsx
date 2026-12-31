@@ -4,13 +4,13 @@
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Boxes, FileText, FlaskConical } from 'lucide-react'
+import { Boxes, FileText, FlaskConical, SquareDashed } from 'lucide-react'
 import type { MapAbout, MapCode, MapFeature, MapTest } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SkeletonRows, ShellLink, SpecsProblemNotice } from '../components/parts'
 import { KIND_ICONS as CONNECTION_ICONS } from '../connections/kind-icons'
 import { KindChip } from '../components/KindChip'
-import { featurePath, testCasePath, threadHref, workItemPath } from '../paths'
+import { designDocPath, featurePath, testCasePath, threadHref, workItemPath } from '../paths'
 import type { MapFeatureIndex } from './map-features'
 import { openWords } from './map-feature-words'
 import { workWords } from './map-states'
@@ -159,9 +159,12 @@ export function AboutCode({ about, index, isOfOne = false }: { about: MapAbout; 
   )
 }
 
-export function AboutDesigns({ about, at }: { about: MapAbout; at: At }) {
+export function AboutDesigns({ about, at, place = null }: { about: MapAbout; at: At; /** DGN-5: where the design of the feature will be, while nobody wrote it. */ place?: { name: string; title: string } | null }) {
+  const { t } = useTranslation()
+  const count = about.designs.length + (place ? 1 : 0)
   return (
-    <Rows count={about.designs.length} shown={about.designs.length} nothing="specs.designMap.features.noDesign" id="design">
+    <Rows count={count} shown={count} nothing="specs.designMap.features.noDesign" id="design">
+      {place && <Row href={designDocPath(at.orgSlug, at.projectKey, place.name)} icon={<SquareDashed aria-hidden="true" className={icon} />} over={t('specs.frame.state.notWritten')} data={{ 'data-about-design-place': place.name }}>{place.title}</Row>}
       {about.designs.map((doc) => <Row key={doc.id} href={documentHref(at, doc)} icon={<FileText aria-hidden="true" className={icon} />} data={{ 'data-about-design': doc.id }}>{doc.title}</Row>)}
     </Rows>
   )

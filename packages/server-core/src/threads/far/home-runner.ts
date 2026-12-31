@@ -16,6 +16,7 @@ import {
   onOwnMachine, projectThreadSettings, readThreadsIndex, threadWorksOn, waitsForMachine,
   type ThreadMachineRecord, type ThreadRecord,
 } from '@nexgile/shared/threads'
+import { heldBackRefusal } from '../rules'
 import { fallbackReport, takeOutside, ThreadRunner, ThreadTakesNoWords, type MessageBetweenThreads, type PersonMessageExtra, type ThreadEventType, type ThreadRunnerHost } from '../runner'
 import type { FarChats } from './chats'
 import type { FarSend, FarSender } from '../../sessions/session-manager/far-sessions'
@@ -58,6 +59,15 @@ const NO_MACHINE: Readonly<Record<string, string>> = {
   crash_loop: 'it stopped again and again',
   provider_error: 'the place where machines run refused it',
 }
+
+/** How many messages wait for a thread for which a set of rules has no place. */
+const HELD_KEPT = 50
+/** How long a thread has its place before its machine says that it works. */
+const HEARS_MS = 120_000
+
+/** Whether what a thread's machine is told begins a turn. */
+const setsToWork = (body: NoteBody): boolean =>
+  body.do === 'person' || body.do === 'wake' || body.do === 'resume' || body.do === 'round' || (body.do === 'message' && !body.options.holdIfIdle) || (body.do === 'thread_message' && body.run) || (body.do === 'budget' && body.approve)
 
 export class HomeThreadRunner extends ThreadRunner {
   readonly far: FarThreads
@@ -128,8 +138,38 @@ export class HomeThreadRunner extends ThreadRunner {
     return at && !waitsForMachine(at.thread) ? at : undefined
   }
 
-  private note(workspaceId: string, project: LoadedProject, threadId: string, body: NoteBody): string {
-    return this.far.note(workspaceId, project, threadId, body)
+  /** False: a set of rules has no place for the thread now, and what would set it to work waits until there is one (CTL-6). */
+  private note(workspaceId: string, project: LoadedProject, threadId: string, body: NoteBody): boolean {
+    const thread = this.threadOf(project, threadId)
+    if (setsToWork(body) && !thread.running) {
+      if (this.holdBack(workspaceId, project, thread)) {
+        this.patch(project, threadId, th => { if (th.heldBack) th.heldBack.waits = [...th.heldBack.waits ?? [], body].slice(-HELD_KEPT) })
+        this.host.changed(workspaceId, project.config.id)
+        return false
+      }
+      this.givePlace(project, threadId, Date.now() + HEARS_MS)
+    }
+    this.far.note(workspaceId, project, threadId, body)
+    return true
+  }
+
+  protected override async goOnFromRules(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    if (!onOwnMachine(thread) || waitsForMachine(thread)) return super.goOnFromRules(workspaceId, project, thread)
+    const { stopped, heldBack } = thread as ThreadRecord
+    this.patch(project, thread.id, th => { th.heldBack = undefined })
+    this.host.changed(workspaceId, project.config.id)
+    if (stopped?.reason === 'rules') this.note(workspaceId, project, thread.id, { do: 'resume' })
+    for (const body of (heldBack?.waits ?? []) as NoteBody[]) {
+      this.givePlace(project, thread.id, Date.now() + HEARS_MS)
+      this.far.note(workspaceId, project, thread.id, body)
+    }
+  }
+
+  protected override async stopForRules(workspaceId: string, project: LoadedProject, thread: ThreadRecord, why: string): Promise<void> {
+    if (!onOwnMachine(thread)) return super.stopForRules(workspaceId, project, thread, why)
+    // It has not begun: it waits for a place in the workspace again
+    if (waitsForMachine(thread)) await this.far.leave(workspaceId, project, thread.id)
+    else this.far.note(workspaceId, project, thread.id, { do: 'stop', reason: 'rules', why })
   }
 
   // ─── Its start ────────────────────────────────────────────────────────────
@@ -150,7 +190,7 @@ export class HomeThreadRunner extends ThreadRunner {
     const thread = this.threadOf(project, threadId)
     if (!onOwnMachine(thread)) return
     const began = !!thread.sessionId
-    const waiting = this.far.waiting(workspaceId, project, threadId)
+    const waiting = [...this.far.waiting(workspaceId, project, threadId), ...(thread.heldBack?.waits ?? []) as NoteBody[]]
     await this.bringBack(workspaceId, project, thread as FarThread)
     // The person's choice for it: the workstream's would ask for a machine again
     if (!began) this.patch(project, threadId, th => { th.worksOn = { own: false } })
@@ -296,7 +336,7 @@ export class HomeThreadRunner extends ThreadRunner {
     const { project, thread } = at
     if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: reopen it first.`)
     const { actsFor, ...rest } = options
-    this.note(workspaceId, project, threadId, { do: 'message', text, options: { ...rest, ...(actsFor ? { actsFor: [...actsFor] } : {}) } })
+    if (!this.note(workspaceId, project, threadId, { do: 'message', text, options: { ...rest, ...(actsFor ? { actsFor: [...actsFor] } : {}) } })) return 'held'
     if (thread.running) return 'steered'
     const waits = this.isPaused(project) || options.holdIfIdle || (options.runStopped === false && thread.stopped?.reason === 'person') || (!!thread.budget && budgetReached(thread.budget))
     return waits ? 'held' : 'ran'
@@ -312,6 +352,9 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!(outside ? outsideMessageText(text) : text.trim())) throw new Error('A message needs words.')
     this.assertTakesWords(project)
     const isAtBudget = !thread.running && !!thread.budget && budgetReached(thread.budget)
+    const noPlace = thread.running ? undefined : this.heldByRules(project, thread)
+    if (noPlace && !outside) throw new Error(heldBackRefusal(noPlace))
+    if (!noPlace) this.givePlace(project, threadId, Date.now() + HEARS_MS)
     // On the page of its chat the words stay in view, and the page says why they were not sent
     if (chat && isAtBudget) throw new Error('This thread reached its budget. Approve more for it in its workstream, then send this again.')
     this.patch(project, threadId, (th) => {
@@ -322,7 +365,7 @@ export class HomeThreadRunner extends ThreadRunner {
     if (chat) await chat.deliver(text, { ...chat.options, ...kept })
     else this.note(workspaceId, project, threadId, { do: 'person', text, ...(Object.keys(kept).length ? { extra: kept } : {}) })
     this.host.changed(workspaceId, project.config.id)
-    return thread.running ? 'steered' : isAtBudget ? 'budget' : 'resumed'
+    return noPlace ? 'added' : thread.running ? 'steered' : isAtBudget ? 'budget' : 'resumed'
   }
 
   override notifyFromGitHub(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): boolean {
@@ -338,8 +381,8 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!at) return super.wakeWithNote(workspaceId, projectIdOrSlug, threadId, text, from)
     const { project, thread } = at
     if (thread.resolvedAt) throw new Error('The thread is resolved')
-    this.note(workspaceId, project, threadId, { do: 'wake', text, ...(from ? { from: { ...(from.sender ? { sender: from.sender as 'app' } : {}), ...(from.actsFor ? { actsFor: [...from.actsFor] } : {}) } } : {}) })
-    return thread.running ? 'sent' : this.isPaused(project) ? 'held' : 'woken'
+    const isTold = this.note(workspaceId, project, threadId, { do: 'wake', text, ...(from ? { from: { ...(from.sender ? { sender: from.sender as 'app' } : {}), ...(from.actsFor ? { actsFor: [...from.actsFor] } : {}) } } : {}) })
+    return !isTold ? 'held' : thread.running ? 'sent' : this.isPaused(project) ? 'held' : 'woken'
   }
 
   override async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<ThreadRecord> {
@@ -371,8 +414,8 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!onOwnMachine(recipient) || waitsForMachine(recipient)) return undefined
     const { running } = recipient as ThreadRecord
     const { from, text, words, at, run, options } = message
-    this.note(workspaceId, project, recipient.id, { do: 'thread_message', from, text, words, at, run, ...(options.actsFor ? { actsFor: [...options.actsFor] } : {}) })
-    return running ? 'steered' : run && !this.isPaused(project) ? 'ran' : 'held'
+    const isTold = this.note(workspaceId, project, recipient.id, { do: 'thread_message', from, text, words, at, run, ...(options.actsFor ? { actsFor: [...options.actsFor] } : {}) })
+    return running ? 'steered' : isTold && run && !this.isPaused(project) ? 'ran' : 'held'
   }
 
   override async resumeStopped(workspaceId: string, projectIdOrSlug: string, threadIds?: readonly string[], options: { automatic?: boolean } = {}): Promise<string[]> {
@@ -388,8 +431,7 @@ export class HomeThreadRunner extends ThreadRunner {
       if (!resumable(thread)) throw new Error(`"${thread.title}" did not stop when Nexgile Code stopped or the workstream was paused, so there is nothing to resume. Write to it instead.`)
       // By itself the machine of a thread does that, at its start
       if (options.automatic) continue
-      this.note(workspaceId, project, thread.id, { do: 'resume' })
-      resumed.push(thread.id)
+      if (this.note(workspaceId, project, thread.id, { do: 'resume' })) resumed.push(thread.id)
     }
     const here = (threadIds ?? chosen.map(th => th.id)).filter(id => !far.some(th => th.id === id))
     return here.length ? [...resumed, ...await super.resumeStopped(workspaceId, projectIdOrSlug, here, options)] : resumed

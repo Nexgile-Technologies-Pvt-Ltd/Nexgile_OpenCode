@@ -292,6 +292,7 @@
 }
 
 /* The results are wider than the tree, and lie over the text */
+.frame-search:empty { display: none; }
 .frame-search {
   flex: none;
   padding: .5rem;
@@ -679,6 +680,14 @@
     & > .frame-phases-wait { height: 1.75rem; }
     & :is([data-phase-line], [data-place-line]) ol { padding-block: .125rem; }
     & :is([data-phase-line], [data-place-line]) li > :is(a, span) { min-height: 1.5rem; }
+  }
+  /* The buttons beside the text stand close together, and those that have no room any more can be scrolled to */
+  .frame-edge {
+    gap: 0;
+    padding-block: .125rem;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    @media (pointer: fine) { & > .frame-button { height: 1.75rem; } }
   }
 }
 

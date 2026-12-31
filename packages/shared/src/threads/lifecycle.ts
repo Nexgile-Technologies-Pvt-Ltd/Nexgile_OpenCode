@@ -15,8 +15,8 @@ import type { ProjectChatEntry, ThreadRecord, ThreadStopReason } from './types.t
 
 // ─── Resume ─────────────────────────────────────────────────────────────────
 
-/** The stops a thread carries on from with **Resume**: the app closed, the project was paused or archived. */
-export const RESUMABLE_STOPS: readonly ThreadStopReason[] = ['app_closed', 'paused', 'archived']
+/** The stops a thread carries on from with **Resume**: the app closed, the project was paused or archived, a set of rules did not allow it (CTL-6). */
+export const RESUMABLE_STOPS: readonly ThreadStopReason[] = ['app_closed', 'paused', 'archived', 'rules']
 
 type ResumeFields = Pick<ThreadRecord, 'resolvedAt' | 'running' | 'sessionId' | 'stopped'>
 
@@ -35,6 +35,8 @@ export const RESUME_TEXT_STARTS = {
   paused: 'The project was paused while you were working, and the person resumed it.',
   archived: 'The project was archived while you were working, and the person brought it back.',
   app_closed: 'The app closed while you were working, before you reported, and the person reopened it.',
+  /** CTL-6: it goes on by itself once the rules leave room, or when somebody resumes it. */
+  rules: 'A set of rules of the organisation stopped you while you were working: it allows no more threads at the same time, or not what you worked with. Now you may go on.',
   /** RUN-08: the cloud runner resumed it by itself after a stop (idle, a deploy, a node failure) cut it off. */
   runner_restarted: 'The cloud runner stopped while you were working, before you reported, and started again by itself.',
 } as const
@@ -57,7 +59,7 @@ export function unreadAtStop(messages: ReadonlyArray<{ type?: string; content?: 
  * resumed it by itself (RUN-08), not the person. `unread`: `unreadAtStop`.
  */
 export function resumeText(reason: ThreadStopReason | undefined, options: { automatic?: boolean; unread?: readonly string[] } = {}): string {
-  const why = reason === 'paused' || reason === 'archived' ? RESUME_TEXT_STARTS[reason]
+  const why = reason === 'paused' || reason === 'archived' || reason === 'rules' ? RESUME_TEXT_STARTS[reason]
     : options.automatic ? RESUME_TEXT_STARTS.runner_restarted
     : RESUME_TEXT_STARTS.app_closed
   return [

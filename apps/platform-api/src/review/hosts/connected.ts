@@ -12,7 +12,7 @@ import type { PullRequestData } from '../../drift/pull-request-job.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../../specs/repo-sync/host-error-types.ts'
 import type { FileToRead, OpenRequest } from '../../specs/repo-sync/request-to-read.ts'
 import { parsePatch, type ChangedFile, type DiffLine, type Place } from '../diff.ts'
-import { findingIn, HostTrouble, SUMMARY_MARK, type CheckState, type FindingToWrite, type HostCheckout, type HostWriter, type OpenPullRequest, type OwnComment, type ReviewHost, type WrittenHow } from '../host.ts'
+import { APPROVAL_MARK, findingIn, HostTrouble, SUMMARY_MARK, type CheckState, type FindingToWrite, type HostCheckout, type HostWriter, type OpenPullRequest, type OwnAccount, type OwnComment, type ReviewApprovals, type ReviewHost, type StandingApproval, type WrittenHow } from '../host.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import type { RightNotes } from '../missing-right.ts'
 import { wordsOfHost, type ReviewProduct } from './words.ts'
@@ -77,6 +77,11 @@ export interface TalkHost {
   /** Left out where the host has no sign for it. */
   markSeen?(number: number, commentId: number): Promise<void>
   showCheck(at: { number: number; headSha: string }, state: CheckState, url: string): Promise<void>
+  /** PRQ-9. None of them has a text for an approval, or asks for one. */
+  approvals: Pick<ReviewApprovals, 'us' | 'standing' | 'checks'> & {
+    give(...at: [number: number, headSha: string, us: OwnAccount]): ReturnType<ReviewApprovals['give']>
+    take(...at: [number: number, approval: StandingApproval, us: OwnAccount]): Promise<void>
+  }
 }
 
 /** What only whoever looks after the relay can change: a repository that its file does not list, or lists for reading alone, and a relay from before the review. */
@@ -176,8 +181,26 @@ export function connectedReviewHost(host: TalkHost, rights?: RightNotes): Review
     return { how: 'summary', commentId: null }
   }
 
+  /** The one comment of ours below the pull request that begins with this mark, made or changed. */
+  const writeMarked = async (number: number, mark: string, not: number | null, body: string): Promise<number> => {
+    const [ours, talks] = [await isOurs(), await host.talks(number)]
+    for (const { comments } of talks) {
+      const first = comments[0]
+      if (first && first.id !== not && ours(first) && first.body.startsWith(words.hidden(mark)) && (await host.change(number, first.id, body))) return first.id
+    }
+    return host.say(number, body)
+  }
+
   return {
     words,
+    approvals: {
+      us: (number, summaryId) => guarded('approval_us', () => host.approvals.us(number, summaryId)),
+      standing: (number, us) => guarded('approval_read', () => host.approvals.standing(number, us)),
+      give: (number, headSha, us) => guarded('approval_give', () => host.approvals.give(number, headSha, us)),
+      take: (number, approval, us) => guarded('approval_take', () => host.approvals.take(number, approval, us)),
+      ...(host.approvals.checks ? { checks: (number: number, headSha: string) => guarded('approval_checks', () => host.approvals.checks!(number, headSha)) } : {}),
+      note: (number, body) => guarded('approval_note', async () => void (await writeMarked(number, APPROVAL_MARK, null, body))),
+    },
     readPullRequest: (number) => guarded('pull_request', () => host.readPullRequest(number)),
     checkoutOf: host.checkoutOf,
     changedFiles: (number) => guarded('files', () => host.changedFiles(number)),
@@ -254,12 +277,7 @@ export function connectedReviewHost(host: TalkHost, rights?: RightNotes): Review
     writeSummary: (number, commentId, body) =>
       guarded('summary', async () => {
         if (commentId !== null && (await host.change(number, commentId, body))) return commentId
-        const [ours, talks] = [await isOurs(), await host.talks(number)]
-        for (const { comments } of talks) {
-          const first = comments[0]
-          if (first && first.id !== commentId && ours(first) && first.body.startsWith(words.hidden(SUMMARY_MARK)) && (await host.change(number, first.id, body))) return first.id
-        }
-        return host.say(number, body)
+        return writeMarked(number, SUMMARY_MARK, commentId, body)
       }),
 
     async mayWriteStill(at, state, url) {

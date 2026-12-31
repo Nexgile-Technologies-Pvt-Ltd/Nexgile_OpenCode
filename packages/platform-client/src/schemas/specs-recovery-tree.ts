@@ -158,7 +158,10 @@ export const RecoveryFeature = z.strictObject({
   /** WHL-7: no document asks for it: why the agent thinks that people will expect it; empty: it did not say. Absent: somebody asks for it. */
   idea: z.string().max(L.ideaChars).optional(),
   state: z.enum(RECOVERY_FEATURE_STATES),
-  /** Why it is left out, in the words of who left it out. */
+  /**
+   * Why it is left out, in the words of who left it out. While `changed` has neither `left_out` nor `added`, nobody did: its files are as the last run
+   * read them, and these are the titles of the pages that tell of them.
+   */
   reason: z.string().max(L.reasonChars).nullable(),
   /** The feature that it was left out with: it comes back with that one. */
   leftWith: Id.nullable(),
@@ -179,7 +182,7 @@ export const RECOVERY_READ_KINDS = ['repository', 'documents', 'knowledge', 'tic
 export type RecoveryReadKind = (typeof RECOVERY_READ_KINDS)[number]
 export const RECOVERY_AMOUNT_UNITS = ['pages', 'minutes'] as const
 /** `left_out`: the person who started the run said so (WHL-6). */
-export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped', 'left_out'] as const
+export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped', 'left_out', 'held', 'in_work', 'later'] as const
 export type RecoveryNotReadReason = (typeof RECOVERY_NOT_READ_REASONS)[number]
 export const RecoveryTreeRead = z.strictObject({
   kind: z.enum(RECOVERY_READ_KINDS),

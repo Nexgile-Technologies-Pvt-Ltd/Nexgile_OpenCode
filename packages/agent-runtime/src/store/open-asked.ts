@@ -1,4 +1,4 @@
-/** What waits in an area and who has heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
+/** What waits in an area and who has not heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
 import { all, sqlOf, type AreaTx } from './internal.ts'
 import { type InboxKind, type NoticeKind, type PersonInArea, tellOfAsked } from './inbox.ts'
 
@@ -34,7 +34,6 @@ export interface OpenAsked {
   wantedBy: string[]
   /** Who has said yes, when two are needed. */
   saidYes: string[]
-  heard: Array<{ person: string; kind: NoticeKind }>
 }
 
 /**
@@ -43,7 +42,7 @@ export interface OpenAsked {
  */
 export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAsked[]> {
   const sql = sqlOf(tx)
-  type Raw = Omit<OpenAsked, 'heard' | 'notBy' | 'wantedBy' | 'saidYes'> & { notBy: string[] | null; wantedBy: string[] | null; saidYes: string[] | null }
+  type Raw = Omit<OpenAsked, 'notBy' | 'wantedBy' | 'saidYes'> & { notBy: string[] | null; wantedBy: string[] | null; saidYes: string[] | null }
   const rows = await sql<Raw>`
     select 'approval' as kind, id, role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded", effect,
       exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle) as "isOutsideOpen",
@@ -57,12 +56,20 @@ export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAs
     from questions q where area_id = ${tx.area} and state = 'open' and role is distinct from ${without}
       and not exists (select 1 from access_questions x where x.area_id = q.area_id and x.question_id = q.id)
       and not exists (select 1 from outside_people o where o.area_id = q.area_id and o.question_id = q.id and o.state = 'asked' and o.can_settle and (o.reminded_at is null or o.enough is not null))`
-  if (rows.length === 0) return []
-  const heard = await sql<{ id: string; person: string; kind: NoticeKind }>`
-    select about_id as id, person_id as person, kind from notices
-    where area_id = ${tx.area} and about_id = any(array(select jsonb_array_elements_text(${JSON.stringify(rows.map((row) => row.id))}::text::jsonb)))`
-  const byId = Map.groupBy(heard, (one) => one.id)
-  return rows.map((row) => ({ ...row, notBy: row.notBy ?? [], wantedBy: row.wantedBy ?? [], saidYes: row.saidYes ?? [], heard: byId.get(row.id) ?? [] }))
+  return rows.map((row) => ({ ...row, notBy: row.notBy ?? [], wantedBy: row.wantedBy ?? [], saidYes: row.saidYes ?? [] }))
+}
+
+/**
+ * Who of these people has no notice of one of these kinds about what they stand beside. Thousands can wait and hundreds of people can answer each of them: so only what
+ * is missing comes back, which is mostly nothing.
+ */
+export async function whoHasNotHeard(tx: AreaTx, of: ReadonlyArray<{ ids: readonly string[]; people: readonly string[] }>, kinds: readonly NoticeKind[]): Promise<Array<{ id: string; person: string }>> {
+  if (of.length === 0) return []
+  return all(await sqlOf(tx)<{ id: string; person: string }>`
+    select i.id, p.person from jsonb_array_elements(${JSON.stringify(of)}::text::jsonb) one
+      cross join lateral jsonb_array_elements_text(one->'ids') i(id) cross join lateral jsonb_array_elements_text(one->'people') p(person)
+    where not exists (
+      select 1 from notices n where n.area_id = ${tx.area} and n.about_id = i.id and n.person_id = p.person and n.kind = any(array(select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))))`)
 }
 
 /** An open question that waits for people who are not here any more now waits for a role. False: it was answered meanwhile, or somebody is at it. */

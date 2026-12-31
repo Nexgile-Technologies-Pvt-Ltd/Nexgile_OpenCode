@@ -4,7 +4,7 @@
  * What was found quotes the code of a repository. So where an organisation says that people see only the repositories that they can open on the Git host
  * (BRN-4), a person gets the reviews of those only, and 404 for the others; a service token, behind which there is no person, those of public ones.
  */
-import type { REVIEW_ROUTES, ReviewFinding, PullRequestReview } from '@nexgile/platform-client'
+import type { REVIEW_APPROVAL_ROUTES, REVIEW_ROUTES, ReviewFinding, PullRequestReview } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { orgScope } from '../authz/authorize.ts'
@@ -14,6 +14,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { requireBudget } from '../modules/usage/budget-gate.ts'
+import { reviewApprovalHandlers } from './approvals/handlers.ts'
 import { reviewEnv, type ReviewEnv } from './env.ts'
 import { fixesOf, fixOnCard, startFix, type FixThread } from './fix.ts'
 import { pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
@@ -32,7 +33,7 @@ const AGAIN: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const OWN_AUDIT = 'the review module writes its own audit rows in the same transaction as the change'
 const NOT_READ_SHOWN = 300
 
-export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
+export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES & typeof REVIEW_APPROVAL_ROUTES> {
   let made: ReviewEnv | null = null
   const env = () => (made ??= reviewEnv(deps))
 
@@ -54,6 +55,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
     },
 
     ...reviewTeamHandlers(deps, env),
+    ...reviewApprovalHandlers(deps, env),
 
     'reviews.get': {
       authz: { action: 'repo.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
@@ -149,7 +151,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
 const isShown = (f: FindingRow, newest: ReviewRow | null): boolean => f.written !== null || f.status !== 'open' || (newest?.finishedAt != null && newest.status === 'failed')
 
 function reviewJson(r: ReviewRow, findings: readonly FindingRow[]): z.input<typeof PullRequestReview> {
-  const { moreFiles: _, ...counts } = countsNow(r, findings)
+  const { moreFiles: _, partly: __, ...counts } = countsNow(r, findings)
   return {
     id: r.id, prNumber: r.prNumber, headSha: r.headSha, status: r.status, step: r.step, reason: r.reason, summary: r.summary, counts: r.counts && counts, notRead: (r.notRead ?? []).slice(0, NOT_READ_SHOWN).map((f) => ({ path: f.path.slice(0, 1_000), why: f.why })),
     model: r.model, costUsd: r.costUsd, maxCostUsd: r.maxCostUsd, rules: r.rules && { branch: r.rules.branch, files: r.rules.files }, hostError: r.hostError, createdAt: r.createdAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null,

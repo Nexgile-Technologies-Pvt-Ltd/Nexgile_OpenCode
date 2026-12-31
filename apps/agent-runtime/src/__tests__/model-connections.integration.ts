@@ -349,7 +349,7 @@ describe('the settings file', () => {
     expect(await list(ada, locked)).toMatchObject({ canAdd: false })
     expect(await save('new-one', at(vendors), { on: locked, replaces: null, ...withKey() })).toMatchObject({ status: 403, reason: 'locked' })
     await locked.stop()
-    const closed = await t.start({ ...PARTS, env: t.env } as never, t.settings((text) => `${text.replaceAll('features: [models, settings]', 'features: [models]')}${models('')}`))
+    const closed = await t.start({ ...PARTS, env: t.env } as never, t.settings((text) => `${text.replaceAll('features: [models, settings]', 'features: [models]')}${models('')}`, ['settings']))
     expect((await list(ada, closed)).connections.map(({ name }: Loose) => name)).toEqual(['house'])
     expect((await list(ada, closed)).canAdd).toBe(false)
     expect(await save('new-one', at(vendors), { on: closed, replaces: null, ...withKey() })).toMatchObject({ status: 409, reason: 'only_in_file' })

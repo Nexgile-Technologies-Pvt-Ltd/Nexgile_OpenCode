@@ -383,7 +383,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('skill' in call) return ['a2a']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'knowledge', 'sharepoint', 'web']
-  if ('page' in call || 'browse' in call) return ['web']
+  if ('page' in call || 'browse' in call || 'ask_web' in call) return ['web']
   if ('facts' in call) return ['documents']
   if ('ask_facts' in call) return ['knowledge']
   if ('action' in call) return ['app']
@@ -407,5 +407,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   tables: '"question"',
   app: '"action" and "version"',
   knowledge: '"search" or "ask_facts"',
-  web: '"search", "page" or "browse"',
+  web: '"search", "ask_web", "page" or "browse"',
 }

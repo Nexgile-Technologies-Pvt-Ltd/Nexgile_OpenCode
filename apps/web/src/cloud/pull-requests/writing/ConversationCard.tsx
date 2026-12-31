@@ -22,7 +22,7 @@ function Comment({ comment, host }: { comment: PullRequestComment; host: string 
         <span className="font-semibold wrap-anywhere text-foreground">{author.isMe ? t('web.pullRequests.reviewer.me', { name }) : name}</span>
         {author.isProgram && <span>{t('web.pullRequests.talk.program')}</span>}
         {verdict && <span data-verdict={verdict}>{t(REVIEWER_KEYS[verdict])}</span>}
-        {when && (url && /^https?:\/\//i.test(url) ? <a href={url} target="_blank" rel="noopener noreferrer" className={LINK} aria-label={t('web.pullRequests.talk.at', { host, when: formatRelative(at) })}>{when}<ExternalLink aria-hidden="true" className="ms-1 inline size-3" /></a> : when)}
+        {when && (url && /^https?:\/\//i.test(url) ? <a href={url} target="_blank" rel="noopener noreferrer" className={`${LINK} inline-flex min-h-6 items-center`} aria-label={t('web.pullRequests.talk.at', { host, when: formatRelative(at) })}>{when}<ExternalLink aria-hidden="true" className="ms-1 inline size-3" /></a> : when)}
       </p>
       {body.trim() !== '' && <Marks text={body} />}
       {isCut && <p className="text-label-sm text-secondary">{t('web.pullRequests.talk.cut', { host })}</p>}

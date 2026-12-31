@@ -45,6 +45,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // where a chat goes on in the cloud (the name of a space of the person), the app's updates, and a computer's managed settings
   'chat.toCloud.newPlace': 'desktop',
   'chat.toCloud.place': 'desktop',
+  'chat.toComputer.which': 'desktop',
   'settings.about.updateChannelManaged': 'desktop',
   'settings.about.updatesOff': 'desktop',
   'settings.about.updatesOffDesc': 'desktop',
@@ -188,7 +189,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.registry.fieldBy.manages': 'team',
+  'studio.registry.fields.managersToo': 'team',
+  'studio.registry.misfit.no_member': 'team',
+  'studio.registry.refused.fieldRight': 'team',
   'studio.registry.refused.owner': 'team',
+  'studio.registry.todo.others': 'team',
   // The connected Runtimes: what somebody below admin is told
   'studio.repository.not.person': 'thirdParty',
   'studio.runtimes.emptyView': 'team',
@@ -255,6 +261,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.sign.notForRole': 'team',
   // Units of an organisation: nobody makes one in a personal space, and its page says so (docs/agents/units.md)
   'studio.unit.about': 'team',
+  'studio.unit.contentKind.organisation': 'otherSpace',
   'studio.unit.intro': 'team',
   'studio.unit.introOfSome': 'team',
   'studio.unit.limits.for.company': 'team',
@@ -494,6 +501,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.azure.removeUserLink': 'thirdParty',
   'web.settings.git.azure.replaceHelp': 'thirdParty',
   // BRN-4: the read-only words are for roles below admin; the owner of a personal space gets the switch
+  'web.settings.git.ownApprovals.offReadOnly': 'team',
+  'web.settings.git.ownApprovals.onReadOnly': 'team',
   'web.settings.git.personAccess.offReadOnly': 'team',
   'web.settings.git.personAccess.onReadOnly': 'team',
   'web.settings.git.review.helpReader': 'team',
@@ -833,6 +842,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.lacks.approver': 'team',
   'studio.contentRules.note.nothing': 'team',
   'studio.contentRules.own.makeSecretMore': 'team',
+  // A kind of personal data: the name of a firm that stands in a text
+  'studio.contentRules.signs.organisation': 'otherSpace',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made

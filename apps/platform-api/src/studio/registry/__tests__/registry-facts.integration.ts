@@ -109,6 +109,12 @@ describe('what stands in a package', () => {
     expect(await left({ made: '2026-06-30..' })).toEqual(['New'])
     expect(await left({ changed: '..2026-06-30' })).toEqual(['New', 'Old'])
     expect(await left({ changed: '2026-07-01..2026-07-01', made: '..2026-02-01' })).toEqual(['Gone'])
+    // the days are those of whoever asks: at that moment it was one day later in Kiritimati, and nobody has another list for a zone that is none
+    const [there] = [(await r.one('New')).madeAt!]
+    expect(there).toStartWith('2026-06-30T12:')
+    expect(await left({ made: '2026-07-01..', timeZone: 'Pacific/Kiritimati' })).toEqual(['New'])
+    expect(await left({ made: '..2026-06-30', timeZone: 'Pacific/Kiritimati' })).toEqual(['Gone', 'Old'])
+    expect((await r.call(r.owner, 'GET', '?made=2026-07-01..&timeZone=Nowhere')).status).toBe(400)
     expect(await left({ sort: 'changed' })).toEqual(['Gone', 'New', 'Old'])
     expect(await left({ sort: 'made' })).toEqual(['New', 'Gone', 'Old'])
   })

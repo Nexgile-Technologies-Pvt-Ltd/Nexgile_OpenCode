@@ -134,3 +134,50 @@ describe('which news matter', () => {
     expect(matters(said([]), settings(true, true), true, run('ended', 15), now)).toBe(false)
   })
 })
+
+describe('the same as steps, for a tracker with a place for what an agent does', () => {
+  const steps = (s: Shown) => wantedComments(s).map((c) => c.comment.step!)
+  const plan = [{ text: 'Build *it*', state: 'done' }, { text: 'Test it', state: 'now' }, { text: 'Tidy up', state: 'waits' }] as never
+  const cowork = { label: 'Open in Cowork', url: shown().link }
+
+  test('while it works: one line with the step it is at, the plan and the way to the thread, and neither in the words', () => {
+    expect(steps(shown())).toMatchObject([{ kind: 'status', says: 'I work on this.', ends: null, asks: false, waits: false, plan: [], links: [cowork] }])
+    const [step] = steps(shown({ plan, pullRequest: pr() }))
+    expect(step).toMatchObject({ says: 'Step 2 of 3: Test it', links: [cowork, { label: 'Pull request #7', url: 'https://github.com/a/b/pull/7' }] })
+    expect(step!.plan.map((p) => p.state)).toEqual(['done', 'now', 'waits'])
+    expect(steps(shown({ pause: { reason: 'provider' } as never, plan }))[0]!.says).toBe('The AI model does not answer now. I go on by myself as soon as it does.')
+    expect(steps(shown({ state: 'queued', waitsFor: 'active_runs' }))[0]!.says).toContain('as soon as the organisation has room')
+  })
+  test('a question: its own step asks with the answers to choose from, and the first one keeps quiet meanwhile', () => {
+    const [status, asked, ...more] = steps(shown(waits, { comments: [question(1)] }))
+    expect([status!.waits, status!.asks, more]).toEqual([true, false, []])
+    expect(asked).toMatchObject({ kind: 'question', asks: true, choices: ['One', 'Two'] })
+    expect(asked!.says).toContain('Which 1?')
+    // the third and later ones have no comment of their own: how it stands asks
+    const [third] = steps(shown(waits, { comments: [question(1, 'ticket'), question(2, 'app'), question(3)] }))
+    expect(third).toMatchObject({ asks: true, waits: false, choices: ['One', 'Two'] })
+    expect(third!.says).toContain('Which 3?')
+    // an approval is given in the app only
+    expect(steps(shown({ state: 'needs_you', question: { needs: 'approval' } as never }))[0]).toMatchObject({ asks: true, choices: [] })
+  })
+  test('the end: the report with its pull request, and what is new of it once more as news', () => {
+    const end = (checks: string) => steps(shown({ state: 'finished', report: 'Carts are reminded.', plan, pullRequest: pr({ checks }) }))
+    const [status, report] = end('pending')
+    expect(status).toMatchObject({ kind: 'status', says: '', ends: 'done' })
+    expect(report).toMatchObject({ kind: 'report', ends: 'done', news: null })
+    expect(report!.says).toContain('Carts are reminded.')
+    expect(end('passing')[1]!.news).toContain('Checks green')
+    expect(end('failing')[1]!.news).toContain('Checks red')
+    expect(steps(shown({ state: 'failed', errorCode: 'internal' as never })).at(-1)!.ends).toBe('failed')
+  })
+  test('told to stop there, a changed text, and another place that waits for a word', () => {
+    const run = { round: 1, endedAs: null, asides: [], textToldAt: null, textWaits: false }
+    expect(steps(shown({ state: 'stopped' }, { run: { ...run, endedAs: 'told_to' } }))[0]).toMatchObject({ ends: 'done', says: expect.stringContaining('somebody stopped me here') as unknown as string })
+    expect(steps(shown({}, { run: { ...run, textToldAt: now } }))[0]!.once).toEqual({ id: now.toISOString(), words: 'The text of the ticket changed while I work. I was told, and I look at it.' })
+    const asides = [{ calls: 'there' }, { account: { id: '1', handle: null, name: 'Ann' } }]
+    const [first] = wantedComments(shown({}, { run: { ...run, asides } }))
+    expect(first!.comment.step!.also).toEqual(['there'])
+    expect(first!.comment.asides).toHaveLength(1)
+    expect(refusalComment({ id: '1', handle: null, name: 'Ann' }, 'not_allowed').step).toMatchObject({ kind: 'refusal', says: REFUSALS.not_allowed, ends: 'done', to: { id: '1' } })
+  })
+})

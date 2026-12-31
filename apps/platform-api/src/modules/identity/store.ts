@@ -20,6 +20,7 @@ import { createAuditSink, type AuditEventInput, type AuditSink } from '../../aud
 import type { SignupGate } from '../../beta/allowlist.ts'
 import type { IdentityConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { wayBackGoesOn } from '../address-lists/store.ts'
 import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
@@ -452,12 +453,14 @@ export class IdentityStore {
           await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', target: { type: 'user', id: userId }, details: { provider: identity.provider } }, tx)
         }
 
+        let before: string | undefined
         if (input.previousTokenHash) {
           const replaced = await tx.sql<RevokedRow & { revoked_reason: string }>`
             update user_sessions set revoked_at = ${now}, revoked_reason = case when user_id = ${userId} then 'reauth' else 'replaced' end
             where token_hash = ${bytes(input.previousTokenHash)} and revoked_at is null
             returning id, user_id, revoked_reason`
           for (const row of replaced) await this.revoked(tx, row, row.revoked_reason as RevokeReason, { ...actor(userId) }, ended)
+          before = replaced.find((row) => row.user_id === userId)?.id
         }
 
         const token = randomToken()
@@ -478,6 +481,8 @@ export class IdentityStore {
             created_ip, user_agent, authenticated_at, identity_provider_id, proved_at, sign_in_method)
           values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
             ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt}, ${input.org?.providerId ?? null}, ${provedAt}, ${way})`
+        // CTL-4: an Owner who came back from another address, and proves again who they are before they repair the list
+        if (before) await wayBackGoesOn(tx, before, sessionId, now)
         await this.audit.record(
           { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,

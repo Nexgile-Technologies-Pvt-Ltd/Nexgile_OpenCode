@@ -38,6 +38,7 @@ import { directToKeyProxy, getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLA
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -284,7 +285,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
-  const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
+  const env = forChat(this.config.session?.id, () => buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir }));
   if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
 
   // Ended while the credentials were read: nobody would stop the process

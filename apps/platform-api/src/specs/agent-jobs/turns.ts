@@ -9,11 +9,13 @@
  *   of the job's money and time; without any, the question is not asked (`TurnNotAnswered`).
  * - When the job is over (stopped, the switch went off) or another instance goes on with it, the turns that run are stopped and every question
  *   ends in `TurnsOver`. What is finished by then must be stored already: the next instance begins `converse` anew.
+ * - A runner whose memory is taken by other turns begins none. That is no answer: the question waits for its room, as an answer in a chat does.
  * - NXT-2: a question may name its own model and its own time (`askOne`). One that is silent past its time is given up alone; the others go on.
  * - The instance that works on the job has a watchdog of its own, which it puts off again and again ({@link signOfLife}). When it is gone
  *   without a word (killed, no memory left), that comes after `STILL_THERE_MS` and gives the job to the next instance, `LOST_AT_MOST` times.
  */
 import { createJobQueue } from '@nexgile/db'
+import { SPEC_AGENT_CHAT_NO_ROOM } from '@nexgile/shared/specs/agent-chat-runner'
 import type { SpecAgentJobResult, SpecAgentJobStop, SpecAgentThinking } from '@nexgile/spec-model'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import type { NamedModel } from '../agent-chat/models.ts'
@@ -189,14 +191,21 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
     return roundUsd((job.maxCostUsd - state.spentUsd - given) / Math.max(1, TURNS_AT_ONCE - running.size))
   }
   const begin = async (turn: Parameters<TurnRunner['begin']>[0]) => {
-    for (let n = 1; ; n++) {
+    const endsAt = Date.now() + turn.timeoutMs
+    for (let n = 1; ; ) {
       try {
-        return void (await runner.begin(turn))
+        return void (await runner.begin({ ...turn, timeoutMs: Math.min(turn.timeoutMs, Math.max(LEAST_MS, endsAt - Date.now())) }))
       } catch (err) {
         if (state.over) throw state.over
+        if (err instanceof RunnerCallError && err.message.includes(SPEC_AGENT_CHAT_NO_ROOM)) {
+          // nobody waits for it any more, or it would have no time left to answer
+          if (!running.has(turn.jobId) || endsAt - Date.now() < LEAST_MS) throw new TurnNotAnswered('timeout', 'no_room')
+          await Bun.sleep(env.waitPollMs ?? TRY_AGAIN_MS)
+          continue
+        }
         const isAway = err instanceof RunnerCallError && err.reason !== 'runner_error' && err.reason !== 'refused'
         if (!isAway) throw new TurnNotAnswered('turn_failed', err instanceof RunnerCallError ? (err.detail ?? err.reason) : 'begin')
-        if (n >= TRIES) throw new TurnNotAnswered('runner_unavailable', err.detail ?? err.reason)
+        if (n++ >= TRIES) throw new TurnNotAnswered('runner_unavailable', err.detail ?? err.reason)
         await Bun.sleep(env.waitPollMs ?? TRY_AGAIN_MS)
       }
     }

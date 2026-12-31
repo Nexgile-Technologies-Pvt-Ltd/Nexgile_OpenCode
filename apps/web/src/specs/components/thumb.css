@@ -35,6 +35,27 @@
   }
 }
 
+/* Firefox gives a tick that it draws itself no `::after`, so on a phone only its 16 pixels answered. There it is drawn here, and has the area of the rule above.
+   In the colours that somebody forces on every page it stays the browser's own */
+@supports (-moz-appearance: none) {
+  @media (pointer: coarse) and (forced-colors: none) {
+    :is(.specs-thumb, :where(.specs-over > :not(#root))) :where(input[type="checkbox"], input[type="radio"]):where(:not(label > *, [role="switch"])) {
+      border: 1.5px solid var(--border-control);
+      border-radius: .1875rem;
+      background: var(--surface-raised);
+      appearance: none;
+
+      &:where([type="radio"]) { border-radius: 50%; }
+      &:where(:checked, :indeterminate) { border-color: var(--accent-solid); background: var(--accent-solid); }
+      &:where(:checked, :indeterminate)::before { position: absolute; inset: 1px; background: var(--on-accent); clip-path: polygon(8% 52%, 22% 38%, 40% 56%, 78% 16%, 92% 30%, 40% 84%); content: ""; }
+      &:where([type="checkbox"]:indeterminate)::before { clip-path: inset(40% 12%); }
+      &:where([type="radio"]:checked)::before { inset: 3px; border-radius: 50%; clip-path: none; }
+      &:where([type="radio"]:indeterminate:not(:checked)) { border-color: var(--border-control); background: var(--surface-raised); &::before { content: none; } }
+      &:where(:disabled) { opacity: .5; }
+    }
+  }
+}
+
 /* In a layer, so that one that is placed by itself (`absolute`) stays where it is */
 @layer base {
   @media (pointer: coarse) {

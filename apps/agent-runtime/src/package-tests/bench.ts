@@ -33,7 +33,7 @@ import { SharedTime, TestClock } from './clock.ts'
 import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
 import { OneWait } from './one-wait.ts'
-import { TestPages } from './pages.ts'
+import { searchFor, TestPages } from './pages.ts'
 import { TestRepositories } from './repositories.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
@@ -290,7 +290,7 @@ export class ProgramBench implements Bench {
       const { kind, sites } = pkg.connections!.connections[connection]!
       if (kind === 'web') {
         const pages = read(connection, 'pages', TestPagesSchema)
-        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites, programs: this.forPrograms(connection) })]
+        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites, search: searchFor(pkg, connection), programs: this.forPrograms(connection) })]
       }
       if (kind === 'git') {
         const { repositories } = start[connection] === undefined ? { repositories: [] } : read<{ repositories: TestRepository[] }>(connection, 'repositories', TestRepositoriesSchema)

@@ -276,7 +276,7 @@ function repositoriesIn({ kind, connector }: Opened<'git'>, options: Options, ou
 function pagesIn({ kind, connector }: Opened<'web'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
-    reads: ({ call }) => 'search' in call || 'page' in call || 'browse' in call,
+    reads: ({ call }) => 'search' in call || 'ask_web' in call || 'page' in call || 'browse' in call,
     timeoutMs: PAGE_MS,
     connector,
     async look() {

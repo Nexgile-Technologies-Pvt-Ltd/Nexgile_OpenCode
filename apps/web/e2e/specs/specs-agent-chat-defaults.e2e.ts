@@ -15,12 +15,13 @@
  */
 import type { Page } from '@playwright/test'
 import type { AgentChatQuestion } from '@nexgile/platform-client'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWithCard } from './support/chat-turns.ts'
 import { editorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, testBefore as test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -64,6 +65,8 @@ test('GRN-3.1: a card of defaults opens with them chosen; Ana changes one by key
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: BEN, orgRole: 'editor' }])
   await shareConnection(team, model)
+  // with it the card asks one question after the other: specs-one-question.e2e.ts
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const target = await editorSpec(team, { [ANA]: 'editor', [BEN]: 'editor' }, 'QD')
   const ana = team.people[ANA]!.page
   // the answers start a turn no runner takes here: it stays streaming

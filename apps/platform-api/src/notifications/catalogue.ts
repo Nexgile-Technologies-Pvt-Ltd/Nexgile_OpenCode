@@ -67,6 +67,8 @@ const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
 const Moment = z.iso.datetime({ offset: true })
+/** A number as a database wrote it. */
+const NumberSaid = z.string().max(100)
 const TaskLimitPayload = z.strictObject({ workspaceId: Id, workspaceName: Display, taskId: z.string().min(1).max(100), title: Display.nullable() })
 const BudgetPayload = z.strictObject({
   mark: z.enum(['warning', 'end']),
@@ -1856,6 +1858,29 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ connectionId: Id, name: Display, since: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
   },
+  // WIS-5: an answer from a database that somebody ordered by the clock, to them alone (docs/cloud/data-questions.md). It holds numbers of the organisation, so its email is encrypted while it waits.
+  'data.answer': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'WIS-5',
+    payload: z.strictObject({
+      pageId: Id, title: Display, connection: Display, value: NumberSaid.nullable(), unit: z.string().max(40).nullable(), period: Display.nullable(), askedAt: Moment, timeZone: z.string().max(100),
+      change: z.strictObject({ percent: z.number().nullable(), value: NumberSaid, label: Display }).nullable(),
+      /** Of an answer that is no single number: its first rows, and how many more there are. */
+      rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
+      check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+    sensitive: true,
+  },
+  // WIS-5: there is no such answer, with why: the database does not answer (`later`: it comes; `left_out`: it does not), it has no number, the question cannot be asked any more, or the order stopped.
+  'data.answer_missing': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'WIS-5',
+    payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
     category: 'agents',
@@ -1874,6 +1899,20 @@ export const NOTIFICATION_TYPES = {
     owner: 'MCH-10',
     payload: z.strictObject({ ...MachineAndMore, version: Display }),
     defaults: { inApp: true, email: true },
+  },
+  // MCH-4: two builds of an environment failed one after the other, to whoever looks after environments. `used`: the version that new workspaces go on starting from.
+  'environment.builds_failing': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ environmentId: Id, name: Display, number: z.number().int().min(1), used: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // MCH-4: "Write it for me" is over, to the person who asked. `pullRequest`: its number; null: the agent gave up, and the page says why.
+  'environment.proposal_ended': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ proposalId: Id, name: Display, pullRequest: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: false },
   },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
   // their yes (`asked`), or the one they asked said no (`declined`, with the connection's name: they asked for it by name).

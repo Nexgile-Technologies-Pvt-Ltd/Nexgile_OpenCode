@@ -81,7 +81,7 @@ test('1,000 made-up changes on both sides: no field differs afterwards', async (
       priority: () => ({ priority: pick(PRIORITIES) }), dueDate: () => ({ dueDate: pick([null, '2027-03-01', '2027-04-01']) }), labels: () => ({ labels: pick([[], ['bug'], ['needs care', 'Invoices'], ['new one']]) }),
     }[field]())
     // what Linear sets is not changed here
-    if (a.status !== 200) expect([owners[field], a.status, a.body.error.code]).toEqual(['jira', 409, 'set_in_tracker'])
+    if (a.status !== 200) expect([owners[field], a.status, a.body.error.code, a.body.error.details.tracker, a.body.error.message.startsWith('Linear sets this field.')]).toEqual(['jira', 409, 'set_in_tracker', 'linear', true])
   }
 
   let late: LinearMessage[] = []

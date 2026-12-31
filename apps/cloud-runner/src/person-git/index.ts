@@ -71,6 +71,8 @@ export interface PersonGitOptions {
   brokers: Record<'full' | 'talk' | 'read', GitHubTokenBroker>
   /** CTL-3: why whoever works in this session does not merge, or undefined. */
   mergeRefusal?: (sessionId: string, who: GitTurnPerson | 'idle') => string | undefined
+  /** PRQ-9: why no session approves a pull request, or undefined. */
+  neverApproves?: () => string | undefined
   /** The hooks that read `nexgile.coAuthor` and `nexgile.noCommit`, for sessions without hooks of their own. */
   hooksDir: () => string
   /** Where it keeps which commits are not told yet, and where they are told (commits.ts). */
@@ -350,6 +352,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     return startGitHubApiSocket({
       path: join(folder, SESSION_GIT_FILES.gitHub),
       apiBase: host.apiBase,
+      neverApproves: () => options.neverApproves?.(),
       async token(use, repository) {
         // our bot's turn by now, although `gh` began in another one: it has no token to do it with
         const refusal = use === 'merge' ? options.mergeRefusal?.(id, who()) : undefined

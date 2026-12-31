@@ -109,6 +109,7 @@ import { AgentHelpers, type AgentHelpersOptions } from './agent-helpers'
 import { AgentSteps, type AgentToolEvent } from './agent-steps'
 import { quotedCodeDifferences } from './quoted-code'
 import { personBehind } from '../message-author'
+import { specsWork } from '../../sessions/session-manager/turn-persons'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
@@ -429,7 +430,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       keepIdle(kept, req.idleMs ?? SPEC_AGENT_CHAT_IDLE_MS)
       throw canceled()
     }
-    sessions.setWork?.(kept.sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
+    sessions.setWork?.(kept.sessionId, specsWork(askedBy))
     return runTurn(clientId, workspaceId, engineWorkspaceId, kept, req, { continued, reachable, ...(askedBy ? { askedBy } : {}) })
   }
 

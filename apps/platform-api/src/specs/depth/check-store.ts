@@ -198,9 +198,13 @@ export const lookedAt = (tx: OrgTx, runId: string): Promise<Array<{ word: ModelW
 
 // ── what one reading of the sources found ───────────────────────────────────
 
-export async function notesOf(tx: OrgTx, projectId: string, sourcesSha: string): Promise<SourceNote[] | null> {
+/** Notes from which an answer was left out hold for the checks of their own run: each of those would read everything again, and take all of it for its own pages. */
+const NOTES_FOR = (tx: OrgTx, runId: string | null) => tx.fragment`notes -> 'list' is not null and (notes -> 'hasHole' is null or run_id = ${runId}::uuid)`
+
+export async function notesOf(tx: OrgTx, check: Pick<DepthCheckRow, 'projectId' | 'runId'>, sourcesSha: string): Promise<SourceNote[] | null> {
   const [row] = await tx.named('specs.depth_check.notes')<{ notes: { list: SourceNote[] } }>`
-    select notes from depth_checks where org_id = ${tx.orgId} and project_id = ${projectId} and sources_sha = ${sourcesSha} and notes -> 'list' is not null order by created_at desc limit 1`
+    select notes from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and ${NOTES_FOR(tx, check.runId)}
+    order by (notes -> 'hasHole') is null desc, created_at desc limit 1`
   return row?.notes.list ?? null
 }
 
@@ -211,9 +215,9 @@ export const READING_MS = 90_000
  * The notes of these sources, or whose turn it is to make them. A meeting is taken over page by page, and each page is looked at by itself: of the
  * checks that begin at the same moment one reads the sources, and the others wait for what it finds.
  */
-export async function turnToRead(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'projectId'>, sourcesSha: string, at: Date): Promise<{ notes: SourceNote[] } | 'read' | 'wait'> {
+export async function turnToRead(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'projectId' | 'runId'>, sourcesSha: string, at: Date): Promise<{ notes: SourceNote[] } | 'read' | 'wait'> {
   await tx.named('specs.depth_check.reading_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_notes:${tx.orgId}:${check.projectId}:${sourcesSha}`}, 0))`
-  const notes = await notesOf(tx, check.projectId, sourcesSha)
+  const notes = await notesOf(tx, check, sourcesSha)
   if (notes) return { notes }
   const others = await tx.named('specs.depth_check.others_read')`
     select 1 from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and id <> ${check.id} and state = 'working'
@@ -223,14 +227,16 @@ export async function turnToRead(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'p
   return 'read'
 }
 
-/** Null: nothing that is worth keeping, and somebody else may read. */
-export async function writeNotes(tx: OrgTx, checkId: string, notes: readonly SourceNote[] | null): Promise<void> {
-  await tx.named('specs.depth_check.write_notes')`update depth_checks set notes = ${notes && json({ list: notes })}::text::jsonb where org_id = ${tx.orgId} and id = ${checkId}`
+/** Nothing is kept that is not worth it, and somebody else may read: when nobody answered, and outside of a run also when an answer was left out. */
+export async function writeNotes(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'runId'>, notes: readonly SourceNote[] | null, isWhole: boolean): Promise<void> {
+  const kept = notes && (isWhole ? { list: notes } : check.runId && { list: notes, hasHole: true })
+  await tx.named('specs.depth_check.write_notes')`update depth_checks set notes = ${kept ? json(kept) : null}::text::jsonb where org_id = ${tx.orgId} and id = ${check.id}`
 }
 
 /** What the notes of a row hold beside the list: for each run whose checks used them, the feature of each note, or since when a check says it. */
 interface NotesOfRuns {
   list: SourceNote[]
+  hasHole?: true
   shared?: Record<string, { of: Array<string | null> } | { since: string }>
 }
 
@@ -242,10 +248,10 @@ export async function turnToShare(tx: OrgTx, check: Pick<DepthCheckRow, 'project
   const runId = check.runId!
   await tx.named('specs.depth_check.sharing_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_shared:${tx.orgId}:${runId}:${sourcesSha}`}, 0))`
   const rows = await tx.named('specs.depth_check.shared')<{ id: string; notes: NotesOfRuns }>`
-    select id, notes from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and notes -> 'list' is not null
+    select id, notes from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and ${NOTES_FOR(tx, runId)}
     order by (notes -> 'shared' -> ${runId}::text) is null, created_at desc limit 1`
   const row = rows[0]
-  // an answer was left out when they were read: each check has notes of its own
+  // nobody answered when they were read: each check has notes of its own
   if (!row) return 'nowhere'
   const said = row.notes.shared?.[runId]
   if (said && 'of' in said) return { notes: row.notes.list, of: said.of }

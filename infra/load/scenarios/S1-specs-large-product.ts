@@ -23,6 +23,9 @@ const READ_MS = process.env.WALK_HURRY === '1' ? ([3_000, 13_000] as const) : ([
 
 const line = (row: Row): string => `${row.name}: p50 ${row.p50} ms, p95 ${row.p95} ms, p99 ${row.p99} ms of ${row.count}${row.isOver ? ', OVER the budget' : ''}`
 
+/** Without the moment in which all open the same page: that has a limit of its own. */
+const slowest = (rows: readonly Row[]): number | null => rows.find((row) => !row.name.startsWith('all at once: '))?.p95 ?? null
+
 export const S1: Scenario = {
   id: 'S1',
   title: 'Specs: forty people in a very large product, with three kills',
@@ -45,7 +48,7 @@ export const S1: Scenario = {
           'specs.pages_over': done.pages.filter((one) => one.isOver).length,
           'specs.routes_over': done.routes.filter((one) => one.isOver).length,
           'specs.page.p50_ms': at(0.5), 'specs.page.p95_ms': at(0.95), 'specs.page.p99_ms': at(0.99),
-          'specs.slowest_page.p95_ms': done.pages[0]?.p95 ?? null, 'specs.slowest_route.p95_ms': done.routes[0]?.p95 ?? null,
+          'specs.slowest_page.p95_ms': slowest(done.pages), 'specs.slowest_route.p95_ms': slowest(done.routes),
           'specs.requests': done.requests, 'specs.error_ratio': done.requests === 0 ? null : done.failed / done.requests, 'specs.failed_while_away': done.failedWhileAway,
           'specs.memory_growth': kept.firstMib && kept.lastMib ? (kept.lastMib - kept.firstMib) / kept.firstMib : null, 'specs.api_kept_mib': kept.lastMib,
           'specs.api_memory_mib': kept.mostMib, 'specs.api_memory_growth': kept.growth, 'specs.worker_memory_mib': done.memory.worker.mostMib, 'specs.worker_memory_growth': done.memory.worker.growth,
@@ -61,6 +64,8 @@ export const S1: Scenario = {
         notes: [
           ...done.pages.slice(0, 25).map((one) => `page ${line(one)}`),
           ...done.routes.slice(0, 25).map((one) => `route ${line(one)}`),
+          // what the walk asked for most often: where a page less, or an answer that is cheaper, helps most
+          ...[...done.routes].sort((a, b) => b.count - a.count).slice(0, 25).map((one) => `often ${line(one)}`),
           ...done.queries.map((one) => `query ${one.name}: ${one.seconds.toFixed(1)} s in all, ${one.count} times, ${one.meanMs.toFixed(0)} ms each`),
           ...done.failures.map((one) => `failed ${one}`), ...done.leaks.map((one) => `a stranger got ${one}`), ...done.logged.slice(0, 10).map((one) => `in a log: ${one}`), ...done.answers.missing.map((one) => `no answer: ${one}`),
           ...done.checked.lost.map((one) => `lost: ${one}`), ...done.checked.gone.map((one) => `gone: ${one}`), ...done.checked.doubled.map((one) => `twice: ${one}`), ...done.checked.tree.map((one) => `tree: ${one}`),
@@ -68,7 +73,8 @@ export const S1: Scenario = {
           ...done.runs.problems.map((one) => `run: ${one}`), ...done.runs.missing.map((one) => `page of a run missing: ${one}`), ...done.runs.doubled.map((one) => `page of a run twice: ${one}`), ...done.runs.misplaced.map((one) => `page of a run at a wrong place: ${one}`),
           ...done.strange.map((one) => `looking around: ${one}`),
           `a stranger tried ${done.strangerTried} routes; ${done.together.opened} opened one page at the same moment, the last one had it after ${done.together.openedMs} ms; ${done.together.moved} changed one tree in ${done.together.movedMs} ms`,
-          ...done.minutes.map((one) => `minute ${one.minute}: ${one.count} pages, p50 ${one.p50} ms, p95 ${one.p95} ms`),
+          ...done.minutes.map((one) => `minute ${one.minute}: ${one.count} pages, p50 ${one.p50} ms, p95 ${one.p95} ms, the API has ${one.apiMib ?? '?'} MiB`),
+          ...done.memory.api.moreOf.map((one) => `the API keeps more ${one.kind}: ${one.first}, then ${one.last}`),
         ],
       }
     } finally {

@@ -11,9 +11,12 @@ import { CloudNotSignedInError, isCloudUnreachable } from '../cloud/cloud-accoun
 import { CloudOAuthError } from '../cloud/cloud-oauth'
 import { ChatIsBusyError } from '../sessions/session-manager/moves'
 import { FolderChangedError } from './folders'
+import { CannotTakeError } from './git-apply'
 import { MoveGitError } from './git-call'
+import { NewerMoveError } from './manifest'
 import { TooLargeError } from './pack-file'
 import { FolderBlockedError, OpenQuestionsError } from './send'
+import { NoRoomError } from './take'
 
 export interface MovesAccount {
   /** Where this computer is signed in; null when it is not. */
@@ -177,7 +180,10 @@ export function isAgainLater(error: unknown): boolean {
   return error.status >= 500 || error.status === 429 || error.code === 'checksum_mismatch'
 }
 
-export const isNoRoomHere = (error: unknown): boolean => ['ENOSPC', 'EDQUOT'].includes((error as { code?: string } | null)?.code ?? '')
+const codeOf = (error: unknown): string => (error as { code?: string } | null)?.code ?? ''
+
+export const isNoRoomHere = (error: unknown): boolean =>
+  error instanceof NoRoomError || ['ENOSPC', 'EDQUOT'].includes(codeOf(error)) || (error instanceof MoveGitError && /No space left on device|Disk quota exceeded|not enough space on the disk/i.test(error.message))
 
 /** What stopped a move, as the person reads it. `canGoOn`: trying again can help. */
 export function stoppedBy(error: unknown): { problem: MoveProblem; canGoOn: boolean } {
@@ -185,6 +191,9 @@ export function stoppedBy(error: unknown): { problem: MoveProblem; canGoOn: bool
   if (error instanceof CloudNotSignedInError) return { problem: 'needs_sign_in', canGoOn: true }
   if (error instanceof ChatIsBusyError) return { problem: 'busy', canGoOn: true }
   if (isNoRoomHere(error)) return { problem: 'no_room_here', canGoOn: true }
+  if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) return { problem: 'no_access', canGoOn: true }
+  if (error instanceof NewerMoveError) return { problem: 'app_outdated', canGoOn: true }
+  if (error instanceof CannotTakeError && (error.code === 'not_clean' || error.code === 'in_the_way')) return { problem: error.code === 'not_clean' ? 'folder_changed' : 'in_the_way', canGoOn: true }
   if (error instanceof OpenQuestionsError) return { problem: 'new_key', canGoOn: false }
   if (error instanceof TooLargeError || (error instanceof FolderBlockedError && (error.why === 'too_large' || error.why === 'too_many_files'))) return { problem: 'too_large', canGoOn: false }
   if (error instanceof FolderBlockedError || error instanceof FolderChangedError || error instanceof MoveGitError) return { problem: 'folder', canGoOn: true }

@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { useSetAtom } from 'jotai'
@@ -86,6 +87,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { useThreadEditorPlace } from './thread-editor-place'
 import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -173,6 +175,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const moveBack = moveBackState(thread)
   const held = !!pausedAt || !!runningElsewhere
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const editorPlace = useThreadEditorPlace(thread)
   const showsChat = view === 'chat' && started
   const { handleEscapePress } = useEscapeInterrupt()
   // The pane is "in use" from a click or focus inside it until one elsewhere, as the app's focused
@@ -314,6 +317,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             <span className="flex-1">{t('threads.pane.openChat')}</span>
           </StyledDropdownMenuItem>
         )}
+        <OpenInVsCodeItem place={editorPlace} />
         {thread.resolvedAt && !thread.movedToFolderAt && !looksOnly && (
           <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
             <RotateCcw className="h-3.5 w-3.5" />

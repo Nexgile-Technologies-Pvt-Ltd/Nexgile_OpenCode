@@ -169,7 +169,7 @@ const timesOf = ({ cron, timeZone, leaveOut }: Schedule): Schedule => ({ cron: t
  * The area has said something else about a schedule, or nothing any more: the clock goes by it from now on. The same as before changes nothing, so
  * the settings can be brought here as often as somebody likes. True: something was changed.
  */
-export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: AreaSchedule | null, now: Date): Promise<boolean> {
+export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: AreaSchedule | null, now: Date, { isBack = false }: { isBack?: boolean } = {}): Promise<boolean> {
   const [before] = await holdSchedules(tx, place)
   if (Bun.deepEquals(before?.byArea ?? null, part, true)) return false
   const byArea = part as JsonObject | null
@@ -177,7 +177,7 @@ export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'pac
   const isThere = isOwn(place) ? part !== null && (isCallId(place.id) || (await isWorkflowThere(tx, place))) : before !== undefined && before.goneAt === null
   const callRelease = part?.call ? (await putCallRelease(tx, part.call, now)).id : null
   const row = { settings: before?.settings ?? {}, byArea }
-  await putAreaSchedule(tx, { ...place, byArea, nextAt: isThere ? nextOf(row, before, now) : null, goneAt: isThere ? null : (before?.goneAt ?? now), callRelease, at: now })
+  await putAreaSchedule(tx, { ...place, byArea, nextAt: isThere ? nextOf(row, before, (isBack && before?.goneAt) || now) : null, goneAt: isThere ? null : (before?.goneAt ?? now), callRelease, at: now })
   if (!part) for (const code of [WORKFLOW_GONE, NO_CONNECTION]) await deleteTrouble(tx, { code, about: { trigger: place.id } })
   return true
 }

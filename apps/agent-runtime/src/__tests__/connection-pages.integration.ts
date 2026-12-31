@@ -313,7 +313,7 @@ test('two administrators at the same moment: the second one hears that somebody 
 })
 
 test('in an area without the switches nothing of it is there', async () => {
-  const without = await start(['settings'], '', ['connections'])
+  const without = await start(['settings'], '', 'as-written')
   expect([(await api('GET', '/connection-forms', undefined, ada, without)).status, (await api('GET', '/connections/soap', undefined, ada, without)).status]).toEqual([404, 404])
   await without.stop()
   const alone = await start(['connections'], undefined, ['settings'])

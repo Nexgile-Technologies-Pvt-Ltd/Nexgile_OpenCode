@@ -1,11 +1,10 @@
 /** The button "Use your own values". The form behind it comes when somebody presses it. */
 import { useId, useState } from 'react'
-import type { CodeFacts } from '@nexgile/agent-spec/program-code'
+import type { Chosen, CodeFacts } from '@nexgile/agent-spec/program-code'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import type { Chosen } from '../chosen.ts'
 import { hasOwnValues, type Own } from '../own-values.ts'
 
 const FORM = { path: 'ready-code/values', load: async () => (await withLateTexts(import('./ValuesForm.tsx'), 'readyCode', 'sending', 'starts.form')).ValuesForm }

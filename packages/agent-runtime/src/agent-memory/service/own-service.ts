@@ -5,7 +5,7 @@
  * Nobody here knows who has written it. So nothing that it says is quoted, a list without an end ends, and before anybody connects it, the same check
  * runs as with `nexgile-agents check-memory`. It can lack a call: then an administrator has said that this is fine, and the Runtime does that itself.
  */
-import { CALLS_TO_DO_WITHOUT, type CallToDoWithout, checkMemory, INSTEAD_OF_CALL, isLeftOut, MEMORY_CHECKS, type MemoryAnswer, type MemoryAsk, memoryCalls, type MemoryRequest, type NewMemory, readFoundMemory, readMemoryEntry, readMemoryId, readMemoryPage } from '@nexgile/agent-spec/memory-service'
+import { CALLS_TO_DO_WITHOUT, type CallToDoWithout, checkMemory, INSTEAD_OF_CALL, isLeftOut, MEMORY_CHECKS, type MemoryAnswer, type MemoryAsk, memoryCalls, type MemoryRequest, type NewMemory, readFoundMemory, readMemoryEntry, readMemoryId, readMemoryPage, untilTidy } from '@nexgile/agent-spec/memory-service'
 import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
@@ -122,27 +122,29 @@ function nextPlace({ next: before, seen, steps, most }: Place, next: string): Pl
   return steps + 1 === most ? { next, seen: next, steps: 0, most: most * 2 } : { next, seen, steps: steps + 1, most }
 }
 
-/** What an answer means for the check, with the right key, another one or none. */
-const askerOf = (door: MemoryDoor, signal: AbortSignal): MemoryAsk => async (request, as): Promise<MemoryAnswer> => {
-  const began = performance.now()
-  const took = (): number => performance.now() - began
-  try {
-    const { status, json } = await door(request, AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]), { as, mayBeThere: true })
-    return { status, json, ms: took() }
-  } catch (error) {
-    if (!(error instanceof ServiceProblem)) throw error
-    signal.throwIfAborted()
-    return { status: null, why: error.message.replace(/^It /, '').replace(/\.$/, ''), ms: took() }
+/** What an answer means for the check, with the right key, another one or none. When the time of the trial is up, what it has written is deleted all the same. */
+const askerOf = (door: MemoryDoor, ending: () => AbortSignal): MemoryAsk =>
+  async (request, as): Promise<MemoryAnswer> => {
+    const began = performance.now()
+    const took = (): number => performance.now() - began
+    const until = ending()
+    try {
+      const { status, json } = await door(request, AbortSignal.any([until, AbortSignal.timeout(PATIENCE_MS)]), { as, mayBeThere: true })
+      return { status, json, ms: took() }
+    } catch (error) {
+      if (!(error instanceof ServiceProblem)) throw error
+      until.throwIfAborted()
+      return { status: null, why: error.message.replace(/^It /, '').replace(/\.$/, ''), ms: took() }
+    }
   }
-}
-
 /** The words of the check begin with what it does. Those about the way there can be a sentence already. */
 const sentence = (words: string): string => `${/^[a-z]/.test(words) ? 'It ' : ''}${words.replace(/\.$/, '')}.`
 
 /** The check, before an administrator connects it and when somebody asks for it again. `waitMs`: so long a step of the area waits. */
 export async function tryOwnService(options: OwnServiceOptions, { waitMs, clock, signal }: { waitMs: number; clock: Clock; signal: AbortSignal }): Promise<Trial> {
+  const ending = untilTidy(signal)
   try {
-    const { lines, stopped, slowestMs } = await checkMemory(askerOf(options.door, signal), { waitMs, signal, findsWithinOwner: options.findsWithinOwner === true, isLongAlways: options.findsWithinOwner === true, now: () => clock.now().getTime(), pause: (ms) => pause(clock, ms, signal) })
+    const { lines, stopped, slowestMs } = await checkMemory(askerOf(options.door, ending), { waitMs, signal, findsWithinOwner: options.findsWithinOwner === true, isLongAlways: options.findsWithinOwner === true, now: () => clock.now().getTime(), pause: (ms) => pause(clock, ms, ending()) })
     if (stopped) return { ok: false, problem: stopped.because, message: sentence(stopped.problem) }
     const checked = lines.map(({ id, is, problem }) => ({ id, is, problem }))
     const wrong = lines.filter(({ is }) => is === 'wrong')

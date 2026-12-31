@@ -31,6 +31,11 @@ const NAMES: ReadonlyArray<readonly [ContentShape, RegExp]> = [
   ['date', /^DATE$/],
   ['time', /^TIME$/],
   ['age', /^AGE$/],
+  ['town', /^(CITY|LOCATION_CITY)$/],
+  ['country', /^(COUNTRY|LOCATION_COUNTRY)$/],
+  ['region', /^(STATE|LOCATION_(STATE|ADMINISTRATIVE))$/],
+  ['organisation', /^ORGANIZATION_NAME$/],
+  ['job', /^JOB_TITLE$/],
   ['device_number', /^(IMEI_HARDWARE_ID|ICCID_NUMBER|IMSI_ID|ADVERTISING_ID)$/],
 ]
 

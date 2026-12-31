@@ -1,14 +1,14 @@
 /**
  * What an area wants to read as it is: the name of the company, its products, its own people. A name, an address or a way to reach somebody
  * is not touched where the text has a whole entry: with `Rose & Partner` in the list, `Rose & Partner` stays, and `Petra Rose` is still a
- * person.
+ * person. The same holds for towns, organisations and jobs: a company that hides those of its customers still reads its own name.
  */
 import { LONGEST_READABLE, READABLE_MOST } from '@nexgile/agent-spec/content-rules'
-import type { ContentShape } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, type ContentShape } from '../contracts/index.ts'
 import { plainOf } from './meaning/features.ts'
 
 /** A number that opens an account, or proves who somebody is, has no reason to stand in such a list. */
-export const READABLE_KINDS = ['name', 'address', 'user_name', 'email', 'phone'] as const satisfies readonly ContentShape[]
+export const READABLE_KINDS = [...CONTENT_MEANINGS, 'email', 'phone'] as const satisfies readonly ContentShape[]
 const KINDS: ReadonlySet<ContentShape> = new Set<ContentShape>(READABLE_KINDS)
 
 const ONE_VALUE: ReadonlySet<ContentShape> = new Set<ContentShape>(['email', 'phone', 'user_name'])
@@ -16,6 +16,7 @@ const ONE_VALUE: ReadonlySet<ContentShape> = new Set<ContentShape>(['email', 'ph
 export { LONGEST_READABLE, READABLE_MOST }
 
 const WORD = /[\p{L}\p{M}\p{N}]+/gu
+const LEGAL_FORM = /^(?:(?:g?gmbh|mbh|ag|kg|kgaa|ohg|gbr|ug|se|e\.?\s?[vkg]|co|ltd|limited|inc|llc|llp|plc|corp|corporation|company|group|gruppe|holding|sa|sas|sarl|spa|srl|bv|nv|ab|oy|as|pty)[\s.,&]*)+$/i
 interface Token {
   word: string
   start: number
@@ -57,8 +58,8 @@ export class Readable {
       if (k > 0 && !isRead[k - 1]) rest.at(-1)!.end = place.end
       else rest.push(place)
     }
-    // `von` between two entries is nobody
-    return rest.filter((place) => /[\p{Lu}\p{N}]/u.test(text.slice(place.start, place.end)))
+    // `von` between two entries is nobody, and `GmbH` behind the name of the company is no other company
+    return rest.map((place) => ({ ...place, words: text.slice(place.start, place.end) })).filter(({ words }) => /[\p{Lu}\p{N}]/u.test(words) && !(kind === 'organisation' && LEGAL_FORM.test(words))).map(({ start, end }) => ({ start, end }))
   }
 
   isHere(text: string, hit: { kind: ContentShape; start: number; end: number }): boolean {

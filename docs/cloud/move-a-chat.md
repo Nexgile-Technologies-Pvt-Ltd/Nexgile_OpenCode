@@ -1,8 +1,10 @@
-# Move a chat from the computer to the cloud
+# Move a chat between the computer and the cloud
 
 A chat of the desktop app goes on in a cloud workspace, with everything that belongs to it: the messages, the pictures and files, the branch, the commits that nobody pushed yet, and the changes that are in no commit. Nothing is pushed to the Git host for it. The chat on the computer stays as it is.
 
-Task CLI-5 (#2374). The switch is `cloud.handoff`, off by default ([kill switches](../runbooks/kill-switches.md#cloudhandoff)). Limits are in [limits.md](limits.md#chats-that-move).
+A chat of the cloud comes to the computer in the same way, and back into the chat that it came from: [Back to the computer](#back-to-the-computer).
+
+Tasks CLI-5 (#2374) and CLI-6 (#2375). The switch is `cloud.handoff`, off by default ([kill switches](../runbooks/kill-switches.md#cloudhandoff)). Limits are in [limits.md](limits.md#chats-that-move).
 
 ## For the person
 
@@ -51,8 +53,50 @@ The branch keeps its name. If the workspace uses the name already for something 
 
 What the chat says of paths of the computer is turned to the paths of the workspace, and the agent is told once where it is now and what is not there (`packages/shared/src/chat-moves/note.ts`).
 
+## Back to the computer
+
+### For the person who brings it
+
+**Go on on my computer** is in the menu of a chat of a cloud workspace and in its title row, in the web app and in a window of the desktop app. On the computer from which a chat went out, its card *Went on in the cloud* has **Bring it back**. It is there for whoever may work in the workspace, while the switch is on for the organisation.
+
+- **In the desktop app** it opens a question: which chat comes and from where, what comes along and what stays in the workspace, and where it goes on. Nothing is brought before its button is pressed. A workspace that sleeps wakes up for the question.
+- **In the web app** a link opens the desktop app with the same question. Beside it are the page with the desktop app's installers, the branch with the two commands that fetch it (and how many commits and files are only in the workspace so far), and the chat as a Markdown file.
+- **How far it is:** the workspace wakes up, the agent ends the step that it is in (**Stop it now** does not wait for that), the workspace packs, the file is loaded, the folder and the chat are made. The question and the app can be closed: it goes on at the next start, with the parts that are not here yet.
+
+### Where it goes on
+
+| Place | When it is offered |
+| --- | --- |
+| A folder of its own beside the person's, `shop-demo-voucher` beside `shop-demo`: a worktree on the chat's branch | The repository is on this computer. Chosen first, because open work is never touched |
+| The person's folder | While nothing is open in it: no changed file, no new one, no merge or rebase, no submodule. Otherwise the reason stands beside it. The folder that the chat had before is chosen first when it is free |
+| A new folder with the whole repository | The repository is not on this computer |
+
+A repository is found by the addresses of its Git hosts, or by its commits when nobody published it, in the folders of the last chats and beside them; if it lies in two folders, both are offered. **Another folder…** takes one that was not found, and says so when it belongs to another repository. A branch that is in use in another folder gets a number behind its name.
+
+In the person's folder nothing is ever written over: when an ignored file lies where one of the chat belongs, or something was changed since the question, the move stops before it changes anything (`packages/server-core/src/chat-moves/in-place.ts`). A new folder is not trusted by itself: what came was made elsewhere, and the chat asks as for every folder that is new.
+
+### One chat, or two
+
+Every move has a number that both sides keep in the chat. A chat that comes to a side which has one of its moves goes on in the chat that is there: what was said since then is put behind the last message that both have, with a card at each move (`partnerOfMoves` and `joinMovedChat` in `packages/server-core/src/sessions/session-manager/moves.ts`). It is written beside the chat first and takes its place in one step, so that a program that ends in the middle leaves the chat as it was.
+
+When the chat that is there went on as well, nothing is mixed: what comes is a chat of its own, both stay, and both say it. The question says so before.
+
+### The way of a chat that comes
+
+1. **Look.** `POST …/chat-moves/look` asks the workspace what the chat holds, its Git hosts and up to 400 commit numbers. The desktop app compares them with the repositories of the computer.
+2. **Ask for the file.** `POST …/chat-moves/out` has the runner pack the chat, with only the commits that the computer does not have, and store it in parts of 5 MiB. The app asks every three seconds and hears how far that is.
+3. **Load.** `GET …/chat-moves/:moveId/content` reads the parts, three at a time; a line that broke goes on with those that are missing.
+4. **Make.** The folder first and the chat last, as in the workspace.
+5. **Tell.** `POST …/chat-moves/:moveId/arrived` puts the card *Went on at a computer* into the chat of the workspace, and what was stored is deleted. Until then, and also after it, the cloud has all of the chat.
+
+The engine is `ChatsToComputer` (`packages/server-core/src/chat-moves/to-computer.ts`), over `chatToComputer:*`, which are local only. Its records and the files that are on their way are in `<CONFIG_DIR>/chats-from-cloud`.
+
+### A link of a foreign page
+
+`nexgilecode://cloud-chat/<organisation>/<workspace>/<chat>?at=<address of the cloud>` opens the question and nothing else: any page may show such a link. Only these four words are read from it. An address at which this computer is not signed in is named, and no sign-in is offered there.
+
 ## Who may
 
-The owner and the editors of the workspace (`mayMoveInto` in `apps/platform-api/src/modules/chat-moves/service.ts`), in their session, with the desktop app's sign-in (`workspaces:connect`) or with a personal API token (`workspaces:write`). A service token cannot: a chat belongs to a person. The right is asked again at each step, and in the job once more right before the workspace makes the chat. A move is only there for the person who began it.
+The owner and the editors of the workspace (`mayMoveInto` in `apps/platform-api/src/modules/chat-moves/service.ts`), in their session, with the desktop app's sign-in (`workspaces:connect`) or with a personal API token (`workspaces:write`). A service token cannot: a chat belongs to a person. The right is asked again at each step, and in the job once more right before the workspace makes the chat. The same people may bring a chat of the workspace to their computer, also one that somebody else began there: they can read all of it, and its folder, already. A move is only there for the person who began it.
 
-The audit log has `chat_move.begun`, `chat_move.taken`, `chat_move.failed` and `chat_move.dropped`, with the workspace, the size and the number of the chat. No entry, no row and no line of a log says what the chat is called, what its branch or its folder is called, or what is in them.
+The audit log has `chat_move.begun`, `chat_move.taken`, `chat_move.failed` and `chat_move.dropped`, and for the way to the computer `chat_move.out_begun`, `chat_move.out_taken`, `chat_move.out_failed` and `chat_move.out_dropped`, with the workspace, the size and the number of the chat. No entry, no row and no line of a log says what the chat is called, what its branch or its folder is called, or what is in them.

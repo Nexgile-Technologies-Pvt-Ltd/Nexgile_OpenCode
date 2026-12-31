@@ -60,7 +60,7 @@ describe('the numbers', () => {
 })
 
 describe('the steps', () => {
-  const steps = (...a: Parameters<typeof todoNow>) => todoNow(...a).map((s) => `${s.step} ${s.state}${s.of ? ` ${s.of.done}/${s.of.all}` : ''}`)
+  const steps = (...a: Parameters<typeof todoNow>) => todoNow(...a).map((s) => `${s.step} ${s.state}${s.of ? ` ${s.of.done}/${s.of.all}${s.of.inFamilies ? ' families' : ''}` : ''}`)
   test('tick themselves', () => {
     expect(steps(writing(), work())).toEqual(['read done', 'find done', 'agree done', 'design now 4/11', 'features now 14/23', 'check now 704/812', 'report open'])
     const last = writing({ areas: { waiting: 0, running: 0, done: 5, failed: 0, left_out: 0 }, pages: { waiting: 0, running: 0, done: 11, failed: 0, left_out: 0 } } as never)
@@ -86,8 +86,8 @@ describe('the steps', () => {
   })
   test('DGN-3: of a product without code the designs come after its features', () => {
     const run = writing({ isNew: true, pages: { waiting: 2, running: 0, done: 0, failed: 0, left_out: 0 }, map: undefined } as never)
-    expect(steps(run, newWork({ product: { written: 4, all: 4 } })).slice(3)).toEqual(['overview done 4/4', 'features now 0/6', 'design open 0/2', 'check open', 'report open'])
-    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 3, failed: 0, left_out: 0 }, pages: { ...run.pages!, waiting: 1, running: 1 } }, newWork({ product: { written: 4, all: 4 }, features: { written: 6, all: 6 } })).slice(4, 6)).toEqual(['features done 6/6', 'design now 0/2'])
+    expect(steps(run, newWork({ product: { written: 4, all: 4 } })).slice(3)).toEqual(['overview done 4/4', 'features now 0/6', 'design open 0/2 families', 'check open', 'report open'])
+    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 3, failed: 0, left_out: 0 }, pages: { ...run.pages!, waiting: 1, running: 1 } }, newWork({ product: { written: 4, all: 4 }, features: { written: 6, all: 6 } })).slice(4, 6)).toEqual(['features done 6/6', 'design now 0/2 families'])
   })
   test('the pages of the design wait for the map', () => {
     const run = { pages: { waiting: 11, running: 0, done: 0, failed: 0, left_out: 0 } }

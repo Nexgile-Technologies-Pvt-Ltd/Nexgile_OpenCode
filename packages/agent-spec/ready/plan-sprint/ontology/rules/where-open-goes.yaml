@@ -1,0 +1,23 @@
+id: where-open-goes
+title: Where does the open work go?
+description: Into the next sprint when somebody has named one, else back into the backlog.
+input:
+  type: object
+  properties:
+    next: { type: string, title: Number of the next sprint }
+    name: { type: string, title: Its name }
+output:
+  type: object
+  properties:
+    to: { type: string }
+    words: { type: string }
+  required: [to, words]
+table:
+  fits: first
+  rows:
+    - { id: next, when: { next: { expr: "not is_missing(${input.next})" }, name: { expr: "not is_missing(${input.name})" } }, then: { to: "${input.next}", words: "${input.name}" } }
+  otherwise: { to: backlog, words: the backlog }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: When it is over, quote: "What is not done goes into the next sprint, or back into the backlog." }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

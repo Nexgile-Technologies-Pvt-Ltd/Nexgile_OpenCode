@@ -255,7 +255,12 @@ test('a service that is away: the card says since when, agents go on, and an adm
     await page.goto(`${bench.address}/areas/${area}/memory?search=${mark}`)
     await expect(main(page)).toContainText('Only words were compared. The memory service that finds entries by their meaning does not answer at the moment.')
     await expect(main(page).getByRole('row').filter({ hasText: `Pays late, ${mark}.` })).toBeVisible()
+    // what is deleted here is gone here at once, and the card says that it is still there
+    const [headers, memories] = [{ origin: new URL(bench.address).origin }, `${bench.address}/api/v1/areas/${area}/memory`]
+    const [{ id }] = (await (await context.request.get(`${memories}?search=${mark}`)).json()).memories
+    expect((await context.request.post(`${memories}/${id}/entries/1/delete`, { headers, data: { version: 1, reason: 'It is wrong.' } })).status()).toBe(204)
     await page.goto(`${bench.address}/areas/${area}/${WHERE}`)
+    await expect(card(page)).toContainText('1 entry is still to be deleted there. The Runtime asks until it is gone.')
 
     await bringBack(page)
     await expect(card(page)).toContainText('2 entries are still to be deleted at Mem0.')

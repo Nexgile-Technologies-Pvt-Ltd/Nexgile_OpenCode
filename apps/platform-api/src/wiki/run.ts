@@ -307,11 +307,11 @@ class Slice {
 
   private model(): Promise<WikiModel> {
     return (this.asked ??= (async () => {
-      const wanted = await this.tx('run.model', async (tx) => {
+      const { wanted, repositoryIds } = await this.tx('run.model', async (tx) => {
         const run = await store.runById(tx, this.runId)
-        return run ? ((await store.wikiById(tx, run.repositoryId))?.model ?? null) : null
+        return { wanted: run ? ((await store.wikiById(tx, run.repositoryId))?.model ?? null) : null, repositoryIds: run ? [run.repositoryId] : [] }
       })
-      const model = await this.env.models.of(this.orgId, wanted)
+      const model = await this.env.models.of(this.orgId, wanted, { repositoryIds })
       if (!model) throw new RunEnds('no_model')
       return model
     })())

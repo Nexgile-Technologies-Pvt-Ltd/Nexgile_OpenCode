@@ -1,16 +1,21 @@
 /**
- * Nexgile Cloud for a chat that goes there from the desktop app (CLI-5): the sign-in of `fake-specs-cloud.ts` and the routes of
- * `chat-moves` (packages/server-core/src/chat-moves/__tests__/fake-moves-cloud.ts) at one address.
+ * Nexgile Cloud for a chat that goes there from the desktop app (CLI-5) and comes back (CLI-6): the sign-in of `fake-specs-cloud.ts` and the routes of
+ * `chat-moves` (packages/server-core/src/chat-moves/__tests__/fake-chats-cloud.ts) at one address.
  */
-import { FakeMovesCloud } from '../../../../packages/server-core/src/chat-moves/__tests__/fake-moves-cloud'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { FakeChatsCloud } from '../../../../packages/server-core/src/chat-moves/__tests__/fake-chats-cloud'
 import { FAKE_ORG, FakeSpecsCloud, startFakeSpecsCloud, type ServedFakeSpecsCloud } from './fake-specs-cloud'
 
 export interface ServedMovesCloud extends ServedFakeSpecsCloud {
-  moves: FakeMovesCloud
+  moves: FakeChatsCloud
+  /** A folder of the test, for what its workspace holds. */
+  folder: string
 }
 
 class CloudWithMoves extends FakeSpecsCloud {
-  constructor(readonly moves: FakeMovesCloud) {
+  constructor(readonly moves: FakeChatsCloud) {
     super()
   }
 
@@ -25,9 +30,14 @@ class CloudWithMoves extends FakeSpecsCloud {
 }
 
 export async function startMovesCloud(): Promise<ServedMovesCloud> {
-  const moves = new FakeMovesCloud(FAKE_ORG.id)
+  const folder = mkdtempSync(join(tmpdir(), 'nexgile-e2e-cloud-'))
+  const moves = new FakeChatsCloud(FAKE_ORG.id, join(folder, 'stored'))
   // Only a token for `/api` of a sign-in that is still good
   moves.accepts = token => token.startsWith('ngat_api_')
   const served = await startFakeSpecsCloud(new CloudWithMoves(moves))
-  return { ...served, moves }
+  const close = async () => {
+    await served.close()
+    rmSync(folder, { recursive: true, force: true })
+  }
+  return { ...served, moves, folder, close }
 }

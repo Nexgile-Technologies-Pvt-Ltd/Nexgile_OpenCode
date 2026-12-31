@@ -8,7 +8,7 @@
  *
  * Pure and browser-safe.
  */
-import { answerNow, cut, DATA, isAlike, isSameFinding, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
+import { answerNow, cut, DATA, isAlike, isSameFinding, isTakenBack, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
@@ -327,6 +327,7 @@ export function readNote(said: Record<string, unknown>, places: Places): SourceN
   const kind = string(said.kind).toLowerCase().replace(/[\s-]+/g, '_') as DepthNoteKind;
   if (!DEPTH_NOTE_KINDS.includes(kind)) return null;
   const why = places.say(said.why);
+  if (isTakenBack(kind, why)) return null;
   const at = places.find('sources', keyOf(said.where), string(said.words, 2_000));
   const other = kind === 'open' ? null : places.find('sources', keyOf(said.other), string(said.other_words, 2_000));
   if (!at || (kind !== 'open' && (!other || (other.where === at.where && ruleKey(other.words) === ruleKey(at.words))))) return null;

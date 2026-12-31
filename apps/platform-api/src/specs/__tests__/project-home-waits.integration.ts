@@ -10,7 +10,7 @@ import { PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectH
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, aLongRun, aMessage, anApproval, anOldSystem, anOpenPoint, aSkillProposal, aSuggestion, aWrittenPage, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, aLongRun, aMessage, anApproval, anOldSystem, anOpenPoint, aPastReading, aSkillProposal, aSuggestion, aWrittenPage, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -151,6 +151,7 @@ describe('the list', () => {
       ['skill_proposal', 'proposed', 'read'],
       ['proposed_point', 'proposed', 'review'],
       ['written_page', 'proposed', 'read'],
+      ['past_work', 'proposed', 'read'],
     ])
     const of = Object.fromEntries(list.items.map((i) => [i.kind, i])) as { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> }
     expect(of.approval).toMatchObject({ title: 'Pay by card', phase: 'requirements', byAgent: false, standsInFor: null, comments: { open: 0, settled: 0 }, document: { kind: 'requirements', specName: 'Pay by card' } })
@@ -175,6 +176,7 @@ describe('the list', () => {
     expect(of.chat_question).toMatchObject({ title: 'A basket on every device', chatId: made.chat_question, waiting: 2, byAgent: true, person: null })
     expect(of.page_alert).toMatchObject({ title: null, person: null, byAgent: false, alert: 'untested', count: 2, document: { kind: 'requirements', specName: 'Count the stock' } })
     expect(of.long_run).toMatchObject({ title: null, runId: made.long_run, needs: 'pages', waiting: 1, byAgent: true, person: null })
+    expect(of.past_work).toMatchObject({ title: null, needs: 'items', byAgent: true, person: null })
     expect(of.old_system).toMatchObject({ title: 'The old till', systemId: made.old_system, step: 'read', person: null, byAgent: false })
     expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
     expect(of.meeting).toMatchObject({ title: expect.stringMatching(/^Weekly \d+$/), waiting: 1, fileId: expect.any(String), byAgent: true, person: null })
@@ -486,6 +488,62 @@ describe('the list', () => {
       expect((await waitsOf(P.mia, p)).missing).toEqual([])
     } finally {
       await flag('specs.agent_chat', true)
+    }
+  })
+
+  test('PAS-2: the work already done waits for the person who had it read, while finished items of it are nobody\'s, or while its reading is paused; nothing without the switch', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const mine = async (who = P.mia) => (await allOf(who, p, 100, '&kind=past_work')).map((e) => (e.kind === 'past_work' ? [e.id, e.needs, e.weight, e.action] : []))
+    const past = await aPastReading(w.t.admin, o, { items: 3 })
+    const items = [[`past_work:${past}`, 'items', 'proposed', 'read']]
+    const set = (state: string, pause: string | null = null, at = new Date(w.clock.now)) => w.t.admin`update past_work set state = ${state}, pause = ${pause}, ended_at = ${state === 'done' ? at : null}, updated_at = ${at} where id = ${past}`
+    expect((await listOf(P.mia, p)).items).toMatchObject([{ id: `past_work:${past}`, title: null, person: null, byAgent: true, dueOn: null, since: new Date(w.clock.now - MINUTE).toISOString() }])
+    // its person alone: not an Owner either
+    expect([await mine(), await mine(P.owner)]).toEqual([items, []])
+    // while it is read nobody is waited for, nor while it goes on by itself the next day; paused for another reason, somebody has to let it go on
+    await set('reading')
+    expect(await mine()).toEqual([])
+    await set('paused', 'daily_limit')
+    expect(await mine()).toEqual([])
+    for (const why of ['budget', 'failures', 'agent_unavailable']) {
+      await set('paused', why)
+      expect([why, await mine()]).toEqual([why, [[`past_work:${past}`, 'go_on', 'unfinished', 'go_on']]])
+    }
+    // stopped: what was found until then is there
+    await set('stopped')
+    expect(await mine()).toEqual(items)
+    // forgotten after five weeks
+    await set('done', null, new Date(w.clock.now - PROJECT_HOME_LIMITS.writtenPageDays * DAY - MINUTE))
+    expect(await mine()).toEqual([])
+    await set('done')
+
+    // not today, and back
+    expect((await putOff(P.mia, p, `past_work:${past}`)).status).toBe(200)
+    expect(await mine()).toEqual([])
+    expect((await putOff(P.mia, p, `past_work:${past}`, { putOff: false, timeZone: 'UTC' })).status).toBe(200)
+    expect(await mine()).toEqual(items)
+
+    // one that somebody took out does not wait; taken over nothing does; taken back they wait again
+    const listed = (await ok(w.call(P.mia, 'GET', at(p, '/past-work/items')))).items as Array<{ id: string; version: number }>
+    expect(listed.length).toBe(3)
+    await ok(w.call(P.mia, 'POST', at(p, '/past-work/corrections'), { change: 'take_out', items: [{ id: listed[0]!.id, version: listed[0]!.version }] }))
+    expect(await mine()).toEqual(items)
+    expect(await ok(w.call(P.mia, 'POST', at(p, '/past-work/take-over'), { tz: 'UTC' }))).toMatchObject({ items: 2 })
+    expect(await mine()).toEqual([])
+    expect(await stateOf(P.mia, p, `past_work:${past}`)).toEqual({ waits: false, done: null })
+
+    // who may not make work items any more has nothing to do there; and without the switch the home is what it was before
+    await ok(w.call(P.mia, 'POST', at(p, '/past-work/take-back'), {}))
+    expect(await mine()).toEqual(items)
+    await inA((tx) => putMember(tx, sctx, by(), p, P.mia.userId, 'commenter'))
+    expect(await mine()).toEqual([])
+    await inA((tx) => putMember(tx, sctx, by(), p, P.mia.userId, 'editor'))
+    await flag('specs.full_depth', false)
+    try {
+      expect(await mine()).toEqual([])
+    } finally {
+      await flag('specs.full_depth', true)
     }
   })
 
@@ -1064,10 +1122,10 @@ describe('somebody was faster', () => {
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
-      const isOwn = ['sent_page', 'rule_check', 'expert_question', 'restricted_text', 'chat_question', 'written_page', 'long_run'].includes(entry.split(':')[0]!)
+      const isOwn = ['sent_page', 'rule_check', 'expert_question', 'restricted_text', 'chat_question', 'written_page', 'long_run', 'past_work'].includes(entry.split(':')[0]!)
       expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|rule_sample|proposed_point|refused_feedback|late_items):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
-    expect((await allOf(P.mia, p)).length).toBe(7)
+    expect((await allOf(P.mia, p)).length).toBe(8)
     // the editor did it, and is told so
     expect((await stateOf(P.editor, p, `comment:${made.comment}`)).done).toMatchObject({ byMe: true })
     // a thing that never was

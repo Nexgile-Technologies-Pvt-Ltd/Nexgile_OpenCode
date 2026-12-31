@@ -12,6 +12,7 @@ import { LargeFiles } from './large-files.ts'
 import { PersonTokens, type UserToken } from './person-tokens.ts'
 import { SecurityAlerts } from './alerts.ts'
 import { Rulesets } from './rulesets.ts'
+import { Signatures } from './signatures.ts'
 import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
@@ -131,6 +132,8 @@ export class FakeState {
   readonly people: PersonTokens
   /** PRQ-6: the rules of branches and tags (rulesets.ts). */
   readonly rulesets = new Rulesets()
+  /** PRQ-7: which commits GitHub calls verified (signatures.ts). */
+  readonly signatures: Signatures
   /** SCN-3: what GitHub itself found, and the results of pipelines. */
   readonly alerts = new SecurityAlerts(() => this.now())
   /** PRQ-6: the objects of Git LFS (large-files.ts). */
@@ -159,6 +162,7 @@ export class FakeState {
    */
   constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number, private readonly repoRoot?: string) {
     this.people = new PersonTokens(now)
+    this.signatures = new Signatures(() => this.fixtures.users, () => this.iso())
   }
 
   /** The tokens of people by their text. */

@@ -1,6 +1,7 @@
 /**
  * Settings, Chat programs (DOR-4, docs/cloud/chat-programs.md) in the browser, with made-up answers of the platform (support/chat-programs.ts):
  *
+ * - Over the page of Slack (DOR-5): the file of the app, its rights, told no, let in. What the app lacks by its name, an app that somebody took out, a shared channel.
  * - Nothing there, connect, a refused login, pause, a new login, what went wrong, remove. A channel: repository, people by name, what it shows.
  * - Two who change the same thing. An answer that takes long, one that is lost. 1,000 channels. A name of 200 characters.
  * - A member who may not change it. The page behind the link of the bot. The keyboard alone. 390 and 360 px, axe in both themes.
@@ -8,7 +9,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { answerChat, PEOPLE, roomOf, setChatPrograms, teamWorld } from './support/chat-programs.ts'
+import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, teamWorld } from './support/chat-programs.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { en } from './support/session-checks.ts'
@@ -52,24 +53,26 @@ test('from nothing to a program that works, pauses, gets a new login and is remo
   await shot(page, 'empty')
   await page.locator('[data-chat-connect]').click()
   const form = dialog(page, 'chat-connect')
+  await form.locator('[data-choice="way:line"]').check()
+  await expect(form.locator('[data-chat-connect-now]')).toBeEnabled()
   await form.locator('[data-chat-connect-now]').click()
   // nothing entered: the first field says so and has the focus, and nothing was sent
-  await expect(form.locator('[data-chat-field="token"]')).toBeFocused()
+  await expect(form.locator('[data-chat-field="botToken"]')).toBeFocused()
   await expect(form.getByText(words('connect.missing'))).toHaveCount(2)
-  expect(world.sent).toEqual([])
-  await expect(form.locator('[data-chat-field="token"]')).toHaveAttribute('type', 'password')
-  await form.locator('[data-chat-field="token"]').fill(' made-up-token ')
-  await form.locator('[data-chat-field="secret"]').fill('made-up-secret')
+  expect(world.sent.filter(({ path }) => path !== 'chat-programs/prepare')).toEqual([])
+  await expect(form.locator('[data-chat-field="botToken"]')).toHaveAttribute('type', 'password')
+  await form.locator('[data-chat-field="botToken"]').fill(' made-up-token ')
+  await form.locator('[data-chat-field="appToken"]').fill('made-up-secret')
   world.refuse('chat-programs', 409, 'conflict', { reason: 'login', word: 'invalid_auth' })
   await page.keyboard.press('Enter')
   await expect(form.locator('[data-chat-refused]')).toContainText(words('refused.login', { title: 'Slack', word: 'invalid_auth' }))
   await inBothThemes(page)
   await shot(page, 'connect')
   // what was typed is still there
-  await expect(form.locator('[data-chat-field="secret"]')).toHaveValue('made-up-secret')
+  await expect(form.locator('[data-chat-field="appToken"]')).toHaveValue('made-up-secret')
   await form.locator('[data-chat-connect-now]').click()
   await expect(form).toBeHidden()
-  expect(world.sent.at(-1)!.body).toEqual({ kind: 'slack', fields: { token: 'made-up-token', secret: 'made-up-secret' } })
+  expect(world.sent.at(-1)!.body).toEqual({ kind: 'slack', way: 'line', programId: expect.stringMatching(/^[0-9a-f-]{36}$/), fields: { botToken: 'made-up-token', appToken: 'made-up-secret' } })
   await expect(told(page)).toHaveText(words('told.connected', { name: 'Slack · acme' }))
   const slack = program(page, 'slack')
   await expect(slack).toHaveAttribute('data-state', 'works')
@@ -79,18 +82,105 @@ test('from nothing to a program that works, pauses, gets a new login and is remo
   await expect(slack.locator('[data-chat-note]')).toHaveText(words('note.paused'))
   await slack.locator('[data-chat-pause]').click()
   await expect(slack).toHaveAttribute('data-state', 'works')
-  await slack.locator('[data-chat-address]').click()
-  await expect(slack.locator('[data-told="chat-address"]')).toBeVisible()
+  // the platform opens the line itself, so there is no address to look up
+  await expect(slack.locator('[data-chat-address]')).toHaveCount(0)
   await slack.locator('[data-chat-problems]').click()
   await expect(slack.locator('[data-chat-problem-list="0"]')).toHaveText(words('problem.none'))
   await slack.locator('[data-chat-login]').click()
   await expect(form.getByRole('heading', { name: words('connect.againTitle', { name: 'Slack · acme' }) })).toBeVisible()
+  // the way that it has is chosen, and what is left empty stays
+  await expect(form.locator('[data-choice="way:line"]')).toBeChecked()
+  await expect(form.getByText(words('connect.keeps'))).toBeVisible()
+  await form.locator('[data-choice="way:address"]').check()
+  await expect(form.getByText(words('connect.keeps'))).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(slack.locator('[data-chat-login]')).toBeFocused()
   await slack.locator('[data-chat-remove]').click()
   await dialog(page, 'chat-remove').getByRole('button', { name: words('remove.confirm') }).click()
   await expect(page.getByText(words('empty'))).toBeVisible()
   await expect(told(page)).toHaveText(words('told.removed', { name: 'Slack · acme' }))
+})
+
+test('over the page of Slack: the file of the app, what it may do, told no there, then let in', async ({ page, org, consoleGuard, requestGuard }) => {
+  requestGuard.allow('https://slack.test')
+  consoleGuard.allow(/status of 409/)
+  const { kinds } = teamWorld().list
+  const world = await answerChat(page, org, { list: { items: [], mine: [], mayChange: true, kinds: kinds.slice(0, 1) } })
+  await open(page, org)
+  const form = dialog(page, 'chat-connect')
+  const begin = async () => {
+    await page.locator('[data-chat-connect]').click()
+    await form.locator('[data-chat-field="clientId"]').fill('1000.2000')
+    await form.locator('[data-chat-field="clientSecret"]').fill('made-up-secret')
+  }
+  await begin()
+  await expect(form.locator('[data-choice="way:address"]')).toBeChecked()
+  expect(world.sent.at(-1)).toEqual({ method: 'POST', path: 'chat-programs/prepare', body: { kind: 'slack', way: 'address' } })
+  const file = page.waitForEvent('download')
+  await form.locator('[data-chat-file]').click()
+  expect((await file).suggestedFilename()).toBe('nexgile-slack-app.json')
+  await expect(form.locator('[data-chat-make]')).toHaveAttribute('href', /^https:\/\/slack\.test\/apps\?manifest_json=%7B/)
+  await form.locator('[data-chat-all-rights] summary').click()
+  await expect(form.locator('[data-chat-rights="all"] li')).toHaveCount(3)
+  await expect(form.locator('[data-chat-rights="all"]')).toContainText('files:readReads pictures and files that belong to a task.')
+  await inBothThemes(page)
+  await shot(page, 'connect-slack')
+  // each thing that is refused has a sentence that says what to do
+  for (const [details, sentence] of [[{ reason: 'other_workspace' }, 'word.otherWorkspace'], [{ reason: 'login', word: 'bad_client_secret' }, 'word.badSecret'], [{ reason: 'changed_meanwhile' }, 'word.changedMeanwhile']] as const) {
+    world.refuse('chat-programs', 409, 'conflict', details)
+    await form.locator('[data-chat-connect-now]').click()
+    await expect(form.locator('[data-chat-refused]')).toHaveText(words(sentence))
+  }
+  await expect(form.locator('[data-chat-field="clientSecret"]')).toHaveValue('made-up-secret')
+  await expect(form.locator('[data-chat-connect-now]')).toHaveText(words('connect.goThere', { title: 'Slack' }))
+  await form.locator('[data-chat-connect-now]').click()
+  await page.getByRole('link', { name: 'Cancel' }).click()
+  await expect(page.locator('[data-chat-installed="no"]')).toHaveText(words('installed.denied'))
+  // said once: the address has nothing of it any more
+  await expect(page).toHaveURL(new RegExp(`${pathOf(org)}$`))
+  await begin()
+  await expect(page.locator('[data-chat-installed]')).toHaveCount(0)
+  await form.locator('[data-chat-connect-now]').click()
+  world.comesIn!()
+  await page.getByRole('link', { name: 'Allow' }).click()
+  await expect(page.locator('[data-chat-installed="ok"]')).toHaveText(words('installed.ok'))
+  await expect(program(page, 'slack')).toHaveAttribute('data-state', 'works')
+  await page.reload()
+  await expect(program(page, 'slack')).toBeVisible()
+  await expect(page.locator('[data-chat-installed]')).toHaveCount(0)
+})
+
+test('what the app lacks stands there by its name; an app that somebody took out is told without a reload, and is connected again', async ({ page, org }) => {
+  await page.clock.install()
+  const world = await answerChat(page, org)
+  const [slack] = world.list.items
+  Object.assign(slack!, { state: 'missing', missing: RIGHTS.slice(2) })
+  world.rooms.unshift(roomOf(slack!, 'with-a-partner', { isShared: true, shows: { reports: true, code: true, cost: true } }))
+  await open(page, org)
+  const card = program(page, 'slack')
+  await expect(card.locator('[data-chat-note]')).toHaveText(words('note.rights_one', { title: 'Slack' }))
+  await expect(card.locator('[data-chat-rights="missing"]')).toHaveText('files:readReads pictures and files that belong to a task.')
+  await expect(card.locator('[data-chat-app-page]')).toHaveAttribute('href', /^https:\/\/slack\.test\/apps\/A0MADEUP\/oauth$/)
+  // another company reads the channel too: whatever is chosen there, it sees the state and the link
+  const shared = room(page, 'with-a-partner')
+  await expect(shared.locator('[data-chat-shared]')).toHaveText(words('room.shared'))
+  await expect(shared.locator('[data-chat-shows]')).toHaveText(words('shows.onlyState'))
+  await inBothThemes(page)
+  await shot(page, 'missing')
+  await shared.locator('[data-chat-change]').click()
+  await expect(dialog(page, 'chat-room').getByText(words('shows.sharedHint'))).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  world.list.items = world.list.items.map((one) => (one.id === slack!.id ? { ...one, state: 'login', word: 'app_uninstalled', missing: [] } : one))
+  await page.clock.runFor(31_000)
+  await expect(card).toHaveAttribute('data-state', 'login')
+  await expect(card.locator('[data-chat-note]')).toContainText(words('note.gone', { title: 'Slack' }))
+  await expect(card.locator('[data-chat-login]')).toHaveText(words('do.again'))
+  await inBothThemes(page)
+  await shot(page, 'removed')
+  await card.locator('[data-chat-login]').click()
+  await expect(dialog(page, 'chat-connect').getByRole('heading', { name: words('connect.againTitle', { name: 'Slack · acme' }) })).toBeVisible()
+  expect(world.sent.at(-1)).toMatchObject({ path: 'chat-programs/prepare', body: { programId: slack!.id } })
 })
 
 test('a team with two programs: channels, who may start, whose account is whose', async ({ page, org, consoleGuard }) => {
@@ -281,6 +371,14 @@ for (const width of [390, 360]) {
     await expectNoSidewaysScroll(page, `a channel at ${width} px`)
     await inBothThemes(page)
     await shot(page, `phone-${width}-channel`)
+    await page.keyboard.press('Escape')
+    await page.locator('[data-chat-connect]').click()
+    const connect = dialog(page, 'chat-connect')
+    await expect(connect.locator('[data-chat-file]')).toBeVisible()
+    await connect.locator('[data-chat-all-rights] summary').click()
+    await expectNoSidewaysScroll(page, `the form at ${width} px`)
+    await inBothThemes(page)
+    await shot(page, `phone-${width}-connect`)
   })
 }
 

@@ -46,6 +46,8 @@ export function problemsAtTools(join: Join, tools: ReadonlyMap<string, ReadTool>
 }
 
 const wordsOf = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+/** The same, and each two that stand side by side as one: `look_up` is "lookup". */
+const verbsIn = (name: string): string[] => wordsOf(name).flatMap((word, at, all) => (at === 0 ? [word] : [word, `${all[at - 1]}${word}`]))
 const named = (name: string, ...names: string[]): boolean => names.includes(wordsOf(name).join(''))
 
 const OWNER = ['userid', 'user', 'owner', 'ownerid', 'customer', 'customerid', 'personid', 'subject', 'subjectid', 'actorid', 'entityid', 'username', 'containertag', 'groupid']
@@ -125,16 +127,16 @@ const VERBS: Record<MemoryCall, readonly string[]> = {
   change: ['update', 'edit', 'modify', 'change', 'replace', 'correct', 'patch', 'set'],
   delete: ['delete', 'remove', 'forget', 'erase', 'drop'],
   list: ['list', 'all', 'browse', 'get', 'export', 'read'],
-  forget: ['delete', 'remove', 'forget', 'erase', 'clear', 'purge', 'reset', 'wipe'],
+  forget: ['delete', 'remove', 'forget', 'erase', 'drop', 'clear', 'purge', 'reset', 'wipe'],
 }
 const ONE = ['memory', 'fact', 'note', 'entry', 'item', 'record', 'observation', 'knowledge', 'document']
 const MANY = ['memories', 'facts', 'notes', 'entries', 'items', 'records', 'observations', 'documents']
-const EVERYTHING = ['all', 'everything', 'user', 'owner', 'customer', 'person', 'entity']
+const EVERYTHING = ['all', 'everything', 'user', 'owner', 'customer', 'person', 'entity', 'subject']
 
 /** How well a tool fits a call. Null: not at all. */
 function fits(call: MemoryCall, { definition: { name, hints } }: ReadTool, give: JsonObject, left: readonly string[]): number | null {
   const words = wordsOf(name)
-  const verb = VERBS[call].findIndex((one) => words.includes(one))
+  const verb = VERBS[call].findIndex((one) => verbsIn(name).includes(one))
   if (verb < 0) return null
   const has = (...some: Parameters<typeof uses>[1][]): boolean => some.some((word) => uses({ give }, word))
   const isWide = words.some((word) => EVERYTHING.includes(word))

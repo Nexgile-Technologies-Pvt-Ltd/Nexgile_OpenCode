@@ -878,6 +878,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'previews:start': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api\'s previews service (runner only).' },
   'previews:comment': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api\'s previews service (runner only).' },
   'previews:link': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: puts the address of a shared app into the text of its thread\'s pull request and into its report, or takes it out, from platform-api\'s previews service (runner only).' },
+  // webEditor (3): A person's editor in the browser (SHW-6), for platform-api only.
+  'webEditor:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: starts the editor in the browser of one person, or opens a file in the one that runs, from platform-api\'s web-editor service (runner token).' },
+  'webEditor:state': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api\'s web-editor service (runner token).' },
+  'webEditor:close': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: ends the editor of one person, from platform-api\'s web-editor service (runner token).' },
 
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
@@ -1355,6 +1359,16 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'chatToCloud:goOn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
   'chatToCloud:stop': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
   'chatToCloud:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+
+  // chatToComputer (8): a chat of the cloud comes to a person's computer (CLI-6).
+  'chatToComputer:getOverview': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:look': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:folder': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:bring': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:goOn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:stopStep': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:stop': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
 
   // workItems (8): Work items on the desktop (HND-03).
   'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },

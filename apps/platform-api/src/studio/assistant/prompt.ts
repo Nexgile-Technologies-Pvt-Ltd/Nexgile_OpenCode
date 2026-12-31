@@ -119,7 +119,7 @@ const WITH_CHAT = `- An agent that people talk with, and whose answers are often
 /** Of a group without words of its own above. The guide to the format names it all, and a Runtime of before refuses a package that has it. */
 const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cht', 'the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}'],
-  ['cnx', 'connections of the kinds "app" and "web", and calls with "action", "page", "browse", "resource", "prompt", "xml" and "soap"'],
+  ['cnx', 'connections of the kinds "app" and "web", and calls with "action", "ask_web", "page", "browse", "resource", "prompt", "xml" and "soap"'],
   ['dat', 'the fields "questions" and "agents_may" of an object, and files in ontology/numbers/, ontology/examples/ and tables/'],
   ['flw', 'steps of the kind "data", the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, "variants" of a table and of a test, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
   ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],

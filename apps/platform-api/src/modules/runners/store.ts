@@ -647,7 +647,7 @@ export async function dueWorkspaces(db: Db, at: Date): Promise<DueWorkspace[]> {
 
 /** Workspaces in state `running` by resource class, across organisations (the `runners_running` gauge); without those on machines of customers (MCH-9), which are not ours to run. */
 export async function runningByClass(db: Db): Promise<Record<ResourceClassName, number>> {
-  const counts: Record<ResourceClassName, number> = { small: 0, medium: 0, large: 0 }
+  const counts: Record<ResourceClassName, number> = { small: 0, medium: 0, large: 0, gpu: 0 }
   const rows = await db.system(
     'runner.reconcile',
     (tx: Tx) => tx.named('runners.running_by_class')<{ resource_class: ResourceClassName; n: number }>`

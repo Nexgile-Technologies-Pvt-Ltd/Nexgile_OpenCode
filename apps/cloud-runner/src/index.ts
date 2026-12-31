@@ -39,6 +39,7 @@ import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
 import { makeProcessNonDumpable } from './harden-process.ts'
+import { neverApproves } from './agent-approvals.ts'
 import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
@@ -81,7 +82,7 @@ import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUN
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
-import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RunnerPreviewResponse, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
+import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR_ROUTE, RunnerPreviewResponse, RunnerWebEditorKept, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
@@ -413,15 +414,16 @@ if (platformApi) {
 // The plan socket and the launcher run in a process of their own, so a synchronous `git` of the runner gets an answer.
 let gitSandbox: import('./git-sandbox/start.ts').RunnerGitSandbox | null = null
 if (sandboxForced) {
-  const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
+  const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { ownGitSocketOf }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
     import('./git-sandbox/start.ts'),
     import('./github/access.ts'),
+    import('./sandbox-launcher.ts'),
     import('@nexgile/shared/agent/connection-env-keys'),
   ])
   try {
     gitSandbox = await startRunnerGitSandbox({
       cfg,
-      ...(platformApi && session ? { gitCredentialSocket: defaultSocketPath(cfg) } : process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
+      ...(platformApi && session ? { gitCredentialSocket: defaultSocketPath(cfg), ownGitSocket: ownGitSocketOf(defaultSocketPath(cfg)) } : process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
       tokenFiles: [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p),
       limitRun: () => wrapper.argv ?? [],
       dropped: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']),
@@ -586,6 +588,9 @@ const [
   { generateSessionId },
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
+  { WorkspaceRules },
+  { setRulesOfSessions },
+  { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -643,6 +648,9 @@ const [
   import('@nexgile/shared/sessions'),
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
+  import('./rules/index.ts'),
+  import('@nexgile/shared/rule-sets/in-force'),
+  import('./jwks.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
@@ -661,7 +669,24 @@ setPersonRights({
   refusal: (asked, act) => people.refusal(asked, act),
   known: () => people.known(),
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
+  approvals: neverApproves,
 })
+// CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
+const rules = platformApi && session ? new WorkspaceRules({
+  api: platformApi,
+  token: session.token,
+  file: join(cfg.configDir, 'rules.json'),
+  keys: verifier.jwks ?? new JwksCache({ url: session.registration.platform.jwksUrl }),
+  issuer: session.registration.platform.issuer,
+  workspaceId: servedWorkspaceId,
+  repositories: () => (github?.checkouts.connected() ?? session!.registration.workspace.repositories).map(repository => repository.cloneUrl),
+  comesFrom: sessionId => browserSessions?.comesFrom(sessionId) ?? [],
+  changed: async () => { await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()]) },
+}) : null
+if (rules) {
+  setRulesOfSessions(rules.ofSession, rules.ofWork)
+  await rules.begin(session?.registration.rulesVersion)
+}
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
@@ -937,6 +962,8 @@ let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
 // MCH-5: Docker in the workspace, and the system packages that were added to it
 let machine: import('./containers/index.ts').WorkspaceMachine | null = null
+// SHW-6: the editors in the browser, one for each person who opens it
+let webEditors: import('./web-editor/editors.ts').WebEditors | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
@@ -955,6 +982,8 @@ if (sandboxForced) {
     { WITHOUT_PLATFORM, WorkspaceMachine },
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
     { systemFolder },
+    { prepareCard },
+    { editorFolder },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -971,12 +1000,16 @@ if (sandboxForced) {
     import('./containers/index.ts'),
     import('./containers/folder.ts'),
     import('./system/packages.ts'),
+    import('./graphics.ts'),
+    import('./web-editor/folder.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
+  const card = prepareCard(process.env)
+  if (card) logEvent('runner.graphics_card', { devices: card.devices.length, files: card.files }, card.devices.length > 0 ? 'info' : 'error')
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
   const paths: import('./sandbox-launcher.ts').RunnerSandboxPaths & { toolFolders: string[] } = {
     dataDir: cfg.dataDir,
@@ -1000,6 +1033,7 @@ if (sandboxForced) {
       folder: paths.systemsFolder,
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
       system: paths.systemFolder,
+      card: card?.devices,
       api: platformApi,
       token: session.token,
       runtime: bridgeRuntime.path ?? process.execPath,
@@ -1017,6 +1051,11 @@ if (sandboxForced) {
     env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []), replaced: { PLAYWRIGHT_BROWSERS_PATH: browsersFolder(cfg.homeDir), UV_PYTHON_INSTALL_DIR: pythonsFolder(cfg.homeDir) } },
     limitRun: () => wrapper.argv ?? [],
     // `portRouter` is made below; a command asks only once the runner serves
+    // CTL-6: whoever sits at a terminal of a chat, or has the editor open, brings the sets of rules of their groups
+    ...(rules ? { terminalRules: (sessionId) => {
+      const editorOf = webEditors?.personOf(sessionId)
+      return rules.atTerminal(sessionId, editorOf ? [editorOf] : terminals.peopleAt(sessionId))
+    } } : {}),
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
@@ -1028,7 +1067,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1070,6 +1109,27 @@ if (sandboxForced) {
       : null,
   })
   await machine.prepare()
+  if (platformApi && session && !building) {
+    const [{ WebEditors }, { Layers }, { WEB_EDITOR_LAYER }, { WEB_EDITOR_FEATURE }, { loadEditorSettingsState }, { isFolderTrusted }, { TERMINAL_FEATURE }] = await Promise.all([
+      import('./web-editor/editors.ts'), import('./layers/layer.ts'), import('./web-editor/version.ts'), import('./web-editor/way.ts'), import('@nexgile/shared/editor-settings/storage'), import('@nexgile/shared/config/trusted-folders'),
+      import('./terminal.ts'),
+    ])
+    const layers = new Layers({ folder: join(editorFolder(cfg.dataDir), 'layers'), ...(cfg.layersUrl && { mirror: cfg.layersUrl }) })
+    layers.tidy(WEB_EDITOR_LAYER)
+    const editors = new WebEditors({
+      launch: launcher.launch, layers, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot, timeScale: cfg.timeScale,
+      ...(cfg.extensionStoreUrl && { store: cfg.extensionStoreUrl }),
+      env: () => process.env,
+      isOn: () => !isFeatureDisabled(WEB_EDITOR_FEATURE) && !isFeatureDisabled(TERMINAL_FEATURE),
+      workspaceSettings: () => loadEditorSettingsState().values,
+      isTrusted: isFolderTrusted,
+      ...(personGit ? { personGit } : {}),
+      keep: async (person, change) => (await platformApi!.call({ method: 'POST', route: RUNNER_WEB_EDITOR_ROUTE, token: session!.token(), body: { person, change }, schema: RunnerWebEditorKept })).result,
+      used: () => activity.touch('person_active'),
+    })
+    onDisabledFeaturesChanged(() => { void editors.applySwitch() })
+    webEditors = editors
+  }
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
@@ -1281,7 +1341,7 @@ let browserSessions: SessionManagerT | null = null
 // RUN-17: the browser, thread apps and their port checks reach the workspace's dev servers through their sandboxes'
 // inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
 let devServerSockets: RunnerTerminalsT | null = null
-const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? [])] })
+const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? []), ...(webEditors?.inboundSockets() ?? [])] })
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
@@ -1341,7 +1401,7 @@ const terminals = createRunnerTerminals({
 })
 devServerSockets = terminals
 personOfCommands = (session) => {
-  if (session.startsWith('terminal:')) return terminals.openedBy(session.slice('terminal:'.length))
+  if (session.startsWith('terminal:')) return webEditors?.personOf(session.slice('terminal:'.length)) ?? terminals.openedBy(session.slice('terminal:'.length))
   const managed = browserSessions?.sessions.get(session)
   const works = managed ? turnPersonOf(managed) : null
   return works?.kind === 'person' ? works.id : null
@@ -1414,6 +1474,7 @@ const previews = createRunnerPreviews({
   chatTitle: id => browserSessions?.sessions.get(id)?.name,
   threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
   chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
+  editorOf: person => webEditors?.wayTo(person) ?? null,
   commandOf: owner => terminals.devServerCommand(owner),
   used,
   chatsFile: join(cfg.configDir, PREVIEW_CHATS_FILE),
@@ -1577,6 +1638,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
       }),
       outsideThreadsOff: () => isFeatureDisabled(START_OUTSIDE_FEATURE),
+      // DOR-3: calls to the platform's own MCP server say which thread makes them
+      platformAddress: () => session?.registration.platform.issuer ?? null,
       // CWK-2: and so do the steps of its run
       workItemThreadStepsChanged: workItemStepsNotifier({
         emit: (events) => {
@@ -1732,6 +1795,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
     previews,
+    webEditors,
     chatMoves,
     webReader,
     volumeHold,
@@ -1868,6 +1932,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await sealedPages.close('shutdown')
       // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits
       await terminals.shutdown()
+      // SHW-6: every editor in the browser ends, and what people changed in their settings a moment ago goes out
+      await webEditors?.shutdown()
       // RUN-13: every language server and debug session ends
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
@@ -1947,6 +2013,7 @@ const shutdown = createShutdown({
         taskStarts?.stop()
         personGit?.stop()
         personSources?.stop()
+        rules?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
         databases?.stop()
@@ -2091,6 +2158,7 @@ if (platformApi && session) {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
       people.onHeartbeat(answer)
+      void rules?.onHeartbeat(answer.rulesVersion)
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})

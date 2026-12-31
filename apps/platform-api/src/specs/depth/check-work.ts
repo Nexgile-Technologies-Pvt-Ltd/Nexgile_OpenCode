@@ -15,6 +15,7 @@ import { TurnsOver, type JobTurns } from '../agent-jobs/turns.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import type { ProposalSource } from '../agent-chat/proposals.ts'
 import { findLiveProject, projectPeople } from '../authz.ts'
+import { decisionsText } from '../recovery/decided.ts'
 import { writtenForProduct } from '../recovery/new-product.ts'
 import { readRun } from '../recovery/store.ts'
 import { enqueueWork } from '../recovery/work-store.ts'
@@ -133,7 +134,7 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
       const requirements = pages.flatMap((p) => depthPageParts(p.markdown, p.kind).requirements)
       const run = check.runId === null ? null : await readRun(tx, check.runId)
       const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }) : []
-      const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], written })
+      const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], decisions: await decisionsText(tx, project.id, userId), written })
       const own = await requirementsOf(tx, check.id)
       // whoever asks for a look wants what stands in the sources now
       const others = await knownOf(tx, { projectId: project.id, userId, sourcesSha: check.began === 'person' ? sources.sha : null }, [...new Set(requirements.map(requirementSha))])
@@ -149,7 +150,7 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
           const row = own.find((r) => r.pageKey === page.key && r.textSha === sha) ?? others.get(sha)
           return row ? courseFor(row, check.pages.find((p) => p.key === page.key)?.documentId ?? null) : null
         },
-        notes: sources.files.length > 0 ? await notesOf(tx, project.id, sources.sha) : null,
+        notes: sources.files.length > 0 ? await notesOf(tx, check, sources.sha) : null,
         tree: await treeOf(tx, check),
       }
       await changeCheck(tx, (await readCheck(tx, { jobId }, { lock: true }))!, { sourcesSha: sources.sha, sources: [...sources.kept, ...beside.kept] })
@@ -247,7 +248,7 @@ function portsOf(env: DepthCheckEnv, job: CheckJob, round: Round, turns: JobTurn
         await Bun.sleep(NOTES_ASK_MS)
       }
     },
-    keepNotes: (notes) => inOrg('notes', async (tx) => writeNotes(tx, (await atWork(tx, job)).id, notes)),
+    keepNotes: (notes, isWhole) => inOrg('notes', async (tx) => writeNotes(tx, await atWork(tx, job), notes, isWhole)),
     async sharedNotes() {
       for (;;) {
         const turn = await inOrg('turn_to_share', async (tx) => turnToShare(tx, await atWork(tx, job), sources.sha, new Date(env.now())))

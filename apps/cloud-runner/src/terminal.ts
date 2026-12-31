@@ -140,6 +140,8 @@ export interface RunnerTerminals {
   runningDevServers(): number
   /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. */
   openedBy(sessionId: string): string | null
+  /** CTL-6: everybody who opened one of them, or wrote into one, and whoever opens one at this moment. */
+  peopleAt(sessionId: string): string[]
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
   /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
@@ -315,6 +317,16 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   const tracked = new Map<string, Tracked>()
   /** Who is opening a terminal now (set around `terminal:open` and `terminal:restart`) */
   const opening = new Map<string, string | null>()
+  /** Whose shells of a session run now: who opened them, and who wrote into them. Null: nobody knows whose. */
+  const atShells = (sessionId: string): Set<string | null> => {
+    const people = new Set<string | null>()
+    for (const entry of tracked.values()) {
+      if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
+      people.add(entry.openedBy)
+      for (const writer of entry.sharedLogged.keys()) people.add(writer)
+    }
+    return people
+  }
   /** Why a terminal's process is about to end, when the runner ends it */
   const ending = new Map<string, ExitReason>()
   /** SHW-2: when a dev server was stopped, by its owner */
@@ -541,14 +553,12 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       return manager.stats().runningTasks
     },
     openedBy(sessionId) {
-      const people = new Set<string | null>()
-      for (const entry of tracked.values()) {
-        if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
-        people.add(entry.openedBy)
-        for (const writer of entry.sharedLogged.keys()) people.add(writer)
-      }
+      const people = atShells(sessionId)
       const [person = null] = people
       return people.size === 1 ? person : null
+    },
+    peopleAt(sessionId) {
+      return [...new Set([...atShells(sessionId), opening.get(sessionId) ?? null])].filter((person) => person !== null)
     },
     inboundSockets() {
       pruneShellInbound()

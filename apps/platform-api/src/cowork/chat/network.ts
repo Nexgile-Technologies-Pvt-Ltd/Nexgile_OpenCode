@@ -1,5 +1,5 @@
 /** How the bots of the chat programs reach the internet: through `safeFetch`, which calls no address inside a network. */
-import type { Fetch } from '@nexgile/agent-runtime/chat'
+import type { Fetch, OpenSocket } from '@nexgile/agent-runtime/chat'
 import type { FetchRules } from '../../knowledge/connections/session.ts'
 import { safeFetch } from '../../http/safe-fetch.ts'
 
@@ -7,7 +7,9 @@ import { safeFetch } from '../../http/safe-fetch.ts'
 const MOST_BYTES = 30 * 1024 * 1024
 const ANSWERS_WITHIN_MS = 20_000
 
-export const chatFetch = (rules: FetchRules | undefined): Fetch => async (url, init = {}) => {
+/** `madeUp`: where the made-up chat programs of a developer's machine answer, without HTTPS. The configuration refuses it everywhere else. */
+export const chatFetch = (rules: FetchRules | undefined, madeUp?: string): Fetch => async (url, init = {}) => {
+  if (madeUp !== undefined && String(url).startsWith(`${madeUp}/`)) return fetch(url, init)
   const body = init.body === undefined || init.body === null ? undefined : new Uint8Array(await new Response(init.body).arrayBuffer())
   const headers = new Headers(init.headers)
   // the type of a form comes with its body
@@ -24,3 +26,6 @@ export const chatFetch = (rules: FetchRules | undefined): Fetch => async (url, i
   })
   return new Response(new Uint8Array(answer.body), { status: answer.status, headers: answer.headers })
 }
+
+/** The address of a line comes from the chat program itself, and its bot takes only one that belongs to it. */
+export const chatSocket: OpenSocket = (address) => new WebSocket(address)

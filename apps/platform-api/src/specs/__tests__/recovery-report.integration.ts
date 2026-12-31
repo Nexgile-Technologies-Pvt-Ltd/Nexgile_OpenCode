@@ -500,6 +500,23 @@ describe('the flags of its pages (SOU-2)', () => {
     expect(named(report, ASKS.says).sides).toEqual([expect.objectContaining({ who: 'agent', says: ASKS.says }), expect.objectContaining({ who: 'page' })])
   })
 
+  test('a difference that a page asks about as if nobody knew stays a difference: the report never says that all agree', async () => {
+    const asks: Flagged = { ...DAYS, kind: 'missing', question: 'For how many days?', says: 'The handbook gives 14 days, the code 30.', quote: null }
+    const says = { short: 'The handbook says 14 days', text: 'The handbook gives 14 days, the code 30. (02-at-a-glance.md; services/orders/src/refund-amount.ts)' }
+    const kinds = async (left: Parameters<typeof aRun>[0]) => {
+      const report = await get(await aRun(left))
+      return [report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted(), report.counts.differs.open, report.counts.nobody.open]
+    }
+    for (const taken of [true, false]) {
+      const pages = [{ ...PAGES[0]!, taken, flags: [asks, ASKS] }]
+      expect(await kinds({ pages, differences: [{ kind: 'differs', ...says }] })).toEqual([[['flag', 'differs', 'For how many days?'], ['flag', 'missing', ASKS.says]], 1, 1])
+      expect(await kinds({ pages, differences: [{ kind: 'contradicts', ...says }] })).toEqual([[['flag', 'contradicts', 'For how many days?'], ['flag', 'missing', ASKS.says]], 1, 1])
+      // what the tree did not know either is a question, and so is one of another page
+      expect(await kinds({ pages, differences: [{ kind: 'unclear', ...says }] })).toEqual([[['flag', 'missing', 'For how many days?'], ['flag', 'missing', ASKS.says]], 0, 2])
+    }
+    expect(await kinds({ pages: [{ ...PAGES[1]!, flags: [asks] }], differences: [{ kind: 'differs', ...says }] })).toEqual([[['flag', 'missing', 'For how many days?'], ['tree', 'differs', 'The handbook gives 14 days, the code 30.']], 1, 1])
+  })
+
   test('two on one page that rest on the same words are two', async () => {
     const ids = await aRun({ pages: [{ ...PAGES[0]!, flags: [DAYS, { ...DAYS, question: 'Does it count from the day it arrived?' }] }] })
     expect((await get(ids)).counts.differs.open).toBe(2)
@@ -1614,7 +1631,7 @@ describe('the report as a file', () => {
     expect(file.fileName).toMatch(/^rp\d+-report\.docx$/)
     const word = await wordFile(bytes)
     const said = word.text
-    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
+    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes of work for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
     expect(said).not.toMatch(/specs\.recovery|undefined|\{\{|NaN/)
     const pdf = await made(P.editor, await ask(P.editor, ids, 'pdf'))
     const text = plainText((await pdfFile(pdf.bytes)).text).replace(/\s+/g, ' ')

@@ -9,6 +9,8 @@ export const HEAR_JOB = 'cowork_chat.hear'
 export const SEND_JOB = 'cowork_chat.send'
 /** Each minute: what a process that was stopped has left behind goes on. */
 export const SWEEP_JOB = 'cowork_chat.sweep'
+/** Asks a chat program whether its login still holds: `{ programId }`. */
+export const CHECK_JOB = 'cowork_chat.check'
 /** Once an hour: what is old goes. */
 export const TIDY_JOB = 'cowork_chat.tidy'
 
@@ -24,4 +26,8 @@ export const enqueueHear = async (tx: OrgTx, { programId, place }: PlaceOf, when
 }
 export const enqueueSend = async (tx: OrgTx, { programId, place }: PlaceOf, when?: Date): Promise<void> => {
   await IN_TX.enqueue({ kind: SEND_JOB, orgId: tx.orgId, payload: { programId, place }, ...at(SEND_JOB, { programId, place }, when) }, tx)
+}
+/** One check of a program for each minute: two processes that look at the same moment ask for the same one. */
+export const enqueueCheck = async (tx: OrgTx, programId: string, now: Date): Promise<void> => {
+  await IN_TX.enqueue({ kind: CHECK_JOB, orgId: tx.orgId, payload: { programId }, dedupeKey: `${CHECK_JOB}:${programId}:${Math.floor(now.getTime() / 60_000)}` }, tx)
 }

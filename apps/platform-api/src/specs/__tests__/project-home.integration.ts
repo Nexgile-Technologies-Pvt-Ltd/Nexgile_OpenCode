@@ -12,6 +12,7 @@ import { cpus, totalmem } from 'node:os'
 import { PROJECT_CHECKLIST_STEPS, PROJECT_HOME_LIMITS, ProjectHome } from '@nexgile/platform-client'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
@@ -194,7 +195,7 @@ describe('prompts', () => {
     expect((await homeOf(P.admin, p.id)).prompts).not.toContain('connect_repository')
   })
 
-  test('WHL-6: writing down the whole product is offered while there is code and nothing says what it does, to who may edit, behind specs.full_depth', async () => {
+  test('WHL-6: writing down the whole product is offered while there is code or a document and nothing says what the product does, to who may edit, behind specs.full_depth', async () => {
     const flip = async (on: boolean) => {
       for (const key of ['specs.full_depth', 'specs.recovery_runs'] as const) await changeFlag(w.t.db, key, () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-6 test' })
       await w.deps.flags.refresh()
@@ -204,6 +205,23 @@ describe('prompts', () => {
     await flip(true)
     try {
       expect(await offered()).toBe(false)
+      // the documents of a product that nobody built yet are read as well: those that are ready, and the project's own
+      const paper = (projectId: string | null) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: 'Brief.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'One place for all invoices.' }] })
+      const status = (id: string, to: string) => w.t.admin`update knowledge_files set status = ${to} where id = ${id}`
+      const everybodys = await paper(null)
+      expect(await offered()).toBe(false)
+      const brief = await paper(p.id)
+      expect(await offered()).toBe(true)
+      expect(await offered(P.victor)).toBe(false)
+      await status(brief, 'held')
+      expect(await offered()).toBe(false)
+      await status(brief, 'ready')
+      await w.t.admin`update knowledge_files set withdrawn_at = now() where id = ${brief}`
+      expect(await offered()).toBe(false)
+      await w.t.admin`update knowledge_files set withdrawn_at = null where id = ${brief}`
+      await readByOnly(w.t.admin, { orgId: A, projectId: p.id, fileId: brief, people: [P.editor.userId] })
+      expect(await offered()).toBe(false)
+      for (const id of [brief, everybodys]) await status(id, 'deleted')
       const [inst, repo, link] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${inst}, ${A}, 'github', ${`i-${inst}`}, 'acme', 'Organization')`
       await w.t.admin`

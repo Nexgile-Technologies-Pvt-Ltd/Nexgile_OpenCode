@@ -24,12 +24,15 @@ export const CONTENT_SHAPES = [
   'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
   'ip_address', 'mac_address', 'location',
   'link', 'date', 'time', 'age', 'device_number',
+  'town', 'country', 'region', 'organisation', 'job',
 ] as const
-/** Found by a small model that runs beside the Runtime, in its own process. Where it cannot run, no text of an area that asks for one goes on. */
-export const CONTENT_MEANINGS = ['name', 'address', 'user_name'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
+/** A second small model finds these: whether `Essen` is a town or a meal, and `Reading` a town or a hobby, only the sentence says (`content-checks/places`). */
+export const PLACE_MEANINGS = ['town', 'country', 'region', 'organisation', 'job'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
+/** Found by small models that run beside the Runtime, in a process of their own. Where it cannot run, no text of an area that asks for one goes on. */
+export const CONTENT_MEANINGS = ['name', 'address', 'user_name', ...PLACE_MEANINGS] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
 /** Looked for only where somebody has named them one by one: hardly any work goes without a date. Whoever hides "all personal data" does not mean them. */
-export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number'] as const satisfies readonly ContentShape[]
+export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number', ...PLACE_MEANINGS] as const satisfies readonly ContentShape[]
 /** All the others. */
 export const USUAL_SHAPES: readonly ContentShape[] = CONTENT_SHAPES.filter((kind) => !(SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind))
 export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own'] as const

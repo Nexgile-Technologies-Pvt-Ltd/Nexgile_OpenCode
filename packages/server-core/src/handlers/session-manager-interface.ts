@@ -201,6 +201,10 @@ export interface ISessionManager {
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
+  comesFrom?(sessionId: string): string[]
+  /** What the session does comes from there too, from now on. */
+  alsoFrom?(sessionId: string, from: readonly string[]): void
   /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
   pullRequestName?(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
@@ -560,8 +564,8 @@ export interface ISessionManager {
   /** Says in a chat that went on here that the other half of it came as a chat of its own. */
   tellBeside(sessionId: string, mark: import('@nexgile/core/types').ChatMoveMark): Promise<void>
 
-  /** Keeps with a chat that it went on elsewhere; null takes the mark away. */
-  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): void
+  /** Keeps with a chat that it went on elsewhere; null takes the mark away. It ends when that is on the disk. */
+  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): Promise<void>
 
   /**
    * Import a session bundle into a target workspace.

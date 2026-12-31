@@ -384,3 +384,4 @@ export {
 
 // Artifacts: document chrome, designed states, the scoped artifact theme (ART-12)
 export * from './components/artifacts'
+export * from './components/data-answer'

@@ -1,6 +1,7 @@
 /** Who reads everything on a page: the small models of this machine, a model of the area that sees, or a service of the customer. Each gives the same pieces. */
 import type { Decimal } from '../../contracts/index.ts'
 import type { InsideOf } from '../../documents/whole/papers.ts'
+import type { GivenBytes } from '../../own-process/index.ts'
 import type { PageForm } from '../draw.ts'
 import type { Owner } from '../owner.ts'
 import type { KeptPage } from '../words.ts'
@@ -9,7 +10,7 @@ import type { KeptPieces } from './kept.ts'
 export interface PageToRead {
   owner: Owner
   /** The file with the page. */
-  bytes: Uint8Array
+  bytes: GivenBytes
   form: PageForm
   /** Of the file, or of the paper in it. */
   page: number

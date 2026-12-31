@@ -353,8 +353,8 @@ actions:
     title: { en: Move an issue to another state, de: Ein Issue in einen anderen Status setzen }
     about: { en: "Into every state of its team. When the state is not there, the answer says which ones are.", de: "In jeden Status seines Teams. Gibt es den Status nicht, nennt die Antwort die vorhandenen." }
     words:
-      en: [close an issue, finish an issue, start work, change the status, reopen an issue, cancel an issue, accept from triage]
-      de: [Issue schließen, Issue abschließen, Arbeit beginnen, Status ändern, Issue wieder öffnen, Issue abbrechen, aus der Triage annehmen]
+      en: [close an issue, finish an issue, start work, change the status, reopen an issue, cancel an issue, accept from triage, set an issue to done]
+      de: [Issue schließen, Issue abschließen, Arbeit beginnen, Status ändern, Issue wieder öffnen, Issue abbrechen, aus der Triage annehmen, Issue auf erledigt setzen]
     docs: https://linear.app/developers/graphql#creating-and-editing-issues
     changes: true
     undo: null

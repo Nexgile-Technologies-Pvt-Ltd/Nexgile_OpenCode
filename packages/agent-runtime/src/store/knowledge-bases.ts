@@ -901,6 +901,20 @@ export async function getBaseDocument(tx: AreaTx, shelf: string, { name, edition
   return row && toDocument(row)
 }
 
+/**
+ * The document of a base that is made of this file, and in which version somebody opens it: in the one that answers, or else in the newest of the others.
+ * `mayChange`: also in one that has never answered. `name`: as it was found before; without it, all documents of the base are looked through. Null: it is in none.
+ */
+export async function documentOfFile(
+  tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' | 'inUse' | 'startsAfter'>, file: string, { name = null, mayChange }: { name?: string | null; mayChange: boolean },
+): Promise<{ name: string; edition: number } | null> {
+  return one(await sqlOf(tx)<{ name: string; edition: number }>`
+    select d.name, v.number as edition from search_documents d
+    join knowledge_versions v on v.area_id = d.area_id and v.base_id = ${base.id} and d.editions @> v.number and v.number > ${base.startsAfter} and not v.is_gone and (${mayChange}::boolean or v.answers_from is not null)
+    where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and (${name}::text is null or d.name = ${name}::text) and d.about->>'file' = ${file}
+    order by v.number = ${base.inUse} desc, v.number desc limit 1`)
+}
+
 /** Who may read this document from now on, in every version. False: there is none with this name. */
 export async function setReaders(tx: AreaTx, shelf: string, name: string, readers: readonly string[] | null): Promise<boolean> {
   await ownIndexesAreBehind(tx, shelf)

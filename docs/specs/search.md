@@ -202,7 +202,12 @@ Below its title, a result names the spec and the section it is in: most specs ha
 Of two documents of one name each has its short name beside it, "Basket (basket)" and "Basket (basket-2)", and of two things found by
 one name that have no key, such as two test runs, each has the day it was last changed.
 
-The box stands beside a document, where the same keys bring it, and the bar of every other page of
+With `specs.full_depth` the box stands in the header of the window on every page of Specs, called **Search everything**
+(`HeaderSearch.tsx`), and no page has a search of its own beside it. In a window without the room for it, it is a button that
+leads to the page of the search. On a page of a project it looks in this project first; when nothing is there, its last line is
+**Search all projects**.
+
+Without the switch, the box stands beside a document, where the same keys bring it, and the bar of every other page of
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor
 after it. There the keys mark all that stands in the field.
 
@@ -372,8 +377,10 @@ Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/
 - **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
   revision.
 - **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one
-  organisation at a time, and writes only chunks that differ from their source. A handler or job that failed is
-  repaired within 10 minutes once the cause is gone. API contracts without any chunk, and the comments on them, are
+  organisation at a time, and writes only chunks that differ from their source. When it did not come through for longer
+  than that, it looks back to its last run that did, at most a week: an index that is a day behind catches up within 10
+  minutes once the cause is gone. After a longer stop than a week, run the reindex below. One thing that cannot be
+  indexed holds up no other; the job then ends as failed and looks at it again the next time. API contracts without any chunk, and the comments on them, are
   indexed too: those of before contracts were searched.
 
 Timings measured on the platform's test database (Intel Xeon @ 2.10 GHz, 4 cores):

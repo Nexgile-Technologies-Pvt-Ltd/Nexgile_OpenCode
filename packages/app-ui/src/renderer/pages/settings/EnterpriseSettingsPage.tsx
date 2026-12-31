@@ -29,7 +29,7 @@ import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@n
 import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
-import { permittedPermissionMode } from '@nexgile/shared/managed-settings/match'
+import { permittedPermissionMode, shownEntry } from '@nexgile/shared/managed-settings/match'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
@@ -127,6 +127,7 @@ const DAY_MS = 86_400_000
 const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   defaultPermissionMode: 'settings.enterprise.managed.key.defaultPermissionMode',
   allowBypassPermissions: 'settings.enterprise.managed.key.allowBypassPermissions',
+  highestPermissionMode: 'settings.enterprise.managed.key.highestPermissionMode',
   allowedModels: 'settings.enterprise.managed.key.allowedModels',
   allowedMcpServers: 'settings.enterprise.managed.key.allowedMcpServers',
   teamSteering: 'settings.enterprise.managed.key.teamSteering',
@@ -160,13 +161,15 @@ function ManagedSettingsSection() {
     switch (key) {
       case 'defaultPermissionMode':
         return t(permissionLevelLabelKey(settings.defaultPermissionMode && permittedPermissionMode(settings, settings.defaultPermissionMode)))
+      case 'highestPermissionMode':
+        return t(permissionLevelLabelKey(settings.highestPermissionMode))
       case 'allowBypassPermissions':
         return settings.allowBypassPermissions === false ? t('settings.enterprise.managed.bypassForbidden') : t('settings.enterprise.managed.bypassAllowed')
       case 'allowedModels':
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {
         const list = settings[key] ?? []
-        return list.length > 0 ? list.join(', ') : t('settings.enterprise.managed.noneAllowed')
+        return list.length > 0 ? list.map(shownEntry).join(', ') : t('settings.enterprise.managed.noneAllowed')
       }
       case 'teamSteering':
         return (settings.teamSteering ?? []).map(doc => doc.name).join(', ')

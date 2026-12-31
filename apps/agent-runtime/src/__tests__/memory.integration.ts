@@ -12,7 +12,7 @@ let program: Program
 let ann: TestCaller
 let eve: TestCaller
 beforeAll(async () => {
-  t = await createInstallation()
+  t = await createInstallation(undefined, undefined, { off: ['memory'] })
   program = await t.start({ parts: () => [] })
   ann = await addPerson(program, 'Ann', { finance: ['operator'] })
   eve = await addPerson(program, 'Eve', { finance: ['auditor'], sales: ['operator'] })

@@ -10,7 +10,7 @@ import type { MarkRule, OrderMark } from '../words.ts'
 import type { AreaFactId, Bound } from './facts.ts'
 
 /** The ids are stored in the rules of organisations and stand in signed files, so they never change. They stand here in the order of the page. */
-export const LAW_SET_IDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'eu-ai-act', 'gdpr', 'hipaa', 'finance', 'fair'] as const
+export const LAW_SET_IDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap', 'eu-ai-act', 'gdpr', 'hipaa', 'finance', 'fair'] as const
 export type LawSetId = (typeof LAW_SET_IDS)[number]
 export const isLawSetId = (id: string): id is LawSetId => LAW_SET_IDS.some((one) => one === id)
 

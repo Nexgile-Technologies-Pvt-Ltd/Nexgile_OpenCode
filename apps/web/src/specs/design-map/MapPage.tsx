@@ -359,7 +359,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   let content: ReactNode
   if (view === 'text') content = open && system.map ? <div className="map-text">{inWords}<BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{inWords}{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
-  else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length > 0 ? () => go({ view: 'text' }) : null} />
+  else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length + system.map.features.length > 0 ? () => go({ view: 'text' }) : null} ofFeatures={system.map.features.length} />
   else if (view === 'list') content = (
     <div className="map-rows" data-under-card={card ? '' : undefined}>
       <PlaceTip />
@@ -461,7 +461,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           features={hasFeatures ? { index: index!, read: sheetAbout, onLook: (id) => go({ feature: id, on: null }) } : null}
         />
       )}
-      {livesOfSheet && sheet && isFull && <LivesSheet org={org} project={project} sheet={sheet} feature={livesOfSheet.feature} tab={livesOfSheet.tab} index={index} read={sheetAbout} isReading={features.isReading} />}
+      {livesOfSheet && sheet && isFull && <LivesSheet org={org} project={project} sheet={sheet} feature={livesOfSheet.feature} tab={livesOfSheet.tab} index={index} read={sheetAbout} isReading={features.isReading} designs={system.map?.byFeature} />}
       {placing !== null && system.map && index?.byId.has(placing) && <PlaceFeature key={placing} orgId={org.orgId} client={client} system={system.map} feature={index.byId.get(placing)!} locale={locale} onClose={() => setPlacing(null)} onPlaced={(places: MapFeaturePlaces) => { put(places); setPlacing(null) }} onStale={() => void features.reload()} />}
       {ghost}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}

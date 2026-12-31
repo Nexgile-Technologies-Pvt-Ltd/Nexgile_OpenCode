@@ -77,7 +77,9 @@ export class Approver {
 
   private async run(): Promise<void> {
     while (!this.stopped.signal.aborted) {
+      const from = performance.now()
       const open = await this.waiting()
+      const tookMs = performance.now() - from
       for (let at = 0; at < open.length; at += 5) {
         await Promise.all(
           open.slice(at, at + 5).map(async ({ id }) => {
@@ -86,7 +88,8 @@ export class Approver {
           }),
         )
       }
-      if (open.length < 50) await Bun.sleep(500)
+      // with thousands that wait, a look takes some time of the database: at most a fiftieth of it is for this
+      if (open.length < 50) await Bun.sleep(Math.min(5_000, Math.max(500, 50 * tookMs)))
     }
   }
 

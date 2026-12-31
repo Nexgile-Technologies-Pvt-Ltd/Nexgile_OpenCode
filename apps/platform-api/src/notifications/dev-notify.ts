@@ -103,12 +103,20 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
+    case 'data.answer':
+      return { pageId: crypto.randomUUID(), title: 'Active customers last week', connection: 'sales', value: '2847', unit: 'customers', period: 'W 1', askedAt: at(0), timeZone: 'Europe/Berlin', change: { percent: -10.6, value: '3184', label: 'W 52' }, rows: [], moreRows: 0, check: 'same', second: null }
+    case 'data.answer_missing':
+      return { pageId: crypto.randomUUID(), title: 'Active customers last week', why: 'later', message: null }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':
       return { machineId: crypto.randomUUID(), name: 'build-01', percent: 88, more: 1 }
     case 'machine.outdated':
       return { machineId: crypto.randomUUID(), name: 'gpu-01', version: '1.0.0' }
+    case 'environment.proposal_ended':
+      return { proposalId: crypto.randomUUID(), name: 'shop-demo', pullRequest: 41 }
+    case 'environment.builds_failing':
+      return { environmentId: crypto.randomUUID(), name: 'shop-demo', number: 9, used: 8 }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'git.account_needed':

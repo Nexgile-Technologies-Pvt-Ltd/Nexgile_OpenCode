@@ -496,6 +496,16 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatToCloud.STOP,
   RPC_CHANNELS.chatToCloud.CHANGED,
 
+  // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
+  RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
+  RPC_CHANNELS.chatToComputer.LOOK,
+  RPC_CHANNELS.chatToComputer.FOLDER,
+  RPC_CHANNELS.chatToComputer.BRING,
+  RPC_CHANNELS.chatToComputer.GO_ON,
+  RPC_CHANNELS.chatToComputer.STOP_STEP,
+  RPC_CHANNELS.chatToComputer.STOP,
+  RPC_CHANNELS.chatToComputer.CHANGED,
+
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,
   RPC_CHANNELS.workItems.GET,
@@ -1212,6 +1222,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.previews.START,
   RPC_CHANNELS.previews.COMMENT,
   RPC_CHANNELS.previews.LINK,
+  // webEditor — SHW-6: a person's editor in the browser, on the cloud runner, for platform-api's web-editor service
+  RPC_CHANNELS.webEditor.OPEN,
+  RPC_CHANNELS.webEditor.STATE,
+  RPC_CHANNELS.webEditor.CLOSE,
 
   // chatMoves — CLI-5: a chat that comes from a person's computer, on the cloud runner, for platform-api's chat-moves service
   RPC_CHANNELS.chatMoves.PREPARE,

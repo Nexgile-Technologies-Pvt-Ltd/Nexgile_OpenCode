@@ -1,0 +1,31 @@
+id: ask-perplexity
+title: Ask Perplexity
+connection: answers
+call: { ask_web: "${input.question}", since: "${input.since}", until: "${input.until}", country: DE, language: en }
+input:
+  type: object
+  properties:
+    question: { type: string, title: The question, description: In plain words. Never the name or the number of a customer., minLength: 1, maxLength: 400 }
+    since: { type: string, title: Since when, description: 'A day such as "2027-01-31", or "day", "week", "month" or "year".' }
+    until: { type: string, title: Until when, description: 'The last day that counts, only beside a first one.' }
+  required: [question]
+# the answer is a text of a stranger, and each number in it leads to its source
+output:
+  type: object
+  properties:
+    answer: { type: string }
+    sources:
+      type: array
+      items:
+        type: object
+        properties:
+          number: { type: integer }
+          title: { type: string }
+          address: { type: string, format: uri }
+          changed_at: { type: string }
+        required: [number, title, address]
+  required: [answer, sources]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:logistics-lead
+valid: { from: 2027-01-01, until: null }

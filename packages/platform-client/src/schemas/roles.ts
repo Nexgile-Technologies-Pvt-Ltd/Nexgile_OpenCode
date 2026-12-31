@@ -34,6 +34,8 @@ const ADMINS = [
   'member.role.update',
   // CTL-3: the organisation's own roles: make them, and say who has which
   'role.manage',
+  // CTL-6: the named sets of rules: make them, and say where each one holds
+  'rules.manage',
   // SGN-2: see every guest, end their access, and set the rules for them
   'guest.manage',
   'git.installation.manage',
@@ -48,6 +50,8 @@ const ADMINS = [
   // CTL-1: say what the organisation and its people may spend
   'budget.manage',
   'api_token.service.manage',
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage',
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',
   'workspace.manage',
@@ -85,7 +89,7 @@ const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins'
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
-  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'studio.hosted.order', 'test_data.real'].sort(),
+  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'review.approvals.unlock', 'studio.hosted.order', 'test_data.real'].sort(),
   admin: [...EVERY_MEMBER, ...ADMINS, ...WRITERS].sort(),
   editor: [...EVERY_MEMBER, ...WRITERS].sort(),
   viewer: [...EVERY_MEMBER].sort(),

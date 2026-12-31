@@ -146,8 +146,8 @@ test('asks two questions, writes three comments and sends them as one review, se
   await expect(page.locator('[data-review-text]')).toHaveValue('')
 
   // at the host it is one review of hers, with each comment on its line
-  const reviews = await fakeGithub.reviews(shop.fullName, number)
-  expect(reviews.map(({ user, state, body }) => [user.login, state, body])).toEqual([[ME, 'CHANGES_REQUESTED', 'Nearly there.']])
+  const reviews = await fakeGithub.pullRequestReviews(shop.fullName, number)
+  expect(reviews.map(({ user, state, body }) => [user?.login, state, body])).toEqual([[ME, 'CHANGES_REQUESTED', 'Nearly there.']])
   const there = await fakeGithub.reviewComments(shop.fullName, number)
   expect(there.map(({ user, path, start_line, line, side, body }) => [user.login, path, start_line ?? null, line, side, body]).sort()).toEqual([
     [ME, PATH, null, 87, 'RIGHT', 'What happens when the voucher ran out a minute ago?'], [ME, 'src/mail.ts', null, 5, 'LEFT', 'Is **line** used anywhere now?'], [ME, 'src/total.ts', 42, 43, 'RIGHT', 'The reason would help here.'],
@@ -252,7 +252,7 @@ test('the whole review of five files with the keyboard alone, in under 30 presse
   await seen()
   expect(presses).toBeLessThan(30)
   console.log(`[prq-5] ${presses} presses beside the text`)
-  expect((await fakeGithub.reviews(shop.fullName, number)).map(({ user, state, body }) => [user.login, state, body])).toEqual([[ME, 'APPROVED', 'Good, with one wish.']])
+  expect((await fakeGithub.pullRequestReviews(shop.fullName, number)).map(({ user, state, body }) => [user?.login, state, body])).toEqual([[ME, 'APPROVED', 'Good, with one wish.']])
   expect((await fakeGithub.reviewComments(shop.fullName, number)).map(({ path, body }) => [path, body])).toEqual([[order[0], 'Say in one line why.\nThe next person asks.']])
 })
 
@@ -326,8 +326,8 @@ test('drafts stay over a reload, a newer commit and the end of the sign-in, and 
   await decision(page, 'comment').click()
   await expect(sending(page)).toHaveAttribute('data-sending', 'sent', { timeout: 40_000 })
   expect((await fakeGithub.reviewComments(shop.fullName, number)).map(({ path, line, body }) => [path, line, body])).toEqual([[PATH, 88, 'The words of this tab, written while the sign-in ended']])
-  const [review] = await fakeGithub.reviews(shop.fullName, number)
-  expect([review!.state, review!.user.login]).toEqual(['COMMENTED', ME])
+  const [review] = await fakeGithub.pullRequestReviews(shop.fullName, number)
+  expect([review!.state, review!.user?.login]).toEqual(['COMMENTED', ME])
   expect(review!.body).toContain('Beside the mail')
 })
 
@@ -359,7 +359,7 @@ test('who may not, and why: their own, two approvals, an account that is unlinke
   await expect(sending(page)).toHaveAttribute('data-sending', 'stopped', { timeout: 40_000 })
   await expect(sending(page)).toContainText('approve your own pull request')
   await expect(sending(page)).toContainText(words('decide.stopped.nothing'))
-  expect(await fakeGithub.reviews(shop.fullName, number)).toEqual([])
+  expect(await fakeGithub.pullRequestReviews(shop.fullName, number)).toEqual([])
   await inBothThemes(page, 'review-refused')
 
   // one of the colleague needs two approvals: a merge is refused by the rules of the host
@@ -426,7 +426,7 @@ test('answers that take long or fail: what was typed stays, and it goes when the
   await expect(row(page, 87)).toBeVisible()
   await expect(page.locator('[data-talk-not-read]')).toBeVisible({ timeout: 40_000 })
   await shot(page, 'review-no-talk')
-  await page.unroute(talkPath, { behavior: 'wait' })
+  await page.unroute(talkPath)
   await page.locator('[data-talk-not-read]').getByRole('button').click()
   await expect(page.locator('[data-talk-not-read]')).toHaveCount(0)
 
@@ -463,7 +463,7 @@ test('answers that take long or fail: what was typed stays, and it goes when the
   await send.dispatchEvent('click')
   await send.dispatchEvent('click')
   await expect(sending(page)).toHaveAttribute('data-sending', 'sent', { timeout: 40_000 })
-  expect(await fakeGithub.reviews(shop.fullName, number)).toHaveLength(1)
+  expect(await fakeGithub.pullRequestReviews(shop.fullName, number)).toHaveLength(1)
   expect((await fakeGithub.reviewComments(shop.fullName, number)).map(({ body }) => body)).toEqual(['Kept while the platform is away.'])
 })
 
@@ -528,9 +528,9 @@ test('@slow an agent repairs what a comment says, on the branch of the pull requ
       await expect(page.locator(`[data-one-pull-request="${repair}"][data-ready]`)).toBeVisible({ timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
     await expect(row(page, line, greet!)).toContainText("name.trim() || 'you'")
-    // an agent wrote it for her
+    // an agent wrote it for her, and opened it under her name
     await expect(decision(page, 'approve')).toBeDisabled()
-    await expect(page.locator('[data-as]')).toContainText(words('decide.ownAgent'))
+    await expect(page.locator('[data-as]')).toContainText(words('decide.ownAuthor'))
     await page.locator('[data-merge]').click()
     await page.locator('[data-merge-now]').click()
     await expect(page.locator('[data-not-open]')).toHaveText(words('merge.done'), { timeout: 40_000 })
@@ -608,7 +608,7 @@ test.describe('with a finger', () => {
     }).toPass()
     await decision(page, 'approve').tap()
     await expect(sending(page)).toHaveAttribute('data-sending', 'sent', { timeout: 40_000 })
-    expect((await fakeGithub.reviews(shop.fullName, number)).map(({ state }) => state)).toEqual(['APPROVED'])
+    expect((await fakeGithub.pullRequestReviews(shop.fullName, number)).map(({ state }) => state)).toEqual(['APPROVED'])
     expect(await fakeGithub.reviewComments(shop.fullName, number)).toHaveLength(2)
   })
 })

@@ -5,6 +5,7 @@
  * does not know reads "Someone" or "a spec". Agents, automations, GitHub and the system are named as such. SPC-07's
  * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
+import { useEffect, useRef } from 'react'
 import { SpecsIcon } from './SpecsIcon'
 import { useTranslation } from 'react-i18next'
 import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
@@ -697,6 +698,30 @@ const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
   skill: 'specs.project.activity.aSkill',
 }
 
+/** What happened to a run over the whole product (WHL-2). A change that is not here reads as "changed". */
+const RECOVERY_KEYS: Readonly<Record<string, string>> = {
+  created: 'specs.project.activity.recoveryRunCreated',
+  planned: 'specs.project.activity.recoveryRunReady',
+  plan_failed: 'specs.project.activity.recoveryRunFailed',
+  paused: 'specs.project.activity.recoveryRunPaused',
+  continued: 'specs.project.activity.recoveryRunGoesOn',
+  stopped: 'specs.project.activity.recoveryRunStopped',
+  done: 'specs.project.activity.recoveryRunDone',
+  tree_changed: 'specs.project.activity.recoveryTreeChanged',
+  tree_undone: 'specs.project.activity.recoveryTreeChanged',
+  tree_asked: 'specs.project.activity.recoveryTreeChanged',
+  tree_question_answered: 'specs.project.activity.recoveryTreeChanged',
+  tree_approved: 'specs.project.activity.recoveryTreeApproved',
+}
+
+/** What the agent does by itself for such a run: a start and an end of each part are one line, not "an automation gave the agent something to write". */
+const RECOVERY_JOB_KEYS: Readonly<Record<string, string>> = {
+  read_product: 'specs.project.activity.recoveryReads',
+  product_tree: 'specs.project.activity.recoveryReads',
+  change_feature_tree: 'specs.project.activity.recoveryTreeChanged',
+}
+const JOB_VERBS: ReadonlySet<string> = new Set(['specs.agent_job.requested', 'specs.agent_job.finished'])
+
 /** A suggestion on a document of a spec: the sentence that names the spec. */
 const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.created': 'specs.project.activity.suggestionCreatedInSpec',
@@ -878,6 +903,8 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
     return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
   }
+  if (entry.verb === 'specs.recovery_run.changed') return { key: (typeof entry.data.change === 'string' && Object.hasOwn(RECOVERY_KEYS, entry.data.change) ? RECOVERY_KEYS[entry.data.change] : undefined) ?? key, values }
+  if (JOB_VERBS.has(entry.verb) && typeof entry.data.kind === 'string' && Object.hasOwn(RECOVERY_JOB_KEYS, entry.data.kind)) return { key: RECOVERY_JOB_KEYS[entry.data.kind]!, values }
   if (entry.verb === 'specs.outside_actions.changed') {
     const { change, kind, reason } = entry.data
     const keys = change === 'done' ? OUTSIDE_DONE_KEYS : OUTSIDE_KEYS
@@ -902,6 +929,8 @@ export interface ActivityRow {
   changes: string | null
   /** How many entries say the same: ones that follow each other, or that alternate with others of the same work. */
   count: number
+  /** How many more places the row stands for than the one of its newest entry (`placesTogether`). */
+  others: number
 }
 
 /** Two kinds of entries that somebody makes in turn, a suggestion and its source, are one piece of work while they are no further apart. */
@@ -913,7 +942,7 @@ const SAME_WORK_MS = 10 * 60_000
  * `placeOf` is what a row names beside its sentence: entries about two places are two rows then, and so are two that changed something else.
  */
 export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, placeOf: (entry: SpecActivityEntry) => string = () => ''): ActivityRow[] {
-  const rows: Array<ActivityRow & { sentence: string; oldest: number }> = []
+  const rows: Array<Omit<ActivityRow, 'others'> & { sentence: string; oldest: number }> = []
   for (const entry of entries) {
     const words = activityWords(entry, lookup, t)
     const changes = changesOfEntry(entry, t)
@@ -931,8 +960,37 @@ export function activityRows(entries: readonly SpecActivityEntry[], lookup: Acti
       row.oldest = at
     } else rows.push({ entry, words, changes, count: 1, sentence, oldest: at })
   }
-  return rows.map(({ entry, words, changes, count }) => ({ entry, words, changes, count }))
+  return rows.map(({ entry, words, changes, count }) => ({ entry, words, changes, count, others: 0 }))
 }
+
+/** Up to so many places of one piece of work have a row each. */
+const PLACES_APART = 3
+
+/**
+ * The rows of a short list: where somebody did the same at many places in one go, ninety files that came in at once, one row says it for all of
+ * them, with the newest place and how many more there are (EAS-4). A few places keep a row each.
+ */
+export function placesTogether(rows: readonly ActivityRow[], entries: readonly SpecActivityEntry[], t: (key: string, values?: Record<string, string>) => string): ActivityRow[] {
+  const at = new Map(entries.map((entry, index) => [entry.id, index]))
+  const works: Array<{ rows: ActivityRow[]; sentence: string; oldest: number }> = []
+  for (const row of rows) {
+    const { entry, words, changes } = row
+    const sentence = `${t(words.key, words.values)}\n${changes ?? ''}\n${entry.actorUserId ?? ''}\n${entry.source}`
+    const time = Date.parse(entry.at)
+    const work = works.findLast((one) => one.sentence === sentence)
+    if (work && work.oldest - time <= SAME_WORK_MS) {
+      work.rows.push(row)
+      work.oldest = time
+    } else works.push({ rows: [row], sentence, oldest: time })
+  }
+  return works
+    .flatMap(({ rows: same }) => (same.length > PLACES_APART ? [{ ...same[0]!, count: same.reduce((sum, { count }) => sum + count, 0), others: same.length - 1 }] : same))
+    .toSorted((a, b) => at.get(a.entry.id)! - at.get(b.entry.id)!)
+}
+
+/** A list that puts places together reads on by itself until it has so many rows, or has read so many entries. */
+const ROWS_WANTED = 6
+const MOST_READ_BY_ITSELF = 300
 
 interface ActivityListProps {
   snapshot: PagedListSnapshot<SpecActivityEntry>
@@ -940,13 +998,25 @@ interface ActivityListProps {
   now: number
   /** What an entry is about, under its sentence; without it, the sentences alone. */
   placeOf?: (entry: SpecActivityEntry) => ActivityPlace | null
+  /** The same at many places in one go is one row (`placesTogether`). */
+  together?: boolean
   onLoadMore(): void
   onRetry(): void
 }
 
-export function ActivityList({ snapshot, lookup, now, placeOf = () => null, onLoadMore, onRetry }: ActivityListProps) {
+export function ActivityList({ snapshot, lookup, now, placeOf = () => null, together = false, onLoadMore, onRetry }: ActivityListProps) {
   const { t, i18n } = useTranslation()
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
+  const words = (key: string, values?: Record<string, string>) => t(key, values)
+  const apartRows = snapshot.status === 'ready' ? activityRows(snapshot.items, lookup, words, (entry) => placeKey(placeOf(entry))) : []
+  const rows = together ? placesTogether(apartRows, snapshot.items, words) : apartRows
+  // one row for a hundred files would leave the list with nothing else in it
+  const isShort = together && snapshot.status === 'ready' && snapshot.hasMore && !snapshot.loadingMore && snapshot.error === null && rows.length < ROWS_WANTED && snapshot.items.length < MOST_READ_BY_ITSELF
+  const loadMore = useRef(onLoadMore)
+  useEffect(() => void (loadMore.current = onLoadMore))
+  useEffect(() => {
+    if (isShort) loadMore.current()
+  }, [isShort, snapshot.items.length])
   return (
     <section aria-labelledby="specs-activity-heading" className={`${SPECS_PANEL} min-w-0`} data-activity-list="">
       <header className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
@@ -963,7 +1033,7 @@ export function ActivityList({ snapshot, lookup, now, placeOf = () => null, onLo
       )}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <ol role="list" className="py-1">
-          {activityRows(snapshot.items, lookup, (key, values) => t(key, values), (entry) => placeKey(placeOf(entry))).map(({ entry, words, changes, count }) => {
+          {rows.map(({ entry, words, changes, count, others }) => {
             const sentence = t(words.key, words.values)
             const whole = activityWords(entry, lookup, (key, values) => t(key, values), (name) => name)
             const wholeSentence = t(whole.key, whole.values)
@@ -979,7 +1049,12 @@ export function ActivityList({ snapshot, lookup, now, placeOf = () => null, onLo
                       {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
                     </span>
                     {changes && <span className="min-w-0 text-muted-foreground wrap-anywhere" data-activity-changes="">{changes}</span>}
-                    <ActivityPlaceLine place={placeOf(entry)} />
+                    {others > 0 ? (
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5" data-activity-others={others}>
+                        <ActivityPlaceLine place={placeOf(entry)} />
+                        <span className="text-muted-foreground">{t('specs.project.activity.morePlaces', { count: others })}</span>
+                      </span>
+                    ) : <ActivityPlaceLine place={placeOf(entry)} />}
                   </div>
                   <time dateTime={entry.at} className="text-muted-foreground tabular-nums sm:shrink-0">
                     {relativeTime(entry.at, now, i18n.language || 'en') ?? ''}

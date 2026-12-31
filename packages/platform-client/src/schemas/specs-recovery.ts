@@ -464,6 +464,8 @@ export const RecoveryRun = z.strictObject({
   noMachine: z.boolean(),
   /** It works on nothing until then, because its last tries failed; a person who has a part tried again ends the wait. Absent: it does not wait for that. */
   restsUntil: z.string().optional(),
+  /** WLK-2: of a run that paused because its budget was used up: the smallest budget with which it goes on. */
+  leastBudgetUsd: Usd.optional(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,
@@ -546,9 +548,10 @@ export const RECOVERY_NOT_READ = [
   'withdrawn',
   'ended',
   'not_yet',
-  /** Its text could not be read, or is being read. */
+  /** Its text could not be read, or is being read; `held`: nobody can open it before somebody decides about the personal data in it. */
   'unreadable',
   'in_work',
+  'held',
   /** The person that the run works for may not open it. */
   'not_theirs',
   /** Its label keeps it from the model. */

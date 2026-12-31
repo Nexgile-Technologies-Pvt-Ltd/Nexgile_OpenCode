@@ -92,6 +92,11 @@ it may write, and makes no issue for that.
 **[A whole spec](jira.md#make-a-whole-spec-in-jira)** becomes one issue, each requirement a sub-issue of it, and each task a sub-issue of its
 story. You can choose other types.
 
+## An agent that works on an issue
+
+[Agents in tickets](../cloud/agents-in-tickets.md#in-linear) says how to switch it on and what stands in the issue. An issue is delegated to the app, and the person it is
+assigned to stays that.
+
 ## How much it reads
 
 50 issues in a call, with what belongs to them; the comments of an issue with many are read on by themselves. Linear counts questions and

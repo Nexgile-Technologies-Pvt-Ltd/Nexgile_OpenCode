@@ -185,10 +185,23 @@ const PLAIN_VALUE_RE = /^(?:[\d.,:\s-]{1,20}|[a-z]+)$/i;
 /** `StripeKey`, but not `SortKey`: only with a value that nobody would type. */
 const KEY_NAME_RE = /key$/i;
 const RANDOM_VALUE_RE = /^(?=.*\d)(?=.*[a-z])\S{16,}$/i;
+/**
+ * How long a credential has to be, not one: `SHORTEST_PASSWORD = 10`, `minPassword: 8` (#2284: an agent that read the code could not
+ * say from how many letters on a password is good, and asked a person). Only a number of up to three digits.
+ */
+const SIZE_BEFORE_CREDENTIAL = '(?<![a-z])(?:shortest|longest|min(?:imum|imal)?|max(?:imum|imal)?)[_-]?(?:password|passwd|secret|token|api[_-]?key)';
+const SIZE_NAME_RE = new RegExp(`${SIZE_BEFORE_CREDENTIAL}$`, 'i');
+const SIZE_VALUE_RE = /^\s{0,20}\d{1,3}\s{0,20}$/;
+/**
+ * A value that a page puts in when it is shown: `value="${url.searchParams.get('token') ?? ''}"`, `value="{{ csrf_token }}"`. A text
+ * inside it counts as a value, unless it is empty or names what is read (`get('token')`, `Form["pwd"]`).
+ */
+const PAGE_EXPRESSION_RE = /^\s{0,20}(?:\$\{[^{}]{1,400}\}|\{\{[^{}]{1,400}\}\}|<%[^%]{1,400}%>|<\?[^?]{1,400}\?>)\s{0,20}$/;
+const isPageExpression = (value: string): boolean => PAGE_EXPRESSION_RE.test(value) && !/["'`]/.test(value.replace(/([([]\s{0,5})(["'`])[\w.-]{0,60}\2(?=\s{0,5}[)\]])|(["'`])\3/g, '$1'));
 
 /** The value of a setting called `name`, masked when it is or holds a credential. */
 function maskSetting(name: string, value: string): string {
-  if (value.trim() === '') return value;
+  if (value.trim() === '' || isPageExpression(value) || (SIZE_NAME_RE.test(name) && SIZE_VALUE_RE.test(value))) return value;
   if (/connection[\s._-]?strings?$/i.test(name)) return maskConnectionString(value);
   if (CREDENTIAL_NAME_RE.test(name) || (CREDENTIAL_IN_NAME_RE.test(name) && !PLAIN_VALUE_RE.test(value)) || (KEY_NAME_RE.test(name) && RANDOM_VALUE_RE.test(value))) return maskKeepingLines(value);
   return value;
@@ -285,6 +298,11 @@ const WORD_OF_A_RULE = 'must|may|should|shall|can|is|are|has|have|if|when|only|a
 const AN_AMOUNT = 'at least|at most|min(?:imum)?|max(?:imum)?|between|up to|mindestens|höchstens|zwischen|bis zu|au moins|au plus|entre|al menos|como mínimo';
 const SENTENCE_GOES_ON = String.raw`(?<=:\s{1,3})(?:(?:${SMALL_WORD}|${WORD_OF_A_RULE})\s{1,3}[a-zà-ÿ]|(?:${AN_AMOUNT})\s{1,3}(?:\d{1,4}(?![^\s.,;:)])|[a-zà-ÿ]))`;
 
+/** The number behind {@link SIZE_BEFORE_CREDENTIAL} in code: `SHORTEST_PASSWORD = 10`, `"minPassword": 8,`. */
+const SIZE_GOES_ON = String.raw`(?<=${SIZE_BEFORE_CREDENTIAL}["']?\s{0,3}(?::=|[:=])\s{0,3})(?:=\s{0,3})?\d{1,3}(?![^\s,;)\]}])`;
+/** The type of a parameter, a field or a column behind its name: `(password: string): Promise<void>`, `token: string | null`. */
+const TYPE_GOES_ON = String.raw`(?<=:\s{0,3})(?:string|str|bytes|SecureString)(?=\s{0,3}(?:[,;)}\]>|=]|$))`;
+
 /**
  * Value patterns that look like credentials inside free text (log lines,
  * stderr of MCP servers). Each match keeps its prefix (the key name or
@@ -299,7 +317,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   // --password abc, of a command
   [/((?:^|\s)--(?:password|passwd|token|secret|api-key|access-token|client-secret)\s{1,20}\\{0,8}["']?)[^\s"'\\-][^\s"'\\]*/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ..., Passwort: ...; also in JSON that stands in a text of JSON, where backslashes stand before each quote
-  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
+  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON}|${SIZE_GOES_ON}|${TYPE_GOES_ON})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
   // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
   [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."
@@ -310,13 +328,26 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   // `ghs_<app id>_<JWT>` (dots, dashes and underscores) GitHub began rolling out on 2026-04-27.
   [/\b(gh[pousr]_)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
   [/\b(xox[abprs]-)[A-Za-z0-9-]{10,}/g, `$1${REDACTED_VALUE}`],
+  // Slack's tokens of an app, those that renew others, and the ones that end after 12 hours (https://docs.slack.dev/authentication/using-token-rotation)
+  [/\b(xapp-|xoxe-|xoxe\.x(?:ox[bp]|app)-)[A-Za-z0-9-]{16,}/g, `$1${REDACTED_VALUE}`],
   // The key id of a user of AWS, and of a session
   [/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, `$1${REDACTED_VALUE}`],
   // The keys of payment providers and other services, whose letters say what they are wherever they stand
   [/\b([rs]k_(?:live|test)_)[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
   [/\b(whsec_)[A-Za-z0-9+/=]{16,}/g, `$1${REDACTED_VALUE}`],
   [/\b(github_pat_)[A-Za-z0-9_]{20,}/g, `$1${REDACTED_VALUE}`],
-  [/\b(glpat-)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
+  // GitLab's: of a person, an application, a deployment, a runner, a trigger, a job, SCIM (https://docs.gitlab.com/security/tokens/)
+  [/\b(gl(?:pat|oas|dt|rt|ptt|cbt|soat)-)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
+  // Atlassian's, Linear's and Figma's
+  [/\b(AT[AC]TT)[A-Za-z0-9_=-]{24,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(lin_(?:api|oauth|wh)_)[A-Za-z0-9]{24,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(fig(?!ma_)[a-z]{1,2}_)[A-Za-z0-9_-]{32,}/g, `$1${REDACTED_VALUE}`],
+  // Nexgile's own (LST-5): of a person, a program, an app, a trial, a runner, the address of a task or of alarms, a sender, the key proxy, the Runtime of an agent;
+  // and the key that pairs a machine. Each has 43 letters or more, so a name like `nfs_mount_options` stays
+  [/\b((?:ng(?:p|s|at|rt|ac|t)|nr[bs]|nx(?:[acdgmprs]|kp)|nf[as])_)[A-Za-z0-9_-]{40,}/g, `$1${REDACTED_VALUE}`],
+  // a cookie of ours, wherever its name stands
+  [/\b(nexgile(?:_session|_signin|-preview)=)[^\s;,"'<>&]{16,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(NXM-)(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}\b/g, `$1${REDACTED_VALUE}`],
   [/\b(AIza)[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, `$1${REDACTED_VALUE}`],
   [/(\bhooks\.slack\.com\/services\/)T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
   // A JSON Web Token. What only begins like one is passed as a whole: "-eyJ1-eyJ1-…" would be read again from each of them

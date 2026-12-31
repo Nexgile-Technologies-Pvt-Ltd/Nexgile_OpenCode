@@ -7,10 +7,13 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import type { Nets } from '../here/nets.ts'
 import type { ReadFirst } from '../here/read-here.ts'
+import { type TestPage, testPage, testPageWithEverything, testPageWithSigns } from '../test-pages/pages.ts'
 
 export const ANSWERS = fileURLToPath(new URL('./answers.json.gz', import.meta.url))
-/** Page 0 has notes in Chinese signs. */
-export const RECORDED = [0, 11, 15, 19, 40, 47, 91, 102, 107, 108, 111, 130, 142, 181] as const
+/** Page 0 has notes in Chinese signs, and -1 has one thing of every kind. */
+export const RECORDED = [-1, 0, 11, 15, 19, 40, 47, 91, 102, 107, 108, 111, 130, 142, 181] as const
+
+export const pageOf = (number: number): TestPage => (number === -1 ? testPageWithEverything() : number === 0 ? testPageWithSigns() : testPage(number))
 
 export interface Recorded {
   first: ReadFirst

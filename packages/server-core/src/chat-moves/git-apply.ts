@@ -42,7 +42,7 @@ export interface ChosenPlace {
 }
 
 /** Chooses names that are free here. `checkout`: the folder of the same repository here, or null. */
-export async function choosePlace(packed: PackedFolder, { checkout, parent, worktrees, taken = [] }: { checkout: string | null; parent: string; worktrees?: string; taken?: readonly string[] }): Promise<ChosenPlace> {
+export async function choosePlace(packed: Pick<PackedFolder, 'name'> & { git: Pick<PackedGit, 'head' | 'branch'> | null }, { checkout, parent, worktrees, taken = [] }: { checkout: string | null; parent: string; worktrees?: string; taken?: readonly string[] }): Promise<ChosenPlace> {
   const isFree = (path: string) => !existsSync(path) && !taken.includes(path)
   const name = safeName(packed.name)
   const source = packed.git
@@ -233,12 +233,14 @@ export async function changeFolder(reader: PackReader, packed: PackedFolder, fol
   }
   for (const [name, text] of Object.entries(source.underWay)) if (/^[A-Z_]+$/.test(name)) await writeFile(join(place.gitDir, name), text)
   for (const file of source.largeFiles) {
-    if (!file.path || changed.has(file.path)) continue
-    assertSafePath(file.path)
-    await removePath(folder, file.path)
-    await mkdir(dirname(inFolder(folder, file.path)), { recursive: true })
-    await pipeline(reader.stream(file.entry), createWriteStream(inFolder(folder, file.path)))
-    await noteFetchedLargeFile(folder, file.path)
+    for (const path of [file.path, ...file.copies ?? []]) {
+      if (!path || changed.has(path)) continue
+      assertSafePath(path)
+      await removePath(folder, path)
+      await mkdir(dirname(inFolder(folder, path)), { recursive: true })
+      await pipeline(reader.stream(file.entry), createWriteStream(inFolder(folder, path)))
+      await noteFetchedLargeFile(folder, path)
+    }
   }
   await rememberUpstream(folder, source, branch)
   await gitSays(folder, ['update-index', '-q', '--refresh'])

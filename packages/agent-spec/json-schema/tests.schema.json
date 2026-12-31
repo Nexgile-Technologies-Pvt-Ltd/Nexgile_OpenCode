@@ -1860,7 +1860,7 @@
             },
             "only": {
               "minItems": 1,
-              "maxItems": 25,
+              "maxItems": 30,
               "type": "array",
               "items": {
                 "type": "string",
@@ -1889,10 +1889,15 @@
                   "date",
                   "time",
                   "age",
-                  "device_number"
+                  "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job"
                 ]
               },
-              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written, without \"date\", \"time\", \"age\", \"link\" and \"device_number\": those are named one by one."
+              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written, without \"date\", \"time\", \"age\", \"link\", \"device_number\", \"town\", \"country\", \"region\", \"organisation\" and \"job\": those are named one by one."
             }
           },
           "required": [

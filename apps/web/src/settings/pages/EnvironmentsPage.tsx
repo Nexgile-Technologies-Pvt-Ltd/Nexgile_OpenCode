@@ -6,7 +6,7 @@
  *   much of a disk it needs. Every member sees it.
  * - Below it the environment that was chosen (`?environment=`), with one of its versions (`EnvironmentBuild.tsx`): what ran, with the time of each
  *   step, what was understood of its files and what was not, and for who looks after environments (`mayManage`) the log, Build now, Stop, Change and
- *   Delete.
+ *   Delete. Beside it the versions (MCH-4): Use again, the pin, and what one changed against the one before it.
  *
  * The page reads again every three seconds while a build runs, and every half minute without one.
  */
@@ -19,7 +19,7 @@ import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { LoadFailed } from '../components/LoadFailed'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { SettingsCard } from '../components/SettingsCard'
@@ -33,7 +33,7 @@ import { formatShortDateTime } from '../format'
 import { formatBytes } from '../usage-format'
 import { EnvironmentBuild } from './EnvironmentBuild'
 import { AddEnvironmentDialog } from './EnvironmentDialogs'
-import { ACTIVE_REFRESH_MS, builtText, chosenOf, environmentName, IDLE_REFRESH_MS, repositoriesLine, runsNow, SHOW_ENVIRONMENT, stateOf, tookOf, tookText, type Tone } from './environments-model'
+import { ACTIVE_REFRESH_MS, builtText, chosenOf, environmentName, IDLE_REFRESH_MS, repositoriesLine, runsNow, SHOW_ENVIRONMENT, SHOW_VERSION, stateOf, tookOf, tookText, versionIn, type Tone } from './environments-model'
 
 const TONES: Record<Tone, string> = {
   good: 'bg-success-tint text-success',
@@ -49,33 +49,31 @@ const TABLE_LAYOUT = [
   'max-md:[&_td:empty]:hidden',
 ].join(' ')
 
-/** Chooses an environment without leaving the page: the address names it, so that it can be sent to somebody. */
-function chooseInAddress(id: string | null): void {
+/** Chooses an environment and one of its versions without leaving the page: the address names them, so that they can be sent to somebody. */
+function show(environment: string | null, version: number | null = null): void {
   const search = new URLSearchParams(window.location.search)
-  if (id) search.set(SHOW_ENVIRONMENT, id)
-  else search.delete(SHOW_ENVIRONMENT)
-  window.history.replaceState(window.history.state, '', window.location.pathname + (search.size > 0 ? `?${search}` : ''))
+  for (const [name, value] of [[SHOW_ENVIRONMENT, environment], [SHOW_VERSION, version]] as const) {
+    if (value === null) search.delete(name)
+    else search.set(name, String(value))
+  }
+  navigateShell(window.location.pathname + (search.size > 0 ? `?${search}` : ''), { replace: true })
 }
 
 export default function EnvironmentsPage() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
-  const address = new URLSearchParams(useShellSearch()).get(SHOW_ENVIRONMENT)
-  const [picked, setPicked] = useState<string | null>(null)
+  const address = new URLSearchParams(useShellSearch())
+  const asked = address.get(SHOW_ENVIRONMENT)
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const list = useLoaded(`environments:${org.orgId}`, () => platform.call('environments.list', { params: { orgId: org.orgId } }))
   const answer = list.state.status === 'ready' ? list.state.data : null
   const items = answer?.items ?? []
   usePeriodicRefresh(list.refresh, items.some(runsNow) ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS)
-  const chosen = chosenOf(items, picked ?? address)
+  const chosen = chosenOf(items, asked)
   const mayManage = answer?.mayManage ?? false
 
-  const choose = (id: string | null) => {
-    setPicked(id)
-    chooseInAddress(id)
-  }
   /** The one that was changed is shown at once; the list follows with the next answer. */
   const put = (environment: EnvironmentView) => {
     if (answer) list.set({ ...answer, items: items.some(e => e.id === environment.id) ? items.map(e => (e.id === environment.id ? environment : e)) : [...items, environment] })
@@ -96,7 +94,7 @@ export default function EnvironmentsPage() {
               type="button"
               aria-current={e.id === chosen?.id ? 'true' : undefined}
               className={`rounded-sm text-left font-semibold [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${e.id === chosen?.id ? 'text-accent' : ''}`}
-              onClick={() => { setNotice(null); choose(e.id) }}
+              onClick={() => { setNotice(null); show(e.id) }}
               data-environment-open={e.id}
               {...nameProps(name)}
             />
@@ -113,7 +111,11 @@ export default function EnvironmentsPage() {
         return <span className={`inline-block rounded-full px-2.5 py-0.5 text-caption font-medium ${TONES[tone]}`} data-environment-state={tone}>{t(key, values)}</span>
       },
     },
-    { key: 'used', header: t('web.settings.environments.columnUsed'), cell: e => (e.used ? <>{inline(t('web.settings.environments.columnUsed'))}{t('web.settings.environments.version', { number: e.used.number })}</> : null) },
+    {
+      key: 'used',
+      header: t('web.settings.environments.columnUsed'),
+      cell: e => (e.used ? <>{inline(t('web.settings.environments.columnUsed'))}{t('web.settings.environments.version', { number: e.used.number })}{e.pin && <span className="text-tertiary" data-environment-pinned="">, {t('web.settings.environments.pinnedShort')}</span>}</> : null),
+    },
     {
       key: 'built',
       header: t('web.settings.environments.columnBuilt'),
@@ -166,14 +168,16 @@ export default function EnvironmentsPage() {
         <EnvironmentBuild
           key={chosen.id}
           environment={chosen}
+          version={chosen.id === asked ? versionIn(address.get(SHOW_VERSION)) : null}
           mayManage={mayManage}
           supported={answer?.supported ?? false}
+          onVersion={number => show(chosen.id, number)}
           onChanged={put}
           onStale={list.refresh}
           onDeleted={() => {
             setNotice(t('web.settings.environments.deleted', { name: environmentName(chosen) }))
             if (answer) list.set({ ...answer, items: items.filter(e => e.id !== chosen.id) })
-            choose(null)
+            show(null)
             list.refresh()
           }}
         />
@@ -187,12 +191,12 @@ export default function EnvironmentsPage() {
             setAdding(false)
             setNotice(t('web.settings.environments.added', { name: environmentName(environment) }))
             put(environment)
-            choose(environment.id)
+            show(environment.id)
           }}
           onShow={(id) => {
             setAdding(false)
             list.refresh()
-            choose(id)
+            show(id)
           }}
         />
       )}

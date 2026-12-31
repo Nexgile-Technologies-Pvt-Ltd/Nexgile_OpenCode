@@ -1875,8 +1875,8 @@ starts:
     title: { en: A task is in another section, de: Eine Aufgabe ist in einem anderen Abschnitt }
     about: { en: "Also when it is new in the project.", de: "Auch wenn sie im Projekt neu ist." }
     words:
-      en: [when a task is moved, next column, section changed, added to the project, work has begun]
-      de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen]
+      en: [when a task is moved, next column, section changed, added to the project, work has begun, a task is in Done]
+      de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen, Aufgabe ist in Erledigt]
     docs: *stories_doc
     right: *follow
     choices: { project: project, section: section }

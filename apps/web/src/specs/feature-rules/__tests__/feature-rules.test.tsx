@@ -17,7 +17,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type CodeToday, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
-import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
+import { countRules, NO_SOURCE_NAMED, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
 import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
@@ -456,6 +456,10 @@ describe('RUL-2: how far a rule can be relied on', () => {
       [id(4), 'without_evidence', 'no code named'],
     ])
     expect(marks[2]!.label).toBe('Concluded, not read in the code. Show the rule')
+    // DPH-4: of a page without code, nobody is sent to the code
+    const unnamed = marked()
+    unnamed.items = unnamed.items.map((item) => (item.id === id(2) ? { ...item, certainty: { ...item.certainty!, reason: NO_SOURCE_NAMED.en } } : item))
+    expect(ruleMarksOf(unnamed, t)[2]).toMatchObject({ text: 'concluded', label: 'Concluded by the agent. Show the rule' })
     let state = stateOf(FEATURE)
     state = state.apply(setRuleMarks(state.tr, marks))
     const decos = ruleMarksKey.getState(state)!.find()

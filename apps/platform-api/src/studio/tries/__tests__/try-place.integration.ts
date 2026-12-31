@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { StudioProject, StudioRuntimeMade, StudioTryPlace, type StudioFileInput } from '@nexgile/platform-client'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { accessWorld, type AccessWorld } from '../../access/__tests__/access-world.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
@@ -55,6 +56,17 @@ test('the project that has the package, for everybody who sees it, with the name
     expect([answer.status, answer.body]).toEqual([200, { orgSlug: s.c.orgA.slug, projectId: id }])
   }
   expect(await find(eddie, 'invoice')).toBe(404)
+  // CTL-4: from an address that the organisation did not list; somebody else still hears that there is nothing
+  await onlyFromOffice(s.w, s.A, 'on', [s.w])
+  try {
+    const from = async (ip: string, who: Person) => {
+      const { status, body } = await s.w.call(who, 'GET', `/api/v1/me/studio/try-place?${new URLSearchParams({ runtime, package: 'invoice-desk' }).toString()}`, undefined, { 'x-test-ip': ip })
+      return [status, body.error?.code ?? null]
+    }
+    expect([await from(HOME, eddie), await from(OFFICE, eddie), await from(HOME, grace)]).toEqual([[403, 'address_refused'], [200, null], [404, 'not_found']])
+  } finally {
+    await onlyFromOffice(s.w, s.A, null, [s.w])
+  }
   await s.ok(eddie, 'DELETE', `/projects/${id}`)
   expect(await find(eddie, 'invoice-desk')).toBe(404)
 })

@@ -19,6 +19,7 @@ import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
+import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
@@ -36,6 +37,7 @@ import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GIT_COMMIT_ROUTES } from './schemas/git-commits.ts'
 import { GIT_SIGN_IN_ROUTES } from './schemas/git-sign-ins.ts'
+import { GIT_SIGNING_ROUTES } from './schemas/git-signing.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { HOME_ROUTES } from './schemas/home.ts'
@@ -57,14 +59,19 @@ import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
+import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
+import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
+import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
+import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
@@ -240,6 +247,7 @@ import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
+import { ENVIRONMENT_PROPOSAL_ROUTES } from './schemas/environment-proposals.ts'
 import { CONTAINERS_ROUTES } from './schemas/containers.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
@@ -271,12 +279,16 @@ export const ROUTES = {
   ...GIT_IDENTITY_ROUTES,
   ...GIT_COMMIT_ROUTES,
   ...GIT_SIGN_IN_ROUTES,
+  ...GIT_SIGNING_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
+  ...REVIEW_APPROVAL_ROUTES,
   ...PULL_REQUESTS_ROUTES,
   ...PULL_REQUEST_REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
   ...DATA_CONNECTION_ROUTES,
+  ...DATA_NOTE_ROUTES,
+  ...DATA_PAGE_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
@@ -284,6 +296,7 @@ export const ROUTES = {
   ...CHAT_PROGRAM_ROUTES,
   ...COWORK_THREAD_ROUTES,
   ...ENVIRONMENT_ROUTES,
+  ...ENVIRONMENT_PROPOSAL_ROUTES,
   ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
@@ -294,6 +307,7 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
+  ...WEB_EDITOR_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
@@ -451,6 +465,8 @@ export const ROUTES = {
   ...OWN_MACHINE_ROUTES,
   ...NETWORK_ROUTES,
   ...PERSON_SOURCE_ROUTES,
+  // CTL-4: from which addresses the organisation is reached
+  ...ADDRESS_LIST_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
@@ -485,6 +501,7 @@ export const ROUTES = {
   ...BUDGET_ROUTES,
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
+  ...RULE_SET_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

@@ -12,10 +12,12 @@
  */
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import {
+  plainSizeOf,
   RESOURCE_CLASS_SIZES,
   THREAD_MACHINE_HOURS_AFTER,
   THREAD_MACHINE_KEPT_DAYS,
   THREAD_MACHINES_MAX,
+  type PlainResourceClassName,
   type ResourceClassName,
   type ThreadMachine,
   type ThreadMachineLoad,
@@ -40,6 +42,7 @@ import { getWorkspace, insertEvent, insertWorkspace, lockWorkspace, setDesiredSt
 import type { ThreadCopies } from './copies.ts'
 import { queueCopy, THREADS_JOB } from './disks.ts'
 import { insertThreadMachine, lockThreadMachines, machineOfThread, machinesOf, setThreadMachine, threadMachine, type ThreadMachineRow } from './store.ts'
+import { mayHaveSize } from '../../rule-sets/hold.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -81,14 +84,14 @@ interface ViewRow extends Omit<ThreadMachineRow, 'orgId' | 'parentId'> {
   state: WorkspaceState
   desiredState: WorkspaceDesiredState
   stateReason: string | null
-  resourceClass: ResourceClassName
+  resourceClass: PlainResourceClassName
   parentClass: ResourceClassName
   retryAt: Date | null
   copyProblem: ThreadMachineProblem | null
   copyRetryAt: Date | null
   startedByName: string | null
   isWaiting: boolean
-  ran: Array<{ resourceClass: ResourceClassName; seconds: number }>
+  ran: Array<{ resourceClass: PlainResourceClassName; seconds: number }>
 }
 
 const iso = (at: Date | null) => at?.toISOString() ?? null
@@ -106,7 +109,7 @@ function stateOf(r: Pick<ViewRow, 'state' | 'desiredState' | 'isWaiting' | 'disk
 }
 
 /** What a second of each size costs: `RUNNER_HOUR_PRICES_USD`. */
-export function costMicroUsd(ran: ViewRow['ran'], prices: Readonly<Record<ResourceClassName, number>> | null): number | null {
+export function costMicroUsd(ran: ViewRow['ran'], prices: Readonly<Record<PlainResourceClassName, number>> | null): number | null {
   return prices && Math.round(ran.reduce((sum, r) => sum + (r.seconds / 3_600) * prices[r.resourceClass] * 1_000_000, 0))
 }
 
@@ -213,7 +216,7 @@ export class ThreadMachines {
   // ---- changing: the caller has checked the person's rights on the workspace, in the same transaction ----
 
   /** A machine for the thread. The caller kicks the reconciler for it once the transaction is committed. */
-  async start(tx: OrgTx, parent: WorkspaceRow, input: { threadId: string; resourceClass?: ResourceClassName | undefined }, by: ThreadActor): Promise<ThreadMachine> {
+  async start(tx: OrgTx, parent: WorkspaceRow, input: { threadId: string; resourceClass?: PlainResourceClassName | undefined }, by: ThreadActor): Promise<ThreadMachine> {
     const { provider } = this.o.runners.require()
     // Only its own machine reads the disk of a workspace that lies with a customer (MCH-9).
     if ((await onOwnMachines(tx, [parent.id])).size > 0) throw new ApiError('conflict', 'The threads of a workspace on a machine of your organisation cannot get machines of their own yet.', { details: { reason: 'on_own_machine' } })
@@ -234,7 +237,9 @@ export class ThreadMachines {
       if (there.overAt) await setThreadMachine(tx, ws.id, { overAt: null, deleteAt: null })
     } else {
       await this.makePlace(tx, parent.id)
-      const resourceClass = input.resourceClass ?? parent.resourceClass
+      const resourceClass = input.resourceClass ?? plainSizeOf(parent.resourceClass)
+      // Without a named one it gets what it may have when it starts (`reconciler.ts`)
+      if (input.resourceClass) await mayHaveSize(tx, input.resourceClass, { workspaceId: parent.id, people: [parent.ownerUserId, by.userId] })
       await this.o.runners.quota.beforeResize(tx, resourceClass)
       const id = Bun.randomUUIDv7()
       await insertWorkspace(tx, {

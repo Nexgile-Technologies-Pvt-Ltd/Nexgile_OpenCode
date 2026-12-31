@@ -53,6 +53,7 @@
  *   units/:unitId                  one of them: what it has, what it may decide itself, and who looks after it
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
  *   projects/:projectId            a project, seen as a picture (STU-4)
+ *   projects/:projectId/program/:kind/:name   ready code for one `workflow` or one `agent` of it (TLK-3); `?at=` says where it works, `?way=`, `?in=` and `?shell=` which example
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
  *
  * Any other address is the not-found page, without a request.
@@ -64,12 +65,14 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 /** Where a copy of a ready skill stands. */
 export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'findingsAll' } | { page: 'findingsReport' } | { page: 'findingsMessages' } | { page: 'findingsAudit' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'useIt'; projectId: string; kind: 'workflow' | 'agent'; name: string } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'findingsAll' } | { page: 'findingsReport' } | { page: 'findingsMessages' } | { page: 'findingsAudit' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
 /** The id of a ready project or a ready skill, and the name of a skill in a project: the page says whether there is one. */
 const READY_ID = /^[a-z][a-z0-9-]{0,63}$/
+/** The id of a workflow or an agent, as the format says: its page says whether there is one. */
+const PACKAGE_ID = /^[a-z0-9][a-z0-9-]{0,99}$/
 const FINDINGS_PAGES: ReadonlyMap<string, 'findingsAll' | 'findingsReport' | 'findingsMessages' | 'findingsAudit'> = new Map([['all', 'findingsAll'], ['report', 'findingsReport'], ['messages', 'findingsMessages'], ['audit', 'findingsAudit']])
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
 
@@ -151,6 +154,10 @@ export function matchStudioRoute(rest: string): StudioRoute {
     return { page: 'notFound' }
   }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
+  if (area === 'projects' && isId(projectId) && view === 'program') {
+    const [kind, name = '', ...left] = more
+    return (kind === 'workflow' || kind === 'agent') && PACKAGE_ID.test(name) && left.length === 0 ? { page: 'useIt', projectId: projectId.toLowerCase(), kind, name } : { page: 'notFound' }
+  }
   if (area === 'projects' && isId(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
 }
@@ -175,6 +182,9 @@ export const studioHostedPath = (orgSlug: string): string => `${studioRuntimesPa
 export const studioHostedStatePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/state`
 export const studioHostedCopiesPath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/copies`
 export const studioHostedMovePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/move`
+/** Ready code for one workflow or one agent of a project (TLK-3). */
+export const studioUseItPath = (orgSlug: string, projectId: string, { kind, name }: { kind: 'workflow' | 'agent'; name: string }, place: Place = {}): string =>
+  `${studioPath(orgSlug)}/projects/${projectId}/program/${kind}/${encodeURIComponent(name)}${queryOf(place)}`
 export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 
 type Place = Readonly<Record<string, string | null | undefined>>

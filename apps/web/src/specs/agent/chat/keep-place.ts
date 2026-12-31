@@ -11,6 +11,8 @@
  *   the list out at the top.
  * - Of a question of the agent that is higher than the visible part, the beginning shows and not the end (EAS-2, #2276): who has to
  *   answer reads the question first, and then the choices.
+ * - Who answers a question of the agent, or changes what they decided, has asked too: what the agent writes next is followed. What stands
+ *   under an answer, such as the list of what was decided, takes at most half of the visible part: the end of the answer shows above it.
  * - While the person writes in the question box, the box is what stays. Where the box has a place of its own at the lower end (#1854,
  *   agent-drawer.css), it stays by itself: the text is kept, and what stands behind the box does not show.
  * - The chat scrolls in the drawer, or with the whole page (the Agent page): the nearest ancestor that scrolls.
@@ -32,10 +34,13 @@ const PRESSED_MS = 1_000
 /** What of a chat somebody reads: questions and the blocks of an answer, before the cards around them. */
 const TEXT = '[data-chat-message="person"], [data-answer-body] > *'
 const ANY = '[data-chat-message]'
+const OPEN_QUESTION = '[data-questions-state="open"]'
 /** An answer that is being written, and questions of the agent that nobody answered yet. */
-const GOES_ON = '[data-answer-status="streaming"], [data-questions-state="open"]'
+const GOES_ON = `[data-answer-status="streaming"], ${OPEN_QUESTION}`
 /** The one question that waits, where the agent asks one at a time. */
-const ONE_QUESTION = '[data-questions-state="open"]:has([data-one-question])'
+const ONE_QUESTION = `${OPEN_QUESTION}:has([data-one-question])`
+/** Where a person asks or answers besides that: the question box with its buttons, and the list of what was decided. */
+const ASKS = '[data-chat-dock], [data-decided]'
 
 export interface Place {
   /** The person was at the end: where the chat has to be scrolled at least to show the end of the last answer; null: they read elsewhere. */
@@ -44,13 +49,15 @@ export interface Place {
   was: number | null
   /** Where it is now; null: it is gone. */
   is: number | null
+  /** The person has just asked or answered: no further than this, or what is written for them is above the visible part. */
+  most?: number | null
 }
 
 /** Where to scroll so that the person keeps their place; null: it is kept. */
 export function scrollFor(place: Place, box: { scrollTop: number; scrollHeight: number; clientHeight: number }): number | null {
   const end = Math.max(0, box.scrollHeight - box.clientHeight)
   const kept = place.was !== null && place.is !== null ? box.scrollTop + place.is - place.was : box.scrollTop
-  const to = Math.min(end, Math.max(0, kept, place.follow ?? 0))
+  const to = Math.max(0, Math.min(end, place.most ?? end, Math.max(kept, place.follow ?? 0)))
   return Math.abs(to - box.scrollTop) < 1 ? null : to
 }
 
@@ -71,7 +78,10 @@ export function keepPlace(list: HTMLElement): () => void {
   const isPage = scroller === document.scrollingElement || scroller === document.documentElement
   const topOf = () => (isPage ? 0 : scroller.getBoundingClientRect().top)
   let follows = false
+  /** They asked or answered, and did not scroll since. */
+  let isLed = false
   let sawEnd = false
+  let sawQuestion = false
   let asked = 0
   let stays: { el: Element; top: number } | null = null
   let pressedAt = -Infinity
@@ -91,12 +101,15 @@ export function keepPlace(list: HTMLElement): () => void {
     }
     return null
   }
+  const toEndOf = (el: Element, under: number) => el.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + (under || UNDER_PX) - scroller.clientHeight
+  /** How far the chat is scrolled at most while the end of the last answer shows in the upper half. */
+  const mostShown = (under = covered()) => toEndOf(list, under) + (scroller.clientHeight - under) / 2
   /** How far the chat is scrolled at least when the end of the last answer shows, or the beginning of a question that is higher than the visible part. */
   const endShown = () => {
     const under = covered()
     // with the box in its place, also what belongs to the answer and stands under it: the documents it changed
     const end = (under > 0 && chat.querySelector('[data-chat-end]')) || list
-    const shown = end.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + (under || UNDER_PX) - scroller.clientHeight
+    const shown = Math.min(toEndOf(end, under), mostShown(under))
     const question = [...list.querySelectorAll(ONE_QUESTION)].at(-1)
     return question ? Math.min(shown, question.getBoundingClientRect().top - topOf() + scroller.scrollTop - OVER_PX) : shown
   }
@@ -107,14 +120,15 @@ export function keepPlace(list: HTMLElement): () => void {
     const box = at.getBoundingClientRect()
     return box.bottom > topOf() && box.top < topOf() + scroller.clientHeight ? at : null
   }
-  /** The person is in the question box or on its buttons: the question that came is theirs, and they wait for the answer. */
-  const isAsking = () => chat.querySelector('[data-chat-dock]')?.contains(document.activeElement) === true
+  /** The person is where one asks or answers, or a question of the agent waited until now: what came is theirs, and they wait for the answer. */
+  const isAsking = () => sawQuestion || (document.activeElement !== null && chat.contains(document.activeElement) && document.activeElement.closest(ASKS) !== null)
   const questions = () => list.querySelectorAll('[data-chat-message="person"]').length
   const seesEnd = () => scroller.scrollTop >= endShown() - END_PX
   const isAtEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= END_PX || Math.abs(scroller.scrollTop - endShown()) <= END_PX
   const note = () => {
     const written = writtenIn()
     sawEnd = seesEnd()
+    sawQuestion = list.querySelector(OPEN_QUESTION) !== null
     if (stays && performance.now() - pressedAt < PRESSED_MS && stays.el.isConnected) {
       stays.top = stays.el.getBoundingClientRect().top - topOf()
       return
@@ -131,6 +145,7 @@ export function keepPlace(list: HTMLElement): () => void {
     own = null
     pressedAt = -Infinity
     follows = isAtEnd()
+    isLed = false
     note()
   }
   const onPress = (e: Event) => {
@@ -140,14 +155,18 @@ export function keepPlace(list: HTMLElement): () => void {
     stays = { el, top: el.getBoundingClientRect().top - topOf() }
   }
   const settle = () => {
-    const pressed = performance.now() - pressedAt < PRESSED_MS
     const is = stays?.el.isConnected ? stays.el.getBoundingClientRect().top - topOf() : null
     const now = questions()
-    if (now > asked) follows ||= sawEnd || asked === 0 || isAsking()
+    if (now > asked) {
+      isLed = follows ||= sawEnd || asked === 0 || isAsking()
+      // the press was the answer, and what it opens is written now
+      if (isLed) pressedAt = -Infinity
+    }
     asked = now
+    const pressed = performance.now() - pressedAt < PRESSED_MS
     // a new chat has no end to be taken along to: it begins at its top, however much comes under it
     const follow = follows && list.querySelector(ANY) !== null && !writtenIn() && !(pressed && is !== null) ? endShown() : null
-    const to = scrollFor({ follow, was: stays?.top ?? null, is }, scroller)
+    const to = scrollFor({ follow, was: stays?.top ?? null, is, most: follow !== null && isLed ? mostShown() : null }, scroller)
     if (to !== null) {
       scroller.scrollTop = to
       own = scroller.scrollTop

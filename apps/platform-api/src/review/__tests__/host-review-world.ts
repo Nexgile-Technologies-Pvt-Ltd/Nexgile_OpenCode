@@ -7,8 +7,8 @@ import { randomBytes } from 'node:crypto'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { azureCommentEvent, azurePullRequestEvent } from '../../../test/fakes/azure-webhook.ts'
 import type { FakeSpot } from '../../../test/fakes/comment-places.ts'
-import { API_HOST, WEB_HOST } from '../../../test/fakes/fake-bitbucket-cloud.ts'
-import type { FakeServerToken } from '../../../test/fakes/fake-bitbucket-server.ts'
+import { API_HOST, WEB_HOST, type FakeBuildStatus } from '../../../test/fakes/fake-bitbucket-cloud.ts'
+import type { FakeServerBuild, FakeServerToken } from '../../../test/fakes/fake-bitbucket-server.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab, type FakeGitLabToken } from '../../../test/fakes/fake-gitlab.ts'
 import { FakeGitRepository, type FileContent } from '../../../test/fakes/git-repository.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../test/helpers/azure-devops.ts'
@@ -97,6 +97,23 @@ export interface ReviewHostDriver {
   repair(): void
   /** The token may from now on do less: read alone, or comment and set no status. */
   weaken(may: 'read' | 'comment' | 'all'): void
+  /** What the CI says of its newest commit, under the name `ci` (PRQ-9). */
+  ci(n: number, state: 'passed' | 'failed' | 'running'): Promise<void>
+  /** Azure DevOps alone: what says how it stands without the push that it is about. */
+  loose?: {
+    /** A build that a policy of the branch asks for, of the newest commit. */
+    build(n: number, state: 'passed' | 'failed' | 'running'): void
+    /** A status that names no push. */
+    status(n: number, name: string): void
+    /** The branch has no policy any more. */
+    noPolicy(): void
+    /** Whether our account may see builds. */
+    showBuilds(may: boolean): void
+  }
+  /** The approvals of our account that stand there (PRQ-9), with their commit where the host keeps one. */
+  approved(n: number): Array<{ commit: string | null }>
+  /** Our account is signed in by hand, and approves. */
+  approvedByHand(n: number): void
   /** The calls to the host since the last call, without Git's own. */
   asked(): string[]
 }
@@ -229,6 +246,8 @@ export class HostReviewWorld extends ReviewWorld {
     this.secrets.push(token)
     gitlab.addToken(token, held)
     this.members.set(Number(OTTO.id), { ...this.members.get(Number(OTTO.id)), [id]: 'developer' })
+    const author = 'a-person'
+    gitlab.people.add({ id: gitlab.idOf(author), login: author, name: 'A Person', email: 'person@example.test', roles: this.members.get(Number(OTTO.id)) })
     gitlab.people.add({ id: Number(OTTO.id), login: OTTO.name, name: 'Otto Owner', email: 'otto@octo.test', roles: this.members.get(Number(OTTO.id)) })
     const { owner } = this.c.members.A
     const created = await this.app.call(owner, 'POST', `/api/v1/orgs/${this.A}/git/connections`, { provider: 'gitlab', baseUrl: 'https://gitlab.test', token, label: path })
@@ -236,6 +255,7 @@ export class HostReviewWorld extends ReviewWorld {
     const installationId = created.body.installation.id as string
     const git = new FakeGitRepository(gitlab.repositoryPath(id))
     const mr = (n: number) => gitlab.mergeRequest(id, n)
+    const us = `project_${id}_bot_${'0'.repeat(8)}`
     let send: ((event: string, body: Record<string, unknown>) => Promise<void>) | null = null
     let read = gitlab.requests.length
     const project = { id, path_with_namespace: `acme/${path}`, visibility_level: o.visibility === 'public' ? 20 : 0 }
@@ -295,6 +315,9 @@ export class HostReviewWorld extends ReviewWorld {
       fail: (at, status, f = {}) => gitlab.failNext(f.times ?? 1, status, { path: at, ...(f.retryAfter ? { retryAfter: String(f.retryAfter) } : {}) }),
       repair: () => gitlab.clearFailures(),
       weaken: (may) => void Object.assign(held, { scopes: may === 'read' ? ['read_api', 'read_repository'] : ['api', 'read_repository', 'write_repository'], role: may === 'comment' ? 'reporter' : undefined }),
+      ci: async (n, state) => void gitlab.runPipeline(id, n, [{ name: 'ci', state }]),
+      approved: (n) => mr(n).approvedBy.filter((who) => who === us).map(() => ({ commit: null })),
+      approvedByHand: (n) => gitlab.approve(id, n, us),
       asked: () => {
         const part = gitlab.requests.slice(read)
         read = gitlab.requests.length
@@ -329,7 +352,7 @@ export class HostReviewWorld extends ReviewWorld {
         pushed(repository.git, pr(n).source, files, o)
         // Azure DevOps counts it at once, also when nobody asks before the next one
         const head = repository.git.head(pr(n).source)!
-        pr(n).iterations.push({ head, base: repository.git.mergeBase(pr(n).target, head)! })
+        pr(n).iterations.push({ head, base: repository.git.mergeBase(pr(n).target, head)!, at: this.w.clock.now })
       },
       open: async (branch, files, more) => {
         written(repository.git, branch, files, repository.git.head('main'))
@@ -373,6 +396,22 @@ export class HostReviewWorld extends ReviewWorld {
       weaken: (may) => {
         if (may === 'all') repository.denyPullRequests.clear()
         else repository.denyPullRequests.add(r.clientId)
+      },
+      ci: async (n, state) => {
+        const { iterations, statuses } = pr(n)
+        statuses.push({ id: statuses.length + 1, state: { passed: 'succeeded', failed: 'failed', running: 'pending' }[state], description: null, genre: null, name: 'ci', targetUrl: null, iteration: iterations.length })
+      },
+      loose: {
+        build: (n, state) => void repository.build(pr(n).source, [{ name: 'build', state }], { policy: 'main' }),
+        status: (n, name) => void pr(n).statuses.push({ id: pr(n).statuses.length + 1, state: 'succeeded', description: null, genre: null, name, targetUrl: null, iteration: null, at: this.w.clock.now }),
+        noPolicy: () => void repository.policies.splice(0),
+        showBuilds: (may) => void (may ? r.organisation.noBuilds.delete(r.clientId.toLowerCase()) : r.organisation.noBuilds.add(r.clientId.toLowerCase())),
+      },
+      approved: (n) => pr(n).votes.filter((v) => v.id !== undefined && v.vote > 0).map(() => ({ commit: null })),
+      approvedByHand: (n) => {
+        const own = pr(n).votes.find((v) => v.id !== undefined)
+        if (own) own.vote = 10
+        else pr(n).votes.push({ id: r.userId, name: 'nexgile', email: r.userId, vote: 10 })
       },
       asked: () => az.asked(),
     })
@@ -431,6 +470,15 @@ export class HostReviewWorld extends ReviewWorld {
       weaken: (may) => {
         bb.fake.token(r.token, { kind: 'workspace', target: r.fullName.split('/')[0]!, scopes: may === 'all' ? ['repository:write', 'pullrequest:write'] : may === 'read' ? ['repository'] : ['pullrequest'] })
       },
+      ci: async (n, state) => {
+        const kept = repository.statuses(repository.git.head(pr(n).source)!) as FakeBuildStatus[]
+        const is = { state: { passed: 'SUCCESSFUL', failed: 'FAILED', running: 'INPROGRESS' }[state], updates: 1 }
+        const own = kept.find((s) => s.key === 'ci')
+        if (own) Object.assign(own, is)
+        else kept.push({ key: 'ci', name: 'ci', url: `${r.url}/ci`, description: '', refname: null, ...is })
+      },
+      approved: (n) => [...pr(n).verdicts].filter(([who, what]) => what === 'approved' && who.uuid === r.account.uuid).map(() => ({ commit: null })),
+      approvedByHand: (n) => void pr(n).verdicts.set([...pr(n).verdicts.keys()].find((who) => who.uuid === r.account.uuid) ?? r.account, 'approved'),
       asked: () => bb.asked().filter((a) => a.includes(`${API_HOST}/`)),
     })
   }
@@ -497,8 +545,17 @@ export class HostReviewWorld extends ReviewWorld {
       repair: () => bb.server.clearFaults(),
       weaken: (may) => {
         const permission: FakeServerToken['permission'] = may === 'all' ? 'write' : 'read'
-        bb.dataCenter.token(r.token, { kind: 'project', target: r.fullName.split('/')[0]!, permission })
+        bb.dataCenter.token(r.token, { kind: 'project', target: r.fullName.split('/')[0]!, permission, user: r.account })
       },
+      ci: async (n, state) => {
+        const kept = repository.builds(repository.git.head(pr(n).source)!) as FakeServerBuild[]
+        const is = { state: { passed: 'SUCCESSFUL', failed: 'FAILED', running: 'INPROGRESS' }[state], updates: 1 }
+        const own = kept.find((s) => s.key === 'ci')
+        if (own) Object.assign(own, is)
+        else kept.push({ key: 'ci', name: 'ci', url: `${r.url}/ci`, description: '', ref: null, ...is })
+      },
+      approved: (n) => [...pr(n).reviewers, ...(pr(n).others ?? [])].filter((x) => x.status === 'APPROVED' && x.user === r.account).map((x) => ({ commit: x.at ?? null })),
+      approvedByHand: (n) => void (pr(n).others ??= []).push({ user: r.account, status: 'APPROVED', at: repository.git.head(pr(n).source)! }),
       asked: () => bb.asked().filter((a) => a.includes(`${host}/`) && !a.includes('.git/')),
     })
   }
@@ -551,6 +608,9 @@ export class HostReviewWorld extends ReviewWorld {
       fail: (path, status, f = {}) => void gh.fault({ path, status, times: f.times ?? 1, method: f.method, ...(f.retryAfter ? { headers: { 'retry-after': String(f.retryAfter) } } : {}) }),
       repair: () => gh.clearFaults(),
       weaken: () => { throw new Error('the App asks for its rights itself') },
+      ci: (n, state) => post(`${n}/checks`, { conclusion: { passed: 'success', failed: 'failure', running: 'pending' }[state] }),
+      approved: (n) => this.pull(n, repo).reviews.filter((x) => x.author.endsWith('[bot]') && x.state === 'APPROVED').map((x) => ({ commit: x.commitId ?? null })),
+      approvedByHand: () => { throw new Error('nobody signs in as an App') },
       asked: () => {
         const part = gh.requests.slice(read)
         read = gh.requests.length

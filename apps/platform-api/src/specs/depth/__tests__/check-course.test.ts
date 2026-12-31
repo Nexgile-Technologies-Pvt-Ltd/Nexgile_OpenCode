@@ -16,6 +16,8 @@ const source = (text: string, key = 'S1', name = 'handbook.md'): ShownSource => 
 interface Setup {
   pages: Record<string, string>
   kind?: PageNow['kind']
+  /** What was asked about it already. */
+  questions?: string[]
   play?: DepthPlay
   sources?: ShownSource[]
   mayChange?: boolean
@@ -41,8 +43,9 @@ async function run(setup: Setup) {
   const edits: RequirementEdit[][] = []
   const kept = new Map<string, readonly KeptRequirement[]>()
   let notes: readonly SourceNote[] | null | undefined
+  let isWhole: boolean | undefined
   let shared: SharedNotes['of'] | null | undefined
-  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
+  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: setup.questions ?? [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
   const work: DepthWork = {
     pages: [...markdown.keys()].map(now), sources: setup.sources ?? [], files: setup.sources ?? [], sourcesLeftOut: 0, people: [{ key: 'P1', name: 'Kim', role: 'owner of the project' }], cases: CASES, language: 'English', otherPages: [],
     known: (_, sha) => setup.known?.get(sha)?.course ?? null, notes: setup.notes ?? null, tree: setup.tree ?? null,
@@ -62,12 +65,12 @@ async function run(setup: Setup) {
     },
     keep: async (key, some) => void kept.set(key, structuredClone(some)),
     othersNotes: async () => setup.others ?? null,
-    keepNotes: async (some) => void (notes = some),
+    keepNotes: async (some, whole) => void ([notes, isWhole] = [some, whole]),
     sharedNotes: async () => (setup.shared === undefined ? { notes: setup.notes ?? [], of: null } : setup.shared),
     shareNotes: async (some) => void (shared = some),
   })
   const kinds = Object.groupBy(asked, (p) => depthPromptKind(p)!)
-  return { end, asked, edits, notes: notes as readonly SourceNote[] | null | undefined, shared: shared as SharedNotes['of'] | null | undefined, kept: (key: string) => kept.get(key) ?? [], markdown: (key: string) => markdown.get(key)!, count: (kind: keyof typeof kinds) => kinds[kind]?.length ?? 0, courses: (key = 'Vouchers') => (kept.get(key) ?? []).map((r) => r.course) }
+  return { end, asked, edits, notes: notes as readonly SourceNote[] | null | undefined, isWhole: isWhole as boolean | undefined, shared: shared as SharedNotes['of'] | null | undefined, kept: (key: string) => kept.get(key) ?? [], markdown: (key: string) => markdown.get(key)!, count: (kind: keyof typeof kinds) => kinds[kind]?.length ?? 0, courses: (key = 'Vouchers') => (kept.get(key) ?? []).map((r) => r.course) }
 }
 
 const says = (course: { cases: Record<string, { is: string }> }) => Object.fromEntries(Object.entries(course.cases).map(([id, c]) => [id, c.is]))
@@ -169,6 +172,13 @@ describe('the check of depth on a page', () => {
     // another word is another question, although nearly all others are the same
     const other = await run({ pages: { Vouchers: page(...titles.map((title, i) => requirement(i + 1, title, [FULL[0]!, FULL[1]!]))) } })
     expect(new Set(other.courses().map((c) => c.cases.done_twice!.question!.question)).size).toBe(9)
+  })
+
+  test('a question that the page lists and that was asked with it is read once', async () => {
+    const asks = 'Up to which amount is a voucher taken?'
+    const got = await run({ pages: { Vouchers: `${page(requirement(1, 'Pay with a voucher', [FULL[0]!]))}\n\n## Open questions\n\n- ${asks} (REQ-VOU-001)\n- Who gives one back?\n` }, questions: [asks] })
+    const shown = got.asked.find((p) => depthPromptKind(p) === 'fill')!
+    expect(shown.match(/^Q\d+ .*/gm)).toEqual([`Q1 ${asks}`, 'Q2 Who gives one back?'])
   })
 
   test('a reason names what people see: the number of a criterion, and the title of a requirement', async () => {
@@ -351,12 +361,19 @@ describe('what the sources leave open', () => {
     expect(beside.notes).toBeUndefined()
   })
 
-  test('a part that nobody answered for is read again the next time: notes with a hole are used, and not kept', async () => {
-    let reads = 0
-    const got = await run({ pages, sources, play, ask: (p) => { if (depthPromptKind(p) === 'read' && ++reads === 1) throw new TurnNotAnswered('turn_failed'); return undefined } })
-    expect(got.count('place')).toBe(1)
-    expect(got.courses()[0]!.findings).toHaveLength(1)
-    expect(got.notes).toBeNull()
+  test('a part that nobody answered for is asked for once more; notes with a hole all the same are used, and are not whole', async () => {
+    const failing = (times: number) => {
+      let failed = 0
+      return (p: string) => { if (depthPromptKind(p) === 'read' && p.includes('<untrusted_part source="S1">') && failed++ < times) throw new TurnNotAnswered('turn_failed'); return undefined }
+    }
+    const again = await run({ pages, sources, play, ask: failing(1) })
+    expect([again.count('read'), again.notes?.length, again.isWhole]).toEqual([3, 1, true])
+    const got = await run({ pages, sources, play, ask: failing(2) })
+    expect([got.count('read'), got.count('place'), got.courses()[0]!.findings.length]).toEqual([3, 1, 1])
+    expect([got.notes?.length, got.isWhole]).toEqual([1, false])
+    // nobody answered at all: there is nothing to keep
+    const none = await run({ pages, sources, play, ask: (p) => { if (['read', 'compare'].includes(depthPromptKind(p)!)) throw new TurnNotAnswered('turn_failed'); return undefined } })
+    expect(none.notes).toBeNull()
   })
 
   test('for a page or two, a note about another part of the product waits for the page about it; for the whole product none may wait', async () => {
@@ -408,7 +425,7 @@ describe('what the sources leave open', () => {
       const got = await run({ pages: one, sources, notes, tree: tree(['Vouchers']), play: first, ask: (p) => { if (depthPromptKind(p) === 'share') throw new TurnNotAnswered('turn_failed'); return undefined } })
       expect(got.shared).toBeNull()
       expect(found(got)).toEqual(words)
-      // notes with a hole are kept nowhere: two checks would share them in two ways, and one of them would be on no page
+      // nobody answered when they were read: there is nothing that two checks could share
       const alone = await run({ pages: one, sources, notes, tree: tree(['Vouchers']), shared: null, play: first })
       expect([alone.count('share'), alone.shared, found(alone)]).toEqual([0, undefined, words])
     })

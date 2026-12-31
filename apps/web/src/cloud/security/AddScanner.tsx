@@ -38,12 +38,12 @@ function KeyField({ id, kind, isNew, value, busy, problem, onChange }: { id: str
 export function AddScanner({ client, orgId, onClose, onAdded }: { client: SecurityClient; orgId: string; onClose(): void; onAdded(source: FindingSource): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [kind, setKind] = useState<FindingSourceKind>('github')
-  const { fields, type, forget } = useUnsentFields('security.scanner', { address: '', organisation: '', region: SNYK_ADDRESSES[0] as string, snyk: '', result: '' })
-  const [isCloud, setCloud] = useState(false)
+  // The key is the one thing that is not kept in the browser: after a new sign-in it is typed again
+  const { fields, type, forget } = useUnsentFields('security.scanner', { kind: 'github', where: 'server', address: '', organisation: '', region: SNYK_ADDRESSES[0] as string, snyk: '', result: '', takesNew: 'yes', writesBack: 'no' })
+  const kind: FindingSourceKind = FINDING_SOURCE_KINDS.find((one) => one === fields.kind) ?? 'github'
+  const isCloud = fields.where === 'cloud'
   const [key, setKey] = useState('')
-  const [takesNew, setTakesNew] = useState(true)
-  const [writesBack, setWritesBack] = useState(false)
+  const [takesNew, writesBack] = [fields.takesNew === 'yes', fields.writesBack === 'yes']
   const [isPressed, setPressed] = useState(false)
   const { busy, error, run, clear } = useStep()
   const said = error === null ? null : scannerProblem(error, kind)
@@ -69,7 +69,7 @@ export function AddScanner({ client, orgId, onClose, onAdded }: { client: Securi
       onAdded(source)
     })
   }
-  const field = (name: Exclude<keyof typeof fields, 'region'>, at: ScannerField, label: string, hint: string, max: number, placeholder?: string) => {
+  const field = (name: 'address' | 'organisation' | 'snyk' | 'result', at: ScannerField, label: string, hint: string, max: number, placeholder?: string) => {
     const [own, problem] = [`${id}-${name}`, problemAt(at)]
     return (
       <Labelled id={own} label={label} hint={hint} problem={problem}>
@@ -87,7 +87,7 @@ export function AddScanner({ client, orgId, onClose, onAdded }: { client: Securi
         <div className="grid min-w-0 gap-1.5 sm:grid-cols-2">
           {FINDING_SOURCE_KINDS.map((one) => (
             <label key={one} className={`flex min-h-11 min-w-0 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-label has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${kind === one ? 'border-accent bg-accent-tint' : 'border-border hover:bg-fill-hover'}`}>
-              <input type="radio" name={`${id}-kind`} value={one} checked={kind === one} disabled={busy} onChange={() => { setKind(one); setPressed(false); setKey(''); clear() }} className="mt-0.5 size-4 shrink-0 accent-accent outline-none" data-scanner-kind={one} />
+              <input type="radio" name={`${id}-kind`} value={one} checked={kind === one} disabled={busy} onChange={() => { type('kind', one); setPressed(false); setKey(''); clear() }} className="mt-0.5 size-4 shrink-0 accent-accent outline-none" data-scanner-kind={one} />
               <span className="min-w-0"><span className="font-medium">{t(SCANNER_KEYS[one].name)}</span><span className="block text-label-sm text-secondary">{t(SCANNER_KEYS[one].about)}</span></span>
             </label>
           ))}
@@ -99,7 +99,7 @@ export function AddScanner({ client, orgId, onClose, onAdded }: { client: Securi
           <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">
             {[false, true].map((cloud) => (
               <label key={String(cloud)} className="flex min-h-8 cursor-pointer items-center gap-2 text-label">
-                <input type="radio" name={`${id}-where`} checked={isCloud === cloud} disabled={busy} onChange={() => change(() => setCloud(cloud))} className={`size-4 shrink-0 accent-accent ${FOCUS}`} data-scanner-cloud={String(cloud)} />{t(cloud ? 'web.security.scanners.add.cloud' : 'web.security.scanners.add.ownServer')}
+                <input type="radio" name={`${id}-where`} checked={isCloud === cloud} disabled={busy} onChange={() => change(() => type('where', cloud ? 'cloud' : 'server'))} className={`size-4 shrink-0 accent-accent ${FOCUS}`} data-scanner-cloud={String(cloud)} />{t(cloud ? 'web.security.scanners.add.cloud' : 'web.security.scanners.add.ownServer')}
               </label>
             ))}
           </div>
@@ -118,8 +118,8 @@ export function AddScanner({ client, orgId, onClose, onAdded }: { client: Securi
       )}
       {hasKeyOfItsOwn(kind) && <KeyField id={`${id}-key`} kind={kind} isNew value={key} busy={busy} problem={problemAt('key')} onChange={(next) => change(() => setKey(next))} />}
       {kind === 'pipeline' && field('result', 'result', t('web.security.scanners.add.result'), t('web.security.scanners.add.resultHint'), L.result, 'sarif')}
-      <Switch name="new" label={t('web.security.scanners.takesNew')} hint={t('web.security.scanners.takesNewHint')} checked={takesNew} disabled={busy} onChange={setTakesNew} />
-      {kind !== 'pipeline' && <Switch name="back" label={t('web.security.scanners.writesBack')} hint={t('web.security.scanners.writesBackHint')} checked={writesBack} disabled={busy} onChange={setWritesBack} />}
+      <Switch name="new" label={t('web.security.scanners.takesNew')} hint={t('web.security.scanners.takesNewHint')} checked={takesNew} disabled={busy} onChange={(on) => type('takesNew', on ? 'yes' : 'no')} />
+      {kind !== 'pipeline' && <Switch name="back" label={t('web.security.scanners.writesBack')} hint={t('web.security.scanners.writesBackHint')} checked={writesBack} disabled={busy} onChange={(on) => type('writesBack', on ? 'yes' : 'no')} />}
       {(said === null || said.field === null) && <Refused error={error} {...(said && { problem: said })} />}
     </SettingsDialog>
   )

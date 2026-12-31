@@ -51,7 +51,7 @@ import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useNameWords } from '../hooks/useDocumentNames'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { type SpecsClient, usePageIsAbout, useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { approverNames, documentStateWords, headerPhaseWords, stepsOf } from '../approvals/model'
@@ -244,6 +244,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
 
   // DSI-1: the spec's API contracts, for their tabs (null until they are first read)
   const specId = ready?.id ?? null
+  usePageIsAbout(project.id, [specId])
   const [contracts, setContracts] = useState<Loaded<SpecContractList>>({ status: 'loading' })
   const [adding, setAdding] = useState(false)
   /** The person pressed **+ API contract** while the approved design keeps it from being added: the page says so. */

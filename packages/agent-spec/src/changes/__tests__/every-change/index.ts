@@ -21,6 +21,8 @@ export const models = ['v1/refund', 'v1/everything', 'v1/countries', 'v1/service
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
+// only its agent: what stands around it is in the others
+models.push({ name: 'v1/lamp-help', model: versionOf({ agents: readPackage(example('v1/lamp-help')).package.model.agents }).model as AgentPackage })
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -71,13 +73,14 @@ const MORE: Record<string, unknown[]> = {
   team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
   mail: [{ texts: { en: { subject: 'Please look', text: 'It waits.' } } }], outside: [{ people: [{ email: 'audit@auditor.test' }] }], allow: [['person'], ['amount', 'text']], page: ['More to read.'],
   facts: [[{ label: 'Price', value: '12.40' }], [{ label: 'Price', value: '${input.price}' }]], button: ['Yes, it is right', 'Agree'], no: ['No, it is wrong', 'Refuse'], design: ['acme'], enough: ['all', 'each_group', 1], yes: [{ field: 'answer', is: 'yes' }], remind: ['7h'], end: ['9h'],
-  talk: [[{ says: 'And a broken one?', files: [{ name: 'note.txt', text: 'It is broken.' }], answer: { has: ['30 days'], has_not: ['never'], sources: ['read:r'], judge: ['Is it kind?'] } }], [{ says: '', files: [{ name: 'photo.jpg' }] }], ['And a broken one?']],
+  talk: [[{ says: 'And a broken one?', files: [{ name: 'note.txt', text: 'It is broken.' }], answer: { has: ['30 days'], has_not: ['never'], sources: ['read:r'], judge: ['Is it kind?'] } }], [{ says: '', files: [{ name: 'photo.jpg' }] }], ['And a broken one?'], 'words'],
   chat: [{ open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
   history: [{ last: 3, older: 'left_out' }, { model: 'second' }, {}], last: [7], older: ['summary', 'left_out'],
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
   give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],
   nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
+  public: [{ tools: [], texts: { en: { name: 'Help', greeting: 'Hello.', data: 'We keep it.' } } }], hand_over: [{ workflow: 'x', contact: 'c', message: 'm' }], look: [{ color: '#000000' }, { sign: 'A' }], color: ['#ffffff'], privacy: ['https://shop.example/data'], questions: [['How are you?']], closed: ['Come back tomorrow.'], other_way: ['Write to us.'],
   by: ['role:z'], sheets: [['chart'], ['chart', 'page']], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
   not_after: ['04:00'], pause: ['5m'], safe_again: ['from_start'], try_again: [{ times: 4 }],
@@ -234,6 +237,13 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('only named sites are searched', connection({ kind: 'web' }), connection({ kind: 'web', sites: ['customs.example.com'] }))
   yield pair('one more site is searched', connection({ kind: 'web', sites: ['customs.example.com'] }), connection({ kind: 'web', sites: ['customs.example.com', '*.example.com'] }))
   const ofWeb = (call: object) => versionOf({ reads: { r: { ...whole.reads['by-search'], use: undefined, call } } as unknown as AgentPackage['reads'] })
+  const webSearch = { search: '${input.question}', limit: 5 }
+  yield pair('the web is searched for news', ofWeb(webSearch), ofWeb({ ...webSearch, finds: 'news' }))
+  const [older, newer] = [{ since: '2027-01-01', until: '2027-01-31', country: 'DE', language: 'de' }, { since: '2027-02-01', until: '2027-02-28', country: 'FR', language: 'fr' }]
+  yield pair('only a time, a country and a language are searched', ofWeb(webSearch), ofWeb({ ...webSearch, ...older }))
+  yield pair('another time, country and language are searched', ofWeb({ ...webSearch, ...older }), ofWeb({ ...webSearch, ...newer }))
+  yield pair('the web is asked a question', ofWeb(webSearch), ofWeb({ ask_web: '${input.question}' }))
+  yield pair('the web is asked something else', ofWeb({ ask_web: '${input.question}' }), ofWeb({ ask_web: 'hours of ${input.question}' }))
   yield pair('a page is read', ofWeb({ search: '${input.question}', limit: 5 }), ofWeb({ page: '${input.question}', limit: 5 }))
   yield pair('more of a page is read', ofWeb({ page: '${input.question}', limit: 5 }), ofWeb({ page: '${input.question}', about: '${input.question}', limit: 9 }))
   yield pair('something else of another page is read', ofWeb({ page: '${input.question}', about: '${input.question}', limit: 5 }), ofWeb({ page: 'https://customs.example.com/${input.question}', about: 'hours ${input.question}', limit: 5 }))

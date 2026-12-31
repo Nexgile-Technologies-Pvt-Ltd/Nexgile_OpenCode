@@ -315,7 +315,7 @@ async function recoveryRuns(q: Question): Promise<Found> {
       tx.fragment`
         select r.id, r.org_id, r.error, r.kind, r.way = 'tree' as is_whole, r.state as run_state, r.pause, n.in_line,
           case r.state when 'planning' then 'running' when 'reading' then 'running' when 'running' then case when n.in_line then 'waits' else 'running' end when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
-          case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
+          case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.read_at, r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
             else coalesce(r.ended_at, r.updated_at) end as since
         from recovery_runs r
         -- none of its areas is at work, and at least one waits in line

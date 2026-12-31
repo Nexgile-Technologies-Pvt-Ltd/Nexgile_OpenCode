@@ -21,6 +21,7 @@ import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import { isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { HandlerDeps } from '../handler-deps'
+import { fromPerson } from '../../sessions/session-manager/turn-persons'
 import { authorOf, personBehind } from '../message-author'
 import { readCardJob, readCardPr } from '../../threads/failed-checks'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
@@ -431,13 +432,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
 
   // THR-08: the person's action on a card in the project chat. Only the page sends these: a card's
   // decision is the person's, never the coordinator's.
-  server.handle(RPC_CHANNELS.threads.CARD_ACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction) => {
+  server.handle(RPC_CHANNELS.threads.CARD_ACTION, async (ctx, workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (!action || typeof action !== 'object' || typeof action.action !== 'string') throw new Error('Nothing to do')
+    const from = fromPerson(personBehind(ctx.principal))
     // THR-24: Update setup applies a Setup recommendations card's rows (some of them async).
-    if (action.action === 'update_setup') return getThreadsService().coordinator.updateSetupCard(workspace.id, projectIdOrSlug, cardId, action.selected)
-    return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action)
+    if (action.action === 'update_setup') return getThreadsService().coordinator.updateSetupCard(workspace.id, projectIdOrSlug, cardId, action.selected, from)
+    return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action, from)
   })
 
   // THR-04: Stop on a thread's card. A Working thread is interrupted; a Queued one leaves the queue.

@@ -416,7 +416,7 @@ test('no word of a question or an answer stands in the database, the log or the 
 
 test('with the part off, or without the page of the runs, there is nothing', async () => {
   for (const features of ['runs', 'run_questions']) {
-    const other = await createInstallation(settings(features))
+    const other = await createInstallation(settings(features), undefined, { off: 'as-written' })
     try {
       const quiet = await other.start({ clock, aroundModels: () => model, parts: () => [] })
       const ada = await addPerson(quiet, 'ada', { finance: ['administrator'] })

@@ -1,6 +1,6 @@
 /** The memory of an area in a service of another company (#2083). docs/agents/memory.md, "A memory service of another company". */
 export { MEMORY_SERVICE_TROUBLES, MemoryCarrier, type MemoryCarrierParts } from './carrier.ts'
-export { beginService, leaveService, MemoryServiceDesk, movedMeanwhile, type ServiceStands, type Settled, type ShownDifference, type ShownService, setService, setTalks, takeServiceSettingAway, whyNotService } from './desk.ts'
+export { beginService, leaveService, MemoryServiceDesk, movedMeanwhile, readFrom, type ServiceStands, type Settled, type ShownDifference, type ShownService, setService, setTalks, takeServiceSettingAway, whyNotService } from './desk.ts'
 export { forEachOf } from './forget.ts'
 export { awsKeyParts, ServiceIdentities, type SignInWay } from './identities.ts'
 export { dropServiceKey, putServiceKey, readServiceKey, serviceKeyGivenAt } from './keys.ts'

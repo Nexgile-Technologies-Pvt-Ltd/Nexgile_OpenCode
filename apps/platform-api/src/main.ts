@@ -48,8 +48,12 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
+import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
+import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
+import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
@@ -125,6 +129,7 @@ import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
 import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
+import { registerRecoveryPushes } from './specs/recovery/pushes.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { registerFlagsJob } from './specs/flags/job.ts'
@@ -144,7 +149,7 @@ import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/r
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
-import { handOnReviews, registerReviewJobs, reviewEnv, subscribeReviewDeliveries, watchFixes } from './review/index.ts'
+import { handOnReviews, registerReviewJobs, reviewEnv, subscribeApprovalDeliveries, subscribeReviewDeliveries, watchFixes } from './review/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSpecsOrgExportPart } from './specs/org-export.ts'
@@ -172,6 +177,7 @@ import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerContainersSink } from './containers/index.ts'
 import { environmentsEnvOf } from './environments/env.ts'
 import { registerEnvironmentJobs } from './environments/jobs.ts'
+import { proposalsEnvOf } from './environments/propose/env.ts'
 import { registerEnvironmentsPrivacy } from './environments/privacy.ts'
 import { followPushes } from './environments/pushes.ts'
 import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
@@ -183,7 +189,7 @@ import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
-import { chatEnvOf, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
+import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
@@ -549,6 +555,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // CTL-4: read before the first request is answered; without a database each question reads its list itself
+  await deps.addressLists.start()
+  deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
@@ -821,6 +830,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.specsCollab,
       logger,
       authenticator: deps.authenticator,
+      addresses: { lists: deps.addressLists, trustProxyHops: config.trustProxyHops },
       audit: deps.auditSink,
       metrics,
       now: deps.now,
@@ -925,6 +935,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const review = reviewEnv(deps)
       const stopReviewDeliveries = subscribeReviewDeliveries(deps.git.bus, () => review)
       deps.lifecycle.onShutdown('review.deliveries', async () => stopReviewDeliveries())
+      // PRQ-9: and what may change what a rule that approves says of one
+      const stopApprovalDeliveries = subscribeApprovalDeliveries(deps.git.bus, () => review)
+      deps.lifecycle.onShutdown('review.approval_deliveries', async () => stopApprovalDeliveries())
       // SCN-2: a push to a branch of a version is searched for weaknesses
       const stopSearchPushes = subscribeSearchPushes(deps.git.bus, searchEnv(deps))
       deps.lifecycle.onShutdown('code_search.pushes', async () => stopSearchPushes())
@@ -1041,6 +1054,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerPersonGitJobs(registry, deps)
+    registerCommitSigningJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
     const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })
@@ -1182,7 +1196,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('code_index.pushes', async () => removeCodeIndexPushes())
     // MCH-3: environments that are built ahead: their builds, the nights, the changes of their default branches, and what nobody needs any more
     const environments = environmentsEnvOf(deps)
-    registerEnvironmentJobs(registry, { env: () => environments, host: () => repoSyncHost(deps, 'spec_link_check') })
+    const proposals = proposalsEnvOf(deps, environments)
+    registerEnvironmentJobs(registry, { env: () => environments, proposals: () => proposals, host: () => repoSyncHost(deps, 'spec_link_check') })
     const removeEnvironmentPushes = followPushes({ ...environments, bus: deps.git.bus })
     deps.lifecycle.onShutdown('environments.pushes', async () => removeEnvironmentPushes())
     registerStorageJobs(registry, deps.objects, {
@@ -1306,6 +1321,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTicketAgentJobs(registry, ticketAgentsEnvOf(deps))
     // DOR-4: what people write to the bot of a chat program, and what it says there
     registerCoworkChatJobs(registry, chatEnvOf(deps))
+    // DOR-5: the lines to chat programs that cannot reach us
+    const endChatLines = holdChatLines(deps)
+    deps.lifecycle.onShutdown('cowork_chat.lines', endChatLines)
     // the tickets of a whole spec: one for the spec, one for each requirement and one for each work item
     registerTrackerLevelsJobs(registry, { ...trackerSending, check: specsCheckOf(deps), scope: (orgId, userId) => scopeOn(deps.flags, orgId, userId) })
     // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
@@ -1362,6 +1380,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, waiting: deps.embedder ? metrics.knowledgePassagesWaiting : null, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
+    registerAddressListJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
     // HND-06: unused OAuth clients and long-expired requests, codes, tokens and revoked grants go daily; a person's
@@ -1502,6 +1521,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerInnerSystemsExportPart()
     // CTL-7: where a person signed in with their own account
     registerSourceSignInsExportPart()
+    registerAddressListsExportPart()
+    registerEditorSettingsExportPart(deps.keys)
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()
@@ -1601,6 +1622,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTreeReadJobs(registry, treeReadDeps(deps))
     // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
+    // WLK-2: and once more after a push
+    const removeRecoveryPushes = registerRecoveryPushes({ bus: deps.git.bus, db: deps.db, enabled: (orgId) => recoveryPlanEnv(deps).recoveryEnabled(orgId) && deps.flags.isEnabled('specs.full_depth', { orgId }) })
+    deps.lifecycle.onShutdown('specs.recovery.pushes', async () => removeRecoveryPushes())
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
     registerReportJobs(registry, () => weighEnv(deps))
     // SOU-2: the flags of a page that Create could not finish

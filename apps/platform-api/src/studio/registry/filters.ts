@@ -1,6 +1,7 @@
 /** The filters of the list of agents that ask for more than one word (BLD-3): between two days or amounts, how long ago, and what is noted. */
 import { endsOf, manyOf, noteFilterOf, registryKeyOf, type StudioAgentUsed, type StudioNoteAsk } from '@nexgile/platform-client'
 import { folded, holdsWords } from '../agents/service.ts'
+import { isTimeZone, wrongZone } from '../improve/days.ts'
 import type { Row } from './list.ts'
 import { dayOf, numberOf } from './note-kinds.ts'
 import type { FieldRow } from './values-store.ts'
@@ -12,13 +13,22 @@ const DAY_MS = 86_400_000
 /** Every agent: of a filter that nobody asked for. */
 export const yes: Test = () => true
 
-/** Whole days in universal time, the first and the last one with it. */
-export function betweenDays(asked: string | undefined, of: (row: Row) => string | null): Test {
+/** The day of a moment in this time zone. It is made once for a whole list: a formatter costs more than its use. */
+export function daysIn(timeZone: string): (at: string) => string {
+  if (timeZone === 'UTC') return (at) => at.slice(0, 10)
+  if (!isTimeZone(timeZone)) throw wrongZone('query.timeZone')
+  const format = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' })
+  return (at) => format.format(new Date(at))
+}
+/** Whole days, the first and the last one with it. `dayAt`: where the person is. */
+export function betweenDays(asked: string | undefined, of: (row: Row) => string | null, dayAt: (at: string) => string): Test {
   if (asked === undefined) return yes
   const [from, to] = endsOf(asked)
   return (row) => {
-    const day = of(row)?.slice(0, 10)
-    return day !== undefined && (from === null || day >= from) && (to === null || day <= to)
+    const at = of(row)
+    if (at === null) return false
+    const day = dayAt(at)
+    return (from === null || day >= from) && (to === null || day <= to)
   }
 }
 

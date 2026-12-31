@@ -6,6 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -111,6 +112,33 @@ const thread =
 
 function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+}
+
+/** WIS-5: the page of a kept answer. */
+const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
+/** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
+function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.data.answer`
+  const { title, unit, value } = data
+  if (ctx.detail === 'minimal') return { subject: { key: `${base}.minimal.subject` }, heading: { key: `${base}.minimal.subject` }, paragraphs: [{ key: `${base}.minimal.body` }], action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) }, reason: reason(ctx) }
+  const say = (key: string, values: Record<string, unknown>) => String(ctx.t(key, values))
+  const amount = (number: string) => [numberInWords(number, unit, 'en'), unitBeside(unit)].filter(Boolean).join(' ')
+  const change = changeOf(data, 'en')
+  const time = `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
+  const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
+  return {
+    subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
+    heading: { key: `${base}.heading`, params: { title } },
+    paragraphs: [
+      ...(value === null ? [] : [line([amount(value), change && say(change.key, change.values)].filter(Boolean).join(', '))]),
+      ...data.rows.map((row) => line(`${row.label}: ${row.value === null ? say(`${base}.nothing`, {}) : amount(row.value)}`)),
+      ...(data.moreRows > 0 ? [{ key: `${base}.more`, params: { count: data.moreRows } }] : []),
+      { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } },
+      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
+    ],
+    action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },
+    reason: reason(ctx),
+  }
 }
 
 /** MCH-10: what is wrong with one of the organisation's machines, or with several. */
@@ -588,10 +616,47 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // WIS-5: an answer that is asked by the clock, and why there is none
+  'data.answer': dataAnswer,
+  'data.answer_missing': (data, ctx) => {
+    const isShort = ctx.detail === 'minimal'
+    // a reason can name a table
+    const subject: Msg = isShort ? { key: `${P}.data.answer_missing.minimal.subject` } : { key: `${P}.data.answer_missing.${data.why}.subject`, params: { title: data.title } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: isShort && data.why === 'failed' ? `${P}.data.answer_missing.minimal.failed` : `${P}.data.answer_missing.${data.why}.body` }, ...(data.message && data.why === 'failed' && !isShort ? [{ key: `${P}.data.answer.line`, params: { text: data.message } }] : [])],
+      action: { label: { key: `${P}.data.answer.action` }, href: dataPagePath(ctx, data.pageId) },
+      reason: reason(ctx),
+    }
+  },
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
   'machine.outdated': (data, ctx) => aboutMachines(ctx, 'machine.outdated', { name: data.name, version: data.version }, data.more),
+  'environment.proposal_ended': (data, ctx) => {
+    const { name, pullRequest: number } = data
+    const base = `${P}.environment.proposal_ended`
+    const subject: Msg = number === null ? { key: `${base}.failed.subject`, params: { name } } : { key: `${base}.subject`, params: { name } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [number === null ? { key: `${base}.failed.body` } : { key: `${base}.body`, params: { number } }],
+      action: { label: number === null ? { key: `${P}.environment.builds_failing.action` } : { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/environments?proposal=${data.proposalId}` },
+      reason: reason(ctx),
+    }
+  },
+  'environment.builds_failing': (data, ctx) => {
+    const base = `${P}.environment.builds_failing`
+    const subject: Msg = { key: `${base}.subject`, params: { name: data.name } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.body`, params: { name: data.name, number: data.number } }, data.used === null ? { key: `${base}.none` } : { key: `${base}.stays`, params: { number: data.used } }],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/environments?environment=${data.environmentId}&version=${data.number}` },
+      reason: reason(ctx),
+    }
+  },
   'sso.domain_lapsed': (data, ctx) => {
     const params = { orgName: ctx.orgName, domain: data.domain }
     const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }

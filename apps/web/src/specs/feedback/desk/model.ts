@@ -221,7 +221,7 @@ export function answerProblem(error: unknown): { problem: FeedbackProblem; decid
   if (code === 'limit_reached') return { problem: limitWords(error) ?? { key: 'specs.feedback.desk.errors.tooMany' }, decided: null }
   // the work item has a ticket in another tracker, which says how urgent it is
   const ticket = code === 'set_in_tracker' ? detailsOf(error)?.key : null
-  if (typeof ticket === 'string') return { problem: { key: 'specs.feedback.desk.errors.inTracker', values: { tracker: trackerOfKey(ticket), key: ticket } }, decided: null }
+  if (typeof ticket === 'string') return { problem: { key: 'specs.feedback.desk.errors.inTracker', values: { tracker: trackerOfKey(ticket, detailsOf(error)?.tracker as string | undefined), key: ticket } }, decided: null }
   return { problem, decided: null }
 }
 

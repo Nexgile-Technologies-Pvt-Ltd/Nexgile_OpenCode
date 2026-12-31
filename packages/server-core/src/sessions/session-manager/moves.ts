@@ -279,12 +279,14 @@ export async function tellBeside(this: SessionManager, sessionId: string, mark: 
   const managed = this.sessions.get(sessionId)
   if (!managed) return
   await this.ensureMessagesLoaded(managed)
-  markChatMoved.call(this, sessionId, mark.id, { ...mark, lastMessageId: managed.messages.findLast(message => !message.isQueued)?.id ?? null })
-  await this.flushSession(sessionId)
+  await markChatMoved.call(this, sessionId, mark.id, { ...mark, lastMessageId: managed.messages.findLast(message => !message.isQueued)?.id ?? null })
 }
 
-/** Keeps on this side that a chat went on elsewhere, or takes the mark away again (`null`). */
-export function markChatMoved(this: SessionManager, sessionId: string, moveId: string, mark: ChatMoveMark | null): void {
+/**
+ * Keeps on this side that a chat went on elsewhere, or takes the mark away again (`null`). It is on the disk when this ends: whoever
+ * then throws the record of the move away would otherwise lose the mark with a program that ends, and the chat would come back as a second one.
+ */
+export async function markChatMoved(this: SessionManager, sessionId: string, moveId: string, mark: ChatMoveMark | null): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed) return
   const others = (managed.moves ?? []).filter(move => move.id !== moveId)
@@ -292,6 +294,7 @@ export function markChatMoved(this: SessionManager, sessionId: string, moveId: s
   managed.moves = mark ? [...others, mark] : others.length ? others : undefined
   this.persistSession(managed)
   this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { moves: managed.moves ?? [] } }, managed.workspace.id)
+  await this.flushSession(sessionId)
 }
 
 const RECENT_CHARS = 32_000

@@ -298,12 +298,26 @@ async function rules(tx: OrgTx, run: RunRow, pages: readonly ReportPage[]): Prom
 
 const TREE_KIND = { contradicts: 'contradicts', differs: 'differs', written_twice: 'twice', missing: 'missing', unclear: 'unclear' } as const
 
+const nameOf = (text: string) => oneLine(text).toLowerCase()
+
+/** Whether a flag on the page of a feature says what the tree said of the feature. */
+const isFlagOf = (flag: FlagLine, f: Pick<ProductFeature, 'name' | 'documentId'>, text: string): boolean =>
+  flag.pages.some((p) => (p.documentId !== null && p.documentId === f.documentId) || nameOf(p.title) === nameOf(f.name)) && saysTheSame(flag, text)
+
+/**
+ * The flags with the kind that the tree gave them. An agent that writes a page may ask about a difference as if nobody knew the answer: it stays one of
+ * the differences, else the report would say that the documents and the code agree.
+ */
+const asTheTreeSays = (flags: readonly FlagLine[], features: readonly ProductFeature[]): FlagLine[] =>
+  flags.map((flag) => {
+    if (flag.kind !== 'missing' && flag.kind !== 'unclear') return flag
+    const found = features.flatMap((f) => f.differences.filter((d) => (d.kind === 'contradicts' || d.kind === 'differs') && isFlagOf(flag, f, withoutFiles(d.text).text)))
+    return found.length === 0 ? flag : { ...flag, kind: TREE_KIND[found[0]!.kind] }
+  })
+
 /** What the tree names, but for what became a flag when the page of the feature was written. */
-async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: readonly ReportPage[]): Promise<Unread[]> {
-  if (run.treeVersion === 0) return []
-  const nameOf = (text: string) => oneLine(text).toLowerCase()
-  const isFlagged = (f: { name: string; documentId: string | null }, text: string) =>
-    flags.some((flag) => flag.pages.some((p) => (p.documentId !== null && p.documentId === f.documentId) || nameOf(p.title) === nameOf(f.name)) && saysTheSame(flag, text))
+async function tree(tx: OrgTx, run: RunRow, features: readonly ProductFeature[], flags: readonly FlagLine[], pages: readonly ReportPage[]): Promise<Unread[]> {
+  if (features.length === 0) return []
   const pageOfFeature = (f: { name: string; documentId: string | null }): NonNullable<RunLine['page']> => {
     const own = pages.find((p) => (f.documentId !== null ? p.documentId === f.documentId : p.kind === 'feature' && nameOf(p.title) === nameOf(f.name)))
     return own ? pageOf(own) : { title: f.name, kind: 'feature', documentId: f.documentId, name: null, isGone: false, proposal: null }
@@ -319,33 +333,31 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
     // a document that is no source of the feature has a name only: without a folder nobody knows whether it is code
     return { name, fileId, url: fileId === null && address && (own || name.includes('/')) ? filePage(address, { path: name, commit: repository.commitSha }) : null }
   }
-  return (await readFeatures(tx, run.id))
-    .filter((f) => f.state === 'in')
-    .flatMap((f) =>
-      f.differences.flatMap((d, n): Unread[] => {
-        const { text, files } = withoutFiles(d.text)
-        // the names of its files are no words of the question: "02-at-a-glance.md" holds a number that no flag has
-        if (isFlagged(f, text)) return []
-        const isLong = Array.from(oneLine(text)).length > L.titleChars
-        return [{
-          id: `tree:${f.id}:${n}`,
-          same: digest('tree', f.name.toLowerCase(), openQuestionKey(d.text)),
-          kind: TREE_KIND[d.kind],
-          // the few words of the tree ("code: 50 euros") say too little without it
-          title: title(text),
-          sides: isLong || files.length > 0 ? [{ ...NO_SIDE, who: 'agent', says: says(isLong ? d.text : files.join(', ')), ...(files.length > 0 ? { places: files.slice(0, L.sidePlaces).map((name) => placeOf(f, name)) } : {}) }] : [],
-          files: f.sources.flatMap((s) => s.fileId ?? []),
-          now: null,
-          page: pageOfFeature(f),
-          areaId: null,
-          about: f.name,
-          options: [],
-          does: 'decide',
-          settled: null,
-          documents: f.documentId ? [f.documentId] : [],
-        }]
-      }),
-    )
+  return features.flatMap((f) =>
+    f.differences.flatMap((d, n): Unread[] => {
+      const { text, files } = withoutFiles(d.text)
+      // the names of its files are no words of the question: "02-at-a-glance.md" holds a number that no flag has
+      if (flags.some((flag) => isFlagOf(flag, f, text))) return []
+      const isLong = Array.from(oneLine(text)).length > L.titleChars
+      return [{
+        id: `tree:${f.id}:${n}`,
+        same: digest('tree', f.name.toLowerCase(), openQuestionKey(d.text)),
+        kind: TREE_KIND[d.kind],
+        // the few words of the tree ("code: 50 euros") say too little without it
+        title: title(text),
+        sides: isLong || files.length > 0 ? [{ ...NO_SIDE, who: 'agent', says: says(isLong ? d.text : files.join(', ')), ...(files.length > 0 ? { places: files.slice(0, L.sidePlaces).map((name) => placeOf(f, name)) } : {}) }] : [],
+        files: f.sources.flatMap((s) => s.fileId ?? []),
+        now: null,
+        page: pageOfFeature(f),
+        areaId: null,
+        about: f.name,
+        options: [],
+        does: 'decide',
+        settled: null,
+        documents: f.documentId ? [f.documentId] : [],
+      }]
+    }),
+  )
 }
 
 async function merges(tx: OrgTx, run: RunRow, pages: readonly ReportPage[]): Promise<Unread[]> {
@@ -467,8 +479,10 @@ export interface LinesFor {
 /** Everything that a run left for people to decide, as this person may see it; in the order in which it was found. */
 export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], { areas, only }: LinesFor = {}): Promise<RunLines> {
   const whole = <T>(read: () => Promise<T>) => (only ? wholeProject(tx, read) : read())
-  const { flags, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages)
-  const found = await whole(async () => [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, flags, pages)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(only ? [] : await merges(tx, run, pages))])
+  const { flags: said, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages)
+  const features = run.treeVersion === 0 ? [] : (await whole(() => readFeatures(tx, run.id))).filter((f) => f.state === 'in')
+  const flags = asTheTreeSays(said, features)
+  const found = await whole(async () => [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, features, flags, pages)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(only ? [] : await merges(tx, run, pages))])
   // the same words of the same place, found twice, are one line
   const once = [...new Map(found.toReversed().map((l) => [l.same, l])).values()].toReversed()
   const own = only ? once.filter((l) => l.page?.documentId != null && only.has(l.page.documentId)) : once

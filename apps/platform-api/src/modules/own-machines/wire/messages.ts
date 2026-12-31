@@ -26,6 +26,7 @@
  */
 import { Id } from '@nexgile/platform-client/schemas/common'
 import { MACHINE_KEY, MACHINE_PROTOCOL, MachineCertificate, MachineLoad, MachineSelf, MachineUpdate } from '@nexgile/platform-client/schemas/own-machines'
+import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client/schemas/workspaces'
 import { z } from 'zod'
 
 /** The protocols that this version of the platform speaks. A program that is older than `min` connects, updates itself and gets no work. */
@@ -154,7 +155,7 @@ export const MachineSpec = z.object({
   workspaceId: Id,
   runnerInstanceId: Id,
   image: z.string().max(512).regex(/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$/),
-  resourceClass: z.enum(['small', 'medium', 'large']),
+  resourceClass: z.enum(RESOURCE_CLASS_NAMES),
   sizeGiB: z.number().int().min(1).max(65_536),
   env: z.record(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string().max(65_536)),
   bootstrapToken: z.string().min(1).max(500),

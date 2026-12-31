@@ -20,6 +20,7 @@ import { CASE_LISTS, type CaseList, type TestsPlace } from './place'
 import { useSaveSet } from './SaveSet'
 import { useCases, type Cases } from './use-cases'
 import type { Field } from './values'
+import { WithRelease } from './WithRelease'
 
 export interface SetPageProps {
   client: StudioClient
@@ -53,6 +54,8 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
   const counts: Record<CaseList, number> = { open: set.cases.open, ready: set.cases.ready, locked: set.locked, left_out: set.cases.leftOut }
   const shown = list && lists.includes(list) ? list : set.cases.open > 0 ? 'open' : 'ready'
   const total = set.cases.open + set.cases.ready + set.cases.leftOut + set.locked
+  // with the switch off, only a set of which somebody said it before
+  const showsRelease = hasQuality || set.allWithRelease === true
   /** How many cases of each list the search has found. */
   const [found, setFound] = useState<Cases['found']>(null)
   return (
@@ -72,7 +75,7 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
       <Refused error={saved.error} />
       {!set.isThere && <p className="text-destructive" data-set-not-there="">{t('studio.tests.set.notThere')}</p>}
       {total === 0 && <p data-set-empty="">{t('studio.tests.set.empty')}</p>}
-      {total > 0 && set.isThere && (
+      {total > 0 && set.isThere && (set.tests.kind === 'rule' || !showsRelease) && (
         <Section title={t('studio.tests.results.title', { version })} name="results">
           {!set.results && <p>{t('studio.tests.results.inRuntime')}</p>}
           {set.results && set.cases.ready > 0 && <p data-results-open="">{t('studio.tests.results.open', { results: resultWords(t, set.results.open) })}</p>}
@@ -80,6 +83,7 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
           {set.locked > 0 && <p className="flex items-start gap-1.5" data-results-locked=""><Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{set.results ? t('studio.tests.results.locked', { count: set.locked, number: formatNumber(set.locked), results: resultWords(t, set.results.locked) }) : t('studio.tests.results.lockedCount', { count: set.locked, number: formatNumber(set.locked) })}</span></p>}
         </Section>
       )}
+      {total > 0 && showsRelease && <WithRelease {...{ client, params, set, hrefOf, onMove, mayDecide, hasQuality }} onSaid={(words) => { onSay(words); onChanged() }} />}
       {mayDecide && set.cases.ready + set.locked > 0 && <LockForm client={client} params={params} set={set} onLocked={(words) => { onSay(words); onChanged() }} />}
       {(total >= FEW || search !== '') && <CaseSearch search={search} onSearch={onSearch} found={search === '' ? null : (found?.[shown] ?? null)} notSearched={mayDecide ? 0 : set.locked} />}
       {total > 0 && <CaseLists lists={lists} open={shown} counts={counts} found={search === '' ? null : found} words={(one) => `studio.tests.cases.list.${one}`} hrefOf={(name) => hrefOf({ set: set.id, list: name, search })} onOpen={() => onSay(null)} />}

@@ -52,7 +52,7 @@ import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.
 import { cutTree } from './cut.ts'
 import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, whoMay, type TreeViewer } from './tree-service.ts'
-import { startOf } from './whole-product.ts'
+import { startOf, ticketsOn } from './whole-product.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES & typeof SPECS_RECOVERY_WORK_ROUTES
 
@@ -93,6 +93,7 @@ export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   hidden: codeCheckEnv(deps).hidden!,
   personScope: personScopeCheck({ db: deps.db, git: deps.git }),
   knowledgeOn: (who) => deps.flags.isEnabled('specs.knowledge', who),
+  ticketsOn: (who) => ticketsOn((key, w) => deps.flags.isEnabled(key, w), who),
 })
 
 export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
@@ -220,7 +221,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     },
     'specs.recovery.start': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => startRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
     'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
+    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())), day: (row) => dayLimitOf(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
     'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
     'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },

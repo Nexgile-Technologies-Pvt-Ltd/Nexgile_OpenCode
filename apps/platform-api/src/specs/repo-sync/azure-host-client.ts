@@ -38,7 +38,7 @@
 import { createHash } from 'node:crypto'
 import { unzipSync } from 'fflate'
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
-import { AZURE_POLICY, azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf } from '@nexgile/shared/threads/host-checks'
+import { AZURE_POLICY, azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf, type AzurePolicy } from '@nexgile/shared/threads/host-checks'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AzureBusyError, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi, type AzureRequest } from '../../modules/git/azure-devops/api.ts'
 import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
@@ -49,7 +49,7 @@ import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, 
 import { branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, firstBranches, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type FirstCommit, type GitBranch, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
 import { folderOf } from './paths.ts'
-import { azureReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
+import { azureReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type HostCheck, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
@@ -178,7 +178,8 @@ const branchOf = (ref: unknown): string | null => (typeof ref === 'string' && re
 const pathOf = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('/') && v.length > 1 ? v.slice(1) : null)
 const at = (commitSha: string) => `versionDescriptor.version=${enc(commitSha)}&versionDescriptor.versionType=commit`
 
-const messageOf = (res: SafeResponse) => (text(objectOf(res).message) ?? `Azure DevOps answered ${res.status}.`).slice(0, 300)
+/** Azure DevOps' own words for an error. */
+export const messageOf = (res: SafeResponse) => (text(objectOf(res).message) ?? `Azure DevOps answered ${res.status}.`).slice(0, 300)
 
 function treeEntry(v: unknown): GitTreeEntry | null {
   const e = obj(v)
@@ -853,6 +854,46 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost, Reque
       return res.status === 200 ? azurePoliciesOf(objectOf(res)) : []
     } catch (err) {
       if (err instanceof HostScopeError) return []
+      throw err
+    }
+  }
+
+  /**
+   * PRQ-9: the checks that speak of the push with `headSha`. A branch policy goes on saying how the build of an earlier push ended until its next one is queued, which for a policy that
+   * people start by hand may be never; and a status does not have to name its push. So a build counts when it was queued after the push came
+   * (https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/get), and such a status when it was written after it. Null: the connection may not see the builds.
+   */
+  async checksOfPush(number: number, headSha: string): Promise<HostCheck[] | null> {
+    const pushes = itemsOf(this.ok('iterations.list', await this.send('iterations.list', `/pullRequests/${number}/iterations`)))
+    const push = pushes.findLast((i) => sha(obj(i.sourceRefCommit).commitId) === headSha)
+    const came = whenOf(push?.createdDate)?.getTime() ?? Infinity
+    const listed = itemsOf(this.ok('statuses.list', await this.send('statuses.list', `/pullRequests/${number}/statuses`)))
+    const old = new Set(listed.filter((s) => typeof s.iterationId !== 'number' && !((whenOf(s.creationDate)?.getTime() ?? 0) >= came)).map((s) => s.id))
+    const statuses = azureStatusesOf({ value: listed }).filter((s) => !old.has(s.id))
+    const project = await this.projectOf()
+    const policies: AzurePolicy[] = []
+    for (const p of await this.policiesOf(project, number)) {
+      if (p.type !== AZURE_POLICY.build || p.buildId === null || p.status === 'notApplicable') {
+        policies.push(p)
+        continue
+      }
+      const queued = await this.queuedAt(project, p.buildId)
+      if (queued === null) return null
+      policies.push(queued >= came ? p : { ...p, status: 'queued' })
+    }
+    return azureChecks({ statuses: azureNewestStatuses(statuses, typeof push?.id === 'number' ? push.id : 0), policies, url: (await this.pageOf(number)).url }).map(checkOf)
+  }
+
+  /** When a build was queued. Null: we may not see it. One that was deleted meanwhile is an old one. */
+  private async queuedAt(project: string, build: number): Promise<number | null> {
+    try {
+      const res = await this.send('builds.get', `/${enc(project)}/_apis/build/builds/${build}`)
+      if (res.status === 403) return null
+      if (res.status === 404) return 0
+      return whenOf(objectOf(this.ok('builds.get', res)).queueTime)?.getTime() ?? 0
+    } catch (err) {
+      // a personal token without the scope is refused like one that ended, which would have been refused before
+      if (err instanceof HostScopeError || err instanceof HostAccessError) return null
       throw err
     }
   }

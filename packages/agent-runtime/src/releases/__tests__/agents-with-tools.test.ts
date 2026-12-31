@@ -21,7 +21,7 @@ test('only those of the role, and those for whom it stands in', () => {
   expect([agentsWithTools(pkg, 'main'), agentsWithTools(pkg, 'large'), agentsWithTools(pkg, 'spare'), agentsWithTools(pkg, 'judge')]).toEqual([['one'], ['two'], ['one'], []])
 })
 
-test('a package that does something with links, dates, times, ages or numbers of devices needs the part that finds them', () => {
+test('a package that does something with links, dates, ages, numbers of devices, towns, organisations or jobs needs the part that finds them', () => {
   const needs = (more: { rules?: object; steps?: object[]; connection?: object }): boolean =>
     featuresOf({
       manifest: { content_rules: more.rules }, agents: {}, reads: {}, actions: {}, judges: {}, javascript: {}, python: {}, skills: {}, rules: {}, workflows: more.steps ? { one: { id: 'one', triggers: [], steps: more.steps } } : {},
@@ -29,7 +29,7 @@ test('a package that does something with links, dates, times, ages or numbers of
     } as unknown as AgentPackage).includes('organization_rules')
   const rule = (...kinds: string[]) => ({ rules: { data: [{ kinds, then: 'hide' }] } })
   expect([needs({}), needs(rule('iban', 'birth_date')), needs({ connection: { hide: ['email'] } })]).toEqual([false, false, false])
-  for (const kind of ['link', 'date', 'time', 'age', 'device_number']) expect([kind, needs(rule('iban', kind))]).toEqual([kind, true])
+  for (const kind of ['link', 'date', 'time', 'age', 'device_number', 'town', 'country', 'region', 'organisation', 'job']) expect([kind, needs(rule('iban', kind))]).toEqual([kind, true])
   expect([needs({ rules: { data: [], hidden_as: { date: 'year' } } }), needs({ connection: { hide: ['email', 'link'] } })]).toEqual([true, true])
   const keep = (hide: string[]) => needs({ steps: [{ kind: 'keep-in-knowledge', id: 'keep', hide }] })
   expect([keep(['name']), keep(['name', 'date'])]).toEqual([false, true])

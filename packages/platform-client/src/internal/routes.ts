@@ -41,6 +41,7 @@
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
  * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
+ * POST /internal/v1/runner/editor-settings  runner.webEditor.settings    the session token (SHW-6)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -48,7 +49,7 @@
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
- * Bodies are at most 1 MiB (8 MiB between a workspace and its threads' machines). Routes that other issues add under `/internal/v1/runner/` follow the same rules.
+ * Bodies are at most 1 MiB (8 MiB between a workspace and its threads' machines, 4 MiB for the settings of an editor). Routes that other issues add under `/internal/v1/runner/` follow the same rules.
  *
  * Browser-safe: zod only, no Node imports.
  */
@@ -68,6 +69,7 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, RunnerSignature, RunnerSignRequest } from './commit-signing.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
@@ -75,6 +77,7 @@ import {
   RunnerChatMoveBeginRequest, RunnerChatMoveBeginResponse, RunnerChatMoveContentQuery, RunnerChatMoveFinishResponse, RunnerChatMoveParams, RunnerChatMovePartParams,
   RunnerChatMovePartQuery, RunnerChatMovePartResponse,
 } from './chat-moves.ts'
+import { RUNNER_WEB_EDITOR_ROUTE, RunnerWebEditorChange, RunnerWebEditorKept } from './web-editor-calls.ts'
 import { RUNNER_PREVIEWS_ROUTE, RunnerPreviewRequest, RunnerPreviewResponse } from './runner-previews.ts'
 import {
   RunnerTransferClaimedRequest,
@@ -111,9 +114,10 @@ import {
   THREAD_MACHINES_ROUTE,
 } from './thread-line.ts'
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
+import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
-import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataRequest } from './data.ts'
+import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -335,6 +339,18 @@ export const RUNNER_ROUTES = {
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // SHW-6: what a person changed in the settings and extensions of their editor in the browser (internal/web-editor-calls.ts).
+  'runner.webEditor.settings': defineRoute({
+    id: 'runner.webEditor.settings',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_WEB_EDITOR_ROUTE}`,
+    body: RunnerWebEditorChange,
+    response: RunnerWebEditorKept,
+    auth: 'runner',
+    scope: 'none',
+    // All that is kept for a person at once, each character written as \u0001
+    maxBodyBytes: 4 * 1024 * 1024,
+  }),
   // WEB-17: the organisation's AI connections and policies for this workspace (internal/ai-settings.ts).
   'runner.aiSettings': defineRoute({
     id: 'runner.aiSettings',
@@ -412,6 +428,37 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${DATA_ASK_ROUTE}`,
     body: RunnerDataAsk,
     response: { kind: 'stream', contentTypes: [DATA_LINES_TYPE] },
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.dataNote': defineRoute({
+    id: 'runner.dataNote',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_NOTE_ROUTE}`,
+    body: RunnerDataPropose,
+    response: RunnerDataProposed,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // PRQ-7: the signatures of commits (internal/commit-signing.ts).
+  'runner.commitSigning': defineRoute({
+    id: 'runner.commitSigning',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMMIT_SIGNING_ROUTE}`,
+    body: RunnerCommitSigningRequest,
+    response: RunnerCommitSigning,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.commitSigningSign': defineRoute({
+    id: 'runner.commitSigningSign',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMMIT_SIGNING_ROUTE}/sign`,
+    body: RunnerSignRequest,
+    response: RunnerSignature,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
@@ -525,6 +572,26 @@ export const RUNNER_ROUTES = {
     response: RunnerSystems,
     auth: 'runner',
     scope: 'none',
+  }),
+  // CTL-6: the sets of rules that hold in the workspace, signed (internal/rules.ts), and that the runner took them over.
+  'runner.rules': defineRoute({
+    id: 'runner.rules',
+    method: 'GET',
+    path: `/internal/v1/runner/${RULES_ROUTE}`,
+    response: RunnerRules,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.rulesHeld': defineRoute({
+    id: 'runner.rulesHeld',
+    method: 'POST',
+    path: `/internal/v1/runner/${RULES_ROUTE}/held`,
+    body: RunnerRulesHeld,
+    response: z.undefined(),
+    status: 204,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CTL-7: the sources that each person signs in to themselves (internal/person-sources.ts, with the calls to them, which are no part of this table).
   'runner.personSources': defineRoute({

@@ -20,14 +20,15 @@ import { ROOM_JOB } from '../../../cowork/threads/store.ts'
 import { STOP_JOB, WORK_JOB } from '../../../cowork/threads/service.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { workItemsEnv } from '../../../specs/work-items/live.ts'
-import { A, add, app, c, capture, clear, cloud, closeWorld, connect, connections, drain, openWorld, own, P, project, w, type Job } from '../../../trackers/__tests__/trackers-world.ts'
+import { A, add, app, c, capture, clear, cloud, closeWorld, connect, connections, drain, linear, openWorld, own, P, project, w, type Job } from '../../../trackers/__tests__/trackers-world.ts'
 import { runJob, sending, started, writerIn, writerTokens } from '../../../trackers/send/__tests__/send-world.ts'
 import { bring, clearItems, hookByHand, item, minute, set, syncing } from '../../../trackers/sync/__tests__/sync-world.ts'
 import { savePeople } from '../../../trackers/sync/store.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { createTicketHearHandler } from '../decide.ts'
 import { tidyTicketAgents } from '../jobs.ts'
-import { TICKET_HEAR_JOB, TICKET_WRITE_JOB } from '../queue.ts'
+import { createTicketLookHandler } from '../lost.ts'
+import { TICKET_HEAR_JOB, TICKET_LOOK_JOB, TICKET_WRITE_JOB } from '../queue.ts'
 import { createTicketWriteHandler, watchTicketRuns, type TicketWriteDeps } from '../writing.ts'
 
 export { A, app, bring, c, capture, cloud, connections, item, jiraMention, jiraText, minute, own, P, project, w }
@@ -65,7 +66,7 @@ export async function close(): Promise<void> {
   await closeWorld()
 }
 export async function fresh(): Promise<void> {
-  agents.on = agents.comments = sending.on = true
+  agents.on = agents.comments = sending.on = webhooks.arrive = true
   Object.assign(T.instead, { start: null, send: null, read: null })
   Object.assign(T.config, { defaultBudgetUsd: 5, maxBudgetUsd: 50, personRunsPerHour: 1000, activePerOrg: 1000, orgDailyBudgetUsd: 1_000_000 })
   for (const table of ['cowork_threads', 'ticket_agent_settings', 'spec_project_repositories', 'automations']) await w.t.admin.unsafe(`delete from ${table}`)
@@ -136,7 +137,7 @@ export async function shop(o: { of?: 'cloud' | 'own'; on?: Partial<UpdateTicketS
 
 const threadJobs = new JobRegistry()
 registerCoworkThreadJobs(threadJobs)
-const MINE = [TICKET_HEAR_JOB, TICKET_WRITE_JOB, WORK_JOB, STOP_JOB, ROOM_JOB, 'trackers.apply', 'trackers.hear', 'trackers.send']
+const MINE = [TICKET_HEAR_JOB, TICKET_LOOK_JOB, TICKET_WRITE_JOB, WORK_JOB, STOP_JOB, ROOM_JOB, 'trackers.apply', 'trackers.hear', 'trackers.send']
 /** Of the jobs of the agents, what they came to. */
 export const outcomes: string[] = []
 
@@ -154,9 +155,9 @@ async function runOne(job: Job): Promise<void> {
     }
   }
   const ctx = { orgId: job.org_id, db: w.t.db, log: capture.logger, signal: new AbortController().signal, now: () => new Date(w.clock.now), jobId: job.id, attempt: job.attempts + 1, maxAttempts: 5 }
-  const handler = job.kind === TICKET_HEAR_JOB ? createTicketHearHandler(deps(), { random: () => 0 }) : createTicketWriteHandler(deps(), { random: () => 0 })
+  const handler = { [TICKET_HEAR_JOB]: createTicketHearHandler, [TICKET_LOOK_JOB]: createTicketLookHandler }[job.kind] ?? createTicketWriteHandler
   try {
-    outcomes.push(`${job.kind === TICKET_HEAR_JOB ? 'hear' : 'write'}: ${await handler(job.payload, ctx)}`)
+    outcomes.push(`${job.kind.replace('ticket_agents.', '')}: ${await handler(deps(), { random: () => 0 })(job.payload, ctx)}`)
     await w.t.admin`update jobs set status = 'done', attempts = attempts + 1 where id = ${job.id}`
   } catch (err) {
     outcomes.push(`${job.kind}: ${err instanceof Error ? `${err.message} ${(err.stack ?? '').split('\n').slice(1, 4).join(' ')}` : 'error'}`)
@@ -164,9 +165,19 @@ async function runOne(job: Job): Promise<void> {
   }
 }
 
-/** Every message of Jira to its address. */
+/** False: no message of a webhook arrives. */
+export const webhooks = { arrive: true }
+/** Every message of Jira and of Linear to its address. */
 export async function bringAll(): Promise<number> {
   let n = 0
+  if (!webhooks.arrive) for (const lost of [cloud, own, linear]) lost.messages()
+  for (const m of linear.messages()) {
+    const { status } = await bring(m)
+    w.clock.now += 25
+    // Linear takes nothing else for an answer
+    if (status !== 200) throw new Error(`a message was answered ${status}`)
+    n++
+  }
   for (const jira of [cloud, own]) {
     for (const m of jira.messages()) {
       let { status } = await bring(m)
@@ -206,6 +217,16 @@ export async function later(ms: number): Promise<void> {
   await settle(ms)
   w.clock.now = Math.max(until, w.clock.now)
   await settle(1_000)
+}
+
+/** Five minutes go by, the copy asks what changed, and what follows from it happens. No webhook is needed for that. */
+export async function asked(trackerId: string): Promise<void> {
+  await later(5 * 60_000 + 1_000)
+  if ((await minute(trackerId)) === 0) {
+    w.clock.now += 60_000
+    if ((await minute(trackerId)) === 0) throw new Error('nothing was asked')
+  }
+  await later(60_000)
 }
 
 // ── what a test does and reads ───────────────────────────────────────────────

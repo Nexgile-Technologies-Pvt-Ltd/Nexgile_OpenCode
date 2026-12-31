@@ -59,6 +59,13 @@ describe('buildSandboxPlan: interactive', () => {
     expect(plan.env.NEXGILE_SANDBOX_NETWORK).toBe('limited')
   })
 
+  it('puts a person\'s own folders in place of others, after everything that is hidden (SHW-6)', () => {
+    const { args } = buildSandboxPlan({ ...base, mounts: [{ source: '/data/editor/eddie/state', target: '/data/config/x' }] })
+    const at = args.indexOf('/data/editor/eddie/state')
+    expect(args.slice(at - 1, at + 2)).toEqual(['--bind', '/data/editor/eddie/state', '/data/config/x'])
+    expect(at).toBeGreaterThan(args.indexOf('/data/config'))
+  })
+
   it('applies to bubblewrap in WSL too, and changes nothing for sandbox-exec', () => {
     const wsl: SandboxPlanInput = { ...base, backend: 'wsl', cwd: 'C:\\Work', writable: ['C:\\Work'], hidden: [], tmpDir: 'C:\\Temp\\nxsbx\\tmp' }
     expect(buildSandboxPlan(wsl).args).toContain('--new-session')
@@ -131,7 +138,7 @@ function sourceFiles(root: string): string[] {
 }
 
 describe('the callers of SessionSandbox', () => {
-  it('only the cloud runner\'s terminal shell asks for an interactive sandbox', () => {
+  it('only the cloud runner\'s terminal shell and a person\'s editor ask for an interactive sandbox', () => {
     const repo = join(import.meta.dir, '..', '..', '..', '..', '..')
     const callers: string[] = []
     const interactive: string[] = []
@@ -153,6 +160,9 @@ describe('the callers of SessionSandbox', () => {
     expect(callers.length).toBeGreaterThanOrEqual(4)
     expect(callers).toContain(launcher)
     expect(interactive.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
-    expect(launchRequests.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
+    // SHW-6: a person's editor is a shell of theirs too; it starts away from any terminal that the runner may have
+    const editor = join('apps', 'cloud-runner', 'src', 'web-editor', 'editors.ts')
+    expect(readFileSync(join(repo, editor), 'utf-8')).toMatch(/spawn\(plan\.file, plan\.args, \{[^}]*detached: true/)
+    expect(launchRequests.filter(file => file !== editor && !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
   }, 60_000) // it reads every source file of the repository, which takes a while when none of them was read before
 })

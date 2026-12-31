@@ -68,6 +68,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | Approval | The yes of a person, for exactly the values that stand on the page |
 | Sealed box | A closed place in which a program runs alone, without the network, without rights and without secrets, and which is gone afterwards ([sealed-box.md](sealed-box.md)) |
 | Conversation | What a person and an agent write to each other, message after message. Only that person sees it ([conversations.md](conversations.md)) |
+| Visitor | Somebody without an account who talks with an agent on a website. Everybody of them has the role `role:visitor` and no other ([public-agents.md](public-agents.md)) |
 | Sheet | What an agent puts beside a conversation: a chart, a table, a document, a page. Each change is a version of its own ([sheets.md](sheets.md)) |
 | Page for employees | The pages at `/work` for whoever looks after no agent: Chat, Forms and My cases ([work.md](work.md)) |
 | Person outside | Somebody without an account, such as a customer, who answers one question over a link and a code ([outside-answers.md](outside-answers.md)) |
@@ -101,4 +102,4 @@ For whoever adds an outside system: [how it comes into the catalogue of ready co
 
 For whoever makes a release: [the libraries and the kits on npm, PyPI, Maven Central and NuGet](publish-libraries.md).
 
-For whoever connects one: [systems for customers and tickets](customer-systems.md), [systems for issues, pages and tasks](work-systems.md), [SAP S/4HANA, Stripe and Shopify](finance-systems.md), [Workday and SAP SuccessFactors](people-systems.md), [Box and Dropbox](file-systems.md), [Docusign](signature-systems.md), [work in Excel](excel.md), [work in Teams](microsoft-teams.md), [work in SharePoint](microsoft-sharepoint.md), [Google Docs and Google Tasks](google-docs.md), [Slack, Discord, Telegram and Calendly](message-systems.md), [Google Maps, LinkedIn and Apollo](visit-systems.md), [X, YouTube, Instagram and Instantly](social-systems.md), [arXiv and Hacker News](content-systems.md).
+For whoever connects one: [systems for customers and tickets](customer-systems.md), [systems for issues, pages and tasks](work-systems.md), [SAP S/4HANA, Stripe and Shopify](finance-systems.md), [Workday and SAP SuccessFactors](people-systems.md), [Box and Dropbox](file-systems.md), [Docusign](signature-systems.md), [work in Excel](excel.md), [work in Teams](microsoft-teams.md), [work in SharePoint](microsoft-sharepoint.md), [Google Docs and Google Tasks](google-docs.md), [Slack, Discord, Telegram and Calendly](message-systems.md), [Google Maps, LinkedIn and Apollo](visit-systems.md), [X, YouTube, Instagram and Instantly](social-systems.md), [n8n, Contentful, Algolia, arXiv and Hacker News](content-systems.md).

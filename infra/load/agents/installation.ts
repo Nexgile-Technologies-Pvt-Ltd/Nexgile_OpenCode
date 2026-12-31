@@ -67,8 +67,8 @@ export interface InstallationOptions {
   around?: { connections: string; modelUrl: string; modelKey?: string; env: Record<string, string> }
   /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
   main?: string
-  /** What this installation says in its settings beyond the usual ones, and what they need in the environment. */
-  settings?: (settings: string) => string
+  /** What each program says in its settings beyond the usual ones, and what they need in the environment. */
+  settings?: (settings: string, program: Pick<Program, 'grpcPort'>) => string
   env?: Record<string, string>
   /** What an administrator allows before the release is there. */
   allows?: (installation: Installation) => Promise<void>
@@ -106,6 +106,8 @@ export interface Program {
   logFile: string
   /** From its last start until it was ready. */
   startedInSeconds: number
+  /** Of the gRPC interface, where the settings open it. */
+  grpcPort: number
 }
 
 function withLogin(url: string, user: string, password: string, database: string): string {
@@ -365,11 +367,11 @@ export class Installation {
   /** One more program on the same database. `env` and `from`: for this one alone. */
   async addProgram(env: Record<string, string> = {}, from: Version | null = this.from): Promise<Program> {
     const { folder, options, places } = this
-    const [number, port] = [places.size + 1, await freePort()]
+    const [number, port, grpcPort] = [places.size + 1, await freePort(), await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails })))
-    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`), startedInSeconds: 0 }
+    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails }), { grpcPort }))
+    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`), startedInSeconds: 0, grpcPort }
     places.set(program, place)
     await this.startUntilItStays(program)
     this.programs.push(program)

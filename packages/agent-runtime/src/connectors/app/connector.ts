@@ -330,7 +330,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const together = part === undefined ? null : togetherOf(system.settings, part)
     return system.ask(request, take, {
       ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), ...(hasOwnLimit && { hasOwnLimit }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(together && { together }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
+      ...(isStore && { withoutSignIn: true }), ...(how.within !== undefined && { signal: AbortSignal.timeout(how.within) }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)
         return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })
@@ -603,16 +603,17 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** Who has signed in, in the words of the system. */
-  async function whose(system: System): Promise<{ name: string; id: string; at: Date }> {
-    const { account, sign_in: ways, name: ofSystem } = system.settings.app
+  async function whose(system: System): Promise<{ name: string; id: string; at: Date; granted: string | null }> {
+    const { app, way: signsIn } = system.settings
+    const { account, sign_in: ways, name: ofSystem } = app
     const { value, at } = await asked(system, account.request, { input: {}, run: {} }, undefined, { isRead: true, ...(account.as_xml && { how: { asXml: true } }) })
     const said = (['name', 'id'] as const).map((part) => (account[part] === undefined ? undefined : valueAt(value, account[part])) ?? (account.or && valueAt(value, account.or[part])))
     const isThere = said[1] !== undefined && said[1] !== null
-    if (ways.none && isThere) return { name: ofSystem, id: NOBODY, at }
+    if (ways.none && isThere) return { name: ofSystem, id: NOBODY, at, granted: null }
     // some systems tell nobody whose account it is: an answer proves that the one of the settings is let in
     const [name, id] = account.is_setting !== undefined && isThere ? Array<Json>(2).fill(system.settings.fields[account.is_setting]!) : said
     if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', ways.none ? `This is no answer of ${ofSystem}.` : `${system.name} does not say whose account this is.`)
-    return { name: (typeof name === 'string' && name !== '' ? name : String(id)).slice(0, MOST_SIGNS_OF_NAME), id: String(id).slice(0, MOST_SIGNS_OF_NAME), at }
+    return { name: (typeof name === 'string' && name !== '' ? name : String(id)).slice(0, MOST_SIGNS_OF_NAME), id: String(id).slice(0, MOST_SIGNS_OF_NAME), at, granted: signsIn === 'key' ? toldOfKey(app, value ?? null) : null }
   }
 
   /**
@@ -918,7 +919,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { client_id = '', signed } = isItself ? (sign_in as { oauth: { client_id: string; signed?: { subject?: string } } }).oauth : {}
         // a statement of the program can name the account as which it works
         const itself = signed?.subject ?? client_id
-        const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
+        const { name, id, at, granted } = isItself ? { name: itself, id: itself, at: now(), granted: null } : await whose(system)
         if (app.account.also) await asked(system, app.account.also, { input: {}, run: {} }, undefined, { isRead: true })
         // that an administrator over there has agreed to the other interface too shows only when it is asked for. One that does not take this way to sign in is
         // no reason to say that nothing works: each of its actions says so, and the test of the connection names them
@@ -926,7 +927,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const isTaken = (other: string) => system.settings.own_tokens?.[other] !== null
         for (const [other, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (isTaken(other) && needed.some((right) => right.startsWith(begin))) await signedInAt(system, other).scope()
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
-        return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
+        return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : granted, ...closed }, at: at.toISOString() }
       }, signal)
       return outcome.kind === 'done' ? { ok: true, ...(outcome.output as Omit<Extract<AppAccount, { ok: true }>, 'ok'>) } : { ok: false, code: outcome.code, message: outcome.message }
     },
@@ -991,7 +992,14 @@ function leavesOf({ settings: { app } }: OpenSystem<OpenApp>, action: ActionDesc
 }
 const needsAnswer = (output: DataSchema): boolean => output.type === 'object' && (output.required?.length ?? 0) > 0
 
-/** Whether the service that gave the access says what it may do. Of a key, nobody does. */
+/** The rights of a key, where the system tells them with the account. */
+function toldOfKey({ sign_in: { key } }: AppDescription, answer: Json): string | null {
+  if (typeof key?.rights !== 'object') return null
+  const told = valueAt(answer, key.rights.told_at)
+  return Array.isArray(told) ? told.filter((one) => typeof one === 'string').join(' ') : null
+}
+
+/** Whether the service that gave the access says what it may do. A key does so only when it is asked for the account. */
 function tellsRights({ app, sign_in, way }: OpenApp): boolean {
   if (typeof sign_in !== 'object' || way === 'service_account') return false
   // what came with a consent is kept beside its tokens

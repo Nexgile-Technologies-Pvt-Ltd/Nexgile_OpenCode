@@ -53,6 +53,12 @@ function withProgram(a: Record<string, any>, extra: Record<string, string>): voi
 function withCompany(a: Record<string, any>): void {
   a.settings = { company: { title: { en: 'x', de: 'x' }, example: '1', optional: true } }
 }
+/** Its hooks lie at an address that not everybody has, and take a signature in the place of the key. */
+function signsAtHooks(a: Record<string, any>): void {
+  a.settings = { hooks: { title: { en: 'x', de: 'x' }, example: 'hooks.example.com', optional: true } }
+  a.addresses.hooks = 'https://${settings.hooks}'
+  a.sign_in.key.as = { header: 'X-Key', signs: { at: ['hooks'], title: { en: 'Words for signing', de: 'Wörter zum Unterschreiben' } } }
+}
 function withLook(a: Record<string, any>): void {
   Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
   a.actions['finish-task'].request.body = { mark: '${run.attempt}' }
@@ -155,6 +161,14 @@ const REFUSED: Array<[string, Change, string]> = [
   ['more for the token of a program from what a call has', (a) => { withProgram(a, { of: '${input.id}' }) }, 'sign_in.program.extra: Only ${settings.…} can stand here.'],
   ['a key behind "?" at an address that is not there', (a) => { a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: ['maps'] } } }, '"addresses" has no "maps".'],
   ['a key behind "?" at nobody\'s address', (a) => { a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: [] } } }, 'sign_in.key.as'],
+  ['a key that asks about itself at no path', (a) => { a.sign_in.key.as = { header: 'X-Key', asks_itself: 'keys' } }, 'sign_in.key.as'],
+  ['a smaller key with a right that is not there', (a) => { a.sign_in.key.first = { title: { en: 'x', de: 'x' }, rights: ['fly'] } }, 'sign_in.key.first.rights: "rights" does not say what "fly" is.'],
+  ['a smaller key that opens nothing', (a) => { a.rights.other = { title: { en: 'x', de: 'x' } }; a.sign_in.key.first = { title: { en: 'x', de: 'x' }, rights: ['other'] } }, 'sign_in.key.first.rights: A smaller key opens some of the actions, and not all of them.'],
+  ['a smaller key that opens everything', (a) => { a.sign_in.key.first = { title: { en: 'x', de: 'x' }, rights: Object.keys(a.rights) } }, 'A smaller key opens some of the actions, and not all of them.'],
+  ['an address that is signed for and is not there', (a) => { signsAtHooks(a); a.sign_in.key.as.signs.at = ['maps'] }, '"addresses" has no "maps".'],
+  ['a signature in the place of the key where all the actions are', (a) => { signsAtHooks(a); a.sign_in.key.as.signs.at = ['api'] }, 'The address "api" takes the key itself.'],
+  ['a signature for a place of files', (a) => { signsAtHooks(a); a.stores = ['hooks'] }, 'The place for files "hooks" takes no sign-in.'],
+  ['a setting that can be missing, in an address with the key', (a) => { signsAtHooks(a); delete a.sign_in.key.as.signs }, 'The setting "hooks" can be missing'],
   ['an empty list that is left out, of nobody knows which list', (a) => { a.actions['read-task'].answer.no_list = 'empty' }, 'actions.read-task.answer.no_list: Say in "list" where the list stands when there is one.'],
   ['words of a refusal behind it and beside it', (a) => { a.actions['read-task'].answer.says_no = { at: 'status', yes: 'OK', words: 'text', beside: 'message' } }, 'Say once where the words stand'],
   ['no address "api"', (a) => { a.addresses = { other: 'https://a.example.com' } }, 'One address has the name "api".'],
@@ -273,7 +287,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, in an address that "signs" names, or beside a key or a program when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
@@ -414,6 +428,7 @@ const TAKEN: Array<[string, Change]> = [
   ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
   ['a program that says for which company it asks, beside a key that does without', (a) => { withProgram(a, { kind: 'company', of: '${settings.company}' }); withCompany(a) }],
   ['a key that one address of the system takes behind "?" only', (a) => { a.addresses.old = 'https://old.example.com'; a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: ['old'] } } }],
+  ['an address that takes a signature with other words, and that not everybody fills in', signsAtHooks],
   ['nobody who signs in', asNobody],
   ['calls that count together, whoever makes them', (a) => { a.pace = { at_once: 1, together: [{ at: ['api'], every: '3s' }] } }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],

@@ -38,6 +38,7 @@ export const ReadSchema = z
     }
     if (('facts' in value.call || 'ask_facts' in value.call) && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A read of facts gives a list: the facts, one after the other.', path: ['output', 'type'] })
     if ('page' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A page gives a list: its parts, one after the other.', path: ['output', 'type'] })
+    if ('ask_web' in value.call && value.output.type !== 'object') ctx.addIssue({ code: 'custom', message: 'A question to the web gives one answer: an object with "answer" and "sources".', path: ['output', 'type'] })
     if ('browse' in value.call && value.output.type !== 'object') ctx.addIssue({ code: 'custom', message: 'A browser gives one page: an object with "title", "address", "text" and "controls".', path: ['output', 'type'] })
     if (value.needs_all && !canBeCut(value.call)) ctx.addIssue({ code: 'custom', message: 'Only a list with a "limit" can say that it needs all: rows of a table or of a query, entries of a ready connection or of a Git server, or files of a folder. Of this call nobody can say whether something is missing.', path: ['needs_all'] })
     if (value.use === undefined) return
@@ -58,4 +59,4 @@ export const mayFindNothing = ({ call, output }: Pick<Read, 'call' | 'output'>):
  * does a text of an MCP server: nobody has approved it.
  * A page of the web explains, too.
  */
-export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'ask_facts' in read.call || 'resource' in read.call || 'page' in read.call || 'browse' in read.call ? 'explain' : null)
+export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'ask_facts' in read.call || 'resource' in read.call || 'page' in read.call || 'browse' in read.call || 'ask_web' in read.call ? 'explain' : null)

@@ -57,6 +57,8 @@ export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   personScope: PersonScopeCheck
   /** Whether Knowledge is on for a person. */
   knowledgeOn: (who: { orgId: string; userId: string }) => boolean
+  /** Whether an agent may look up copied tickets for them. */
+  ticketsOn: (who: { orgId: string; userId: string }) => boolean
 }
 
 /** Between two looks at a list of files that is still being read. */

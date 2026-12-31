@@ -81,7 +81,7 @@ async function ownOf(tx: OrgTx, { in: where, id, name }: Pick<db.PlaceRow, 'in' 
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one) => typeof one === 'string') : [])
 /** The calls with which an agent looks something up in texts, and those with which it asks tables. */
-const LOOKS_UP = ['search', 'facts', 'ask_facts', 'page', 'browse', 'resource']
+const LOOKS_UP = ['search', 'facts', 'ask_facts', 'ask_web', 'page', 'browse', 'resource']
 
 /** Who could read a skill here, and what each of them can do beside it. */
 export async function readersIn(tx: OrgTx, projectId: string, mayChange: boolean): Promise<StudioReadyReaders> {

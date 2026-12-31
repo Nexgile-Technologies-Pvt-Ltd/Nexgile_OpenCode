@@ -1,0 +1,8 @@
+id: two-with-one-name
+title: Two sprints have the same name
+workflow: plan-sprint
+input: { board: Shop team, name: Sprint 8, goal: "Shops can pay with an invoice", points: 10, begins: 2030-04-08, weeks: 2 }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [{ sprint: "21", name: Sprint 8, state: planned }, { sprint: "22", name: sprint 8, state: planned }] }
+expect: { result: open, actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 0 }, { action: start-sprint-in-jira, times: 0 }] }

@@ -2,9 +2,11 @@
  * The process that looks for everything on one page with the small models of this machine, as `child.ts` reads its text. The argument says what to do.
  * Over the standard input come what the first reading has found, behind its length in four bytes, and then the file.
  */
+import { partOf, viewOf } from '@nexgile/file-readers/bytes'
 import { openNets } from '@nexgile/text-recognition/pieces/here/nets'
 import { type ReadFirst, readHere } from '@nexgile/text-recognition/pieces/here/read-here'
 import type { InsideOf } from '../../documents/whole/papers.ts'
+import { givenFile } from '../../own-process/asked.ts'
 import { dotsOfPage, type PageForm } from '../draw.ts'
 import { opened } from '../inside.ts'
 
@@ -25,10 +27,10 @@ const SIDE = 2_200
 console.log = () => {}
 
 const { form, page, inside, folder, threads } = JSON.parse(process.argv[2]!) as PiecesOrder
-const given = new Uint8Array(await Bun.stdin.arrayBuffer())
-const length = new DataView(given.buffer, given.byteOffset, 4).getUint32(0, true)
+const given = await givenFile()
+const length = viewOf(given.subarray(0, 4)).getUint32(0, true)
 const { width: wide, angle, words } = JSON.parse(new TextDecoder().decode(given.subarray(4, 4 + length))) as ReadFirst & { width: number }
-const picture = await dotsOfPage(form, await opened(given.subarray(4 + length), inside), page, SIDE)
+const picture = await dotsOfPage(form, await opened(partOf(given, 4 + length, given.length), inside), page, SIDE)
 // the first reading has looked at a larger picture of the same page
 const scale = wide > 0 ? picture.width / wide : 1
 const first: ReadFirst = { angle, words: words.map((word) => ({ ...word, x: word.x * scale, y: word.y * scale, w: word.w * scale, h: word.h * scale })) }

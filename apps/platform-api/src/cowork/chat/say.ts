@@ -17,10 +17,10 @@ import { readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { channelOf, type ChatEnv } from './env.ts'
 import { enqueueSend, type PlaceOf } from './queue.ts'
 import {
-  type AccountRow, endMessage, keepContent, type MessageRow, noteProblem, notePart, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, saveAccount, seeRoom, takeMessage,
+  type AccountRow, endMessage, keepContent, type MessageRow, noteAppSeen, notePart, noteProblem, noteRights, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, saveAccount, seeRoom, takeMessage,
   waitBeforeSending, wantMessage,
 } from './store.ts'
-import { type AnyContent, type Contents, digestOf, messageOf, type Shows, SHOWS_ALL, WORDS } from './words.ts'
+import { type AnyContent, type Contents, digestOf, messageOf, type Shows, SHOWS_ALL, showsOf, WORDS } from './words.ts'
 
 /** So long a process has for one message; after it another one goes on. */
 const HELD_MS = 3 * 60_000
@@ -60,7 +60,7 @@ async function readingIn(tx: OrgTx, message: MessageRow): Promise<Pick<ToSend, '
   const of = thread && { id: thread.id, workspaceId: thread.workspaceId, actsFor: thread.actsFor }
   if (conversation.roomId !== null) {
     const room = await readRoom(tx, conversation.roomId)
-    return { shows: { reports: room?.showsReports ?? false, code: room?.showsCode ?? false, cost: room?.showsCost ?? false }, account, thread: of, isOver: null }
+    return { shows: room ? showsOf(room) : { reports: false, code: false, cost: false }, account, thread: of, isOver: null }
   }
   // a chat with one person shows a thread as long as this person is somebody of the organisation
   const reader = conversation.accountId === null ? null : await readAccount(tx, { id: conversation.accountId })
@@ -69,12 +69,17 @@ async function readingIn(tx: OrgTx, message: MessageRow): Promise<Pick<ToSend, '
 }
 
 /** What only the workspace knows: the whole report, the changed files, and what it asks to approve. It is never started for this. */
-async function askWorkspace(env: ChatEnv, orgId: string, thread: NonNullable<ToSend['thread']>, what: 'now' | 'changes'): Promise<Extract<ReadOutsideThreadResult, { ok: true }> | null> {
+async function askWorkspace(
+  env: ChatEnv, orgId: string, thread: NonNullable<ToSend['thread']>, what: 'now' | 'changes' | 'messages', page?: { after?: string; limit: number },
+): Promise<Extract<ReadOutsideThreadResult, { ok: true }> | null> {
   const target = { orgId, workspaceId: thread.workspaceId }
   const how = { service: COWORK_DOORS_SERVICE, actingFor: actingFor(thread), wake: false, timeoutMs: ASK_MS }
   try {
     const { id } = await runnerWorkspaceId(env.runnerCalls, target, how)
-    const result = await env.runnerCalls.callRunner<ReadOutsideThreadResult>(target, 'threads:readOutsideThread', [id, { id: thread.id, what }], how)
+    const ask = (from: typeof page) => env.runnerCalls.callRunner<ReadOutsideThreadResult>(target, 'threads:readOutsideThread', [id, { id: thread.id, what, ...from }], how)
+    let result = await ask(page)
+    // the message after which it was asked is not there any more. Nothing is said twice when it is read from the beginning
+    if (page?.after !== undefined && result?.ok === false && result.code === 'unknown_message') result = await ask({ limit: page.limit })
     return result?.ok && result.what === what ? result : null
   } catch (error) {
     env.logger.info('A workspace did not say what a chat is to show', { event: 'cowork_chat.workspace_silent', thread_id: thread.id, what, reason: error instanceof Error ? error.name : 'unknown' })
@@ -101,6 +106,37 @@ async function filled(env: ChatEnv, orgId: string, { message, thread }: ToSend):
     isRead: true,
     report: now?.what === 'now' ? (now.report?.text ?? null) : null,
     files: changes?.what === 'changes' && !changes.gone ? { count: changes.files.length, more: changes.more } : null,
+  }
+}
+
+const PAGE = 50
+const PAGES = 10
+/**
+ * Words that somebody wrote to the thread in the app belong into the conversation too: whoever reads there would wonder at the next answer. They are looked for
+ * when the message of the thread is brought up to date, so that nothing more is asked of a workspace than before.
+ */
+async function lookIntoApp(env: ChatEnv, orgId: string, { message: m, thread }: ToSend): Promise<void> {
+  if (m.kind !== 'state' || !thread || m.conversationId === null) return
+  const { link, state } = (m.content as unknown as Contents['state']).thread
+  if (state === 'queued' || state === 'starting') return
+  const c = await inOrg(env, orgId, 'app_seen', (tx) => readConversation(tx, { id: m.conversationId! }))
+  if (c?.threadId !== thread.id) return
+  let seen = c.appSeen
+  for (let page = 0; page < PAGES; page++) {
+    const said = await askWorkspace(env, orgId, thread, 'messages', { limit: PAGE, ...(seen === null ? {} : { after: seen }) })
+    const last = said?.what === 'messages' ? said.messages.at(-1) : undefined
+    if (said?.what !== 'messages' || !last) return
+    seen = last.id
+    await inOrg(env, orgId, 'app_words', async (tx) => {
+      const at = new Date(env.now())
+      // the words of the task itself came from the chat, and what came through a door has its name
+      for (const { id, name, text } of said.messages.filter(({ from, door, id }) => from === 'person' && door === undefined && id !== 'task')) {
+        const content: Contents['app'] = { by: name ?? null, text, link }
+        await wantMessage(tx, { programId: m.programId, place: m.place, conversationId: c.id, slot: `app:${digestOf({ text: `${thread.id} ${id}` })}`, kind: 'app', content: { ...content } }, at)
+      }
+      await noteAppSeen(tx, c.id, thread.id, seen!)
+    })
+    if (!said.more) return
   }
 }
 
@@ -156,6 +192,7 @@ async function failed(env: ChatEnv, orgId: string, s: ToSend, problem: ChannelPr
     const isLate = m.sentAt === null ? now.getTime() - m.createdAt.getTime() > GIVE_UP_MS : m.tries >= MOST_TRIES
     if (NEVER.has(problem.code) || isLate) {
       await endMessage(tx, m.id, { version: m.version, again: null, forget: true, problem: problem.code, word, at: now })
+      if (problem.right) await noteRights(tx, program.id, { one: problem.right })
       if (problem.code === 'gone') await goneFrom(tx, s, now)
       return
     }
@@ -163,6 +200,7 @@ async function failed(env: ChatEnv, orgId: string, s: ToSend, problem: ChannelPr
     await putOffMessage(tx, m.id, until, { code: problem.code, word, at: now })
     // it asks the bot to wait, whatever the bot wants to say
     if (problem.code === 'busy' || problem.code === 'login') await waitBeforeSending(tx, program.id, until)
+    if (problem.right) await noteRights(tx, program.id, { one: problem.right })
     if (problem.code === 'login' || (problem.code === 'away' && m.tries >= AWAY_AFTER)) await noteProblem(tx, program.id, { code: problem.code, word }, now)
     await enqueueSend(tx, { programId: program.id, place: m.place }, until)
   })
@@ -194,9 +232,10 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
     }
     const any = { kind: m.kind, content: m.content } as unknown as AnyContent
     await sendParts(env, orgId, { ...s, channel: s.channel }, place, messageOf(any, { id: m.id, shows: s.shows, now: new Date(env.now()) }))
+    await lookIntoApp(env, orgId, s)
     const works = any.kind === 'state' && !any.content.isOver && ['queued', 'starting', 'working'].includes(any.content.thread.state)
     env.said.inc({ kind: program.kind, result: 'sent' })
-    await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' })
+    await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' || any.kind === 'app' })
     return true
   } catch (error) {
     const problem = problemOf(error)

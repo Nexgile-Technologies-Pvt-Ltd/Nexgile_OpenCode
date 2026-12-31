@@ -34,6 +34,8 @@ describe('the prompt', () => {
     tree = named.features.map((f) => (f.code === 'RET' ? { ...f, approvedAt: '2027-01-01T00:00:00.000Z' } : f))
     expect(prompt(tree)).toContain('- ADM: "Admin tools" (left out, because "Not for customers"; 30 files)')
     expect(prompt(tree)).toContain('- BSK: "Cart" (named by a person; 12 files)')
+    const already = shop().map((f) => (f.code === 'BSK' ? { ...f, state: 'left_out' as const, reason: 'Shopping "basket"' } : f))
+    expect(prompt(already)).toContain(`- BSK: "Basket" (left out, because the pages of the project tell of it already: "Shopping 'basket'"; 12 files)`)
     expect(prompt(tree)).toContain('- RET: "Returns" (approved, stays as it is; 8 files)')
   })
   test('no text of the tree or the request ends its tag', () => {
@@ -101,7 +103,7 @@ describe('making the changes', () => {
       { do: 'add', as: null, name: 'Buy a gift card', sentence: '', under: 'NEW1' },
       { do: 'leave_out', feature: 'ADM', reason: 'Not for customers' },
     )
-    expect(drawn(features)).toEqual(['BSK Basket', 'ORD Orders', '  ORD-R Send something back', '  ORD-C Cancel an order', 'ADM Admin tools (out)', 'GC Gift cards', '  GC-B Buy a gift card'])
+    expect(drawn(features)).toEqual(['BSK Basket', 'ORD Orders', '  ORD-RET Send something back', '  ORD-C Cancel an order', 'ADM Admin tools (out)', 'GC Gift cards', '  GC-B Buy a gift card'])
     expect([made, skipped]).toEqual([5, []])
     for (const f of features.filter((x) => x.changed.length > 0)) expect(f.changedBy).toBe('agent')
   })
@@ -143,7 +145,7 @@ describe('making the changes', () => {
     expect(features.reduce((n, f) => n + f.files, 0)).toBe(96)
   })
   test('a place beside a feature that stands elsewhere is the last one', () => {
-    expect(drawn(ask(shop(), { do: 'move', feature: 'RET', under: 'ORD', after: 'BSK' }).features).slice(1, 4)).toEqual(['ORD Orders', '  ORD-C Cancel an order', '  ORD-R Returns'])
+    expect(drawn(ask(shop(), { do: 'move', feature: 'RET', under: 'ORD', after: 'BSK' }).features).slice(1, 4)).toEqual(['ORD Orders', '  ORD-C Cancel an order', '  ORD-RET Returns'])
     expect(drawn(ask(shop(), { do: 'move', feature: 'ADM', under: null, after: 'BSK' }).features).map((l) => l.trim().split(' ')[0])).toEqual(['BSK', 'ADM', 'ORD', 'ORD-C', 'RET'])
   })
 })

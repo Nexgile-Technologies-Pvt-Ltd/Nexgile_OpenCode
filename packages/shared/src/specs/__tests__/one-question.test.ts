@@ -12,6 +12,7 @@ describe('the rules', () => {
     for (const rule of [
       'one question at a time',
       'where it asks for several, ask the most important one now',
+      'look in what you did not read whole',
       'Never ask what a source says already',
       'What one source says and no other contradicts is settled',
       '`why`: one sentence',

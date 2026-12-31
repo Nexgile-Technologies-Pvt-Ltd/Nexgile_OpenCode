@@ -51,6 +51,8 @@ export interface LaunchRequest {
   readable?: string[]
   /** RUN-21: `blocked` gives the command no network at all, whatever the settings say; it can only narrow them. */
   network?: 'blocked'
+  /** SHW-6: folders that the command sees, and writes, in place of others (`target` exists): what a program keeps in the home folder, for one person. */
+  mounts?: readonly { source: string; target: string }[]
 }
 
 export interface LaunchPlan {

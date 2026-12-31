@@ -141,7 +141,13 @@ export const commentAnchorOf = (number: string): string => `comment-${(BigInt(nu
 
 /** Who is mentioned stands in a text as the address of their page (https://linear.app/developers/graphql#creating-and-editing-issues). */
 const PROFILE = /(?<!\]\()https:\/\/linear\.app\/[\w-]{1,100}\/profiles\/([\p{L}\p{N}._-]{1,100})/gu
-const withNames = (text: string): string => text.replace(PROFILE, '@$1')
+export const withNames = (text: string): string => text.replace(PROFILE, '@$1')
+/** Whom a text names: by the end of the address of their page. */
+export function namedIn(text: string): string[] {
+  const found = new Set<string>()
+  for (const [, name] of withNames(text).matchAll(/(?<![\p{L}\p{N}_./])@([\p{L}\p{N}._-]{1,100})/gu)) found.add(name!.replace(/[.-]+$/, ''))
+  return [...found].filter(Boolean).slice(0, 100)
+}
 
 /** The comments that were read, numbered from the first of all; `nodes` in any order. */
 export function commentsOf(nodes: readonly Json[]): NonNullable<ReadTicket['comments']> {
@@ -235,6 +241,7 @@ export function ticketOf(there: IssueThere, of: { shape: LinearShape; picked: re
     reporter: nameOf(issue.creator),
     assignee: nameOf(assignee),
     assigneeId: assignee && idOf(assignee.id),
+    agentId: isObject(issue.delegate) ? idOf(issue.delegate.id) : null,
     sprint: nameOf(cycle) ?? (cycleNumber && `Cycle ${cycleNumber}`),
     dueOn: typeof issue.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(issue.dueDate) && momentOf(`${issue.dueDate}T00:00:00Z`) ? issue.dueDate : null,
     createdAt: momentOf(issue.createdAt) ?? changedAt,

@@ -118,7 +118,12 @@
                     "date",
                     "time",
                     "age",
-                    "device_number"
+                    "device_number",
+                    "town",
+                    "country",
+                    "region",
+                    "organisation",
+                    "job"
                   ]
                 },
                 "description": "Which values: \"name\", \"birth_date\", \"iban\" and others."
@@ -578,6 +583,11 @@
                   "time",
                   "age",
                   "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job",
                   "speaks_to_model",
                   "invisible_characters",
                   "unseen_text",
@@ -629,6 +639,8 @@
                   "fedramp",
                   "mas",
                   "pdpa-sg",
+                  "privacy-au",
+                  "ism",
                   "eu-ai-act",
                   "gdpr",
                   "hipaa",

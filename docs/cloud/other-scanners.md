@@ -66,6 +66,9 @@ Then the pull requests are made one after the other:
 - Each one is made by a thread of Cowork in a workspace of whoever started it, with their rights and the limits of the organisation, like [any other repair](security-findings.md#an-agent-repairs-it).
 - The agent raises the package with the tool of its ecosystem and the registry that the repository is set up with, also a private one, reads what changed, repairs what breaks and runs the tests.
 - **The pull request names the entries that it closes**, with their links. The platform adds this list itself, not the agent.
+- **When an agent needs an answer**, its line says so (**The agent has a question**) and leads to its thread. The others go on.
+- **When its workspace did not start again**, its line says that (**Its workspace did not start**). Open the thread and start the
+  workspace: the agent goes on from there.
 - **When tests fail**, the pull request stays a draft, says so, and stands on the page as **Tests fail: not finished**. It is never offered as finished.
 - **A package that nobody can raise** stands under the groups with a sentence why: no version without the weakness is known.
 - **Stop the rest** lets no further one begin. Those that are open stay.

@@ -96,7 +96,7 @@ async function write(env: PeopleReviewsEnv, reader: PullRequestReader, orgId: st
   const [{ files, groups }, commits, names] = await Promise.all([
     reader.differences(orgId, repository, number, head), reader.commits(orgId, repository, number, head).then((c) => c.commits, () => []), namesAt(env, orgId, repository, head),
   ])
-  const model = await env.answers.of(orgId, null, userId)
+  const model = await env.answers.of(orgId, null, { userId, repositoryIds: [repositoryId] })
   if (!model) throw new Ends('no_model')
   const changed = new ChangedLines(files)
   const marked = held.place && head === headSha ? linesAt(held.place, changed) : null

@@ -43,6 +43,15 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
       places: [{ runtime: { id: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a', name: 'Finance' }, area: 'finance', isTest: false, isThere: true, version: '1.3.0', isThis: false }],
     },
   },
+  'studio.pipeline.places': {
+    says: 'Where the package works now, with the address of each Runtime that says it, and what a program can use there.',
+    answer: {
+      places: [{
+        runtime: { id: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a', name: 'Finance' }, isThere: true, area: 'finance', isTest: false, package: 'refunds', version: '1.4.0',
+        files: { projectId: '01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a', version: 12 }, address: 'https://agents.acme.test', programs: { has: ['files'], open: [] },
+      }],
+    },
+  },
   'studio.releases.addReport': { says: 'Add the report of tests that ran elsewhere, such as on the build server.' },
   'studio.releases.ask': { says: 'Ask for a release of the newest version. A person approves it, and a person signs it.', body: { version: 13, words: 'A lower limit for refunds.' } },
   'studio.releases.signAgain': { says: 'Ask for one more signature of a published release, with the report of tests that ran since then. The number and the files stay.', body: { words: 'Another model plays "main".', report: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a' } },
@@ -106,6 +115,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.tests.get': { says: 'The sets of tests of a project, and how the last run went.' },
   'studio.tests.files': { says: 'The tests as files of the package.' },
   'studio.tests.cases': { says: 'The cases of a set.' },
+  'studio.tests.withRelease': { says: 'Which cases of a set run with the tests of a release, how often each of them runs, and what that would be with all cases of the set.' },
   'studio.tests.createSet': { says: 'Make a set of tests for a rule, an agent or a workflow.' },
   'studio.tests.make': { says: 'Make the cases that the files of the package ask for, such as one for each row of a decision table.' },
   'studio.tests.lookPast': { says: 'Read a table of past cases and say how it would be understood. It keeps nothing.' },
@@ -183,7 +193,6 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.judges.measure': { says: 'Measure how often a judge says the same as people.' },
   'studio.judges.stop': { says: 'Stop measuring a judge.' },
   'studio.judges.propose': { says: 'Propose a judge of a project that is a program for the library.' },
-  'studio.judges.decide': { says: 'Approve or refuse a judge that is a program.' },
   'studio.judges.runs': { says: 'How many of the last tests and tries of a project a judge that is a program can be tried on.' },
   'studio.judges.try': { says: 'Try a judge that is a program on the last tests or tries of a project.' },
   'studio.judges.tried': { says: 'What it said to each of them.' },

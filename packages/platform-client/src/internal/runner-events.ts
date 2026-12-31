@@ -246,6 +246,8 @@ export const OutsideThreadChangedData = z.strictObject({
   /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   spentUsd: z.number().min(0).finite(),
+  /** DOR-3: its model has no price, so what it cost is not known, and its budget does not stop it. */
+  withoutPrice: z.literal(true).optional(),
   /** Only once a person approved more than the budget it was started with. */
   budgetUsd: z.number().positive().finite().optional(),
   at: iso,
@@ -321,12 +323,13 @@ export const SESSION_COMMITTED_MAX = 50
  * PRQ-6: commits that were made in a chat (`sessionId`, `title` of the event) and are at the Git server now, of one repository and in one
  * name. The event's `userId` is the person whose name it is, or who stands beside our bot. `why`: why it is our bot's
  * (`COMMIT_BOT_REASONS`; one that the platform does not know yet is left out). Sent again after a restart: a commit is kept once.
+ * `signed` (PRQ-7): it carries a signature; said only to a platform that has signed commits.
  */
 export const SessionCommittedData = z.strictObject({
   repositoryId: z.uuid(),
   as: z.enum(COMMIT_NAMES),
   why: Code.optional(),
-  commits: z.array(z.strictObject({ sha: CommitSha, at: iso })).min(1).max(SESSION_COMMITTED_MAX),
+  commits: z.array(z.strictObject({ sha: CommitSha, at: iso, signed: z.literal(true).optional() })).min(1).max(SESSION_COMMITTED_MAX),
 })
 /**
  * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the

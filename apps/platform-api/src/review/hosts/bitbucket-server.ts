@@ -10,12 +10,13 @@
  * - Each change of a comment names the `version` that it changes; 409: somebody was faster, and it is read again.
  */
 import { pullRequestDataOfBitbucket } from '../../drift/connected-host.ts'
-import { objectOf } from '../../modules/git/bitbucket/api.ts'
+import { messageOf, objectOf } from '../../modules/git/bitbucket/api.ts'
 import { SERVER_PERMISSIONS } from '../../modules/git/bitbucket/server.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { serverCommentsOf } from '../../specs/repo-sync/bitbucket-server-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
+import { ApprovalRefused, type OwnAccount } from '../host.ts'
 import { besideOf, bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
 import { changedFileOf, isRefused, openPullRequests, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
@@ -88,6 +89,13 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
   const change = async (number: number, commentId: number, body: string): Promise<boolean> => (await client.updateComment(number, commentId, body)) === 'updated'
   const isAt = async (number: number, headSha: string): Promise<boolean> => (await client.pullRequest(number))?.head === headSha
 
+  /** Every answer names the account of the token; a relay may keep that to itself. */
+  const accountName = async (): Promise<string | null> => {
+    const name = client.ok('repos.get', await client.send('repos.get', '', { scope: READ })).headers.get('x-ausername')
+    return name ? decoded(name) : null
+  }
+  const decide = (number: number, us: OwnAccount, json: Obj) => client.send('pull_requests.decide', `/pull-requests/${number}/participants/${encodeURIComponent(us.accountId!)}`, { method: 'PUT', json: { user: { name: us.login }, ...json } })
+
   return {
     product: 'bitbucket_server',
     relayProblem: () => client.relayProblem,
@@ -103,10 +111,8 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
       return { files: files.map(changedFileOf), more: isMore }
     },
     async me() {
-      // every answer names the account of the token; a relay may keep that to itself
-      const name = client.ok('repos.get', await client.send('repos.get', '', { scope: READ })).headers.get('x-ausername')
-      if (!name) return null
-      const login = decoded(name).toLowerCase()
+      const login = (await accountName())?.toLowerCase()
+      if (login === undefined) return null
       return (writer) => writer.login.toLowerCase() === login
     },
     talks: async (number) => (await serverCommentsOf(client, number)).map(talkOf),
@@ -155,6 +161,37 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
     async markSeen(number, commentId) {
       const [project = '', repository = ''] = (await client.nameThere()).split('/')
       await client.send('comments.react', `//comment-likes/latest/projects/${encodeURIComponent(project)}/repos/${encodeURIComponent(repository)}/pull-requests/${number}/comments/${commentId}/reactions/eyes`, { method: 'PUT', json: {} })
+    },
+    approvals: {
+      /** Whoever wrote our summary, as on Bitbucket Cloud: the list of users does not name the account of a project's token. */
+      async us(number, summaryId) {
+        const by = summaryId === null ? {} : obj((await client.find('comments.get', at(number, summaryId), { scope: READ }))?.author)
+        const own = { login: text(by.name), accountId: text(by.slug) }
+        if (own.login !== null && own.accountId !== null) return { ...own, isProgram: by.type === 'SERVICE' }
+        const login = own.login ?? (await accountName())
+        if (login === null) return null
+        const { values } = objectOf(client.ok('users.find', await client.send('users.find', `//api/latest/users?filter=${encodeURIComponent(login)}&limit=100`, { scope: READ })))
+        const user = (Array.isArray(values) ? values.map(obj) : []).find((u) => u.name === login)
+        // a relay of an older version does not pass the slug on; a name of these signs is its own
+        const slug = text(user?.slug) ?? (/^[a-z0-9._-]+$/.test(login) ? login : null)
+        return slug === null ? null : { login, accountId: slug, isProgram: user?.type === 'SERVICE' }
+      },
+      async standing(number, us) {
+        const pr = await client.find('pull_requests.get', `/pull-requests/${number}`, { scope: READ })
+        const mine = [pr?.reviewers, pr?.participants].flatMap((l) => (Array.isArray(l) ? l.map(obj) : [])).find((p) => obj(p.user).name === us.login)
+        return mine?.status === 'APPROVED' ? { ref: us.accountId!, commit: text(mine.lastReviewedCommit) } : null
+      },
+      /** https://developer.atlassian.com/server/bitbucket/rest/v819/api-group-pull-requests/: `lastReviewedCommit` holds it to the commit that was read. */
+      async give(number, headSha, us) {
+        if (!(await isAt(number, headSha))) return 'moved'
+        const res = await decide(number, us, { status: 'APPROVED', lastReviewedCommit: headSha })
+        if (res.status === 409 && !(await isAt(number, headSha))) return 'moved'
+        if (res.status >= 300) throw new ApprovalRefused(messageOf(res))
+        return { ref: us.accountId!, commit: headSha }
+      },
+      async take(number, _approval, us) {
+        client.ok('pull_requests.unapprove', await decide(number, us, { status: 'UNAPPROVED' }))
+      },
     },
     showCheck: (which, state, url) => bitbucketBuild(client, which, state, url),
   }

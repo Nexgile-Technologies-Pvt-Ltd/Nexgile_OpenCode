@@ -79,6 +79,10 @@ describe('what it has', () => {
     expect(cardText(withCards([GPU, { ...GPU, memoryMiB: 8_192 }]).facts, t, 'en')).toBe('2 cards with 48 GB')
     // some drivers do not say how much memory a card has
     expect(cardText(withCards([{ name: 'unknown', memoryMiB: 0 }]).facts, t, 'en')).toBe('1 graphics card')
+    // one that no workspace gets does not count, unless there is no other
+    const closed = { ...GPU, memoryMiB: 98_304, problem: 'Only root of this machine may open /dev/nvidia2.' }
+    expect(cardText(withCards([{ ...GPU, problem: null }, closed]).facts, t, 'en')).toBe('48 GB card')
+    expect(cardText(withCards([closed]).facts, t, 'en')).toBe('96 GB card')
     expect([cardText(machine().facts, t, 'en'), cardText(null, t, 'en')]).toEqual([null, null])
   })
 })

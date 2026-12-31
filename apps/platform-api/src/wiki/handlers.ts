@@ -154,7 +154,7 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
       ...manage,
       handle: (ctx, { params, body }) =>
         forRepository(ctx, params, 'write', async (tx, repository) => {
-          const problem = problemOf(env, tx.orgId, repository, await env.models.names(tx))
+          const problem = problemOf(env, tx.orgId, repository, await env.models.names(tx, { repositoryIds: [repository.id] }))
           if (problem) throw new ApiError('conflict', SENTENCES[problem] ?? 'The wiki cannot be written now.', { details: { reason: problem } })
           const userId = person(ctx)
           await store.makeWiki(tx, repository.id, { userId, isAutomatic: false, language: 'en' })
@@ -194,7 +194,7 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
           const next: store.SettingsToPut = { isOn: body.isOn, pace: body.pace, monthlyUsd: Math.round(body.monthlyUsd * 100) / 100, audience: body.audience, language: body.language, leftOut: [...new Set(leftOut as string[])], model: body.model }
           const fields = (Object.keys(next) as Array<keyof store.SettingsToPut>).filter((key) => JSON.stringify(next[key]) !== JSON.stringify(wiki[key]))
           if (fields.length === 0) return answer(ctx, tx, repository)
-          if (next.model !== null && fields.includes('model') && !(await env.models.names(tx)).includes(next.model)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.model', message: 'is no model of the organisation' }] })
+          if (next.model !== null && fields.includes('model') && !(await env.models.names(tx, { repositoryIds: [repository.id] })).includes(next.model)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.model', message: 'is no model of the organisation' }] })
           // of two people who make the wiki at the same moment the second one is told
           if (!(await store.putSettings(tx, repository.id, wiki.version, next, now()))) throw conflict((await store.wikiById(tx, repository.id))?.version ?? 0)
           // for other readers, in another language or of other files the pages are written again; so it is after a time when it was off

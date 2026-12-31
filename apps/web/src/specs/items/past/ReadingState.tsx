@@ -11,7 +11,7 @@ import type { PieceAction } from '../../components/piece-actions'
 import { SPECS_PANEL } from '../../components/specs-styles'
 import { projectSettingsPath } from '../../paths'
 import { usd } from '../../recovery/model'
-import { isAtWork, stateWords } from './model'
+import { isAtWork, mayStartFirst, stateWords } from './model'
 
 export function ReadingState({ past, projectId, orgSlug, projectKey, busy, onStart, onStop }: { past: PastWork; projectId: string; orgSlug: string; projectKey: string; busy: boolean; onStart(): void; onStop(): void }) {
   const { t, i18n } = useTranslation()
@@ -19,11 +19,12 @@ export function ReadingState({ past, projectId, orgSlug, projectKey, busy, onSta
   const isUnpriced = useWithoutPrice(projectId)
   const { reading, works, repositories, allowed } = past
   const mayStart = allowed.includes('start')
-  const hasNoCode = repositories.length === 0
   if (reading === null) {
+    const hidden = repositories.length === 0 ? past.hiddenRepositories : 0
+    const hasNoCode = repositories.length + hidden === 0
     const main: PieceAction | null = hasNoCode
       ? { label: t('specs.pastWork.never.connect'), href: projectSettingsPath(orgSlug, projectKey, 'repositories'), data: { 'data-past-connect': '' } }
-      : mayStart
+      : mayStartFirst(past)
         ? { label: t('specs.pastWork.start.first'), onPress: onStart, data: { 'data-past-start': '' } }
         : null
     return (
@@ -32,7 +33,7 @@ export function ReadingState({ past, projectId, orgSlug, projectKey, busy, onSta
           icon={History}
           heading={t('specs.pastWork.never.title')}
           sentence={t(hasNoCode ? 'specs.pastWork.never.noCode' : 'specs.pastWork.never.text')}
-          note={main || !past.enabled ? undefined : t('specs.pastWork.never.who')}
+          note={main || !past.enabled ? undefined : hidden > 0 ? t('specs.pastWork.hiddenRepositories', { count: hidden }) : t('specs.pastWork.never.who')}
           {...(main ? { main } : { children: null })}
         />
       </div>

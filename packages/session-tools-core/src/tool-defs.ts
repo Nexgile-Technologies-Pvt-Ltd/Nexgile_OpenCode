@@ -321,6 +321,36 @@ export const DatabaseAskSchema = z.object({
   title: z.string().describe('What it asks, in a few words that the person understands, for example "Paid orders of last week, by country" (at most 120 characters).'),
   sql: databaseSql,
 });
+export const DatabaseNotesSchema = z.object({
+  database: databaseName,
+  question: z.string().describe('The question of the person, in their words: the notes about its words come first.'),
+});
+export const DatabaseProposeNoteSchema = z.object({
+  database: databaseName,
+  table: z.string().nullable().optional().describe('The table that it is about, as schema.name. Give either this or term.'),
+  term: z.string().nullable().optional().describe('The word that it is about, as people say it, for example "active customer" (at most 80 characters).'),
+  note: z.string().describe('What it means or what to look out for, in one sentence, for example "One with a paid order in the last 90 days, without the customers of tests" (at most 600 characters).'),
+});
+const answerText = (what: string) => z.string().nullable().optional().describe(what);
+export const DatabaseAnswerSchema = z.object({
+  database: databaseName,
+  question: z.string().describe('What the person asked, in their words (at most 300 characters).'),
+  asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask.'),
+  checked: answerText('The id of the question that counted the same in a second way.'),
+  checked_how: answerText('How the second question counts, in a few words, for example "from the payments instead of the orders".'),
+  value_column: answerText('The column with the number. null: the only one with numbers.'),
+  label_column: answerText('The column that says what each row is, for example its week. With it there is a chart. null: there is one row.'),
+  series_column: answerText('A second column that says what each row is, for example its country: each gets a colour. Only with row "all".'),
+  row: z.enum(['last', 'first', 'all']).nullable().optional().describe('Which row has the number: the last (null), the first, or "all" when the rows themselves are the answer. The row before it gives the change.'),
+  check_column: answerText('The column with the number of the second question. null: the only one with numbers.'),
+  unit: answerText('What is counted, for example "customers" or "%", or the code of a currency such as "EUR".'),
+  period: answerText('The time that it is about, for example "28 December to 3 January".'),
+  data_until: answerText('Up to when the data goes, as you read it there, for example "today 6:00". null: you did not look.'),
+  why: answerText('Why the number is as it is, in one or two sentences, when you found out with a question.'),
+  because: answerText('Only when the two ways differ though both are right, or when there is no second way: the reason.'),
+  notes: z.array(z.string()).nullable().optional().describe('The ids of the notes that you went by.'),
+  does_not_say: answerText('Instead of a number: why the data does not have the answer, for example "No table has the reason of a return".'),
+});
 
 export const FetchLargeFileSchema = z.object({
   path: z.string().describe('The file whose content you need: its absolute path, or its path from the working folder.'),
@@ -1274,6 +1304,11 @@ It is written from the code and compared with each push, but your files may be n
 You never get a password or an address, and there is no other way to them: do not look for one in files or the terminal.`,
   database_describe: `See what is in a database: its schemas and tables with their comments, or with \`table\` the columns of one, with their types and which are hidden. Look at the columns of every table that you want to use before you write a statement; do not guess names. It reads what the platform keeps, so it costs nothing.`,
   database_estimate: `Ask how much a statement would read, and whether it fits into the limits, without running it. Use it before a statement over big tables, and when database_ask said that a question is over a limit.`,
+  database_notes: `Read what people of the organisation wrote about the tables and the words of a database: which table is the right one, what counts as an "active customer", which currency an amount has. Read them before you write the first statement for a question. Two notes about the same thing may differ: then ask the person which one counts.`,
+  database_propose_note: `Propose a note about a table or a word of a database, so that the next question is counted in the same way. Use it when the person told you what they mean, or when you found a trap in a table, such as rows of tests or a table that nobody fills any more. A person takes it over before anybody gets it. Never put a value of a row, a name of a person or a secret into a note.`,
+  database_answer: `Make the card that shows the answer to a question about data: the number, the change, a small chart, whether it was counted in two ways, the statement, the tables and the notes. You never give the number: you say which question of this chat has it, and the card takes it from its rows.
+
+Count twice before: ask once for the number, and once in another way that must give the same. When the two differ you get no card but the difference; find the reason first. When the data cannot answer the question, give does_not_say with the reason instead of a number. The answer has a block to put into your message.`,
   database_ask: `Ask a database one question in its own kind of SQL. The statement can only read: anything that writes, several statements at once, hidden columns, and tables that nobody chose are refused, with the reason. A question over the limit of bytes is not asked, and the answer says how much it would read.
 
 Ask for what you need and no more: name the columns, narrow by a date or a partition, and let the database count, add up and sort; do not fetch rows to count them yourself. The answer has the first 100 rows, and a file with all of them for a \`datatable\` or \`transform_data\`. Each question is kept with its statement and the person's name, and their administrators can read it.
@@ -1926,6 +1961,10 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'database_describe', description: TOOL_DESCRIPTIONS.database_describe, inputSchema: DatabaseDescribeSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_describe') },
   { name: 'database_estimate', description: TOOL_DESCRIPTIONS.database_estimate, inputSchema: DatabaseEstimateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_estimate') },
   { name: 'database_ask', description: TOOL_DESCRIPTIONS.database_ask, inputSchema: DatabaseAskSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_ask') },
+  { name: 'database_notes', description: TOOL_DESCRIPTIONS.database_notes, inputSchema: DatabaseNotesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_notes') },
+  // it changes nothing by itself: a person takes the note over, or says no to it
+  { name: 'database_propose_note', description: TOOL_DESCRIPTIONS.database_propose_note, inputSchema: DatabaseProposeNoteSchema, executionMode: 'registry', safeMode: 'allow', handler: handleDatabases('database_propose_note') },
+  { name: 'database_answer', description: TOOL_DESCRIPTIONS.database_answer, inputSchema: DatabaseAnswerSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_answer') },
   // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
   { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
   // LIV-3: offered to the Specs agent while its answer may have helpers (includeHelpers); they only read
@@ -2086,6 +2125,9 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   database_describe: 'always',
   database_estimate: 'always',
   database_ask: 'always',
+  database_notes: 'always',
+  database_propose_note: 'always',
+  database_answer: 'always',
   fetch_large_file: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
@@ -2296,7 +2338,7 @@ export interface SessionToolFilterOptions {
 }
 
 /** The tools that ask the databases of the organisation (WIS-4). */
-export const DATABASE_TOOL_NAMES: ReadonlySet<string> = new Set(['database_list', 'database_describe', 'database_estimate', 'database_ask']);
+export const DATABASE_TOOL_NAMES: ReadonlySet<string> = new Set(['database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer']);
 
 /** The tools that ask the repository's code graph. */
 export const CODE_GRAPH_TOOL_NAMES: ReadonlySet<string> = new Set(['nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact']);

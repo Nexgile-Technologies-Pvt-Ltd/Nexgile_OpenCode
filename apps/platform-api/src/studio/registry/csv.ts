@@ -6,6 +6,7 @@
 import type { StudioRegistryItem } from '@nexgile/platform-client'
 import { csvFile, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
+import { daysIn } from './filters.ts'
 import type { Row } from './list.ts'
 import type { FieldRow } from './values-store.ts'
 import type { NoteNow } from './values.ts'
@@ -15,13 +16,13 @@ type Column = (typeof CSV_COLUMNS)[number]
 /** More of the names that only single agents have are left out, those with the fewest agents. */
 const NOTES = 200
 
-function cellsOf(item: StudioRegistryItem, words: Words, separator?: CsvSeparator): Record<Column, string> {
+function cellsOf(item: StudioRegistryItem, words: Words, dayAt: (at: string) => string, separator?: CsvSeparator): Record<Column, string> {
   const word = (key: string): string => words(`studio.registry.${key}`)
   const noted = {
     kind: word(`kind.${item.kind}`), owner: item.owner === null ? word('nobody') : (item.owner.name ?? word('unnamed')), folder: item.folder?.name ?? '', tags: item.tags.join(', '), state: word(`state.${item.state}`),
     runs: item.use ? String(item.use.runs) : '', failed: item.use ? String(item.use.failed) : '', costUsd: item.use ? csvNumber(item.use.costUsd, separator) : '', lastUsed: item.lastUsedAt ?? '', asked: item.sign?.askedAt ?? '',
     starts: (item.facts?.starts ?? []).map((one) => word(`starts.${one}`)).join(', '), answer: (item.facts?.answer ?? []).map((one) => word(`answer.${one}`)).join(', '), can: (item.facts?.can ?? []).map((one) => word(`can.${one}`)).join(', '),
-    language: item.facts?.language ?? '', versions: (item.facts?.versions ?? []).join(', '), made: item.madeAt?.slice(0, 10) ?? '', changed: item.changedAt?.slice(0, 10) ?? '',
+    language: item.facts?.language ?? '', versions: (item.facts?.versions ?? []).join(', '), made: item.madeAt ? dayAt(item.madeAt) : '', changed: item.changedAt ? dayAt(item.changedAt) : '',
   }
   if (item.kind === 'outside') {
     const { name, platform, purpose, does, address, sees, contractUntil } = item.outside
@@ -38,7 +39,8 @@ function cellsOf(item: StudioRegistryItem, words: Words, separator?: CsvSeparato
 const noteWords = (note: NoteNow | undefined, separator?: CsvSeparator): string =>
   !note ? '' : note.kept.personId !== null ? (note.row?.personName ?? '') : note.kind === 'number' && !note.problem ? csvNumber(note.kept.vals[0]!, separator) : note.kept.vals.join(', ')
 
-export function registryCsv(rows: ReadonlyArray<Pick<Row, 'item' | 'notes'>>, fields: readonly FieldRow[], separator?: CsvSeparator, words: Words = englishWords): string {
+export function registryCsv(rows: ReadonlyArray<Pick<Row, 'item' | 'notes'>>, fields: readonly FieldRow[], { separator, timeZone = 'UTC' }: { separator?: CsvSeparator; timeZone?: string } = {}, words: Words = englishWords): string {
+  const dayAt = daysIn(timeZone)
   const own = new Map<string, { name: string; count: number }>()
   for (const { notes } of rows) for (const [key, { field, name }] of notes) if (!field) own.set(key, { name: own.get(key)?.name ?? name, count: (own.get(key)?.count ?? 0) + 1 })
   const others = [...own].toSorted(([a, x], [b, y]) => y.count - x.count || (a < b ? -1 : 1)).slice(0, NOTES).map(([key, { name }]) => ({ key, name }))
@@ -46,7 +48,7 @@ export function registryCsv(rows: ReadonlyArray<Pick<Row, 'item' | 'notes'>>, fi
   return csvFile([
     [...CSV_COLUMNS.map((column) => words(`studio.registry.csv.${column}`)), ...notes.map(({ name }) => name)],
     ...rows.map((row) => {
-      const cells = cellsOf(row.item, words, separator)
+      const cells = cellsOf(row.item, words, dayAt, separator)
       return [...CSV_COLUMNS.map((column) => cells[column]), ...notes.map(({ key }) => noteWords(row.notes.get(key), separator))]
     }),
   ], separator)

@@ -12,7 +12,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ForSpreadsheet, Id, Timestamp } from './common.ts'
-import { RESOURCE_CLASS_NAMES } from './workspaces.ts'
+import { PLAIN_RESOURCE_CLASS_NAMES } from './workspaces.ts'
 
 export const USAGE_METERS = [
   'runner.seconds',
@@ -98,7 +98,7 @@ export const UsageThreads = z.strictObject({
         workspaceName: z.string().max(200),
         startedBy: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }).nullable(),
         createdAt: Timestamp,
-        resourceClass: z.enum(RESOURCE_CLASS_NAMES),
+        resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES),
         seconds: z.number().int().min(0),
         /** In millionths of a US dollar; null where the operator gave no price for machines. */
         costMicroUsd: z.number().int().min(0).nullable(),
@@ -116,7 +116,7 @@ export type UsageThreads = z.infer<typeof UsageThreads>
 export const PlanView = z.strictObject({
   plan: z.strictObject({ id: z.string().max(40), name: z.string().max(200) }),
   /** The effective limits (plan, then the organisation's overrides); null: no limit. */
-  limits: z.record(z.string().max(100), z.union([z.number().int().min(0), z.array(z.string().max(20)).max(3), z.null()])),
+  limits: z.record(z.string().max(100), z.union([z.number().int().min(0), z.array(z.string().max(20)).max(10), z.null()])),
   /** When the monthly limits reset. */
   periodEnd: z.iso.datetime({ offset: false }),
 })

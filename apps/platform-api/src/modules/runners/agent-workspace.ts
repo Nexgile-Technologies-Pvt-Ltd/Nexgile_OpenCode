@@ -28,7 +28,7 @@
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName, type WorkspaceKind } from '@nexgile/platform-client'
+import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PLAIN_RESOURCE_CLASS_NAMES, PROJECT_REPOSITORIES_MAX, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName, type WorkspaceKind } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import { isOwnerRow } from '../../authz/own-roles.ts'
@@ -82,7 +82,7 @@ export const AgentWorkspaceInput = z.strictObject({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
-  resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
+  resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES).optional(),
   timeZone: TimeZone.optional(),
   idleStopMinutes: IdleStopMinutes.optional(),
 })

@@ -63,9 +63,9 @@ import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
 import SkillsMarketplacePage from './SkillsMarketplacePage'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
 import { SKILL_MCP_STATE_LABEL_KEYS } from '@/components/mcp/SkillMcpServers'
-import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -1007,11 +1007,12 @@ export default function SkillsSettingsPage() {
   // The modes a skill can be limited to (SKL-09): built-in and custom, named in the app's language
   const { customModes } = useCustomModes(activeWorkspaceId, activeSessionWorkingDirectory)
   const modeText = useModeText()
+  const listedSkillModes = useListedModes(customModes)
   const modeChoices = useMemo(
-    () => listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode) })),
+    () => listedSkillModes.map(mode => ({ slug: mode.slug, name: modeText.name(mode) })),
     // modeText is rebuilt each render; its output only changes with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [customModes, t],
+    [listedSkillModes, t],
   )
   const modeName = useCallback((slug: string) => modeChoices.find(mode => mode.slug === slug)?.name ?? slug, [modeChoices])
 

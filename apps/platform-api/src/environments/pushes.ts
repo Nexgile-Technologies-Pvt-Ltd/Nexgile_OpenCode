@@ -21,6 +21,7 @@ import { pathsOfPush } from '../specs/repo-sync/push-files.ts'
 import { ownerAndName } from '../specs/repo-sync/store.ts'
 import { wantBuild } from './due.ts'
 import type { EnvironmentsEnv } from './env.ts'
+import { lookAtPullRequests } from './propose/store.ts'
 
 export const PUSH_SUBSCRIBER = 'environments.pushes'
 export const CHANGED_JOB = 'environments.changed'
@@ -79,7 +80,10 @@ export async function pushed(env: PushesEnv, event: GitEvent): Promise<'nothing'
     async (tx) => {
       const repository = await repositoryOf(tx, repositoryId)
       const commit = repository ? defaultBranchCommit(push, repository.defaultBranch) : null
-      if (!commit || (await followers(tx, repositoryId)).length === 0) return 'nothing'
+      if (!commit) return 'nothing'
+      // One of "Write it for me" may have been merged with it
+      await lookAtPullRequests(tx, repositoryId, new Date(env.now()))
+      if ((await followers(tx, repositoryId)).length === 0) return 'nothing'
       if (push.complete) return (await noteChange(env, tx, { repositoryId, commit, paths: push.files })) > 0 ? 'noted' : 'nothing'
       const queue = env.queue ?? createJobQueue(env.db)
       await queue.enqueue({ kind: CHANGED_JOB, orgId, payload: { repository_id: repositoryId, before: push.before, commit }, dedupeKey: `${CHANGED_JOB}:${repositoryId}:${pushKey(commit, event.deliveryId)}`, maxAttempts: CHANGED_ATTEMPTS }, tx)

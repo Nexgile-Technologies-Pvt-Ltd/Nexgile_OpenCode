@@ -53,6 +53,26 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update outside_action_accounts set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
   },
   {
+    // SCN-3: the key with which another scanner is read
+    name: 'security_sources.credential',
+    label: 'security-source',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_scanner_read')<SealedRow>`
+      select id::text as id, credential as value from security_sources
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_scanner_write')`
+      update security_sources set credential = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential = ${r.value}`,
+  },
+  {
+    // DOR-4: what a connected chat program is opened with
+    name: 'cowork_chat_programs.credential_encrypted',
+    label: 'cowork-chat-program',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_chat_program_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from cowork_chat_programs
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_chat_program_write')`
+      update cowork_chat_programs set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
     name: 'org_ai_connections.key_ciphertext',
     label: 'org-ai-connection',
     read: (tx, before, after, limit) => tx.named('keys.sealed_ai_read')<SealedRow>`
@@ -117,6 +137,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update git_person_apps set client_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and client_secret_encrypted = ${r.value}`,
   },
   {
+    name: 'commit_signing_keys.private_key_encrypted',
+    label: 'commit-signing-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_commit_key_read')<SealedRow>`
+      select id::text as id, private_key_encrypted as value from commit_signing_keys
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(private_key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_commit_key_write')`
+      update commit_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
+  },
+  {
     name: 'person_source_sign_ins.tokens_encrypted',
     label: 'person-source-sign-in',
     read: (tx, before, after, limit) => tx.named('keys.sealed_person_source_read')<SealedRow>`
@@ -124,6 +153,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(tokens_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_person_source_write')`
       update person_source_sign_ins set tokens_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tokens_encrypted = ${r.value}`,
+  },
+  {
+    name: 'web_editor_profiles.profile_encrypted',
+    label: 'web-editor-profile',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_web_editor_read')<SealedRow>`
+      select id::text as id, profile_encrypted as value from web_editor_profiles
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(profile_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_web_editor_write')`
+      update web_editor_profiles set profile_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and profile_encrypted = ${r.value}`,
   },
   {
     name: 'person_sources.client_encrypted',

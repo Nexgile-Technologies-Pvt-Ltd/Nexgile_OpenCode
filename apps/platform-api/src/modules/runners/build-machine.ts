@@ -10,7 +10,7 @@
  * It goes with its disk as soon as the try is over: what is worth keeping was copied before.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ResourceClassName } from '@nexgile/platform-client'
+import type { PlainResourceClassName } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { lockMembership } from './access.ts'
 import { type AgentWorkspaceDeps, firstOwner, retire } from './agent-workspace.ts'
@@ -26,7 +26,7 @@ export type BuildMachineDeps = Pick<AgentWorkspaceDeps, 'config' | 'quota' | 'au
 
 export interface BuildMachine {
   name: string
-  resourceClass: ResourceClassName
+  resourceClass: PlainResourceClassName
   timeZone: string
   repositoryIds: readonly string[]
 }

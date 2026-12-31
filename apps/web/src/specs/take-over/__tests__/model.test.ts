@@ -75,6 +75,9 @@ describe('the list', () => {
     const said = PAGE_FLAG_REASONS.map((reason) => flagWords({ kind: 'unclear', reason, anchor: null, text: 'Basket' }, en))
     expect(new Set(said).size).toBe(PAGE_FLAG_REASONS.length)
     for (const words of said) expect(words).toContain('Basket')
+    // a rule that the code does not bear out, and one of which nobody could tell
+    expect(flagWords({ kind: 'differs', reason: 'rule', anchor: null, text: 'Basket' }, en)).toBe('The agent read the code again and does not agree with: Basket')
+    expect(flagWords({ kind: 'unclear', reason: 'rule', anchor: null, text: 'Basket' }, en)).toBe('The agent read the code again and could not tell whether this is so: Basket')
     expect(flagWords({ kind: 'missing', reason: 'sources', anchor: null, text: '' }, en)).toBe('A source is gone, or you cannot open it')
     expect(flagWords({ kind: 'unclear', reason: 'edited', anchor: null, text: '' }, en)).toBe('Somebody else changed this page in the last day')
     expect(typeWords(page({ documentType: 'system_design' }), en)).toBe('System design')

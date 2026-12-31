@@ -43,7 +43,7 @@ export const STEP_KEYS: Readonly<Record<RepairGroupPackage['step'], string>> = {
   small: 'web.security.batch.step.small', medium: 'web.security.batch.step.medium', large: 'web.security.batch.step.large', unknown: 'web.security.batch.step.unknown',
 }
 export const PIECE_KEYS: Readonly<Record<RepairBatchPiece['state'], string>> = {
-  waiting: 'web.security.batch.piece.waiting', working: 'web.security.batch.piece.working', tests_fail: 'web.security.batch.piece.testsFail', ready: 'web.security.batch.piece.ready',
+  waiting: 'web.security.batch.piece.waiting', working: 'web.security.batch.piece.working', asks: 'web.security.batch.piece.asks', no_workspace: 'web.security.batch.piece.noWorkspace', tests_fail: 'web.security.batch.piece.testsFail', ready: 'web.security.batch.piece.ready',
   merged: 'web.security.batch.piece.merged', closed: 'web.security.batch.piece.closed', no_change: 'web.security.batch.piece.noChange', left_out: 'web.security.batch.piece.leftOut',
 }
 export const LEFT_OUT_KEYS: Readonly<Record<NonNullable<RepairBatchPiece['why']>, string>> = {

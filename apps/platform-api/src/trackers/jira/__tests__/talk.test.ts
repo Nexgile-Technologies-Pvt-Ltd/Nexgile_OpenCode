@@ -1,7 +1,7 @@
 /** DOR-7 (#2312): what Jira's messages say that an agent may have to hear, whom a text names, and how the agent's comments are written for Cloud and Data Center. */
 import { describe, expect, test } from 'bun:test'
 import type { OwnComment } from '../../talk.ts'
-import { commentToAdf, commentToWiki, jiraNews, namedIn } from '../talk.ts'
+import { commentToAdf, commentToWiki, jiraChanges, jiraNews, namedIn } from '../talk.ts'
 
 const at = 1_798_700_000_000
 const user = { accountId: '5b10ac', displayName: 'Ann Editor' }
@@ -18,6 +18,24 @@ describe('news', () => {
     expect(jiraNews(updated([{ field: 'Key' }, { field: 'project' }]))).toEqual([{ ...base, kind: 'status' }])
     expect(jiraNews({ timestamp: at, webhookEvent: 'jira:issue_deleted', issue, user })).toEqual([{ ...base, change: 'deleted:10002', kind: 'status' }])
     expect(jiraNews(updated([{ field: 'priority' }, { field: 'labels' }, { field: 'Rank' }]))).toEqual([])
+  })
+
+  test('made for somebody at once; the list of changes says the same as the webhooks, with the same ids', () => {
+    const made = { kind: 'assignee', ticket: '10002', change: 'created:10002', by, at: new Date(at), from: null, to: '5c0' } as const
+    expect(jiraNews({ timestamp: at, webhookEvent: 'jira:issue_created', issue: { ...issue, fields: { assignee: { accountId: '5c0', displayName: 'Nexgile' } } }, user })).toEqual([made])
+    expect(jiraNews({ timestamp: at, webhookEvent: 'jira:issue_created', issue: { ...issue, fields: { assignee: null } }, user })).toEqual([])
+
+    const time = new Date(at).toISOString().replace('Z', '+0000')
+    const later = new Date(at + 60_000)
+    const history = { id: '10124', author: user, created: later.toISOString().replace('Z', '+0000'), items: [{ field: 'assignee', from: '5c0', to: '7d1' }, { field: 'status', from: '1', to: '3' }] }
+    const listed = (histories: unknown[], assignee: string | null, more: object = {}) => jiraChanges({ ...issue, fields: { created: time, creator: user, assignee: assignee && { accountId: assignee } }, changelog: { total: histories.length, histories, ...more } })
+    const change = { ticket: '10002', change: '10124', by, at: later }
+    expect(listed([history], '7d1')).toEqual([made, { ...change, kind: 'assignee', from: '5c0', to: '7d1' }, { ...change, kind: 'status' }])
+    expect(listed([], '5c0')).toEqual([made])
+    expect(listed([], null)).toEqual([])
+    // how it began is not known when only the newest changes came
+    expect(listed([history], '7d1', { total: 300 })).toHaveLength(2)
+    expect(listed([{ ...history, items: [{ field: 'priority' }] }], null)).toEqual([])
   })
 
   test('a comment, by whoever changed it last, with the names in it: of Cloud as text, of Data Center by the sign-in name', () => {

@@ -428,6 +428,15 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const warmingUp = (running: RunningRunner): boolean => running.readyAt !== null && now() - running.readyAt.getTime() < warmupMs
 
   /**
+   * A workspace that starts again soon may stand at the address of the start before. The runner there refuses a token that names the other one, which says
+   * nothing about its version.
+   */
+  async function isReplaced(target: RunnerCallTarget, called: RunningRunner): Promise<boolean> {
+    const there = await o.runners.runningEndpoint(target.orgId, target.workspaceId).catch(() => called)
+    return there?.runnerInstanceId !== called.runnerInstanceId
+  }
+
+  /**
    * `open`, then the handshake. While the instance is warming up, a connection refused before the handshake (nothing
    * listening yet: `disconnected` `network`) is opened again with a backoff of 100 ms doubling to 1 s, until the
    * warm-up ends or the caller's time is up; any other failure is final.
@@ -441,6 +450,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
         return conn
       } catch (err) {
         const e = runnerCallErrorOf(err, 'the connection')
+        if (e.detail === 'handshake_refused' && await isReplaced(target, running)) throw new RunnerCallError('disconnected', 'The workspace was started again while it was called', 'runner_replaced', { cause: e })
         if (e.reason !== 'disconnected' || e.detail !== 'network' || !warmingUp(running) || expired()) throw e
       }
       await new Promise((resolve) => setTimeout(resolve, delay))

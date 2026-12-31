@@ -269,6 +269,12 @@ describe('how it stands', () => {
   it('more budget than it began with is told; the same is not', () => {
     expect(change({ running: true, budget: { usd: 8, base: 5, spentUsd: 1 } as never }).budgetUsd).toBe(8)
     expect(change({ running: true, budget: { usd: 5, base: 5, spentUsd: 1 } as never })).not.toHaveProperty('budgetUsd')
+    // DOR-3: a model without a price is told, once, and nothing is said of one that has a price
+    const free = change({ running: true, budget: { usd: 5, base: 5, spentUsd: 0, withoutPrice: true } as never })
+    const paid = change({ running: true, budget: { usd: 5, base: 5, spentUsd: 0 } as never })
+    expect(free.withoutPrice).toBe(true)
+    expect(paid).not.toHaveProperty('withoutPrice')
+    expect(outsideThreadChangeKey(free)).not.toBe(outsideThreadChangeKey(paid))
   })
 
   it('finished without a change says so, so that nobody waits for its pull request', () => {

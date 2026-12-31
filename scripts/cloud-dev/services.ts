@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'fake-azure-devops' | 'fake-bitbucket' | 'fake-open-git' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'fake-azure-devops' | 'fake-bitbucket' | 'fake-open-git' | 'fake-chats' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'fake-chats', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -271,6 +271,18 @@ export const DEV_SERVICES: DevService[] = [
     port: env => port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'),
     url: env => localhost(port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'), '/_dev'),
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    id: 'fake-chats',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-apps.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_CHATS_PORT'))],
+    requires: 'infra/dev/fake-apps.ts',
+    addedBy: 'DOR-5',
+    logPrefix: '[chats]',
+    port: env => port(env, 'NEXGILE_DEV_CHATS_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_CHATS_PORT'), '/_dev'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_CHATS_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
     dependsOn: [],
     env: () => ({}),
   },

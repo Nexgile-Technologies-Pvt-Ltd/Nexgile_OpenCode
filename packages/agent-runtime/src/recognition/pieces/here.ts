@@ -1,7 +1,7 @@
 /** The small models on this machine as a reader of everything on a page. Nothing leaves the machine, and it costs nothing but time. */
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { type OwnProcess, ownProcess } from '../../own-process/index.ts'
+import { behind, type OwnProcess, ownProcess } from '../../own-process/index.ts'
 import type { PiecesOrder } from './here-child.ts'
 import type { KeptPieces } from './kept.ts'
 import type { PageToRead, PiecesAnswer, PiecesReader } from './reader.ts'
@@ -20,11 +20,10 @@ export function readerHere(folder: string, { child = CHILD, mostMs = MOST_MS, pr
   return {
     async read({ bytes, form, page, inside, first }: PageToRead, signal): Promise<PiecesAnswer> {
       const head = new TextEncoder().encode(JSON.stringify(first === null ? { width: 0, angle: 0, words: [] } : { width: first.width, angle: first.angle, words: first.lines.flat(2).map(({ text, x, y, w, h, isSure }) => ({ text, x, y, w, h, isSure })) }))
-      const given = new Uint8Array(4 + head.length + bytes.length)
-      new DataView(given.buffer).setUint32(0, head.length, true)
-      given.set(head, 4)
-      given.set(bytes, 4 + head.length)
-      const answer = await readers.run(given, { args: [JSON.stringify({ form, page, inside: inside ?? null, folder, threads: THREADS } satisfies PiecesOrder)], ...(signal && { signal }) })
+      const before = new Uint8Array(4 + head.length)
+      new DataView(before.buffer).setUint32(0, head.length, true)
+      before.set(head, 4)
+      const answer = await readers.run(behind(before, bytes), { args: [JSON.stringify({ form, page, inside: inside ?? null, folder, threads: THREADS } satisfies PiecesOrder)], ...(signal && { signal }) })
       if (!answer.ok) return { kind: 'failed', why: answer.why === 'no_room' ? 'later' : answer.why, message: WORDS[answer.why] }
       return { kind: 'read', found: JSON.parse(answer.said) as KeptPieces, costUsd: null }
     },

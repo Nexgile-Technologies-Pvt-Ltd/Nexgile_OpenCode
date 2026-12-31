@@ -54,6 +54,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
   // MCH-10: one machine and several
   for (const type of ['machine.away', 'machine.disk_full', 'machine.outdated'] as const) for (const more of [undefined, 1, 3]) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  one('environment.proposal_ended', { ...SAMPLE_PAYLOADS['environment.proposal_ended'], pullRequest: null }, ctx)
+  one('environment.builds_failing', { ...SAMPLE_PAYLOADS['environment.builds_failing'], used: null }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did
@@ -319,6 +321,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('automations.needs_look', SAMPLE_PAYLOADS['automations.needs_look'], { ...ctx, detail })
     for (const reason of ['month_limit', 'day_limit'] as const) one('automations.needs_look', { ...SAMPLE_PAYLOADS['automations.needs_look'], reason, date: '2027-01-01' }, { ...ctx, detail })
   }
+  // WIS-5: an answer that is asked by the clock: one number or rows, counted in two ways or not, and each reason why there is none
+  for (const detail of ['full', 'minimal'] as const) {
+    const answer = SAMPLE_PAYLOADS['data.answer']
+    for (const check of ['same', 'differs', 'none'] as const) for (const second of ['2850', null]) one('data.answer', { ...answer, check, second: check === 'differs' ? second : null, period: second }, { ...ctx, detail })
+    for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
+    for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
+  }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
   digest([{ type: 'specs.comment.replied', data: SAMPLE_PAYLOADS['specs.comment.replied'] }], ctx)
@@ -444,6 +453,31 @@ test('an invitation to a whole project says project, one to a part of it says pa
     expect(document.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} shared a document with you on Nexgile`)
     expect(document.text).toContain('Open the document')
   }
+})
+
+describe('an answer from a database (WIS-5)', () => {
+  const { ctx } = ctxRecording()
+  const answer = SAMPLE_PAYLOADS['data.answer']
+  const text = (type: 'data.answer' | 'data.answer_missing', payload: object, detail: 'full' | 'minimal' = 'full') => { const { subject, text: said, html } = renderEmail(type, payload as never, { ...ctx, detail }); return { subject, said, html } }
+  test('says the number, the change, the time in the zone of the order and whether two ways agree, and links to the page', () => {
+    const { subject, said } = text('data.answer', answer)
+    expect(subject).toBe('Active customers last week: 2,847 customers')
+    for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
+    expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
+    expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
+  })
+  test('says no name where there is none to say', () => {
+    for (const detail of ['full', 'minimal'] as const) for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) {
+      const { subject, said } = text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, title: why === 'no_right' ? '' : 'Orders', message: why === 'failed' ? 'It says so.' : null }, detail)
+      expect(`${subject} ${said}`).not.toMatch(/“”|\{\{/)
+      expect(said.includes('says:')).toBe(why === 'failed' && detail === 'full')
+    }
+  })
+  test('holds no number, no title and no table where an organisation keeps names out of emails', () => {
+    for (const { subject, said, html } of [text('data.answer', answer, 'minimal'), text('data.answer', { ...answer, value: null, rows: [{ label: 'North', value: '2847' }] }, 'minimal'), text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why: 'failed', message: 'There is no table "salaries" here.' }, 'minimal')]) {
+      for (const secret of ['2,847', '2847', 'Active customers', 'salaries', 'sales', 'North']) expect([secret, `${subject}${said}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
 })
 
 describe('every type', () => {
@@ -895,7 +929,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

@@ -14,7 +14,7 @@ import type { ScriptedModel, StartScriptedModel } from '../../support/fixtures.t
 import { playOf } from './depth-check.ts'
 import { pageTurn } from './design-page-agent.ts'
 import { promptOf as textOf, ruleAnswer } from './rule-verdicts.ts'
-import { promptOf, stepOf, type Body } from './scripted-prompt.ts'
+import { promptOf, stepOfTurn, type Body } from './scripted-prompt.ts'
 
 const ORDERS = 'services/ordering-api/src/orders'
 /** What people do with the shop: its page, where its code is, and the rule that the code has. */
@@ -165,7 +165,8 @@ export function existingProductModel(scriptedModel: StartScriptedModel, key: str
 
   return scriptedModel((raw) => {
     const body = raw as Body
-    const step = stepOf(body)
+    // an answer that was lost is asked for again in the same chat
+    const step = stepOfTurn(body)
     const whole = textOf(raw as never)
     const job = promptOf(body, '# Specs agent job: ')
 

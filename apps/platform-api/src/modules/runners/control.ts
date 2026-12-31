@@ -73,6 +73,8 @@ import {
   type CredentialKind,
   type CredentialRow,
 } from './credentials.ts'
+import { secretsOf } from '../rule-sets/hold.ts'
+import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
@@ -395,6 +397,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
           tx,
         )
         const containers = await o.containers?.(tx)
+        const rules = await rulesVersion(tx, row.homeWorkspaceId)
         const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
         return {
           answer: {
@@ -405,6 +408,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             platform: { issuer: o.config.publicUrl, jwksUrl: `${platformUrl}/internal/v1/jwks.json`, audience: `nexgile-runner:${row.workspaceId}` },
             settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
             ...(containers ? { containers } : {}),
+            ...(rules !== undefined ? { rulesVersion: rules } : {}),
           },
         }
       },
@@ -477,7 +481,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         if (ws.agent && !heartbeatActive(body)) await lookAtLine(tx, at)
         const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
-        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId)
+        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId, await secretsOf(tx, p.homeWorkspaceId))
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
         // ACC-5: a Specs agent workspace learns that Nexgile's own model came, went or changed (a new version)
         if (ws.specsAgent && o.hostedModel) await syncHostedDelivery(tx, o.hostedModel, at)
@@ -491,7 +495,9 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
         const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        // CTL-6: the runner fetches the sets of rules again when it differs
+        const rules = await rulesVersion(tx, p.homeWorkspaceId)
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -514,6 +520,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.spend ? { spend: out.spend } : {}),
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
       ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
+      ...(out.rules !== undefined ? { rulesVersion: out.rules } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
       ...(out.people ? { people: out.people } : {}),
     }

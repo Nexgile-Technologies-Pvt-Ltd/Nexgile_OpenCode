@@ -319,16 +319,16 @@ export class PersonSources {
 
   // ── a person's own ─────────────────────────────────────────────────────────
 
-  private async orgsOf(userId: string): Promise<string[]> {
+  async orgsOf(userId: string): Promise<string[]> {
     const rows = await this.deps.db.withUser(userId, (tx) => tx.named('person_sources.orgs')<{ id: string }>`select org_id as id from memberships where user_id = ${userId}`, { name: 'person_sources.orgs' })
     return rows.map((r) => r.id)
   }
 
   /** In every organisation of the person, by name. */
-  async mine(userId: string, { q, source: id, limit, cursor }: { q?: string | undefined; source?: string | undefined; limit: number; cursor?: string | undefined }): Promise<MySourceList> {
+  async mine(userId: string, { q, source: id, limit, cursor }: { q?: string | undefined; source?: string | undefined; limit: number; cursor?: string | undefined }, isOutside: (orgId: string) => boolean = () => false): Promise<MySourceList> {
     const after = partsOfCursor(cursor, 2)
     const all: store.MineRow[] = []
-    for (const orgId of await this.orgsOf(userId)) if (this.enabled(orgId)) all.push(...(await this.deps.db.withOrg(orgId, (tx) => store.mySources(tx, userId, { q, id }), { userId, name: 'person_sources.mine' })))
+    for (const orgId of await this.orgsOf(userId)) if (this.enabled(orgId) && !isOutside(orgId)) all.push(...(await this.deps.db.withOrg(orgId, (tx) => store.mySources(tx, userId, { q, id }), { userId, name: 'person_sources.mine' })))
     const keyOf = (s: store.MineRow): [string, string] => [s.name.toLowerCase(), s.id]
     const isBefore = (a: readonly string[], b: readonly string[]) => a[0]! < b[0]! || (a[0] === b[0] && a[1]! < b[1]!)
     all.sort((a, b) => (isBefore(keyOf(a), keyOf(b)) ? -1 : 1))

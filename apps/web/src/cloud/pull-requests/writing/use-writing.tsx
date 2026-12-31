@@ -113,7 +113,7 @@ export function useWriting({ client, at, head, page, all, paths, host, hasFindin
   const start = useStartRepair(client, at, head, onStarted)
   const isOpen = page?.state === 'open' || page?.state === 'draft'
   const startRepair = answer?.may.repair && isOpen ? start : null
-  const name = user?.name || user?.email || ''
+  const name = user?.displayName || user?.email || ''
   const answerTo = useCallback((key: string) => { if (head !== null) store.begin({ head, replyTo: key }) }, [store, head])
   const comment = useCallback(({ index, path, lines }: Marks) => {
     const found = all?.of(index)

@@ -172,9 +172,10 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
       continue;
     }
     switch (key) {
+      case 'highestPermissionMode':
       case 'defaultPermissionMode': {
         const mode = typeof value === 'string' ? parsePermissionMode(value) : null;
-        if (mode) settings.defaultPermissionMode = mode;
+        if (mode) settings[key] = mode;
         else problem(rawKey, `"${String(value)}" is not a permission mode (use explore, ask, guarded or execute).`);
         break;
       }

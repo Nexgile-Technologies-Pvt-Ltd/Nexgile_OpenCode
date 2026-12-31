@@ -102,6 +102,9 @@ const theirs = (tx: Tx, userId: string) => tx.fragment`(
   or exists (select 1 from guest_role_projects() g where g.org_id = n.org_id and g.project_id::text = n.payload ->> 'projectId')
   or (n.resource_type = 'spec_document' and guest_role_document(n.org_id, n.resource_id)))`
 
+/** Without what belongs to `hidden`. */
+const shown = (tx: Tx, hidden: readonly string[] = []) => tx.fragment`coalesce(n.org_id <> all (${uuidArray(hidden)}::uuid[]), true)`
+
 export class Inbox {
   constructor(
     private readonly db: Db,
@@ -115,7 +118,8 @@ export class Inbox {
     return names.size === 0 ? items : items.map((i) => ({ ...i, ...names.get(i.id) }))
   }
 
-  async list(userId: string, opts: { orgId?: string; unreadOnly?: boolean; limit: number; cursor?: ListCursor | null }): Promise<{ items: NotificationItem[]; nextCursor: ListCursor | null }> {
+  /** `hidden`, here and below: organisations that the person cannot reach from where they are (CTL-4). */
+  async list(userId: string, opts: { orgId?: string; unreadOnly?: boolean; limit: number; cursor?: ListCursor | null; hidden?: readonly string[] }): Promise<{ items: NotificationItem[]; nextCursor: ListCursor | null }> {
     const page = await this.db.withUser(
       userId,
       async (tx) => {
@@ -125,6 +129,7 @@ export class Inbox {
           from notifications n
           where n.user_id = ${userId} and n.archived_at is null
             and ${theirs(tx, userId)}
+            and ${shown(tx, opts.hidden)}
             and (${opts.orgId ?? null}::uuid is null or n.org_id = ${opts.orgId ?? null}::uuid)
             and (${opts.unreadOnly === true} = false or n.read_at is null)
             and (${c?.createdAt ?? null}::timestamptz is null or (n.created_at, n.id) < (${c?.createdAt ?? null}::timestamptz, ${c?.id ?? null}::uuid))
@@ -143,7 +148,7 @@ export class Inbox {
    * The person's notifications created after `afterId` (ids are UUIDv7, so in time order), oldest first, at most
    * `limit`; with `ids`, only those (the stream re-reads what a NOTIFY named, under the person's own rights).
    */
-  async newer(userId: string, opts: { afterId?: string | null; ids?: readonly string[]; limit: number }): Promise<NotificationItem[]> {
+  async newer(userId: string, opts: { afterId?: string | null; ids?: readonly string[]; limit: number; hidden?: readonly string[] }): Promise<NotificationItem[]> {
     const items = await this.db.withUser(
       userId,
       async (tx) => {
@@ -152,6 +157,7 @@ export class Inbox {
           from notifications n
           where n.user_id = ${userId} and n.archived_at is null
             and ${theirs(tx, userId)}
+            and ${shown(tx, opts.hidden)}
             and (${opts.afterId ?? null}::uuid is null or n.id > ${opts.afterId ?? null}::uuid)
             and (${opts.ids ? uuidArray(opts.ids) : null}::uuid[] is null or n.id = any(${opts.ids ? uuidArray(opts.ids) : null}::uuid[]))
           order by n.id
@@ -176,7 +182,7 @@ export class Inbox {
   }
 
   /** At most UNREAD_COUNT_CAP. */
-  async unreadCount(userId: string, orgId?: string): Promise<number> {
+  async unreadCount(userId: string, orgId?: string, hidden?: readonly string[]): Promise<number> {
     return this.db.withUser(
       userId,
       async (tx) => {
@@ -185,6 +191,7 @@ export class Inbox {
             select 1 from notifications n
             where n.user_id = ${userId} and n.archived_at is null and n.read_at is null
               and ${theirs(tx, userId)}
+              and ${shown(tx, hidden)}
               and (${orgId ?? null}::uuid is null or n.org_id = ${orgId ?? null}::uuid)
             limit ${UNREAD_COUNT_CAP}) capped`
         return rows[0]?.n ?? 0
@@ -200,20 +207,20 @@ export class Inbox {
   }
 
   /** Marks the given ids, or every unread one (of one organisation); returns how many changed. */
-  async markRead(userId: string, sel: { ids?: string[]; all?: boolean; orgId?: string }, at: Date): Promise<number> {
+  async markRead(userId: string, sel: { ids?: string[]; all?: boolean; orgId?: string }, at: Date, hidden?: readonly string[]): Promise<number> {
     return this.db.withUser(
       userId,
       async (tx) => {
         if (sel.ids && sel.ids.length > 0) {
           const rows = await tx.named('notifications.read_ids')<{ id: string }>`
-            update notifications set read_at = ${at} where user_id = ${userId} and read_at is null and id = any(${uuidArray(sel.ids)}::uuid[]) returning id`
+            update notifications n set read_at = ${at} where user_id = ${userId} and read_at is null and id = any(${uuidArray(sel.ids)}::uuid[]) and ${shown(tx, hidden)} returning id`
           if (rows.length > 0) await this.tellRead(tx, userId, rows.map((r) => r.id))
           return rows.length
         }
         if (!sel.all) return 0
         const rows = await tx.named('notifications.read_all')<{ id: string }>`
-          update notifications set read_at = ${at}
-          where user_id = ${userId} and read_at is null and archived_at is null and (${sel.orgId ?? null}::uuid is null or org_id = ${sel.orgId ?? null}::uuid)
+          update notifications n set read_at = ${at}
+          where user_id = ${userId} and read_at is null and archived_at is null and ${shown(tx, hidden)} and (${sel.orgId ?? null}::uuid is null or org_id = ${sel.orgId ?? null}::uuid)
           returning id`
         if (rows.length > 0) await this.tellRead(tx, userId, rows.map((r) => r.id))
         return rows.length
@@ -223,7 +230,7 @@ export class Inbox {
   }
 
   /** False when the person has no such notification (another person's id is the same as none). */
-  async archive(userId: string, id: string, at: Date): Promise<boolean> {
+  async archive(userId: string, id: string, at: Date, hidden?: readonly string[]): Promise<boolean> {
     return this.db.withUser(
       userId,
       async (tx) => {
@@ -231,6 +238,7 @@ export class Inbox {
           update notifications n set archived_at = coalesce(archived_at, ${at}), read_at = coalesce(read_at, ${at})
           where user_id = ${userId} and id = ${id}
             and ${theirs(tx, userId)}
+            and ${shown(tx, hidden)}
           returning id`
         if (rows.length > 0) await this.tellRead(tx, userId, rows.map((r) => r.id))
         return rows.length > 0

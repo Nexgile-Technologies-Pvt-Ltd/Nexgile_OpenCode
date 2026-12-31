@@ -7,8 +7,8 @@ import { Waiting } from '../ui/Page.tsx'
 import { pieceAt, piecesShown, type PieceView } from './found.ts'
 import { type Box, boxOfPage, boxOfPiece, boxOfWords, isUnsure, wordAt, wordsOf, type PageView, type WordView } from './recognised.ts'
 
-const textOf = ({ x, y, width, height }: Box): string => [x, y, width, height].map((one) => one.toFixed(1)).join(' ')
-const turnOf = ({ width, height, angle }: PageView): string => `rotate(${-angle} ${width / 2} ${height / 2})`
+export const textOf = ({ x, y, width, height }: Box): string => [x, y, width, height].map((one) => one.toFixed(1)).join(' ')
+export const turnOf = ({ width, height, angle }: PageView): string => `rotate(${-angle} ${width / 2} ${height / 2})`
 
 interface PaperProps {
   /** The address of the picture. */
@@ -105,9 +105,8 @@ function PieceMark({ piece: { number, content, x, y, w, h }, page, isChosen }: {
   )
 }
 
-/** A line around a word. The white one below keeps it to be seen on a dark photo. */
-function Mark({ word: { number, x, y, w, h }, angle, look }: { word: WordView; angle: number; look: 'unsure' | 'chosen' }) {
-  const gap = h * 0.35
+/** A line around a word. The white one below keeps it to be seen on a dark photo. `gap`: so much is free between them. */
+export function Mark({ word: { number, x, y, w, h }, angle, look, gap = h * 0.35 }: { word: Pick<WordView, 'number' | 'x' | 'y' | 'w' | 'h'>; angle: number; look: 'unsure' | 'chosen'; gap?: number }) {
   const line = { x: x - w / 2 - gap, y: y - h / 2 - gap, width: w + 2 * gap, height: h + 2 * gap, rx: gap, vectorEffect: 'non-scaling-stroke' } as const
   return (
     <g data-mark={number} transform={`rotate(${angle} ${x} ${y})`} className={`paper-${look}`}>

@@ -278,7 +278,7 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
           ) : (
             <NotGrading sample={sample} mayDraw={mayDraw} onPeople={() => setDialog('people')} />
           )}
-          {sample && (mayDraw || allowed.includes('grade')) && <VerdictFiles key={sample.id} client={client} params={params} sample={sample} at={place} seq={seq} mayBring={mayDraw} />}
+          {sample && (mayDraw || allowed.includes('grade')) && <VerdictFiles key={`files:${sample.id}`} client={client} params={params} sample={sample} at={place} seq={seq} mayBring={mayDraw} />}
         </div>
         {(sample || beside) && (
           <div className={`flex min-w-0 flex-col gap-4 ${sample ? '@3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1' : ''}`}>

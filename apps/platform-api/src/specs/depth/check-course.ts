@@ -86,8 +86,8 @@ export interface DepthPorts {
   keep(page: string, requirements: readonly KeptRequirement[]): Promise<void>
   /** What another check finds that reads the same sources at this moment. Null: nobody does, and this one is to read them. */
   othersNotes(): Promise<readonly SourceNote[] | null>
-  /** Null: an answer was left out, and somebody has to read them again. */
-  keepNotes(notes: readonly SourceNote[] | null): Promise<void>
+  /** Null: nobody answered, and somebody else may read them. Not `isWhole`: an answer was left out, so they hold for the checks of this run alone. */
+  keepNotes(notes: readonly SourceNote[] | null, isWhole: boolean): Promise<void>
   /** The notes as the checks of the run share them. `of` null: nobody said it yet, and this one is to say it. Null: there is nowhere to share them. */
   sharedNotes(): Promise<(Pick<SharedNotes, 'notes'> & { of: SharedNotes['of'] | null }) | null>
   /** Null: there was no answer, and the next check says it. */
@@ -199,15 +199,16 @@ async function placedNotes(work: DepthWork, pages: readonly Page[], ask: (prompt
     notes = await ports.othersNotes()
   }
   if (!notes) {
-    const parts = partsToRead(sources)
-    const read = await Promise.all([null, ...parts.slice(0, DEPTH_READS_MAX)].map(async (part) => {
-      const prompt = part ? buildDepthReadPrompt({ sources, part, language }) : buildDepthComparePrompt({ sources, language })
-      const reply = await ask(prompt)
+    const parts = [null, ...partsToRead(sources).slice(0, DEPTH_READS_MAX)]
+    const readPart = async (part: (typeof parts)[number]) => {
+      const reply = await ask(part ? buildDepthReadPrompt({ sources, part, language }) : buildDepthComparePrompt({ sources, language }))
       return reply === null ? null : parseDepthRead(reply, { sources, part })
-    }))
+    }
+    const read = await Promise.all(parts.map(readPart))
+    // a second question costs less than notes with a hole: those are read again by every other check, and are on no page or on several
+    await Promise.all(read.map(async (r, i) => { if (r === null) read[i] = await readPart(parts[i]!) }))
     notes = notesTogether(read.filter((r) => r !== null))
-    // one that somebody has to read again is worth more than one that lacks what an answer left out
-    await ports.keepNotes(read.every((r) => r !== null) ? notes : null)
+    await ports.keepNotes(read.some((r) => r !== null) ? notes : null, read.every((r) => r !== null))
   }
   if (work.tree) notes = await ownNotes(work.tree, notes, ask, ports)
   if (notes.length === 0) return []
@@ -284,7 +285,8 @@ class Page {
   private read(now: PageNow, parts: DepthPageParts) {
     this.now = now
     this.rest = parts.rest
-    this.questions = [...new Set([...now.questions, ...parts.questions])]
+    this.questions = []
+    for (const q of [...now.questions, ...parts.questions]) if (!this.questions.some((o) => isSameQuestion(o, q))) this.questions.push(q)
     this.leavesOut = parts.leavesOut
     const before = [...this.requirements]
     const take = (match: (r: AtWork) => boolean) => {

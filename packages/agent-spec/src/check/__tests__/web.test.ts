@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { describeChanges } from '../../changes/index.ts'
 import { readPackage } from '../../files/index.ts'
-import { ConnectionSchema, isOfSites, readPart, siteProblem, sitesOfBoth, useOf, WEB_READS } from '../../schema/index.ts'
+import { ConnectionSchema, isOfSites, readPart, siteProblem, sitesOfBoth, useOf, WEB_FOUND, WEB_READS } from '../../schema/index.ts'
 import { swap } from '../examples/index.ts'
 import { changed, codes, found, good } from './helpers.ts'
 
@@ -56,6 +56,41 @@ describe('the connection', () => {
   })
   test('has no account of a person', () => {
     expect(codes('opening-hours', swap(CONNECTION, 'access: itself', 'access: person'))).toContain('WRONG_CONNECTION connections.yaml connections.the-web.access')
+  })
+})
+
+describe('a question that is answered, and a search for something else than pages', () => {
+  const [QUESTION, NEWS, PICTURES] = ['ontology/reads/ask-perplexity.yaml', 'ontology/reads/search-news.yaml', 'ontology/reads/search-pictures.yaml']
+  test('they explain and never decide, and their shapes are those that the kits and Studio write', () => {
+    const read = readPackage(good('customs-news'))
+    if (!read.ok) throw new Error('unreadable')
+    const { reads } = read.package.model
+    expect(Object.values(reads).map((one) => useOf(one))).toEqual(['explain', 'explain', 'explain', 'explain'])
+    expect(codes('customs-news', swap(QUESTION, 'language: en }\n', 'language: en }\nuse: decide\n'))).not.toEqual([])
+    expect(codes('customs-news', swap(NEWS, 'limit: 5 }\n', 'limit: 5 }\nuse: decide\n'))).toContain('DOCUMENTS_CANNOT_DECIDE ontology/reads/search-news.yaml use')
+    // every field that they name is one that the connector gives
+    const names = (schema: unknown): string[] => Object.keys((schema as { items: { properties: object } }).items.properties)
+    for (const [id, finds] of [['search-news', 'news'], ['search-pictures', 'pictures'], ['search-videos', 'videos']] as const) expect(names(WEB_FOUND[finds])).toEqual(expect.arrayContaining(names(reads[id]!.output)))
+    expect(WEB_READS.ask_web.output).toMatchObject({ properties: { answer: {}, sources: { items: { required: ['number', 'title', 'address'] } } } })
+  })
+  test('a question gives one answer, and no list', () => {
+    expect(found('customs-news', swap(QUESTION, 'output:\n  type: object\n  properties:\n    answer: { type: string }', 'output:\n  type: array\n  items: { type: string }\n  properties:\n    answer: { type: string }'))).not.toEqual([])
+  })
+  test('they belong to the web, and to no search of documents', () => {
+    const http = found('customs-news', swap(CONNECTION, 'press:\n    kind: web\n    sites: [customs.example.test, "*.post.example.test", post.example.test]', 'press:\n    kind: documents'))
+    expect(http.filter(({ code, file }) => code === 'WRONG_CONNECTION' && file === NEWS).map(({ path }) => path.join('.')).sort()).toEqual(['call.finds', 'call.since', 'call.until'])
+    expect(http.filter(({ code, file }) => code === 'WRONG_CONNECTION' && file === PICTURES).map(({ message }) => message)).toEqual(['The read "search-pictures" says "finds" to its search, and only a search of the web can hear that. The connection "press" does not lead to the web.'])
+    expect(codes('customs-news', swap(CONNECTION, 'answers:\n    kind: web\n    sites: [customs.example.test, "*.post.example.test", post.example.test]', 'answers:\n    kind: http'))).toContain('WRONG_CONNECTION ontology/reads/ask-perplexity.yaml call')
+  })
+  test('nobody says until when without since when', () => {
+    expect(codes('customs-news', swap(NEWS, 'since: "${input.since}", ', ''))).toContain('WRONG_CONNECTION ontology/reads/search-news.yaml call.until')
+    expect(codes('customs-news', swap(QUESTION, 'since: "${input.since}", ', ''))).toContain('WRONG_CONNECTION ontology/reads/ask-perplexity.yaml call.until')
+  })
+  test('what is found and the pictures of a test stand on allowed sites, with whole addresses', () => {
+    const TEST = 'tests/strike-in-hamburg.yaml'
+    expect(codes('customs-news', swap(TEST, 'picture: https://customs.example.test/pictures/hamburg.jpg', 'picture: hamburg.jpg'))).not.toEqual([])
+    expect(codes('customs-news', swap(TEST, 'is: news\n      title: Strike', 'is: rumour\n      title: Strike'))).not.toEqual([])
+    expect(codes('customs-news', swap(TEST, 'https://customs.example.test/news/new-hall', 'https://elsewhere.example.test/news/new-hall'))).toContain(`PAGE_NOT_ALLOWED ${TEST} start.press[1].address`)
   })
 })
 

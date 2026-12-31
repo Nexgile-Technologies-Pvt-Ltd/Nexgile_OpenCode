@@ -26,7 +26,7 @@ import { ADMIN, as as withRequest, EDITOR, makeKey } from './support/releases.ts
 import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg } from './support/studio.ts'
 
 const OWNER_OF_GLOBEX = 'owner@globex.test', VIEWER = 'viewer@acme.test'
-const STANDARDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg'] as const satisfies readonly LawSetId[]
+const STANDARDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap'] as const satisfies readonly LawSetId[]
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

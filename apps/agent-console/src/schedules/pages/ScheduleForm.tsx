@@ -293,7 +293,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
         {!isAsking && other}
         <div className="flex flex-wrap items-center gap-3">
           {found.value?.call && (
-            <CallNow area={area.id} name={name} value={{ title: '-', at: ['0 7 * * *'], timeZone: draft.timeZone, call: found.value.call }} look={isNow ? look : null} address={address} offBecause={null} mayOpen={() => isReady('call')} onDone={() => onCalled?.(idOf(name))} />
+            <CallNow area={area.id} name={name} value={{ title: found.value.title || t('schedules.call.title'), at: ['0 7 * * *'], timeZone: draft.timeZone, call: found.value.call }} look={isNow ? look : null} address={address} offBecause={null} mayOpen={() => isReady('call')} onDone={() => onCalled?.(idOf(name))} />
           )}
           <ReasonDialog
             label={t('schedules.keep')}

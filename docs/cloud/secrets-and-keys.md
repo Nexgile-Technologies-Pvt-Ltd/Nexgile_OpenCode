@@ -96,7 +96,7 @@ person uses them is in [organisation-settings.md](organisation-settings.md#secre
 
 | Route | Method and path | Action |
 |---|---|---|
-| `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.manage` (owner, admin) |
+| `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.read` (owner, admin, and the right "See names of secrets" of an [own role](roles.md)); `valueHint` is null without `secret.org.manage` |
 | `secrets.org.put` | `PUT /api/v1/orgs/:orgId/secrets/:name` | `secret.org.manage` |
 | `secrets.org.delete` | `DELETE /api/v1/orgs/:orgId/secrets/:name` | `secret.org.manage` |
 | `secrets.workspace.list` | `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets` | `workspace.secret.manage` (resource grant of the workspace owner, PLT-07) |
@@ -194,6 +194,8 @@ answer 503 `unavailable`; it is never retried with another key and never answere
   secrets, the platform secrets apart from them (`resolveWithVersion`), and its protector key
   (`workspaceProtectorKey`). The heartbeat answers `secretsVersion` and `protectorKeyId`, so a change reaches a
   running runner within one heartbeat.
+- **With [sets of rules](rule-sets.md)** (CTL-6) that the workspace or its repositories have, it receives only the secrets that these allow, and a change of
+  a set is another `secretsVersion`. What the set of a person, a task, an automation or a door takes away, the runner leaves out itself, for each command.
 - **The protector key** encrypts the runner's `credentials.enc` on its volume (RUN-04's cloud `OsSecretProtector`).
   Its `keyId` is `wk_v<version>_<first 8 hex characters of the key's SHA-256>`, so a file can say which key it needs
   without the key. After a rotation the runner gets the new key plus `previous`, and re-encrypts the file on boot.

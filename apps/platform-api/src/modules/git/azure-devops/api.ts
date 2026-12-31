@@ -72,7 +72,7 @@ export interface AzureApiOptions {
 }
 
 export type AzureRequest = Pick<SafeFetchOptions, 'maxBytes' | 'timeoutMs' | 'readBody' | 'signal'> & {
-  method?: 'GET' | 'POST' | 'PATCH'
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT'
   /** Sent as JSON. */
   json?: unknown
   accept?: string

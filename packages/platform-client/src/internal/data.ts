@@ -3,6 +3,7 @@
  *
  * POST /internal/v1/runner/data       runner.data      which there are, what is in one, and the columns of a table
  * POST /internal/v1/runner/data/ask   runner.dataAsk   one question, or only how much it would read
+ * POST /internal/v1/runner/data/note  runner.dataNote  proposes a note on a table or a word (WIS-5); it counts after a person took it over
  *
  * A workspace never gets the password of a database, its address or its account: the platform asks, and gives rows. `personId` names whom the turn works for.
  * The platform looks at each call again whether that person is in this workspace, may ask databases, and whether the connection is open for them. A turn that
@@ -16,10 +17,12 @@
 import { z } from 'zod'
 import { BIDI_CONTROLS_MESSAGE, noBidiControls } from '../schemas/common.ts'
 import { DATA_LIMITS, DATA_QUESTION_STATES, DATA_REASONS, DATA_SHOWN, DATA_STATES } from '../schemas/data-connections.ts'
+import { DATA_NOTE_LIMITS, DATA_NOTE_STATES, DataNoteTerm, DataNoteText } from '../schemas/data-notes.ts'
 
 /** The parts of the routes after `/internal/v1/runner/`. */
 export const DATA_ROUTE = 'data'
 export const DATA_ASK_ROUTE = 'data/ask'
+export const DATA_NOTE_ROUTE = 'data/note'
 export const DATA_LINES_TYPE = 'application/x-ndjson'
 /** So often a line comes while a question runs. */
 export const DATA_WAIT_MS = 5_000
@@ -33,6 +36,8 @@ export const RunnerDataRequest = z.discriminatedUnion('what', [
   z.strictObject({ what: z.literal('list'), personId: z.uuid() }),
   /** Without `table` the tables, those that hold the words of `query` when there are some. With it that table, by its name or `schema.name`, and `query` is about its columns. */
   z.strictObject({ what: z.literal('describe'), personId: z.uuid(), connection: Connection, table: Text(600).optional(), query: Text(200).optional() }),
+  /** The notes for a question: those that fit first. */
+  z.strictObject({ what: z.literal('notes'), personId: z.uuid(), connection: Connection, question: Text(2_000) }),
 ])
 export type RunnerDataRequest = z.infer<typeof RunnerDataRequest>
 
@@ -41,9 +46,24 @@ export const RUNNER_DATA_LIMITS = {
   tables: 200,
   /** Tables of one name in several schemas. */
   sameName: 5,
+  /** Of one answer: those that fit, and others as long as there is room. */
+  notes: 40,
 } as const
 
 const Count = z.number().min(0)
+/** What somebody of the organisation says that a table (`schema.name`) or a word means (WIS-5). */
+export const RunnerDataNote = z.object({
+  id: z.string().max(64),
+  kind: z.enum(['table', 'term']),
+  about: z.string().max(700),
+  note: z.string().max(DATA_NOTE_LIMITS.noteChars),
+  /** Who wrote it, or took it over from an agent. Null: they are gone. */
+  by: z.string().max(200).nullable(),
+  at: z.string().max(40),
+  /** It is about the question or the table that was named. The others are there because there are few. */
+  fits: z.boolean(),
+})
+export type RunnerDataNote = z.infer<typeof RunnerDataNote>
 export const RunnerDatabase = z.object({
   name: z.string().max(DATA_LIMITS.nameChars),
   about: z.string().max(DATA_LIMITS.aboutChars),
@@ -79,6 +99,8 @@ export const RunnerData = z.object({
   tables: z.object({ schemas: z.array(z.object({ name: z.string().max(300), tables: Count })).max(DATA_LIMITS.schemas), items: z.array(RunnerDataTable).max(RUNNER_DATA_LIMITS.tables), isMore: z.boolean() }).nullable(),
   /** The table that was named, or those of this name. Null: nobody named one. */
   named: z.array(RunnerDataColumns).max(RUNNER_DATA_LIMITS.sameName).nullable(),
+  /** For a question, or on the table that was named. `isMore`: there are more than these. A platform from before WIS-5 says nothing. */
+  notes: z.object({ items: z.array(RunnerDataNote).max(RUNNER_DATA_LIMITS.notes), isMore: z.boolean() }).nullable().default(null),
 })
 export type RunnerData = z.infer<typeof RunnerData>
 
@@ -116,6 +138,10 @@ export const RunnerDataAnswer = z.object({
       notes: z.array(z.string().max(1_000)).max(50),
     })
     .nullable(),
+  /** The tables that it asked (WIS-5), for the card of an answer. */
+  tables: z.array(z.string().max(600)).max(200).default([]),
+  /** What people say about these tables, and about words in its title. */
+  notes: z.array(RunnerDataNote).max(RUNNER_DATA_LIMITS.notes).default([]),
 })
 export type RunnerDataAnswer = z.infer<typeof RunnerDataAnswer>
 
@@ -127,3 +153,17 @@ export const RunnerDataLine = z.discriminatedUnion('line', [
   z.object({ line: z.literal('no'), why: z.enum(['no_connection', 'no_right', 'off', 'failed']) }),
 ])
 export type RunnerDataLine = z.infer<typeof RunnerDataLine>
+
+/** An agent proposes a note, for the person that its turn works for. */
+export const RunnerDataPropose = z.strictObject({
+  personId: z.uuid(),
+  sessionId: Text(200),
+  connection: Connection,
+  /** `table`: by its name or `schema.name`. */
+  about: z.union([z.strictObject({ table: Text(600) }), z.strictObject({ term: DataNoteTerm })]),
+  note: DataNoteText,
+})
+export type RunnerDataPropose = z.infer<typeof RunnerDataPropose>
+/** `there`: the same note is kept or proposed already. */
+export const RunnerDataProposed = z.object({ result: z.enum(['proposed', 'there', 'no_right', 'no_connection', 'no_table', 'several_tables', 'full', 'off']), state: z.enum(DATA_NOTE_STATES).nullable().default(null) })
+export type RunnerDataProposed = z.infer<typeof RunnerDataProposed>

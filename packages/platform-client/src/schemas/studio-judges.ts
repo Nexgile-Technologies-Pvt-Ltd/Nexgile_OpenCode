@@ -34,7 +34,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioSaved } from './studio-projects.ts'
 import {
-  StudioJudgeCode, StudioJudgeDecide, StudioJudgeLanguage, StudioJudgeMayDecide, StudioJudgePropose, StudioJudgeRuns, StudioJudgeTry, StudioJudgeTryNew, StudioJudgeVersionState,
+  StudioJudgeCode, StudioJudgeDecide, StudioJudgeLanguage, StudioJudgeMayDecide, StudioJudgePropose, StudioJudgeRuns, StudioJudgeTry, StudioJudgeTryMade, StudioJudgeTryNew, StudioJudgeVersionState,
 } from './studio-judge-programs.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
@@ -465,7 +465,7 @@ export const STUDIO_JUDGE_ROUTES = {
   'studio.judges.propose': defineRoute({ ...studioWrite, id: 'studio.judges.propose', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/propose`, params: ofProject, body: StudioJudgePropose, response: StudioJudge, idempotency: 'supported' }),
   'studio.judges.decide': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.judges.decide', method: 'POST', path: `${JUDGE}/versions/:version/decide`, params: z.strictObject({ orgId: Id, judgeId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) }), body: StudioJudgeDecide, response: StudioJudge, idempotency: 'supported' }),
   'studio.judges.runs': defineRoute({ ...studioRead, id: 'studio.judges.runs', method: 'GET', path: TRY, params: ofProject, response: StudioJudgeRuns }),
-  'studio.judges.try': defineRoute({ ...studioWrite, id: 'studio.judges.try', ...STUDIO_PACKAGE_WORK, method: 'POST', path: TRY, params: ofProject, body: StudioJudgeTryNew, response: StudioJudgeTry, status: 201, idempotency: 'supported' }),
+  'studio.judges.try': defineRoute({ ...studioWrite, id: 'studio.judges.try', ...STUDIO_PACKAGE_WORK, method: 'POST', path: TRY, params: ofProject, body: StudioJudgeTryNew, response: StudioJudgeTryMade, status: 201, idempotency: 'supported' }),
   'studio.judges.tried': defineRoute({ ...studioRead, id: 'studio.judges.tried', method: 'GET', path: `${TRY}/:id`, params: ofTry, response: StudioJudgeTry }),
   'studio.judges.stopTry': defineRoute({ ...studioWrite, id: 'studio.judges.stopTry', method: 'POST', path: `${TRY}/:id/stop`, params: ofTry, response: StudioJudgeTry }),
   'studio.judges.stop': defineRoute({ ...studioWrite, id: 'studio.judges.stop', method: 'POST', path: `${MEASURE}/:id/stop`, params: z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId, id: Id }), response: StudioJudgeMeasurement }),

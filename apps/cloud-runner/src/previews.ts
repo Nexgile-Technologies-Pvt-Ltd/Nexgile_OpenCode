@@ -8,6 +8,8 @@
  * - **What is reached:** the port of that app's own sandbox through the port router (`dev-server-ports.ts`), never an
  *   address: the runner's own ports (RPC, health, the browser proxy) and another chat's app on the same port are out of
  *   reach, also for a token that names their numbers.
+ * - **A person's own editor** (SHW-6, `web-editor/`) goes the same way, to its own sandbox and past the port router, which does not know it. The token names
+ *   its person and the visitor, and the runner lets them through only when they are the same.
  * - **HTTP** is relayed by `relayHttpOverStream`; the app sees `Host: localhost:<port>`, as in the workspace's own
  *   browser. A **WebSocket**'s handshake goes to the app as it came, and then its bytes, both ways, as they are.
  * - **Limits:** a sandbox's bridge takes 64 streams. Short requests use at most `SHORT_STREAMS` of them at once and wait
@@ -31,10 +33,10 @@ import { decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose'
 import {
   PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER,
   PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER, PreviewCallClaims, PreviewCommentArgs, PreviewDescribeArgs,
-  PreviewDescribeResult, PreviewLinkArgs, PreviewStartArgs, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewLinkResult,
+  PreviewDescribeResult, PreviewLinkArgs, PreviewStartArgs, WEB_EDITOR_PORT, personOfEditor, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewLinkResult,
   type PreviewStartResult,
 } from '@nexgile/platform-client/internal'
-import type { PortRouterResult, PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
+import { connectThroughInbound, type PortRouterResult, type PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { relayHttpOverStream } from '@nexgile/shared/sandbox/http-relay'
@@ -48,6 +50,7 @@ import type { GitState } from './git-state.ts'
 import type { JwksCache } from './jwks.ts'
 import { logEvent } from './log.ts'
 import type { PreviewApps } from './preview-apps.ts'
+import { EDITOR_KEY_HEADER, WEB_EDITOR_FEATURE, type WayToEditor } from './web-editor/way.ts'
 
 /** OPS-16's switch. */
 export const PREVIEWS_FEATURE = 'cloud.previews'
@@ -214,6 +217,8 @@ export interface RunnerPreviewsOptions {
   /** The thread of a project whose chat this is: its app runs under a name of its own. */
   threadOfChat?: (sessionId: string) => { threadId: string } | undefined
   chatOfThread?: (threadId: string) => string | undefined
+  /** SHW-6: where a person's own editor is; null: it does not run. */
+  editorOf?: (person: string) => WayToEditor | null
   /** The command of the newest dev server that an owner runs. */
   commandOf?: (owner: string) => string | null
   /** A visitor's request came: the workspace is in use. */
@@ -259,7 +264,10 @@ function isPng(base64: string): boolean {
 }
 
 /** Headers of the way between, which are not the visitor's and which the app does not get. */
-const NOT_THE_VISITORS = new Set(['host', PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_WITHOUT_HEADER, PREVIEW_CALL_RESULT_HEADER, 'traceparent', 'tracestate'])
+const NOT_THE_VISITORS = new Set(['host', EDITOR_KEY_HEADER, PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_WITHOUT_HEADER, PREVIEW_CALL_RESULT_HEADER, 'traceparent', 'tracestate'])
+
+/** The person whose own editor the token is for; null: it is for an app. */
+const editorIn = ({ owner, port }: PreviewCallClaims): string | null => (port === WEB_EDITOR_PORT ? personOfEditor(owner) : null)
 
 /** The visitor's path and query: what follows the prefix; null when the request is not for an app. */
 export function previewPath(url: string | undefined): string | null {
@@ -332,12 +340,32 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     logEvent('preview.call', { kind, result, ms: Math.round(performance.now() - started), ...more }, 'debug')
   }
 
+  /** A stream to the app, and what our side adds to the request. */
+  const wayTo = async (claims: PreviewCallClaims): Promise<{ stream?: Duplex; result: PortRouterResult; port: number; own: Array<[string, string]> }> => {
+    const person = editorIn(claims)
+    if (person === null) {
+      const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
+      return { ...await options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS }), port, own: [] }
+    }
+    const way = options.editorOf?.(person)
+    if (!way) return { result: 'no_listener', port: claims.port, own: [] }
+    try {
+      const stream = await connectThroughInbound(way.socket, way.port, CONNECT_MS)
+      stream.on('error', () => undefined)
+      return { stream, result: 'ok', port: way.port, own: [[EDITOR_KEY_HEADER, way.key]] }
+    } catch {
+      return { result: 'no_listener', port: way.port, own: [] }
+    }
+  }
+
   /** The claims of the call, or why it goes no further. */
   const check = async (req: IncomingMessage): Promise<PreviewCallClaims | PreviewCallProblem> => {
     const token = req.headers[PREVIEW_CALL_TOKEN_HEADER]
     const claims = typeof token === 'string' && options.verify ? await options.verify(token) : null
     if (!claims) return 'refused'
-    if (isFeatureDisabled(PREVIEWS_FEATURE)) return 'off'
+    const editor = editorIn(claims)
+    if (editor !== null && editor !== claims.person) return 'refused'
+    if (isFeatureDisabled(editor === null ? PREVIEWS_FEATURE : WEB_EDITOR_FEATURE)) return 'off'
     if (options.ready && !options.ready()) return 'busy'
     if (claims.chat && !options.chatExists(claims.chat)) return 'thread_ended'
     options.used?.()
@@ -371,8 +399,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     let held = 'short' as 'short' | 'long'
     try {
       if (gone) return
-      const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
-      const [{ stream, result }, code] = await Promise.all([options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS }), codeOf(claims.owner, claims.port)])
+      const [{ stream, result, port, own }, code] = await Promise.all([wayTo(claims), codeOf(claims.owner, claims.port)])
       if (!stream) {
         const why = PROBLEM_OF[result as Exclude<PortRouterResult, 'ok'>] ?? 'no_answer'
         told('http', why, started, about)
@@ -385,7 +412,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       }
       const relayed = await relayHttpOverStream(req, res, stream, {
         path,
-        headers: appHeaders(req, port),
+        headers: [...appHeaders(req, port), ...own],
         failed: failed => problem(failed, 'no_answer'),
         mapHead: (_status, headers) => {
           // An event stream stays open: it waits in the other queue, so it holds no turn of the plain requests
@@ -431,8 +458,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       refuseUpgrade(socket, 'busy')
       return
     }
-    const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
-    const { stream, result } = await options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
+    const { stream, result, port, own } = await wayTo(claims)
     if (!stream || gone) {
       turns.giveLong()
       done()
@@ -457,7 +483,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     stream.on('close', close)
     socket.on('error', close)
     socket.on('close', close)
-    const lines = appHeaders(req, port).filter(([name]) => !/^(?:connection|upgrade)$/i.test(name)).map(([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`)
+    const lines = [...appHeaders(req, port), ...own].filter(([name]) => !/^(?:connection|upgrade)$/i.test(name)).map(([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`)
     stream.write(`GET ${path} HTTP/1.1\r\n${lines.join('\r\n')}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)
     if (head.length > 0) stream.write(head)
     stream.pipe(socket)

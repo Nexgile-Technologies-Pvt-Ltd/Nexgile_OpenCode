@@ -102,8 +102,9 @@ export async function askWorkspace(deps: MovesDeps, at: Omit<MoveAddress, 'moveI
   return { state: 'ready', ...answer.data }
 }
 
-/** A runner from before CLI-5 knows neither the service nor the channel. */
-export const isOutdated = (err: RunnerCallError) => err.reason === 'refused' && (err.detail === 'handshake_refused' || err.detail === 'CHANNEL_NOT_FOUND')
+/** What a runner from before CLI-5 or CLI-6 says: it knows neither the service nor the channel, or a list of channels in which this one is not offered. */
+const NOT_KNOWN: ReadonlySet<string | null> = new Set(['handshake_refused', 'CHANNEL_NOT_FOUND', 'NOT_OFFERED_IN_CLOUD'])
+export const isOutdated = (err: RunnerCallError) => err.reason === 'refused' && NOT_KNOWN.has(err.detail)
 export const isStillStarting = (err: RunnerCallError) => err.reason === 'timeout' || err.reason === 'disconnected' || (err.reason === 'workspace_unavailable' && (err.detail === 'timeout' || err.detail === 'starting' || err.detail === 'not_running'))
 
 // ── the file ────────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, CircleDot, CircleSlash, Clock, ExternalLink, GitPullRequestArrow, TriangleAlert, Wrench, type LucideIcon } from 'lucide-react'
+import { CircleCheck, CircleDot, CircleHelp, CircleSlash, Clock, ExternalLink, GitPullRequestArrow, TriangleAlert, Wrench, type LucideIcon } from 'lucide-react'
 import type { RepairBatch, RepairBatchPiece, RepairGroup } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber } from '../../format'
@@ -20,7 +20,7 @@ import type { SecurityClient } from './use-findings'
 import type { ReadGroups } from './use-groups'
 
 const PIECE: Readonly<Record<RepairBatchPiece['state'], { icon: LucideIcon; look: string }>> = {
-  waiting: { icon: Clock, look: 'bg-sunken text-secondary' }, working: { icon: Wrench, look: 'bg-accent-tint text-accent' }, tests_fail: { icon: TriangleAlert, look: 'bg-destructive-tint text-destructive' },
+  waiting: { icon: Clock, look: 'bg-sunken text-secondary' }, working: { icon: Wrench, look: 'bg-accent-tint text-accent' }, asks: { icon: CircleHelp, look: 'bg-info-tint text-info' }, no_workspace: { icon: TriangleAlert, look: 'bg-destructive-tint text-destructive' }, tests_fail: { icon: TriangleAlert, look: 'bg-destructive-tint text-destructive' },
   ready: { icon: GitPullRequestArrow, look: 'bg-info-tint text-info' }, merged: { icon: CircleCheck, look: 'bg-success-tint text-success' }, closed: { icon: CircleSlash, look: 'bg-sunken text-secondary' },
   no_change: { icon: CircleDot, look: 'bg-sunken text-secondary' }, left_out: { icon: CircleSlash, look: 'bg-sunken text-secondary' },
 }

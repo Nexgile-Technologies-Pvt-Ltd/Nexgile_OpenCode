@@ -60,6 +60,7 @@ test.skipIf(!uv).each([
   ['new-offer', 'tests/packages/new_offer.py'],
   // an agent that people talk with
   ['helpdesk', 'tests/packages/helpdesk.py'],
+  ['lamp-help', 'tests/packages/lamp_help.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
   ['judged-desk', 'tests/packages/judged_desk.py'],
@@ -108,6 +109,8 @@ test.skipIf(!uv).each([
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
   ['parts-offer', 'tests/packages/parts_offer.py'],
   ['opening-hours', 'tests/packages/opening_hours.py'],
+  // a question that the web answers, and news, pictures and videos
+  ['customs-news', 'tests/packages/customs_news.py'],
   ['service-answers', 'tests/packages/service_answers.py'],
   // decision tables in which several rows may fit
   ['delays', 'tests/packages/delays.py'],

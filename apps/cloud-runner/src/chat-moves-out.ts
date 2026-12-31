@@ -71,7 +71,7 @@ export class RunnerChatMovesOut {
     await engine.waitForSessionsLoaded()
     const chat = await engine.chatToMove(chatId, this.workspaceId(), { isLook: true })
     if (!chat) return { look: null }
-    const { look: { keys: _, hiddenInChat: _hidden, notSearched: _searched, lacks: _lacks, ...look }, asks } = await lookAndAsk(chat)
+    const { look: { keys: _, hiddenInChat: _hidden, notSearched: _searched, lacks: _lacks, ...look }, asks } = await lookAndAsk(chat, undefined, { keys: false })
     return { look: { ...look, asks, moves: chat.moves.filter(move => move.cameAs === undefined).map(({ id, lastMessageId }) => ({ id, lastMessageId })), isWorking: chat.isWorking } }
   }
 
@@ -88,6 +88,8 @@ export class RunnerChatMovesOut {
       await Promise.race([work.done, new Promise(resolve => setTimeout(resolve, 1_500))])
     } else if (stop === 'now') work.stop = 'now'
     if (work.failure) {
+      // Its file is taken away first: asked again at once, the new try would lose its own to that
+      await work.done
       // Told once: whoever asks after that wants it tried again
       this.giving.delete(moveId)
       return { state: 'failed', failure: work.failure }
@@ -101,7 +103,7 @@ export class RunnerChatMovesOut {
     this.giving.delete(moveId)
     const leaving = await this.leaving(moveId)
     if (!leaving) return { isTold: false }
-    this.mark(leaving, chatId)
+    await this.mark(leaving, chatId)
     await rm(this.pathOf(moveId), { force: true })
     return { isTold: true }
   }
@@ -112,7 +114,7 @@ export class RunnerChatMovesOut {
     for (const moveId of moveIds) {
       if (!there.has(`${moveId}.json`)) continue
       const leaving = await this.leaving(moveId)
-      if (leaving) this.mark(leaving)
+      if (leaving) await this.mark(leaving)
       await rm(this.pathOf(moveId), { force: true })
     }
   }
@@ -129,8 +131,9 @@ export class RunnerChatMovesOut {
     return true
   }
 
-  private mark({ moveId, chatId, lastMessageId }: Leaving, there?: string): void {
-    engineOf(this.o).markChatMoved(chatId, moveId, { id: moveId, way: 'out', at: Date.now(), lastMessageId, other: { side: 'computer', ...(there ? { chatId: there } : {}) } })
+  /** It is on the disk when this ends: the record of the move goes after it. */
+  private mark({ moveId, chatId, lastMessageId }: Leaving, there?: string): Promise<void> {
+    return engineOf(this.o).markChatMoved(chatId, moveId, { id: moveId, way: 'out', at: Date.now(), lastMessageId, other: { side: 'computer', ...(there ? { chatId: there } : {}) } })
   }
 
   private pathOf(moveId: string, kind: 'json' | 'move' = 'json'): string {

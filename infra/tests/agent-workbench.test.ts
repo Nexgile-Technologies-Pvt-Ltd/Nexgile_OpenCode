@@ -50,7 +50,7 @@ describe('the images of the workbench', () => {
   const dockerfile = readFileSync(join(ROOT, 'infra/agent-runtime/workbench/Dockerfile'), 'utf8')
 
   test('only the programs of the box and the notices go into the build', () => {
-    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/box/inside.py infra/agent-runtime/workbench/bench.py infra/agent-runtime/workbench/maven.xml', 'COPY LICENSE NOTICE TRADEMARK.md'])
+    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/box/inside.py infra/agent-runtime/workbench/bench.py infra/agent-runtime/workbench/maven.xml'])
   })
 
   test.each(Object.entries(IMAGES))('%s has its tools and its notices, and no program that gives the rights of its owner', (name, image) => {

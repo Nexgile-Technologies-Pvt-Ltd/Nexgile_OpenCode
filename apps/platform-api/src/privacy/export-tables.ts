@@ -67,6 +67,25 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from org_domains where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  org_address_lists: {
+    columns: ['org_id', 'mode', 'anywhere', 'ask', 'version', 'since', 'changed_by', 'changed_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_address_lists')<Row>`select org_id, mode, anywhere, ask, version, since, changed_by, changed_at from org_address_lists where org_id = ${tx.orgId}`,
+  },
+  org_address_ranges: {
+    columns: ['org_id', 'range', 'name', 'groups'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_address_ranges')<Row>`
+      select org_id, range::text as range, name, groups
+      from org_address_ranges where org_id = ${tx.orgId} and (${afterId(after, 'range')}::cidr is null or range > ${afterId(after, 'range')}::cidr)
+      order by org_address_ranges.range limit ${limit}`,
+  },
+  org_address_refusals: {
+    columns: ['id', 'org_id', 'refused', 'caller', 'who', 'user_id', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_address_refusals')<Row>`
+      select id, org_id, refused, caller, who, user_id, app, host(address) as address, user_agent, times, first_at, last_at
+      from org_address_refusals where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   person_sources: {
     columns: ['id', 'org_id', 'kind', 'address', 'name', 'mode', 'unattended', 'version', 'set_by', 'set_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_person_sources')<Row>`
@@ -358,10 +377,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
   // and written is in the workspace's own export of its chats
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'state', 'state_at', 'plan', 'question', 'report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
       select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, sources,
-        budget_usd, spent_usd, state, state_at, plan, question, report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -423,10 +442,18 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   agent_commits: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_agent_commits')<Row>`
-      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at
+      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, signature, signature_doubt, committed_at, created_at
       from agent_commits where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  commit_signing_keys: {
+    // never the private half
+    columns: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signer_name', 'signer_email', 'signs_from', 'ends_at', 'checks', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_commit_signing_keys')<Row>`
+      select id, org_id, user_id, public_key, fingerprint, origin, signer_name, signer_email, signs_from, ends_at, checks, created_by, created_at, updated_at
+      from commit_signing_keys where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
   runner_events: {
@@ -766,10 +793,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // git-signing-keys.json (PRQ-7), only when they have a key of their own for commits in their name; never the private half
+    commit_signing_keys: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signs_from', 'ends_at', 'checks', 'created_at', 'updated_at'],
     // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system
     outside_action_accounts: ['org_id', 'user_id', 'connection_id', 'account_id', 'account_name', 'expires_at', 'ended_at', 'added_at'],
     // git-commits.json (PRQ-6), only when their name stands on one that is still listed
-    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     user_sessions: [
       'id',
       'user_id',
@@ -973,6 +1002,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
     person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
     person_sources: ['kind', 'name', 'address'],
+    // address-refusals.json and ways-back.json (CTL-4's part, modules/address-lists/privacy.ts): when the person came from an address that is not in a list, and the way back of an Owner
+    org_address_refusals: ['org_id', 'refused', 'caller', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
+    org_address_ways_back: ['org_id', 'sent_at', 'used_at', 'let_in_until'],
+    // editor-settings.json (SHW-6's part, modules/web-editor/privacy.ts): what the person has in the editor of the workspaces, opened
+    web_editor_profiles: ['org_id', 'user_id', 'updated_at', 'profile_encrypted'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

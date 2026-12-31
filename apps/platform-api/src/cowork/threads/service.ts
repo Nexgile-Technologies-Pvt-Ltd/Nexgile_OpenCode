@@ -186,6 +186,9 @@ export interface StartThreadInput {
   files?: readonly OutsideFileInput[]
   /** The time zone of a workspace that is made for it. */
   timeZone?: string
+  /** How deep it is when a thread starts it, and that thread (DOR-3). Absent: it comes from outside, which is the first level. */
+  level?: number
+  startedIn?: string
 }
 
 export interface StartedThread {
@@ -516,6 +519,8 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
   const baseBranch = input.baseBranch?.trim() || null
   if (baseBranch && !BranchName.safeParse(baseBranch).success) throw invalid('baseBranch', 'is not a branch name')
   const sources = sourceSlugs(input.sources)
+  const level = input.level ?? 1
+  if (level > L.levels) throw tooDeep()
 
   const made = await env.db.withOrg(
     caller.orgId,
@@ -548,7 +553,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
           fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, workspaceChoice: chosen.choice, permissionMode,
           // one that only reads changes nothing that a pull request could hold
           openPullRequest: permissionMode === 'safe' ? false : (input.openPullRequest ?? true),
-          baseBranch, sources, budgetUsd, waitsFor,
+          baseBranch, sources, budgetUsd, level, startedIn: input.startedIn ?? null, waitsFor,
         },
         at,
       )
@@ -569,6 +574,10 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
   }
   return { thread: threadJson(row, env.publicUrl), created: made.created, workspace: { id: row.workspaceId, name: row.workspaceName, choice: row.workspaceChoice, others: made.others } }
 }
+
+/** Work that multiplies by itself: each thread that starts others, which start others. */
+const tooDeep = (): ApiError =>
+  refusal('too_deep', `A thread that was started from outside may start others, and those may start none: ${L.levels} levels are the most, so that work does not multiply by itself. Do the work here, or ask the person to start it.`, { limit: L.levels })
 
 /** A key is one of its door, not of a person: who may not see the thread that it started learns only that it is taken. */
 async function sameCaller(tx: OrgTx, caller: DoorCaller, row: ThreadRow): Promise<ThreadRow> {

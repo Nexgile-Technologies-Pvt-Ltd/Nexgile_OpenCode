@@ -3,6 +3,7 @@
  * opens every message. Run by `bun run test:platform push/__tests__/messages`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { forgetRunnerWorkspace } from '../../../specs/agent-jobs/runner-workspace.ts'
 import type { FakeBrowser } from '../../../../test/fakes/fake-push.ts'
@@ -97,6 +98,24 @@ describe('a question', () => {
     await p.threadSays(ws, 'thread.needs_you', t, 'Export of the orders')
     await p.after(1500)
     expect(last(phone).title).toBe('Should old exports be made again?')
+    // CTL-4: nobody knows where a phone is: while people come from the organisation's addresses alone, its words stay there
+    const [app, A] = [p.app, p.ctx.orgA.id]
+    const says = async () => {
+      await p.threadSays(ws, 'thread.needs_you', t, 'Export of the orders')
+      await p.after(1500)
+      return /export/i.test(JSON.stringify(last(phone)))
+    }
+    try {
+      await onlyFromOffice(p.w, A, 'watch', [app])
+      expect(await says()).toBe(true)
+      await onlyFromOffice(p.w, A, 'on', [app], ['tokens'])
+      expect(await says()).toBe(true)
+      await onlyFromOffice(p.w, A, 'on', [app])
+      expect(await says()).toBe(false)
+    } finally {
+      await onlyFromOffice(p.w, A, null, [app])
+    }
+    expect(await says()).toBe(true)
   })
 
   test('a workspace that cannot be asked, or an older one: the message names the thread and offers no answer', async () => {

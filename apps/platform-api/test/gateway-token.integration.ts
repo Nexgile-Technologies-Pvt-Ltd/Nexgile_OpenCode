@@ -35,6 +35,7 @@ import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../src/server.ts'
 import { isRefused, RawWs, type RefusedUpgrade } from '../scripts/lib/raw-ws.ts'
+import { HOME, OFFICE, onlyFromOffice } from './helpers/address-list.ts'
 import { DEFAULT_TEST_LIFETIMES, issueTestGrant } from './helpers/oauth.ts'
 import { claimsOf, startTestRunner, type TestRunner } from './helpers/test-runner.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
@@ -78,9 +79,9 @@ async function verifyRunnerToken(token: string): Promise<Principal | null> {
   }
 }
 
-async function serve(instanceId: string, options: GatewayOptions = {}, deps: Partial<AppDeps> = {}): Promise<Served> {
+async function serve(instanceId: string, options: GatewayOptions = {}, deps: Partial<AppDeps> = {}, config: Partial<PlatformConfig> = {}): Promise<Served> {
   const app = w.app({
-    config: { port: 0, internalPort: 0, runners: cfg.runners, gateway: cfg.gateway },
+    config: { port: 0, internalPort: 0, runners: cfg.runners, gateway: cfg.gateway, ...config },
     deps: { runners, metrics: createHttpMetrics(), authorizer: dbAuthorizer(w.t.db), lifecycle: new Lifecycle(), ...deps },
   })
   const gateway = createGateway(app.deps, { instanceId, timers: false, ...options })
@@ -415,6 +416,62 @@ describe('the end of a token connection', () => {
     expect(await ws.waitClose(5_000)).toEqual({ code: 4106, reason: 'token_expired' })
     expect(Date.now() - since).toBeLessThan(3_000)
   })
+})
+
+describe('the addresses of an organisation (CTL-4)', () => {
+  test('an open connection of a person and one of their app end when a list is turned on that they are not in, a new one is refused, and the one from the office stays', async () => {
+    let g!: Served
+    const authorizer = dbAuthorizer(w.t.db, { addresses: { refuses: (...asked) => g.app.deps.addressLists.refuses(...asked) } })
+    g = await serve('gwt-addresses', {}, { authorizer }, { trustProxyHops: 1 })
+    const editor = await newEditor()
+    const wsId = await runningWorkspace([[editor, 'editor']])
+    const { token } = await tokenFor(editor)
+    const from = (ip: string | null): Record<string, string> => (ip === null ? {} : { 'X-Forwarded-For': ip })
+    const page = async (ip: string | null) => {
+      const r = await RawWs.open(`${g.url}${rpcPath(A(), wsId)}`, { headers: { Origin: ORIGIN, Cookie: editor.cookie, ...from(ip) } })
+      if (isRefused(r)) return r
+      r.sendJson(handshake('the-browser-sends-no-token'))
+      expect((await r.next(8_000)).type).toBe('handshake_ack')
+      return r
+    }
+    const app = async (ip: string | null) => {
+      const r = await tokenUpgrade(g, A(), wsId, '?auth=token', from(ip))
+      if (isRefused(r)) throw new Error(`refused before anybody said who they are: ${r.status}`)
+      r.sendJson(handshake(token))
+      return r
+    }
+    const isOpen = async (r: RawWs) => (await call(r, 'sessions:get', ['still'])).result?.session === 'from-the-runner'
+    try {
+      await onlyFromOffice(w, A(), 'watch', [g.app])
+      const [atHome, atOffice, appAtHome, appAtOffice] = [await page(HOME), await page(OFFICE), await app(HOME), await app(OFFICE)] as [RawWs, RawWs, RawWs, RawWs]
+      for (const one of [appAtHome, appAtOffice]) expect((await one.next(8_000)).type).toBe('handshake_ack')
+      // "only watch" ends nothing
+      for (const one of [atHome, atOffice, appAtHome, appAtOffice]) expect(await isOpen(one)).toBe(true)
+
+      await onlyFromOffice(w, A(), 'on', [g.app])
+      expect(await atHome.waitClose(5_000)).toEqual({ code: 4106, reason: 'address_refused' })
+      expect(await appAtHome.waitClose(5_000)).toEqual({ code: 4106, reason: 'address_refused' })
+      for (const one of [atOffice, appAtOffice]) expect(await isOpen(one)).toBe(true)
+
+      // from elsewhere, and where no proxy wrote an address
+      for (const ip of [HOME, null, 'nonsense']) {
+        const refused = await page(ip)
+        expect(isRefused(refused) ? [refused.status, JSON.parse(refused.body).error.code] : 'open').toEqual([403, 'address_refused'])
+        expect(await (await app(ip)).waitClose(8_000)).toEqual({ code: 4106, reason: 'address_refused' })
+      }
+      // what a caller writes in front of the proxy's own word does not count
+      const invented = await RawWs.open(`${g.url}${rpcPath(A(), wsId)}`, { headers: { Origin: ORIGIN, Cookie: editor.cookie, 'X-Forwarded-For': `${OFFICE}, ${HOME}`, 'CF-Connecting-IP': OFFICE } })
+      expect(isRefused(invented) && invented.status).toBe(403)
+
+      // the platform turns the part off: everybody comes in again
+      await onlyFromOffice(w, A(), null, [g.app])
+      const again = await page(HOME)
+      expect(isRefused(again)).toBe(false)
+      for (const one of [atOffice, appAtOffice, again as RawWs]) one.destroy()
+    } finally {
+      await onlyFromOffice(w, A(), null, [g.app])
+    }
+  }, 60_000)
 })
 
 describe('the kill switch cloud.desktop_workspaces (OPS-16)', () => {

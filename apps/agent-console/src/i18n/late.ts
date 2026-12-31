@@ -124,6 +124,7 @@ export const LATE = [
   'models.try',
   'newParts',
   'oldKinds',
+  'onPaper',
   'outside.always',
   'outside.design',
   'outside.domain',

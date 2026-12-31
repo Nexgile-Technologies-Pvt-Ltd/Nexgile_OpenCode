@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['bills', 'bulk-order', 'claims', 'closed-tickets', 'complaints', 'contract-changes', 'countries', 'credit', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'letters', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'refund', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'smallest', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders'])
+    expect(fixtureNames.sort()).toEqual(['bills', 'bulk-order', 'claims', 'closed-tickets', 'complaints', 'contract-changes', 'countries', 'credit', 'credit-check', 'customs-news', 'data-delivery', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lamp-help', 'lending', 'letters', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'refund', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'smallest', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 

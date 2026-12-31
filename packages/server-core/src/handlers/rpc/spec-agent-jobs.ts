@@ -77,6 +77,7 @@ import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { personBehind } from '../message-author'
 import { agentJobCheckouts, jobsWithCheckout } from './agent-job-checkouts'
+import { specsWork } from '../../sessions/session-manager/turn-persons'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
@@ -375,7 +376,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw err
     }
     const sessionId = session.id
-    sessions.setWork?.(sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
+    sessions.setWork?.(sessionId, specsWork(askedBy))
     setSessionForSpecsAgent(sessionId, true)
     // what other people asked and read on this machine is not this job's to read
     keepSpecAgentSessionApart(sessionId, true)

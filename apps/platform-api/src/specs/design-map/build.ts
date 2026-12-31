@@ -12,6 +12,7 @@
  * | a `component` block with a `kind` | a part of that kind; with `part_of` too, a piece inside that part |
  * | a `component` block without one, or of the kind `piece` | a piece of the document's part; in an overview without one, a service |
  * | an `integration` sheet | a system of others |
+ * | a document of the scope Service "Cardway integration" that has one sheet and nothing else | that system, called Cardway |
  * | a row of an overview's Services table, a name in `depends_on` that nobody describes | a box that is not written yet |
  *
  * Two things with one name are one box, whatever signs and capitals it is written with: `CheckoutService` in the overview is
@@ -155,6 +156,14 @@ export function nameKey(name: string): string {
   return key === '' ? name.trim().toLowerCase() : key
 }
 
+/** "Dellbrook Nursery integration", "Integration with Dellbrook Nursery": the page of a sheet is called after the system that it is about. */
+const SHEET_TITLE_RE = /^(?:integration\s+(?:(?:of|with|to|for)\s+)?(?<behind>\S.*)|(?<before>.*\S)[\s-]+integration)$/i
+/** The system of others that a document is about; null: its title names something of our own. */
+const systemOfTitle = (title: string): string | null => {
+  const at = SHEET_TITLE_RE.exec(title.trim())?.groups
+  return at?.['behind'] ?? at?.['before'] ?? null
+}
+
 /** A name in `depends_on` longer than this is a sentence, and no box. */
 const NAME_CHARS = 60
 
@@ -220,25 +229,33 @@ export function buildMap(input: MapInput): SystemMap {
     add({ id: `name:${nameKey(name)}`, own: null, line: null, documents: [], since: '~', component: null, blockIn: null, isWritten: false, isKindSaid: false, name, ...more }, null)
   const since = (d: MapDocument, position = 0): string => `${d.createdAt.toISOString()} ${String(position).padStart(6, '0')}`
 
+  const blocksOf = Map.groupBy(input.blocks, (b) => b.documentId)
+  /** Of the page of a sheet, as a long run writes it: the name of the system. Such a page is about nothing that we run. */
+  const sheetPage = (d: MapDocument): string | null => {
+    const blocks = blocksOf.get(d.id) ?? []
+    return d.scope === 'service' && blocks.length === 1 && blocks[0]!.details.kind === 'integration' ? systemOfTitle(d.title) : null
+  }
+
   // the documents that are about one part or piece
   for (const d of input.documents) {
     if (d.scope !== 'service' && d.scope !== 'module') continue
     const part = d.scope === 'service'
+    const system = sheetPage(d)
     byDocument.set(
       d.id,
-      add({ id: d.id, kind: part ? 'service' : 'piece', isKindSaid: false, level: part ? 'part' : 'piece', name: d.title, line: d.facts.line, since: since(d), own: d, documents: [d], component: null, blockIn: null, isWritten: true }, d.name),
+      add({ id: d.id, kind: part ? 'service' : 'piece', isKindSaid: false, level: part ? 'part' : 'piece', name: system ?? d.title, line: d.facts.line, since: since(d), own: d, documents: [d], component: null, blockIn: null, isWritten: true }, d.name, ...(system === null ? [] : [d.title])),
     )
   }
 
   // the blocks: one is the document's own, the others are what it is made of, or stands with
-  for (const [documentId, blocks] of Map.groupBy(input.blocks, (b) => b.documentId)) {
+  for (const [documentId, blocks] of blocksOf) {
     const d = documents.get(documentId)
     if (!d) continue
     const mine = byDocument.get(documentId)
     const isMine = (b: MapBlock) => mine !== undefined && [b.name, b.details.kind === 'component' ? (b.details.title ?? null) : null].some((n) => n !== null && [d.title, d.name].some((t) => t !== null && nameKey(t) === nameKey(n)))
     const ordered = [...blocks].sort((a, b) => a.position - b.position)
     const saysKind = ordered.filter((b) => b.details.kind === 'component' && b.details.part !== undefined && b.details.part !== 'piece' && b.details.partOf === undefined)
-    const own = ordered.find(isMine) ?? (d.scope === 'service' && saysKind.length === 1 && saysKind[0]!.details.kind === 'component' && saysKind[0]!.details.part !== 'store' && saysKind[0]!.details.part !== 'outside' && saysKind[0]!.details.part !== 'person' ? saysKind[0] : undefined)
+    const own = ordered.find(isMine) ?? (sheetPage(d) === null ? undefined : ordered[0]) ?? (d.scope === 'service' && saysKind.length === 1 && saysKind[0]!.details.kind === 'component' && saysKind[0]!.details.part !== 'store' && saysKind[0]!.details.part !== 'outside' && saysKind[0]!.details.part !== 'person' ? saysKind[0] : undefined)
     for (const b of ordered) {
       const at = b.details
       const title = at.kind === 'component' ? (at.title ?? b.name) : b.name

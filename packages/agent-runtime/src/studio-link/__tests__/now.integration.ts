@@ -220,6 +220,32 @@ test('the models that judge by rules in words, with what they cost and how often
   expect(await told('quality')).toEqual([['finance', undefined], ['sales', undefined]])
 }, 60_000)
 
+test('what programs can use goes to Studio only with the address of this Runtime, only from an area that has it, and at once when an administrator opens something more', async () => {
+  await pair()
+  const open = [{ kind: 'workflow' as const, package: 'refunds', name: 'refund', address: 'refunds-refund' }]
+  let asked = 0
+  const programsOf: StudioLinkOptions['programsOf'] = async (area) => {
+    asked++
+    return area === 'finance' ? { has: ['files', 'a2a'], open: [...open] } : null
+  }
+  const programsNow = () => now()!.areas.map(({ id, programs }) => [id, programs])
+  program([], { programsOf })
+  await pass(MINUTE)
+  expect([programsNow(), asked]).toEqual([[['finance', undefined], ['sales', undefined]], 0])
+  await stopAll()
+  const one = program([], { programsOf, console: 'https://agents.example.com' })
+  await pass(MINUTE)
+  expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
+  // somebody who has the page open in Studio waits for it, so it does not wait for the next round of five minutes
+  const before = asked
+  await pass(MINUTE)
+  expect(asked).toBeGreaterThan(before)
+  open.push({ ...open[0]!, name: 'close', address: 'refunds-close' })
+  await pass(20_000)
+  expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
+  expect(one.errors).toEqual([])
+}, 60_000)
+
 describe('what proves the rules of the ready sets for laws (SAF-8)', () => {
   /** A version of the organisation's rules with these sets, as the Runtime holds it. */
   const rulesWith = (...sets: Array<{ id: string; edition: number }>) => {

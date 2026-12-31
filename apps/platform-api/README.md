@@ -3300,10 +3300,22 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
 | `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
+Approving small pull requests by a rule (PRQ-9, migration `0726_review_approvals.sql`, switch `cloud.auto_approve`, [docs/cloud/approval-rules.md](../../docs/cloud/approval-rules.md)):
+
+| Route | Id | Permission |
+|---|---|---|
+| `GET /review/approvals` | `reviews.approvals.overview` | `repo.list`; rules of the repositories in workspaces that the person may open |
+| `PUT /review/approvals/lock` | `reviews.approvals.lock` | `git.installation.manage` closes it; `review.approvals.unlock` (owners) with a sign-in of the last 5 minutes opens it |
+| `POST /review/approvals/rules` | `reviews.approvals.rules.create` | `git.installation.manage`, with a sign-in of the last 5 minutes |
+| `PATCH /review/approvals/rules/:ruleId` | `reviews.approvals.rules.update` | `git.installation.manage`; to approve or to change what it asks for, with a sign-in of the last 5 minutes |
+| `DELETE /review/approvals/rules/:ruleId?version=` | `reviews.approvals.rules.delete` | `git.installation.manage` |
+| `GET /review/approvals/records?view=&ruleId=&query=&cursor=&limit=` | `reviews.approvals.records` | `repo.list`, as the first one |
+| `POST /review/approvals/records/:approvalId/take-back` | `reviews.approvals.takeBack` | `workspace.create` |
+
 - **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host),
   `review.fix_command` (what a comment asks for), `review.look_sweep` (every 5 minutes) with `review.look` for each repository of GitLab, Azure DevOps and Bitbucket of which no
-  webhook tells, and `review.retention` (daily).
-- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
+  webhook tells, `review.approval` (a pull request held against the rules) with `review.approval_sweep` (every 5 minutes), and `review.retention` (daily).
+- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`, `pull_request_approvals_total{end,why}`.
 
 Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, `review-trouble` with the model, the runner, GitHub, the database and the service itself away, and `review-hosts` with the same tests on every code host).
 

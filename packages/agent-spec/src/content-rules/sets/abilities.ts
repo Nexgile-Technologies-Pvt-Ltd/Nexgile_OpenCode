@@ -114,6 +114,7 @@ export const ABILITIES = {
   'keys-end': fact({ by: 'fact', fact: 'access_key_days', most: YEAR, own: true }, 'keys'),
   'unused-keys': fact({ by: 'fact', fact: 'unused_keys', most: 0 }, 'keys'),
   'unused-people': fact({ by: 'fact', fact: 'unused_people', most: 0 }, 'roles', 'sign_ins'),
+  'away-people': fact({ by: 'fact', fact: 'people_away_days', most: 45, own: true }, 'roles', 'sign_ins'),
   'two-administrators': fact({ by: 'fact', fact: 'administrators', least: 2 }, 'roles', 'settings'),
   'duties-apart': fact({ by: 'fact', fact: 'mixed_duties', most: 0 }, 'roles'),
   alerts: fact({ by: 'fact', fact: 'alerts_on', least: 1 }, 'settings'),
@@ -136,9 +137,11 @@ export const ABILITIES = {
   notice: person(YEAR),
   purpose: person(YEAR),
   'no-sale': person(YEAR),
+  'no-training': person(YEAR),
   abroad: person(YEAR),
   'can-leave': person(YEAR),
   'told-of-ai': person(YEAR),
+  'decisions-told': person(YEAR),
   'person-decides': person(YEAR, 'approvals', 'decisions'),
 } as const satisfies Record<string, Ability>
 export type AbilityId = keyof typeof ABILITIES

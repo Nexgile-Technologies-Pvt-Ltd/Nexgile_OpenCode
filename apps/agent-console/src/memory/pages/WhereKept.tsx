@@ -198,6 +198,8 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
               {t('memoryService.there', { count: counts.there })} {counts.waiting > 0 && t('memoryService.waiting', { count: counts.waiting })}
             </p>
           )}
+          {!isLeaving && counts.deleting > 0 && <p>{t('memoryService.toDelete', { count: counts.deleting })}</p>}
+          {now.isStopped && !isLeaving && (state === 'moving' || counts.waiting > 0) && <p className="font-medium">{t('memoryService.stopped')}</p>}
           {!isLeaving && counts.kept > 0 && <p>{t('memoryService.kept', { count: counts.kept })}</p>}
           {service.talks && <TalksThere talks={service.talks} name={visible(now.offers.find(({ id }) => id === service.id)?.talks?.title ?? service.title)} moment={moment} />}
         </>

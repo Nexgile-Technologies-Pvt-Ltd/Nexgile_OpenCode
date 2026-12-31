@@ -14,7 +14,7 @@ import type { WorkspaceRow } from '../runners/store.ts'
 import { bestOf, nearestProblem, onlyOnMachines, poolWords, reserve, type Placement, type Seen } from './placement.ts'
 import { placedWorkspaces, rulesOf } from './pools.ts'
 import { mayStayAt, placesFor } from './rules.ts'
-import { AWAY_MS, doneWith, isConnected, leave, leftoversOf, machineOf, machinesOf, problemToRun, problemWith, useOf, type Leftover, type RunProblem } from './store.ts'
+import { AWAY_MS, doneWith, isConnected, leave, leftoversOf, machineOf, machinesOf, problemToRun, problemWith, useOf, type Leftover, type RunProblem, type MachineUse } from './store.ts'
 
 /** What a person hears whose workspace cannot start on its machine. The name of the machine is not theirs to know. */
 const WORDS: Record<RunProblem, string> = {
@@ -25,6 +25,7 @@ const WORDS: Record<RunProblem, string> = {
   clock: 'The clock of the machine of this workspace is wrong. An administrator has to set it.',
   not_ready: 'The machine of this workspace is still getting ready. Try again in a few minutes.',
   not_trusted: 'The machine of this workspace is for trusted people only. An owner or admin says who that is.',
+  no_card: 'The machine of this workspace has no graphics card that is ready. Choose another size in the settings of the workspace, or ask an administrator.',
   full: 'The machine of this workspace is full. Stop another workspace on it, or choose a smaller size.',
 }
 
@@ -102,7 +103,8 @@ export class OwnMachineRunners implements MachineRunners {
     if (ws.ownMachineId) return
     const needs = await this.o.placement.needs(tx, ws.id)
     if (needs === 'cloud' || needs === 'there') return
-    const best = bestOf(await this.o.placement.look(tx, needs.pools, await this.forStart(tx, ws.id)))
+    const of = await this.forStart(tx, ws.id)
+    const best = bestOf(await this.o.placement.look(tx, needs.pools, of), of.size)
     if (!best) throw new ApiError('conflict', poolWords('full', needs.pool.name), { details: { reason: 'no_machine', problem: 'full', pool: needs.pool.name } })
     await tx.named('machines.place')`
       update workspaces set own_machine_id = ${best.m.id}, own_machine_pool_id = ${best.m.poolId}, provider = ${OWN_MACHINES_PROVIDER}
@@ -193,31 +195,36 @@ export class OwnMachineRunners implements MachineRunners {
     const now = this.o.now()
     const look = () => {
       const left = new Map([...use].map(([id, u]) => [id, { ...u }]))
-      /** Pools and machines for which an earlier one waits: those behind it do not go before it. */
-      const isHeld = new Set<string>()
+      /** Pools and machines for which an earlier one waits: those behind it do not go before it, unless it waits for nothing but a graphics card and they need none. */
+      const held = new Set<string>()
+      const CARD = ' card'
       return (id: string): boolean => {
         const need = needs.get(id)
         const of = starting.get(id)
         if (!need || !of || !isOn) return true
+        const isHeld = (place: string) => held.has(place) || (of.size === 'gpu' && held.has(place + CARD))
+        const hold = (place: string, forCard: boolean) => void held.add(forCard ? place + CARD : place)
         const isTrusted = (machineId: string) => of.isAdmin || of.trusted.has(machineId)
+        const looked = { size: of.size, now }
         if ('machineId' in need) {
           const m = machines.find((x) => x.id === need.machineId)
           const room = left.get(need.machineId)
+          const problem = (use: MachineUse) => problemToRun(m!, use, { ...looked, isTrusted: isTrusted(m!.id) })
           // removed, away or emptied: its start says so
-          if (!m || !room || problemToRun(m, room, { size: of.size, isTrusted: isTrusted(m.id), now }) !== 'full') {
+          if (!m || !room || problem(room) !== 'full') {
             if (m && room) reserve({ m, use: room, problem: null }, of.size)
             return true
           }
           if (m.poolId === null) return true
-          isHeld.add(m.id)
+          hold(m.id, problem({ ...room, cards: 0 }) === null)
           return false
         }
         const pool = pools.get(id)!
-        if (isHeld.has(pool)) return false
+        if (isHeld(pool)) return false
         const seen: Seen[] = machines
-          .filter((m) => m.poolId !== null && need.pools.has(m.poolId) && !isHeld.has(m.id))
-          .map((m) => ({ m, use: left.get(m.id)!, problem: problemWith(m, left.get(m.id)!, { size: of.size, isTrusted: isTrusted(m.id), now }) }))
-        const best = bestOf(seen)
+          .filter((m) => m.poolId !== null && need.pools.has(m.poolId) && !isHeld(m.id))
+          .map((m) => ({ m, use: left.get(m.id)!, problem: problemWith(m, left.get(m.id)!, { ...looked, isTrusted: isTrusted(m.id) }) }))
+        const best = bestOf(seen, of.size)
         if (best) {
           reserve(best, of.size)
           return true
@@ -225,7 +232,7 @@ export class OwnMachineRunners implements MachineRunners {
         // what no waiting changes is said by its start
         const problem = nearestProblem(seen)!
         if (!isWaitedFor(problem)) return true
-        isHeld.add(pool)
+        hold(pool, seen.some((s) => problemWith(s.m, { ...s.use, cards: 0 }, { ...looked, isTrusted: isTrusted(s.m.id) }) === null))
         return false
       }
     }

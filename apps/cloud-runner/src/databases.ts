@@ -11,7 +11,7 @@
  *
  * No name, statement or row goes into a log line.
  */
-import { DATA_ASK_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataLine } from '@nexgile/platform-client/internal'
+import { DATA_ASK_ROUTE, DATA_NOTE_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataLine, RunnerDataProposed } from '@nexgile/platform-client/internal'
 import type { DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from '@nexgile/server-core/sessions'
 import { setDatabasesHost } from '@nexgile/shared/databases/offered'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
@@ -29,7 +29,7 @@ export const DATABASES_AGAIN_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
 /** What an answer may have: the platform gives less. */
 const LONGEST_LINE = 64 * 1024 * 1024
 
-const NOTHING: DatabasesSeen = { databases: [], tables: null, named: null }
+const NOTHING: DatabasesSeen = { databases: [], tables: null, named: null, notes: null }
 
 export interface DatabasesOptions {
   /** Its own one, with a short timeout (`createPlatformApi`): a turn waits for it. */
@@ -72,6 +72,7 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
       return await api.call({ method: 'POST', route: DATA_ROUTE, token: token(), body: question, schema: RunnerData })
     } catch (error) {
       // createPlatformApi logged the attempt. A platform without the route, or one that says no to this question, is there.
+      if (error instanceof PlatformApiError && error.status === 400 && question.what === 'notes') return see({ what: 'describe', personId: question.personId, connection: question.connection })
       if (error instanceof PlatformApiError && (error.status === 404 || error.status === 400)) return NOTHING
       return 'unreachable'
     }
@@ -144,6 +145,16 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
         silentUntil = now() + DATABASES_UNREACHABLE_MS
         known.delete(personId)
       } else if (!isOff()) know(personId, isThere)
+    },
+    async propose(note) {
+      if (isOff()) return 'off'
+      try {
+        return (await api.call({ method: 'POST', route: DATA_NOTE_ROUTE, token: token(), body: note, schema: RunnerDataProposed })).result
+      } catch (error) {
+        if (!(error instanceof PlatformApiError)) return 'unreachable'
+        // 404: a platform from before WIS-5 keeps no notes
+        return error.status === 404 ? 'off' : error.status === 400 ? 'refused' : 'unreachable'
+      }
     },
     async ask(question, signal) {
       const begun = performance.now()

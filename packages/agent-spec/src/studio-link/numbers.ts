@@ -4,6 +4,7 @@
  * text of a case has a place here, and a name only where an administrator of the area has said so (`StudioLinkFact`).
  */
 import { z } from 'zod'
+import { ID_PATTERN } from '../schema/text.ts'
 import { StudioLinkFacts } from './proofs.ts'
 import { TELLS_USE } from './tells-use.ts'
 
@@ -73,6 +74,18 @@ export const StudioLinkJudge = z.object({
 })
 export type StudioLinkJudge = z.infer<typeof StudioLinkJudge>
 
+/**
+ * What programs can use in an area (TLK-3, docs/agents/ready-code.md), so that Studio can show code that works there. `has`: which of these parts it has.
+ * `open`: what an administrator has opened over A2A, and the last part of its address. Only names of the packages are in it.
+ */
+export const STUDIO_LINK_PROGRAM_PARTS = ['chat', 'files', 'a2a'] as const
+export const STUDIO_LINK_OPEN_MOST = 500
+const NameInPackage = z.string().max(100).regex(ID_PATTERN)
+export const StudioLinkOpen = z.object({ kind: z.enum(['workflow', 'agent']), package: NameInPackage, name: NameInPackage, address: z.string().regex(/^[a-z0-9][a-z0-9-]{0,199}$/) })
+export type StudioLinkOpen = z.infer<typeof StudioLinkOpen>
+export const StudioLinkPrograms = z.object({ has: words(STUDIO_LINK_PROGRAM_PARTS), open: z.array(StudioLinkOpen).max(STUDIO_LINK_OPEN_MOST) })
+export type StudioLinkPrograms = z.infer<typeof StudioLinkPrograms>
+
 export const StudioLinkAreaNow = z.object({
   id: AreaId,
   /** Null: the Runtime keeps it back. */
@@ -87,6 +100,8 @@ export const StudioLinkAreaNow = z.object({
   judges: z.array(StudioLinkJudge).max(STUDIO_LINK_JUDGES_MOST.judges).optional(),
   /** What the area lets Studio know of the use of its agents (`use.ts`). What is less than before, Studio forgets at once. Left out: the program is older than this. */
   use: z.enum(TELLS_USE).optional(),
+  /** Left out: the area lacks the part `programs`, Studio does not learn where this Runtime is (`studio.tellsConsole`), or its program is older than this. */
+  programs: StudioLinkPrograms.optional(),
 })
 export type StudioLinkAreaNow = z.infer<typeof StudioLinkAreaNow>
 /** Where people open the Console of a Runtime. It becomes a link in Studio, so it is a page of the web, and there is nothing in it but a place. */

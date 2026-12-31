@@ -554,7 +554,11 @@ export function createFakeGitlabIssues(options: { address?: string; age?: Gitlab
       return made.id
     },
     key: (id) => keyOf(itemOf(id)),
-    find: (key) => items.find((i) => keyOf(i) === key)!.id,
+    find(key) {
+      const found = items.find((i) => keyOf(i) === key)
+      if (!found) throw new Error(`there is no ${key}`)
+      return found.id
+    },
     view(id) {
       const i = itemOf(id)
       return { key: keyOf(i), type: i.type, title: i.title, text: i.text, open: i.open, status: i.status, parent: i.parent ? keyOf(i.parent) : null, labels: i.labels.map((l) => l.title), assignee: i.assignee?.username ?? null, due: i.due, fields: { ...i.fields }, comments: i.notes.map((n) => n.body) }

@@ -469,6 +469,51 @@ export const CODES = codes({
     says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there.',
     why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
   },
+  PUBLIC_FOR_OTHERS: {
+    group: 'chats', severity: 'error',
+    says: 'An agent is made for people without an account, and it is open to somebody else, or not to them.',
+    why: 'Who has no account has the role "role:visitor" and no other. An agent for visitors and for employees at once would have the tools of one of them wrong.',
+  },
+  PUBLIC_HAS_MORE: {
+    group: 'chats', severity: 'error',
+    says: 'An agent for people without an account has something that no visitor gets: a team, a memory, a computer, files, or a person who looks at its answers.',
+    why: 'Everybody on the internet would use it, and what one visitor says would reach another one.',
+  },
+  PUBLIC_TOOL: {
+    group: 'chats', severity: 'error',
+    says: 'An agent for people without an account has a tool that is not named for them, or that no visitor may have.',
+    why: 'Everybody on the internet could change something, let a system of the company work, or see what nobody has thought about.',
+  },
+  PUBLIC_WITHOUT_PROOF: {
+    group: 'chats', severity: 'error',
+    says: 'People without an account can see something about a person, and nobody has to prove who they are.',
+    why: 'Whoever tries numbers sees the orders of all customers.',
+  },
+  PUBLIC_MAYBE_PERSONAL: {
+    group: 'chats', severity: 'warning',
+    says: 'People without an account can see a field whose name sounds like something about a person.',
+    why: 'Nobody has to mark a field as personal, so it is easily forgotten, and everybody on the internet sees it.',
+  },
+  PUBLIC_PROOF: {
+    group: 'chats', severity: 'error',
+    says: 'The proof of a tool for people without an account names a field that its result does not have, or that cannot be compared.',
+    why: 'Nobody could ever prove that something is theirs, so no visitor would get an answer.',
+  },
+  PUBLIC_HAND_OVER: {
+    group: 'chats', severity: 'error',
+    says: 'A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer.',
+    why: 'The case would never begin, and nobody would hear of them.',
+  },
+  PUBLIC_WORDS_MISSING: {
+    group: 'chats', severity: 'warning',
+    says: 'The window of an agent has some words in one language, and not in the other one.',
+    why: 'Visitors who read the other language do not see the questions, or how they reach the company.',
+  },
+  VISITOR_DECIDES: {
+    group: 'chats', severity: 'error',
+    says: 'A package has an agent for people without an account, and somewhere the role of the visitors decides, approves or starts something.',
+    why: 'That is everybody on the internet.',
+  },
 
   TABLE_NOT_ASKED: {
     group: 'questions', severity: 'error',

@@ -98,6 +98,13 @@ test('what a system wants only to tell by itself what is new may stay empty, and
   expect(formOfApp(form, salesforce).fields[0]!.fields!.every(({ isRequired }) => isRequired)).toBeTrue()
 })
 
+test('where a smaller key opens some of the actions, a new connection begins with these and with no start', async () => {
+  const algolia = (await loadApp('algolia'))!
+  const form = { fields: [], account: [], signIn: [{ way: 'key', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
+  expect(draftForApp(formOfApp(form, algolia), algolia).more).toEqual({ app: 'algolia', actions: ['find', 'read-record'], starts: [] })
+  expect(draftForApp(formOfApp(form, todoist), todoist).more).toEqual({ app: 'todoist' })
+})
+
 test('mailboxes are asked for only where the system has some, and in words of their own beside an account', async () => {
   const list = { name: 'acts_for', type: 'names' as const, isRequired: false }
   const client = { name: 'client_id', type: 'text' as const, isRequired: true, longest: 200 }

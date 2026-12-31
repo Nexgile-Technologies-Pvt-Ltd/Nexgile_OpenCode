@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
-import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
 import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { COWORK_CLIENT_ID } from './cowork-client.ts'
@@ -180,6 +180,8 @@ export interface DecisionInput {
   allow: boolean
   /** Narrows what is granted (Allow read only); must be a subset of the requested scopes. */
   scopes?: readonly string[]
+  /** DOR-3: whether the person has an organisation in which the scopes of Cowork count. Without one none of them is granted. */
+  hasCowork?: boolean
   /** The issuer, sent as `iss` (RFC 9207). */
   issuer: string
   /** The person's session: what the grant remembers of a sign-in through their organisation's provider (PLT-18). */
@@ -208,8 +210,9 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
     async (tx): Promise<DecisionResult> => {
       const row = await lockRequest(tx, requestId)
       if (!isOpen(row, userId, input.now)) return { kind: 'not_found' }
-      const requested = orderedScopes(row.scopes)
+      const requested = input.hasCowork ? orderedScopes(row.scopes) : orderedScopes(row.scopes).filter((scope) => !isCoworkOAuthScope(scope))
       const resources = orderedResources(row.resources)
+      if (input.allow && requested.length === 0) return { kind: 'scope_not_requested' }
       if (input.scopes && input.scopes.some((s) => !(requested as string[]).includes(s))) return { kind: 'scope_not_requested' }
       await tx.named('oauth.request.decide')`
         update oauth_requests set user_id = ${userId}, decided_at = ${input.now}, decision = ${input.allow ? 'allow' : 'deny'}
@@ -225,7 +228,7 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
             target: { type: 'oauth_client', id: row.client_id },
             outcome: 'success',
             ...meta,
-            details: { client_id: row.client_id, client_kind: row.client_kind, scopes: requested, resources },
+            details: { client_id: row.client_id, client_kind: row.client_kind, scopes: orderedScopes(row.scopes), resources },
           },
           tx,
         )

@@ -240,7 +240,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
         const { userId } = actorOf(ctx)
         const orgs = await readGuestOrgs(deps.db, userId)
         const isOn = (flag: FlagKey, orgId: string) => deps.flags.isEnabled(flag, { orgId, userId })
-        return { items: orgs.items.filter((o) => isOn('specs.guests', o.orgId)).map(({ projects, ...o }) => (projects && isOn('specs.project_guests', o.orgId) ? { ...o, projects } : o)) }
+        return { items: orgs.items.filter((o) => isOn('specs.guests', o.orgId)).map(({ projects, ...o }) => (projects && isOn('specs.project_guests', o.orgId) && !deps.addressLists.outside(ctx.principal, o.orgId) ? { ...o, projects } : o)) }
       },
     },
 

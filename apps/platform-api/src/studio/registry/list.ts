@@ -16,7 +16,7 @@ import { factsInPackages, factsJson, type FactsInPackage } from '../agents/facts
 import { findAgents, folded, holdsWords, ORDER, readingUntil, type ActivePlace, type AgentFound } from '../agents/service.ts'
 import { listRuntimes, stateOf, type RuntimeRow } from '../runtimes/store.ts'
 import { fieldJson } from './fields.ts'
-import { askedNotes, betweenDays, betweenMoney, chosenNotes, notesFilter, usedLike, yes } from './filters.ts'
+import { askedNotes, betweenDays, betweenMoney, chosenNotes, daysIn, notesFilter, usedLike, yes } from './filters.ts'
 import { isEmpty } from './note-kinds.ts'
 import * as db from './store.ts'
 import { listFields, listValues, refOfRow, type FieldRow } from './values-store.ts'
@@ -194,6 +194,8 @@ export async function everything(tx: OrgTx, now: number): Promise<Everything> {
 // ── filters ──────────────────────────────────────────────────────────────────
 
 type Filter = Exclude<keyof StudioRegistryFilters, 'sort' | 'columns'>
+/** `timeZone`: of whoever asks, for the filters with days. */
+export type Asked = StudioRegistryFilters & { timeZone?: string }
 const FILTERS = [
   'search', 'does', 'state', 'kind', 'folder', 'tag', 'owner', 'model', 'tool', 'runtime', 'project', 'unused', 'version', 'starts', 'answer', 'can', 'language', 'made', 'changed', 'used', 'cost', 'incomplete', 'note',
 ] as const satisfies readonly Filter[]
@@ -220,9 +222,10 @@ const oneOf = <T>(asked: T | readonly T[] | undefined, has: (row: Row, value: T)
 }
 
 /** For each filter, whether a row passes it. */
-function testsFor(query: StudioRegistryFilters, fields: readonly FieldRow[], now: number): Record<Filter, (row: Row) => boolean> {
+function testsFor(query: Asked, fields: readonly FieldRow[], now: number): Record<Filter, (row: Row) => boolean> {
   const holds = holdsWords(query.search)
   const required = requiredOf(fields)
+  const dayAt = daysIn(query.timeZone ?? 'UTC')
   return {
     search: query.search === '' ? yes : ({ all }) => holds(all),
     does: oneOf(query.does, ({ item }, does) => doesOf(item) === does),
@@ -241,8 +244,8 @@ function testsFor(query: StudioRegistryFilters, fields: readonly FieldRow[], now
     answer: oneOf(query.answer, ({ item }, answer) => item.facts?.answer.includes(answer) ?? false),
     can: oneOf(query.can, ({ item }, can) => item.facts?.can.includes(can) ?? false),
     language: oneOf(query.language, ({ item }, language) => languageKey(item.facts) === language),
-    made: betweenDays(query.made, ({ item }) => item.madeAt),
-    changed: betweenDays(query.changed, ({ item }) => item.changedAt),
+    made: betweenDays(query.made, ({ item }) => item.madeAt, dayAt),
+    changed: betweenDays(query.changed, ({ item }) => item.changedAt, dayAt),
     used: oneOf(query.used, ({ item }, used) => usedLike(item.lastUsedAt, used, now)),
     cost: betweenMoney(query.cost, ({ item }) => item.use?.costUsd ?? null),
     incomplete: query.incomplete ? (row) => isIncomplete(row, required) : yes,
@@ -285,7 +288,7 @@ function byNote(key: string): Order {
 const orderOf = (sort: Exclude<StudioRegistryFilters['sort'], 'name'>, fields: readonly FieldRow[]): Order => (sort.startsWith('note:') ? byNote(chosenNotes([sort], fields)[0]!) : SORTS[sort as keyof typeof SORTS])
 
 /** Those that the words and the filters leave, in their order. */
-export function choose({ rows, fields }: Pick<Everything, 'rows' | 'fields'>, query: StudioRegistryFilters, now: number): Row[] {
+export function choose({ rows, fields }: Pick<Everything, 'rows' | 'fields'>, query: Asked, now: number): Row[] {
   const tests = testsFor(query, fields, now)
   const asked = FILTERS.filter((filter) => tests[filter] !== yes)
   const left = rows.filter((row) => asked.every((filter) => tests[filter](row)))
@@ -323,7 +326,7 @@ export const fieldsWithCounts = (rows: readonly Row[], fields: readonly FieldRow
   offeredNotes(rows, fields).slice(0, fields.length).map(({ filled, empty, misfits }, nth) => ({ ...fieldJson(fields[nth]!), filled, empty, misfits }))
 
 /** What each filter offers: how many it leaves beside the words and the other filters. What is chosen now is always offered, also with none. */
-function choicesOf({ rows, folders, fields }: Everything, query: StudioRegistryFilters, now: number): StudioRegistryList['choices'] {
+function choicesOf({ rows, folders, fields }: Everything, query: Asked, now: number): StudioRegistryList['choices'] {
   const tests = testsFor(query, fields, now)
   const asked = FILTERS.filter((filter) => tests[filter] !== yes)
   // of each row, the one filter that it does not pass: null for none, and a row that fails two is offered by nobody

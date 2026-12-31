@@ -37,6 +37,7 @@ import { useWordsInAddress } from '../hooks/useInAddress'
 import { automationPath, automationRunsPath, searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
 import { useSearchName } from '../search/search-name'
+import { useSearchInHeader } from '../search/header-search'
 import { useSearchShortcut } from '../search/search-shortcut'
 import { specsProblem } from '../specs-errors'
 import { LEARNING_ENTRY } from './learning-model'
@@ -218,6 +219,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   }
 
   const searchName = useSearchName(org.orgId)
+  const isSearchInHeader = useSearchInHeader(org.orgId)
   const ready = state.status === 'ready' ? state : null
   const others = ready ? ownAutomations(ready.items, ready.overview.lines) : []
   const [words, setWords] = useWordsInAddress()
@@ -264,7 +266,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
               label: t('specs.automations.home.goTo'),
               entries: [
                 { id: 'runs', label: t('specs.automations.home.allRuns'), icon: List, href: automationRunsPath(org.slug, project.key) },
-                { id: 'search', label: searchName, icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
+                !isSearchInHeader && { id: 'search', label: searchName, icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
                 mayConnect(org) && { id: 'pause', label: t('specs.automations.home.pauseAll'), icon: Pause, href: orgAutomationsSettingsPath(org.slug) },
               ],
             },

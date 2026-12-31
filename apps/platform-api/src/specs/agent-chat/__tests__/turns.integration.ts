@@ -346,7 +346,8 @@ afterAll(async () => {
   await Promise.all(streams.map((s) => s.close()))
   await agentChatTurnsIdle()
   configureAgentChat(null)
-  const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
+  // each app of this file logs its 2,500 routes again: a line that says the same but for its time is read once (155 MB, more than a minute, before)
+  const logs = [...new Set([w?.lines ?? [], ...apps.map((a) => a.lines)].flatMap((lines) => lines.map((l) => l.replace(/^\{"ts":"[^"]*",/, '{'))))].join('\n')
   const audit = ((await w.t.admin`select details::text as t from audit_events where action like 'specs.agent_chat.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
   const payloads = ((await w.t.admin`select payload::text as t from jobs where kind like 'agent_chat.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
   const leaks = secretTexts.filter((s) => logs.includes(s) || audit.includes(s) || payloads.includes(s))
@@ -1787,6 +1788,37 @@ describe('stopping a turn', () => {
     expect((await message(s.messageId)).status).toBe('canceled')
   })
 
+  test('#2276: what the person wrote comes along with the next message when nothing came of the answer to it, once, and not when an answer began', async () => {
+    const chatId = await newChat(P.editor)
+    const next = async (text: string) => {
+      const s = await sent(P.editor, chatId, text)
+      return { ...s, req: (await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call'))! }
+    }
+    const first = await next('How do people sign in?')
+    await ended(first.messageId)
+    // the server is killed after it stored the message: the answer never begins, and the person stops waiting
+    script = () => {}
+    const lost = await next('By email, and never by phone.')
+    await finishTurn(env, { orgId: A, messageId: lost.messageId, status: 'canceled' })
+    script = defaultScript
+    const after = await next('Go on.')
+    expect(after.req.followUp).toContain('## What the person wrote before\n')
+    expect(after.req.followUp).toContain('### The person wrote\n\nBy email, and never by phone.\n\n## The question\n\nGo on.')
+    expect(after.req.followUp).not.toContain('How do people sign in?')
+    expect(after.req.prompt).not.toContain('## What the person wrote before')
+    await ended(after.messageId)
+    const thanks = await next('Thanks.')
+    expect(thanks.req.followUp).toBe('Thanks.')
+    await ended(thanks.messageId)
+    // an answer that began was read by the session: it is not said again
+    script = (t) => t.push({ kind: 'delta', text: 'Working on it' })
+    const begun = await next('A long question.')
+    await until(() => message(begun.messageId), (m) => m.text === 'Working on it', 5000, 'the first text')
+    await finishTurn(env, { orgId: A, messageId: begun.messageId, status: 'canceled' })
+    script = defaultScript
+    expect((await next('Another one.')).req.followUp).toBe('Another one.')
+  })
+
   test('an answer ended elsewhere (another instance canceled it) is seen at the next status read and the runner is told', async () => {
     script = (t) => t.push({ kind: 'delta', text: 'Still going' })
     const chatId = await newChat(P.editor)
@@ -2233,7 +2265,8 @@ describe('the project and the instance', () => {
     for (let i = 0; i < 20; i++) {
       const startedAt = Date.now()
       const s = await sent(P.second, chatId, `Question ${i}.`, app)
-      await until(() => streamedText(stream, s.messageId), (t) => t.length > 0, 10_000, 'the first text')
+      // an answer that ended before the stream read it comes whole, with its end
+      await until(() => streamedText(stream, s.messageId) || (doneOf(stream, s.messageId)?.text ?? ''), (t) => t.length > 0, 10_000, 'the first text')
       times.push(Date.now() - startedAt)
       await ended(s.messageId)
     }

@@ -1,0 +1,109 @@
+/** The card of an answer to a question about data (WIS-5): how its numbers are written, which chart shows them, what its file has, and what a chat shows for a card that is gone. */
+import { describe, expect, it } from 'bun:test'
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { type AnswerCard, type AnswerLook, type AnswerPoints, makeAnswer, nothingSaid } from '@nexgile/shared/databases/answer'
+import { parseChartSpec } from '../../charts/chart-spec'
+import { chartTable } from '../../charts/chart-spec'
+import { renderChartSvg } from '../../charts/chart-svg'
+import { Markdown } from '../../markdown/Markdown'
+import { changeOf, formOf, isInTime, numberInWords, priceInWords, sizeInWords, unitBeside } from '../answer-format'
+import { DataAnswerCard, rowsForFile } from '../DataAnswerCard'
+
+const LOOK: AnswerLook = { question: 'How many <b>customers</b> bought something?', unit: 'customers', period: '28 December to 3 January', dataUntil: 'today 6:00', why: 'Two shops were closed.', valueColumn: null, labelColumn: 'week', seriesColumn: null, row: 'last', checkColumn: null, checkedHow: 'from the payments', because: null }
+const source = (statement: string, rows: Array<Array<string | null>>, names = ['week', 'n']) => ({ id: 'aaaaaaaaaaaa', connection: 'sales', statement, at: '2026-12-31T08:00:00.000Z', tables: ['sales.orders'], bytes: 8e8, usd: 0.004, rows: { columns: names.map((name) => ({ name, kind: 'integer' })), rows, isCut: false } })
+const WEEKS = [['W 49', '3180'], ['W 50', '3240'], ['W 51', '3420'], ['W 52', '3270'], ['W 53', '2914']]
+const made = (look: Partial<AnswerLook> = {}, rows: Array<Array<string | null>> = WEEKS, second: string | null = '2914'): AnswerCard => {
+  const answer = makeAnswer({ look: { ...LOOK, ...look }, asked: source('SELECT 1', rows), checked: second === null ? null : source('SELECT 2', [[second]], ['n']), notes: [{ about: 'active customer', note: 'has paid', by: 'Olivia Owner' }] })
+  if ('problem' in answer) throw new Error(answer.problem)
+  return answer.card
+}
+const points = (labels: string[], values: Array<string | null>, more: AnswerPoints['series'] = []): AnswerPoints => ({ labels, series: [{ name: '', values }, ...more], isCut: false })
+
+describe('a number', () => {
+  it('is written in the language, with its unit, and keeps all its digits', () => {
+    expect([numberInWords('2914', 'customers', 'en'), numberInWords('2914.5', 'EUR', 'en'), numberInWords('12.5', '%', 'en'), numberInWords('2914', null, 'de')]).toEqual(['2,914', '€2,914.50', '12.5%', '2.914'])
+    expect(numberInWords('12345678901234567890', null, 'en')).toBe('12,345,678,901,234,567,890')
+    expect([numberInWords('0.00123456', null, 'en'), numberInWords('3.14159', null, 'en'), numberInWords('-0.5', '%', 'en'), numberInWords('1e3', null, 'en'), numberInWords('100', 'JPY', 'en')]).toEqual(['0.00123', '3.14', '-0.5%', '1,000', '¥100'])
+    expect(['customers', 'EUR', '%', 'SQL', 'XYZ', null].map(unitBeside)).toEqual(['customers', null, null, 'SQL', 'XYZ', null])
+    expect([sizeInWords(8e8, 'en'), sizeInWords(999, 'en'), priceInWords(0.004, 'en'), priceInWords(12.5, 'en'), priceInWords(0, 'en')]).toEqual(['800 MB', '999 bytes', '$0.004', '$12.50', '$0.00'])
+  })
+  it('says how it changed: in percent, in points for a percentage, and in words from zero', () => {
+    const of = (value: string, before: string, unit: string | null = null) => { const [now, then] = [Number(value), Number(before)]; return changeOf({ value, unit, change: { value: before, label: 'W 52', percent: then === 0 ? null : Math.round(((now - then) / Math.abs(then)) * 1_000) / 10 } }, 'en') }
+    expect(of('2914', '3270')).toEqual({ key: 'dataAnswer.change.less', values: { label: 'W 52', value: '3,270', percent: '11%' } })
+    expect(of('103', '100')!.values.percent).toBe('3%')
+    expect(of('103.4', '100')).toMatchObject({ key: 'dataAnswer.change.more', values: { percent: '3.4%' } })
+    expect(of('5', '0')!.key).toBe('dataAnswer.change.before')
+    expect(of('5', '5')!.key).toBe('dataAnswer.change.same')
+    expect(of('100001', '100000')!.key).toBe('dataAnswer.change.almost')
+    expect(of('12.5', '10', '%')).toMatchObject({ key: 'dataAnswer.change.pointsMore', values: { points: '2.5' } })
+    expect(changeOf({ value: null, unit: null, change: null }, 'en')).toBeNull()
+  })
+})
+
+describe('the chart', () => {
+  const many = (count: number, name = (n: number) => `Country ${n}`) => points(Array.from({ length: count }, (_, n) => name(n)), Array.from({ length: count }, (_, n) => String(n)))
+  it('has columns where they fit, a line for a long time, and one bar under the other for 60 groups', () => {
+    const five = points(['W 49', 'W 50', 'W 51', 'W 52', 'W 53'], ['1', '2', null, '4', '5'])
+    expect(formOf(five, 'last', 600, ['1', '2', '–', '4', '5'])).toBe('columns')
+    expect(formOf(five, 'last', 150, ['1', '2', '–', '4', '5'])).toBe('bars')
+    expect(formOf(points(['a', 'b'], ['-1', '2']), 'all', 600, ['-1', '2'])).toBe('bars')
+    expect(formOf(many(60), 'all', 600, [])).toBe('bars')
+    expect(formOf(many(60, (n) => `2026-01-${String(n % 28 + 1).padStart(2, '0')}`), 'all', 600, [])).toBe('line')
+    expect(formOf(many(60), 'last', 600, [])).toBe('line')
+    expect(formOf(points(['a'], ['1'], [{ name: 'x', values: ['1'] }]), 'all', 600, [])).toBe('several')
+    expect([isInTime(points(['W 1', 'W 2'], ['1', '2']), 'all'), isInTime(points(['2026-01', '2026-02'], ['1', '2']), 'all'), isInTime(points(['Wales', 'Kent'], ['1', '2']), 'all'), isInTime(points(['W 1'], ['1']), 'last')]).toEqual([true, true, false, false])
+  })
+  it('draws nothing where nothing is known, and no zero', () => {
+    const spec = { ...parseChartSpec({ kind: 'line', labels: ['a', 'b', 'c', 'd'], series: [{ name: 'x', values: [5, 0, 6, 7] }] }) }
+    spec.series[0]!.gaps = [1]
+    const box = { x: 0, y: 0, w: 400, h: 200 }
+    const style = { fontFamily: 'Arial', fontSize: 12, textColor: '#000000', gridColor: '#cccccc', palette: ['#123456'] }
+    const line = renderChartSvg(spec, box, style)
+    expect(line.targets.map(({ label }) => label)).toEqual(['a', 'c', 'd'])
+    expect(line.svg.match(/<polyline/g)).toHaveLength(2)
+    expect(renderChartSvg({ ...spec, kind: 'bar' }, box, style).targets).toHaveLength(3)
+    expect(renderChartSvg({ ...spec, kind: 'stacked-bar' }, box, style).targets).toHaveLength(3)
+    expect(renderChartSvg({ ...spec, kind: 'area' }, box, style).svg.match(/fill-opacity="0.18"/g)).toHaveLength(2)
+    expect(chartTable(spec).rows).toEqual([['a', 5], ['b', ''], ['c', 6], ['d', 7]])
+  })
+})
+
+describe('the card', () => {
+  const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('has the number, whether it was counted in two ways, why, both statements, what it read, and the note with its writer', () => {
+    const text = html(made())
+    for (const part of ['data-answer-number="2914"', '2,914 customers', 'data-answer-check="same"', '28 December to 3 January, dataAnswer.asOf · dataAnswer.change.less', 'Two shops were closed.', 'SELECT 1', 'SELECT 2', 'sales.orders', '$0.008', 'dataAnswer.note', 'dataAnswer.asFile']) expect(text).toContain(part)
+    // what was typed is shown as it was typed
+    expect(text).toContain('How many &lt;b&gt;customers&lt;/b&gt;')
+    expect(text).not.toContain('<b>')
+  })
+  it('says that two counts differ, with the other number and the reason', () => {
+    const text = html(made({ because: 'It has the orders of tests.' }, WEEKS, '3001'))
+    expect(text).toContain('data-answer-check="differs"')
+    expect(text).toContain('It has the orders of tests.')
+    expect(html(made({ because: 'There is one table only.' }, WEEKS, null))).toContain('data-answer-check="none"')
+  })
+  it('says that the data does not say it, without a number, a chart or a file', () => {
+    const text = html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes: [] }))
+    expect(text).toContain('dataAnswer.doesNotSay')
+    expect(text).toContain('No table has the reason.')
+    for (const none of ['data-answer-number', 'data-answer-check', 'data-answer-chart', 'data-answer-file', 'data-answer-statement']) expect(text).not.toContain(none)
+  })
+  it('gives a file with the rows, and with every digit', () => {
+    expect(rowsForFile(made())).toEqual({ columns: [{ key: 'label', label: 'week', type: 'text' }, { key: 'v0', label: 'customers', type: 'number' }], rows: WEEKS.map(([label, value]) => ({ label, v0: Number(value) })) })
+    expect(rowsForFile({ points: null, look: null, unit: 'EUR', value: '12345678901234567890.12', period: null })).toEqual({ columns: [{ key: 'value', label: 'EUR', type: 'number' }], rows: [{ value: '12345678901234567890.12' }] })
+    expect(rowsForFile({ points: points(['a'], [null], [{ name: 'DE', values: ['5'] }]), look: null, unit: null, value: null, period: null }).rows).toEqual([{ label: 'a', v0: null, v1: 5 }])
+  })
+})
+
+describe('the block in a chat', () => {
+  it('is drawn in both kinds of a message, and says when there is no card, never what stands in the fence', () => {
+    for (const mode of ['minimal', 'full'] as const) {
+      const text = renderToStaticMarkup(<Markdown mode={mode}>{'Here:\n\n```data-answer\n{"src": "/w/answer-1.json", "value": "999999"}\n```\n'}</Markdown>)
+      expect(text).toContain('data-ca-block-type="data-answer"')
+      expect(text).toContain('dataAnswer.notThere')
+      expect(text).not.toContain('999999')
+    }
+  })
+})

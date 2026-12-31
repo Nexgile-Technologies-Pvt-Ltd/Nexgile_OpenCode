@@ -10,6 +10,7 @@
  *   name), always rendered as text.
  */
 import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -263,6 +264,17 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   return typeof toAccept === 'number' && toAccept > 0 ? { key: 'web.notifications.inbox.recoveryWords', values: { count: toAccept } } : null
 }
 
+/** WIS-5: why a question that is asked by the clock got no answer. */
+const DATA_MISSING_KEYS: Readonly<Record<string, string>> = {
+  later: 'web.notifications.inbox.dataMissing.later',
+  left_out: 'web.notifications.inbox.dataMissing.leftOut',
+  no_rows: 'web.notifications.inbox.dataMissing.noNumber',
+  no_value: 'web.notifications.inbox.dataMissing.noNumber',
+  failed: 'web.notifications.inbox.dataMissing.failed',
+  no_right: 'web.notifications.inbox.dataMissing.noRight',
+  no_place: 'web.notifications.inbox.dataMissing.noPlace',
+}
+
 /** What became of a change request, and what a deputy decided about one for the person: the emails' own subjects. */
 const REQUEST_KEYS: Readonly<Record<string, { decided: string; forYou: string }>> = {
   accepted: { decided: 'web.notifications.email.specs.change_request.accepted.subject', forYou: 'web.notifications.email.specs.change_request.done_for_you.accepted.subject' },
@@ -514,6 +526,8 @@ const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<s
 }
 
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
+  'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
+  'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null

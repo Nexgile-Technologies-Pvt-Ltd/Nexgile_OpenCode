@@ -15,6 +15,7 @@
  * reading stopped, and the note `cells_left_out` names each sheet that is not whole.
  */
 import { columnLetter } from '@nexgile/sheet-cells'
+import { type FileBytes } from './bytes.ts'
 import { READING_PLACES_MAX, type ReadingNote, type ReadingNoteCode } from './notes.ts'
 import { columnsOf, ENDING_ROOM, readBlocks, Writer, writeTables, type Block } from './table-text.ts'
 import { statusLine } from './office-package.ts'
@@ -63,7 +64,7 @@ function notesOn(sheets: Sheet[]): ReadingNote[] {
   ]
 }
 
-export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCells?: number }): Converted {
+export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCells?: number }): Converted {
   const workbook = readWorkbook(bytes, limits.maxCells, { unseen: true })
   const { sheets } = workbook
   if (sheets.length === 0) throw new Error('the workbook has no sheets')

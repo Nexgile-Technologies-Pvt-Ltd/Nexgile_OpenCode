@@ -11,7 +11,7 @@ export const build = (over: Partial<EnvironmentBuildView> = {}): EnvironmentBuil
 })
 export const environment = (over: Partial<EnvironmentView> = {}): EnvironmentView => ({
   id: A, name: null, repositories: [{ id: A, fullName: 'acme/shop-demo', removed: false }], folder: '', describedBy: 'repository', description: null, resourceClass: 'medium', timeZone: 'Europe/Berlin',
-  nightly: true, onChange: true, nextNightAt: null, next: null, latest: build(), used: build(), workspaces: 0, createdAt: '2026-12-30T00:00:00.000Z', version: 1, ...over,
+  nightly: true, onChange: true, nextNightAt: null, next: null, latest: build(), used: build(), pin: null, workspaces: 0, createdAt: '2026-12-30T00:00:00.000Z', version: 1, ...over,
 })
 export const step = (over: Partial<EnvironmentBuildDetails['steps'][number]> = {}): EnvironmentBuildDetails['steps'][number] => ({ kind: 'step', label: 'npm ci', repository: 'acme/shop-demo', folder: '', minutes: 30, state: 'done', exitCode: 0, ms: 112_000, ...over })
 export const details = (over: Partial<EnvironmentBuildDetails> = {}): EnvironmentBuildDetails => ({

@@ -118,16 +118,16 @@ describe.each([...OWN_READY_IDS])('the files of %s', (id) => {
   })
 })
 
-test('nineteen are for every company, one or more for every area of work, in the order of the areas', () => {
+test('twenty are for every company, one or more for every area of work, in the order of the areas', () => {
   const general = READY.filter(({ industry }) => industry === undefined)
-  expect(general).toHaveLength(19)
+  expect(general).toHaveLength(20)
   expect([...new Set(general.map(({ area }) => area))]).toEqual([...STORE_AREAS])
 })
 
 test('four are for each industry, behind the others and in the order of the industries', () => {
-  expect(READY).toHaveLength(43)
-  expect(READY.slice(19).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
-  expect(READY.slice(19).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
+  expect(READY).toHaveLength(44)
+  expect(READY.slice(20).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
+  expect(READY.slice(20).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
   for (const { id, area } of READY) expect(STORE_AREAS, id).toContain(area)
 })
 

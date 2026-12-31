@@ -14,9 +14,14 @@
  * a secret can never replace the session's AI connection; the builders apply the connection's own
  * variables after these in any case.
  *
- * Only `node:crypto`: options.ts and the Pi subprocess import this file.
+ * CTL-6: a chat gets only those secrets that its rules allow. Code that knows for which chat it asks does so inside `forChat`; everybody
+ * else gets what the rules of the workspace allow.
+ *
+ * Only `node:crypto` and pure code: options.ts and the Pi subprocess import this file.
  */
 import { createHash } from 'node:crypto'
+import { matchesGlob } from '../managed-settings/match.ts'
+import { rulesOfSession } from '../rule-sets/in-force.ts'
 
 export type ExtraCommandEnvProvider = () => Readonly<Record<string, string>>
 
@@ -38,12 +43,14 @@ export function setPlainCommandEnv(next: ExtraCommandEnvProvider | null): void {
 
 /** A copy of the current extra variables, the secrets among them; `{}` without a provider or when the provider throws. */
 export function getExtraCommandEnv(): Record<string, string> {
-  return { ...read(plainProvider), ...read(provider) }
+  return { ...read(plainProvider), ...getSecretCommandEnv() }
 }
 
 /** Only those that hold secrets. */
 export function getSecretCommandEnv(): Record<string, string> {
-  return read(provider)
+  const all = read(provider)
+  const { secrets } = rulesOfSession(null)
+  return secrets ? Object.fromEntries(Object.entries(all).filter(([name]) => secrets.some((entry) => matchesGlob(entry, name)))) : all
 }
 
 function read(from: ExtraCommandEnvProvider | null): Record<string, string> {

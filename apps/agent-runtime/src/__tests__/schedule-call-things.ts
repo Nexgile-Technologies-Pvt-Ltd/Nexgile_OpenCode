@@ -1,4 +1,5 @@
 /** A running program with a made-up service that schedules call by themselves (STP-6, #2174), its people, and what the tests of it ask again and again. */
+import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { AreaFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -20,6 +21,8 @@ interface Around {
   area?: string
   /** More of the settings of the connection. */
   connection?: string
+  /** Its own time, which a test moves. */
+  clock?: Clock
 }
 /** The text of the settings with the connection `stock`. */
 export const withStock = (url: string, { features = ['schedules', 'settings', 'connections'], area = '', connection = '' }: Around = {}) => (text: string): string =>
@@ -54,7 +57,7 @@ export async function openCalls(around: Around = {}): Promise<CallsWorld> {
   const stock = openStock()
   const t = await createInstallation(withStock(stock.url, around))
   t.env.STOCK_SECRET = STOCK_SECRET
-  const program = await t.start({ fetch: undefined, env: t.env })
+  const program = await t.start({ fetch: undefined, env: t.env, ...(around.clock && { clock: around.clock }) })
   const ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   const otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   const rita = await addPerson(program, 'Rita', { finance: ['auditor'] })

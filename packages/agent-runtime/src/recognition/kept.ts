@@ -12,7 +12,7 @@ const sealOf = ({ areaId, fileId, page }: Place): string => `read-page ${canonic
 export const sealPage = (key: Uint8Array, place: Place, content: KeptPage): Uint8Array => encrypt(key, sealOf(place), new TextEncoder().encode(JSON.stringify(content)))
 
 /** `key`: null when the personal data of the case is deleted. */
-export function openPage(areaId: string, { fileId, page, state, why, words, unsure, certainty, content }: ReadPageRow, key: Uint8Array | null): PageOfFile {
+export function openPage(areaId: string, { fileId, page, state, why, words, unsure, certainty, content, version }: ReadPageRow, key: Uint8Array | null): PageOfFile {
   const opened = content === null || key === null ? null : (JSON.parse(new TextDecoder().decode(decrypt(key, sealOf({ areaId, fileId, page }), content))) as KeptPage)
-  return { page, state: state as PageOfFile['state'], why, words, unsure, certainty, content: opened }
+  return { page, state: state as PageOfFile['state'], why, words, unsure, certainty, content: opened, ...(version > 1 && { corrections: version - 1 }) }
 }

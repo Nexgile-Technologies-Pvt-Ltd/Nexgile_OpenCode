@@ -1,7 +1,7 @@
 /** The words of a review on their way to the platform (PRQ-5): stored a second later, kept in this tab until then, and never overwritten in silence. */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type PullRequestDraft, type PullRequestOwnReviewAnswer } from '@nexgile/platform-client'
-import { createOwnReview, NotStored, REVIEW, SAVE_AFTER_MS, SENDING_MS, type NewPlace, type OwnReviewStore } from '../own-review'
+import { PlatformApiError, PULL_REQUEST_REVIEW_LIMITS, type PullRequestDraft, type PullRequestOwnReviewAnswer } from '@nexgile/platform-client'
+import { createOwnReview, NotStored, REVIEW, SAVE_AFTER_MS, SENDING_MS, TooLong, type NewPlace, type OwnReviewStore } from '../own-review'
 
 const HEAD = 'a'.repeat(40)
 const AT = { orgId: '01890000-0000-7000-8000-000000000001', repositoryId: '01890000-0000-7000-8000-000000000002', number: 214 }
@@ -23,7 +23,7 @@ function platform() {
     // an answer takes a moment, and shows what was there when it was asked
     const now = structuredClone(answerNow())
     await Promise.resolve()
-    const refused = refuse?.(route)
+    const refused = await refuse?.(route)
     if (refused) throw refused
     if (route.endsWith('.get')) return now
     if (there.sending?.state === 'sending') throw no(409, 'conflict', { reason: 'being_sent' })
@@ -301,5 +301,93 @@ describe('a review that is sent', () => {
     world.there.sending = { ...world.there.sending, state: 'sent' }
     await time.go(SENDING_MS + SAVE_AFTER_MS)
     expect(world.there.body).toBe('Too late')
+  })
+})
+
+describe('what crosses on the way', () => {
+  test('an answer that was asked for before the last words were stored is old, and takes nothing back', async () => {
+    const { world, time, store } = await opened()
+    const id = store.begin(PLACE)
+    store.type(id, 'One')
+    await time.go(SAVE_AFTER_MS)
+    let come = () => {}
+    const slow = new Promise<void>((resolve) => { come = resolve })
+    world.refuse((route) => (route.endsWith('.get') ? slow : null))
+    store.again()
+    store.type(id, 'One and two')
+    await time.go(SAVE_AFTER_MS)
+    expect(world.there.drafts.get(id)).toEqual({ version: 2, body: 'One and two' })
+    world.refuse(null)
+    come()
+    await time.settle()
+    expect(bodies(store)).toEqual(['One and two'])
+    // and what is typed on goes out with the number that the platform has
+    store.type(id, 'One, two, three')
+    await time.go(SAVE_AFTER_MS)
+    expect(world.there.drafts.get(id)).toEqual({ version: 3, body: 'One, two, three' })
+  })
+
+  test('a comment that was deleted in another tab is deleted here without a word; one that cannot be deleted stays', async () => {
+    const { world, time, store } = await opened()
+    const [first, second] = [store.begin(PLACE), store.begin({ ...PLACE, place: { path: 'src/checkout.ts', side: 'new', from: 90, to: 90 } })]
+    store.type(first, 'First')
+    store.type(second, 'Second')
+    await time.go(SAVE_AFTER_MS)
+    world.there.drafts.delete(first)
+    await store.remove(first)
+    expect(bodies(store)).toEqual(['Second'])
+    world.refuse(() => no(503, 'unavailable'))
+    expect(await store.remove(second).catch((failed: PlatformApiError) => failed.status)).toBe(503)
+    expect(bodies(store)).toEqual(['Second'])
+  })
+
+  test('a review that is refused is asked for again, so that the page shows why', async () => {
+    const { world, time, store } = await opened()
+    store.type(REVIEW, 'Good')
+    await time.go(SAVE_AFTER_MS)
+    world.refuse((route) => (route.endsWith('.send') ? no(409, 'conflict', { reason: 'head_moved' }) : null))
+    expect(await store.send(HEAD, 'approve', true).catch((failed: PlatformApiError) => failed.status)).toBe(409)
+    await time.settle()
+    expect(world.calls).toEqual(['get', 'save', 'send', 'get'])
+    expect(store.now().review.body).toBe('Good')
+  })
+})
+
+describe('a comment whose lines are gone', () => {
+  const moved = async () => {
+    const world = await opened()
+    const id = world.store.begin(PLACE)
+    world.store.type(id, 'What happens?')
+    world.store.type(REVIEW, 'Nearly there.')
+    await world.time.go(SAVE_AFTER_MS)
+    return { ...world, id }
+  }
+
+  test('goes into the text of the review with its place, and only then goes here', async () => {
+    const { world, store, id } = await moved()
+    await store.moveIntoReview(id, 'src/checkout.ts:87')
+    expect(world.there.body).toBe('Nearly there.\n\nsrc/checkout.ts:87\nWhat happens?')
+    expect([world.there.drafts.size, bodies(store)]).toEqual([0, []])
+    expect(world.calls.slice(-2)).toEqual(['save', 'deleteDraft'])
+  })
+
+  test('stays when the text could not be stored, and stands there once after a second press', async () => {
+    const { world, store, id } = await moved()
+    world.refuse((route) => (route.endsWith('.save') ? no(503, 'unavailable') : null))
+    expect(await store.moveIntoReview(id, 'src/checkout.ts:87').catch((failed: Error) => failed)).toBeInstanceOf(NotStored)
+    expect([world.there.body, world.there.drafts.size, bodies(store)]).toEqual(['Nearly there.', 1, ['What happens?']])
+    world.refuse(null)
+    await store.moveIntoReview(id, 'src/checkout.ts:87')
+    expect(world.there.body).toBe('Nearly there.\n\nsrc/checkout.ts:87\nWhat happens?')
+    expect(world.there.drafts.size).toBe(0)
+  })
+
+  test('stays where it is when both do not fit into one text', async () => {
+    const { world, time, store, id } = await moved()
+    const long = 'a'.repeat(PULL_REQUEST_REVIEW_LIMITS.bodyChars - 10)
+    store.type(REVIEW, long)
+    await time.go(SAVE_AFTER_MS)
+    expect(await store.moveIntoReview(id, 'src/checkout.ts:87').catch((failed: Error) => failed)).toBeInstanceOf(TooLong)
+    expect([store.now().review.body === long, world.there.body === long, bodies(store)]).toEqual([true, true, ['What happens?']])
   })
 })

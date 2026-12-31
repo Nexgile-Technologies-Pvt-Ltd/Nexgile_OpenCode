@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { useTranslation } from 'react-i18next'
 import { Check, Lightbulb, ListPlus, LoaderCircle, NotebookText, Pencil, Send, Undo2 } from 'lucide-react'
 import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
-import { familiesWithin } from '@nexgile/spec-model/product-tree'
+import { familiesWithin, isWrittenAlready } from '@nexgile/spec-model/product-tree'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -603,7 +603,7 @@ function LeftOutAndWhy({ left, tree, features, onTakeBack }: { left: readonly Re
       const parts = features.filter((one) => one.leftWith === f.id).length
       return (
         <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-tree-left={f.id}>
-          <span className="min-w-0 flex-1 basis-56 wrap-anywhere"><b dir="auto" className="font-medium">{f.name}</b>{parts > 0 && ` ${t('specs.recovery.tree.left.withParts', { count: parts, number: formatNumber(parts) })}`}{': '}<span dir="auto">{f.reason ?? t('specs.recovery.tree.left.noReason')}</span></span>
+          <span className="min-w-0 flex-1 basis-56 wrap-anywhere"><b dir="auto" className="font-medium">{f.name}</b>{parts > 0 && ` ${t('specs.recovery.tree.left.withParts', { count: parts, number: formatNumber(parts) })}`}{': '}{isWrittenAlready(f) ? <span data-tree-left-already="">{t('specs.recovery.tree.left.already', { pages: f.reason ?? '' })}</span> : <span dir="auto">{f.reason ?? t('specs.recovery.tree.left.noReason')}</span>}</span>
           {onTakeBack && f.approvedAt === null && <button type="button" className={`shrink-0 ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={isUnsent(f.id)} onClick={() => onTakeBack(f)} data-tree-take-back={f.id}>{t('specs.recovery.tree.left.takeBack')}<span className="sr-only"> {f.name}</span></button>}
         </li>
       )

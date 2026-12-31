@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'lucide-react'
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
+import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -194,7 +195,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     void commentList.refresh()
     void cloudRuns.reload()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll)
+  const itemId = state.item?.id ?? null
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, false, useCallback((event: ProjectEvent) => itemId === null || isEventAbout(event, [itemId]), [itemId]))
   // CWK-6: that an item waits for its turn, or moved up, changes nothing that the project's events tell
   useAgentsAtWorkEvents(org.orgId, part ? null : project.id, useReadSoon(cloudRuns.reload))
   // Its row is newer: somebody changed it there, or the list heard of it first

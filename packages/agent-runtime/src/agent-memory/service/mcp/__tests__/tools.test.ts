@@ -44,7 +44,7 @@ describe.each([...MEMORY_TOOL_STYLES])('%s', (style) => {
     const trial = await tried(made)
     expect(trial).toMatchObject({ ok: true })
     expect(trial.join as unknown as JsonObject).toEqual(made.joined())
-    expect(trial.checked!.filter(({ is }) => is !== 'ok').map(({ id, is }) => [id, is])).toEqual({ ledger: [], notes: [['find', 'missing'], ['forget', 'missing']], keys: [['find', 'missing'], ['forget', 'missing']], facts: [['forget', 'missing']] }[style] as never)
+    expect(trial.checked!.filter(({ is }) => is !== 'ok').map(({ id, is }) => [id, is])).toEqual({ ledger: [], notes: [['find', 'missing'], ['forget', 'missing']], keys: [['find', 'missing'], ['forget', 'missing']], facts: [['forget', 'missing']], subjects: [] }[style] as never)
     // nothing of the trial is left
     expect(made.shown()).toEqual([])
   })
@@ -63,10 +63,13 @@ describe('what a server does wrong is found, and it is not taken', () => {
     ['it lists 50 at most, and says nothing of the others', { style: 'facts', listsAtMost: 50 }, ['pages'], /entries of one owner are not in the list|its list/],
   ]
   test.each(WRONG)('%s', async (_what, options, checks, words) => {
-    const trial = await tried(await server(options))
+    const made = await server(options)
+    const trial = await tried(made)
     expect(trial).toMatchObject({ ok: false, problem: 'wrong', message: expect.stringMatching(words) })
     expect(wrongOnes(trial)).toEqual(checks)
     expect(trial.join).toBeUndefined()
+    // also what the list does not show at first
+    expect(made.shown()).toEqual([])
   }, 20_000)
 
   const UNCLEAR: Array<[what: string, options: MadeUpToolsOptions, change: (join: JsonObject) => void, at: string[], words: RegExp]> = [
@@ -85,6 +88,21 @@ describe('what a server does wrong is found, and it is not taken', () => {
     expect(JSON.stringify(trial)).not.toContain(made.key)
   })
 })
+
+test.each(['ledger', 'notes', 'subjects'] as const)('%s: a trial whose time is up in the middle takes away what it has written', async (style) => {
+  const made = await server({ style })
+  const ends = new AbortController()
+  let [asked, most] = [0, 0]
+  const fetch: typeof made.fetch = async (...given) => {
+    if (++asked === 60) ends.abort()
+    const answer = await made.fetch(...given)
+    most = Math.max(most, made.kept.size)
+    return answer
+  }
+  const trial = await MEMORY_SERVICES.mcp.trial({ ...parts(made, read({ ...(made.setting() as JsonObject), join: made.chosen() })), fetch, identities: new ServiceIdentities({ fetch, clock }) }, { waitMs: 2_000, clock, signal: ends.signal, mayLearn: true })
+  expect(trial).toMatchObject({ ok: false, problem: 'away', message: 'It did not answer in time.' })
+  expect([most > 1, made.shown()]).toEqual([true, []])
+}, 30_000)
 
 test('a wrong key is the key, and an address where nobody is is away', async () => {
   const made = await server()
@@ -116,7 +134,10 @@ describe('what an administrator joins', () => {
     expect(await wrong('ledger', ({ write }) => delete write!.give.user_id)).toEqual(['list', 'find', 'forget'].map((call) => `join.${call} asks with "{owner}", and no entry is written with it: put it into a field of "write" too`))
     expect(await wrong('ledger', ({ forget }) => delete forget!.give.user_id)).toEqual([expect.stringContaining('join.forget needs "{owner}" in one of its fields')])
     expect(await wrong('ledger', ({ find }) => delete find!.give.user_id)).toEqual([expect.stringContaining('join.find needs "{owner}" or "{share}" in one of its fields')])
+    expect(await wrong('ledger', ({ find }) => (find!.give = { user_id: '{owner}', query: 'a dog' }))).toEqual(['join.find needs "{question}" in one of its fields'])
     expect(await wrong('ledger', ({ delete: one }) => (one!.give.memory_id = 'all'))).toEqual([expect.stringContaining('join.delete needs "{id}" in one of its fields')])
+    expect(await wrong('ledger', ({ change }) => (change!.give.text = 'the same text'))).toEqual(['join.change needs "{text}" in one of its fields: the new text'])
+    expect(await wrong('ledger', ({ read }) => (read!.give.memory_id = '{name}'))).toEqual(['join.write needs "{name}" in one of its fields, because another tool asks for an entry by it'])
     expect(await wrong('ledger', ({ write }) => (write!.give.tags = ['{question}']))).toEqual([expect.stringContaining('join.write.give.tags.0 has "{question}", which the Runtime does not have for this call. It has {text}')])
     expect(await wrong('ledger', ({ list }) => (list!.give.limit = '{page}'))).toEqual([expect.stringContaining('goes through its pages in one way')])
     expect(await wrong('ledger', ({ write }) => (write!.give.api_key = 'made-up-1234567890'))).toEqual(['join.write.give.api_key looks like a key or a password. The key of the server is given with its address'])

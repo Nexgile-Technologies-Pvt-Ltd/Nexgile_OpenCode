@@ -45,6 +45,16 @@ export const holdsFile = (schema: DataSchema): boolean =>
 /** Whether an input without a file is refused. */
 export const needsFile = (schema: DataSchema): boolean =>
   isFile(schema) || (schema.type === 'array' && (schema.minItems ?? 0) > 0 && needsFile(schema.items)) || (schema.type === 'object' && (schema.required ?? []).some((name) => needsFile(schema.properties[name]!)))
+/** The same fields without those for a file, however deep: what somebody can type. */
+export function withoutFiles(schema: ObjectData): ObjectData {
+  const properties: Record<string, DataSchema> = {}
+  for (const [name, one] of Object.entries(schema.properties)) {
+    if (isFile(one) || (one.type === 'array' && isFile(one.items))) continue
+    const inside = one.type === 'object' ? withoutFiles(one) : one.type === 'array' && one.items.type === 'object' ? { ...one, items: withoutFiles(one.items) } : one
+    Object.defineProperty(properties, name, { value: inside, enumerable: true, configurable: true, writable: true })
+  }
+  return { ...schema, properties, required: schema.required?.filter((name) => Object.hasOwn(properties, name)) } as ObjectData
+}
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** A list that has to have more entries than this stands with so many, and is refused as too short. Nobody reads an example of that length. */

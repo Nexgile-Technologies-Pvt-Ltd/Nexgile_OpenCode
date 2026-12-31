@@ -143,6 +143,9 @@ function renderLegend(style: ChartStyle, items: Array<{ name: string; color: str
 
 // ── Cartesian ────────────────────────────────────────────────────────────────
 
+/** Nothing is known for this place, which is not the same as zero. */
+const isGap = (series: ChartSpec['series'][number], i: number): boolean => series.gaps?.includes(i) ?? false
+
 function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], hidden: ReadonlySet<string>, box: ChartBox, targets: ChartTarget[]): string {
   const parts: string[] = []
   const fs = style.fontSize
@@ -166,7 +169,7 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
       values.push(up, down)
     }
   } else {
-    values = visible.flatMap(({ s }) => s.values)
+    values = visible.flatMap(({ s }) => s.values.filter((_, i) => !isGap(s, i)))
   }
   if (values.length === 0) values = [0, 1]
   const ticks = axisTicks(Math.min(...values, 0), Math.max(...values, 0))
@@ -235,6 +238,7 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
     const barW = groupW / Math.max(1, visible.length)
     visible.forEach(({ s, i: si, color }, vi) => {
       s.values.forEach((v, i) => {
+        if (isGap(s, i)) return
         const x = plotX + slot * i + (slot - groupW) / 2 + vi * barW
         const y = Math.min(yOf(v), yOf(0))
         const bh = Math.abs(yOf(v) - yOf(0))
@@ -251,6 +255,7 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
       let down = 0
       const x = plotX + slot * i + (slot - barW) / 2
       for (const { s, i: si, color } of visible) {
+        if (isGap(s, i)) continue
         const v = s.values[i] ?? 0
         const from = v >= 0 ? up : down
         const to = from + v
@@ -266,17 +271,23 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
     }
   } else {
     visible.forEach(({ s, i: si, color }) => {
-      const pts = s.values.map((v, i) => [xOf(i), yOf(v)] as const)
-      if (spec.kind === 'area' && pts.length > 0) {
-        const base = yOf(Math.max(lo, Math.min(0, hi)))
-        const d = `M${n(pts[0]![0])},${n(base)} ${pts.map(([x, y]) => `L${n(x)},${n(y)}`).join(' ')} L${n(pts[pts.length - 1]![0])},${n(base)} Z`
-        parts.push(`<path d="${d}" fill="${color}" fill-opacity="0.18" stroke="none"/>`)
-      }
-      if (!scatter) {
-        parts.push(`<polyline points="${pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`)
+      const all = s.values.map((v, i) => [xOf(i), yOf(v)] as const)
+      // a line for each stretch between two gaps
+      const stretches: Array<Array<readonly [number, number]>> = [[]]
+      all.forEach((at, i) => { if (isGap(s, i)) stretches.push([]); else stretches.at(-1)!.push(at) })
+      for (const pts of stretches.filter(one => one.length > 0)) {
+        if (spec.kind === 'area') {
+          const base = yOf(Math.max(lo, Math.min(0, hi)))
+          const d = `M${n(pts[0]![0])},${n(base)} ${pts.map(([x, y]) => `L${n(x)},${n(y)}`).join(' ')} L${n(pts[pts.length - 1]![0])},${n(base)} Z`
+          parts.push(`<path d="${d}" fill="${color}" fill-opacity="0.18" stroke="none"/>`)
+        }
+        if (!scatter) {
+          parts.push(`<polyline points="${pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`)
+        }
       }
       s.values.forEach((v, i) => {
-        const [cx, cy] = pts[i]!
+        if (isGap(s, i)) return
+        const [cx, cy] = all[i]!
         parts.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${scatter ? 5 : 4}" fill="${color}"${scatter ? ' fill-opacity="0.85"' : ''}/>`)
         if (spec.showValues) parts.push(textEl(style, cx, cy - 10, formatChartValue(v), ' text-anchor="middle"'))
         point(si, color, i, v, cx, cy)

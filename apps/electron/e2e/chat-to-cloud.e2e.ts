@@ -9,21 +9,15 @@
  * - The app is killed while it sends, and goes on after its start: the chat is there once.
  * - A workspace that is made in the browser is chosen as soon as it is there.
  */
-import { execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
-import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
-import { sendPrompt, startNewSession, transcriptMessage } from './support/chat'
-import { fakeBrowser, type FakeBrowser } from './support/fake-browser'
+import { sendPrompt, startNewSession } from './support/chat'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { ME_EMAIL } from './support/fake-specs-cloud'
 import { expect, test } from './support/fixtures'
+import { actionsMenu, button, filesWith, KEY, openWorkspace, panel, picture, says, signedInWithShop, signIn } from './support/move-shop'
 import { startMovesCloud, type ServedMovesCloud } from './support/moves-cloud'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
-import { completeOnboardingWithFakeLlm } from './support/setup'
 
 test.skip(process.platform !== 'linux', 'Linux only, like work-items.e2e.ts')
 
@@ -40,111 +34,9 @@ test.afterEach(async () => {
   await cloud.close()
 })
 
-const git = (folder: string, ...args: string[]): string => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', ...args], { cwd: folder, encoding: 'utf8' })
-const put = (folder: string, path: string, content: string | Buffer): void => {
-  mkdirSync(join(folder, path, '..'), { recursive: true })
-  writeFileSync(join(folder, path), content)
-}
-// Made while the test runs, so that no scanner takes it for a real one
-const KEY = `ghp_${'aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zA1bC2'}`
-
-/** A clone with a branch of two commits that nobody pushed, three changed files, ignored ones, and a key. */
-function shop(home: string, options: { heavy?: number } = {}): string {
-  const folder = join(home, 'code', 'shop-demo')
-  put(folder, 'src/total.ts', 'export const total = 1\n')
-  put(folder, 'README.md', '# Shop\n')
-  put(folder, 'test/pay.ts', 'one\ntwo\nthree\n')
-  put(folder, '.gitignore', 'node_modules/\n.env\n')
-  git(folder, 'init', '-q', '-b', 'main')
-  git(folder, 'add', '-A')
-  git(folder, 'commit', '-qm', 'First')
-  git(folder, 'remote', 'add', 'origin', 'https://git.example.test/acme/origin.git')
-  git(folder, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-  git(folder, 'switch', '-qc', 'voucher')
-  for (const n of [1, 2]) {
-    put(folder, 'src/voucher.ts', `export const voucher = ${n}\n`)
-    git(folder, 'add', '-A')
-    git(folder, 'commit', '-qm', `Voucher, step ${n}`)
-  }
-  put(folder, 'src/total.ts', 'export const total = 2\n')
-  put(folder, 'README.md', '# Shop\nWith vouchers.\n')
-  put(folder, 'test/pay.ts', `one\ntwo\nthree\nconst key = '${KEY}'\n`)
-  put(folder, '.env', 'KEY=1\n')
-  put(folder, 'node_modules/x/index.js', 'x\n')
-  if (options.heavy) put(folder, 'film.bin', randomBytes(options.heavy * 1024 * 1024))
-  return folder
-}
-
-const says = (folder: string): string => [git(folder, 'status', '--porcelain'), git(folder, 'log', '--format=%H %s', '--all'), git(folder, 'count-objects', '-v')].join('\n')
-
-async function openShop(window: Page, home: string, folder: string): Promise<void> {
-  await window.evaluate(async ([root, folder]) => {
-    const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
-    const made = await api.createWorkspace(root!, 'Shop work')
-    await api.updateWorkspaceSetting(made.id, 'workingDirectory', folder)
-  }, [join(home, 'ws-shop'), folder])
-  await window.reload()
-  await openWorkspace(window)
-}
-
-async function openWorkspace(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Select Workspace' }).first().click()
-  await window.getByRole('menuitem', { name: 'Shop work' }).click()
-  await expect(window.getByRole('button', { name: 'Select Workspace' }).first()).toContainText('Shop work')
-}
-
-async function signIn(window: Page): Promise<void> {
-  await openSettingsPage(window, 'Account')
-  const section = window.getByTestId('cloud-section')
-  await section.getByTestId('cloud-sign-in').click()
-  await expect(section.getByTestId('cloud-status')).toHaveText(`Signed in as ${ME_EMAIL}`)
-  await closeSettings(window)
-}
-
-async function newChat(window: Page): Promise<void> {
-  await startNewSession(window)
-  const banner = window.getByTestId('folder-trust-banner')
-  if (await banner.isVisible()) await banner.getByRole('button', { name: 'Trust folder' }).click()
-  await sendPrompt(window, 'Why is the total wrong with a voucher? Repair it.')
-  await expect(transcriptMessage(window, 'The tests need about 20 minutes.')).toBeVisible({ timeout: 60_000 })
-}
-
-const button = (window: Page) => window.getByTestId('chat-to-cloud-button')
-const panel = (window: Page) => window.getByTestId('chat-to-cloud')
-
-async function actionsMenu(window: Page): Promise<void> {
-  await window.getByRole('button', { name: /^Actions for/ }).first().click()
-  await expect(window.getByRole('menuitem', { name: 'Rename' }).first()).toBeVisible()
-}
-
-function filesWith(folder: string, words: readonly string[]): string[] {
-  return readdirSync(folder).flatMap(name => {
-    const path = join(folder, name)
-    const kind = statSync(path, { throwIfNoEntry: false })
-    if (kind?.isDirectory()) return filesWith(path, words)
-    return kind?.isFile() && words.some(word => readFileSync(path).includes(word)) ? [path] : []
-  })
-}
-
-async function picture(window: Page, name: string): Promise<void> {
-  if (process.env.E2E_SCREENSHOT_DIR) await window.screenshot({ path: join(process.env.E2E_SCREENSHOT_DIR, `${name}.png`) })
-}
-
-async function signedInWithShop(launch: Parameters<Parameters<typeof test>[2]>[0]['launch'], home: string, options: { heavy?: number } = {}): Promise<{ window: Page; folder: string; env: Record<string, string>; browser: FakeBrowser; app: Awaited<ReturnType<typeof launch>> }> {
-  const browser = fakeBrowser(home)
-  const env = { ...browser.env, NEXGILE_CLOUD_URL: cloud.address }
-  const folder = shop(home, options)
-  const app = await launch({ env })
-  await completeOnboardingWithFakeLlm(app.window, llm)
-  await openShop(app.window, home, folder)
-  await signIn(app.window)
-  await newChat(app.window)
-  return { window: app.window, folder, env, browser, app }
-}
-
 test('says what goes along, asks about the key, sends the chat, and shows where it went on', async ({ launch, profile }) => {
   test.setTimeout(240_000)
-  const { window, folder, app, browser } = await signedInWithShop(launch, profile.home)
+  const { window, folder, app, browser } = await signedInWithShop(launch, { home: profile.home, cloud, llm })
   const before = says(folder)
 
   // In the menu of the chat, and in its title row
@@ -214,7 +106,7 @@ test('says what goes along, asks about the key, sends the chat, and shows where 
 test('is not there without the switch, without a sign-in, and in a chat without a word', async ({ launch, profile }) => {
   test.setTimeout(180_000)
   cloud.moves.problems = [{ on: /targets$/, problem: { status: 403, code: 'feature_disabled' }, times: 1_000 }]
-  const { window, app } = await signedInWithShop(launch, profile.home)
+  const { window, app } = await signedInWithShop(launch, { home: profile.home, cloud, llm })
   await expect.poll(() => cloud.moves.asked.length).toBeGreaterThan(0)
   const nothing = async () => {
     await expect(button(window)).toHaveCount(0)
@@ -241,7 +133,7 @@ test('is not there without the switch, without a sign-in, and in a chat without 
 
 test('goes on after the app was killed while it sent, and the chat is there once', async ({ launch, profile }) => {
   test.setTimeout(240_000)
-  const first = await signedInWithShop(launch, profile.home, { heavy: 30 })
+  const first = await signedInWithShop(launch, { home: profile.home, cloud, llm, heavy: 30 })
   await button(first.window).click()
   await panel(first.window).getByRole('button', { name: 'Send it' }).click()
   cloud.moves.takesMs = 700
@@ -271,7 +163,7 @@ test('goes on after the app was killed while it sent, and the chat is there once
 test('a workspace that is made in the browser is chosen when it is there; a chat that is stopped leaves nothing', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   cloud.moves.workspaces = []
-  const { window, browser, app } = await signedInWithShop(launch, profile.home)
+  const { window, browser, app } = await signedInWithShop(launch, { home: profile.home, cloud, llm })
   await button(window).click()
   await expect(window.getByTestId('chat-to-cloud-where')).toContainText('New workspace at Acme Dev')
   await panel(window).getByRole('button', { name: 'Make the workspace' }).click()

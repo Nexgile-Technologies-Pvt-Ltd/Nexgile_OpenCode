@@ -262,6 +262,34 @@ export interface HostPreviews {
 }
 
 /**
+ * CLI-6: **Go on on my computer** for a chat of this workspace. A browser cannot bring a chat by itself: the host's question opens the desktop app with a link,
+ * and says what to do without one.
+ */
+export interface HostComputer {
+  /** Whether it is turned on for the workspace's organisation. */
+  useIsOffered(): boolean
+  Question: ComponentType<{ sessionId: string; onClose(): void }>
+}
+
+/**
+ * SHW-6: the editor that developers know, which runs in this workspace. The host shows it beside the app; the app only says what to open there.
+ */
+export interface HostEditorPlace {
+  /** The folder that it shows: a chat's or a thread's. Without one: the project of the file, or what was open last. */
+  folder?: string
+  file?: string
+  line?: number
+  column?: number
+}
+export interface HostWebEditor {
+  /** Whether this person may open it here now. */
+  useIsOffered(): boolean
+  /** Whether it stands beside the app now, so that both are on the page. */
+  useIsBeside(): boolean
+  open(place?: HostEditorPlace): void
+}
+
+/**
  * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
  * host draws it.
  */
@@ -355,6 +383,10 @@ export interface AppHost {
   threadMachines?: HostThreadMachines
   /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
   previews?: HostPreviews
+  /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
+  computer?: HostComputer
+  /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
+  webEditor?: HostWebEditor
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */

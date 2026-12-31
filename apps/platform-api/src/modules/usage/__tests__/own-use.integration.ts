@@ -463,6 +463,34 @@ describe('who reads it', () => {
     expect((await app.call(admin, 'GET', path('/each?at=2027-01-01'))).status).toBe(400)
   })
 
+  test('500 people who used something: the largest first, page by page without a gap, each once, and found by name', async () => {
+    const { admin, editor } = ctx.members.A
+    await use({ usd: 100 })
+    await w.t.admin.unsafe(`
+      with people as (
+        insert into users (id, primary_email, display_name) select gen_random_uuid(), 'many-' || n || '@acme.test', 'Many ' || lpad(n::text, 4, '0') from generate_series(1, 500) n returning id, display_name
+      ), members as (insert into memberships (org_id, user_id, role) select '${A()}', id, 'viewer' from people)
+      insert into spend_buckets (org_id, subject, at, work, slot, microusd)
+      select '${A()}', 'user:' || id, '2026-10-14T09:45:00Z', 'chat', 0, (substr(display_name, 6)::int % 40 + 1) * 10000 from people`)
+    try {
+      const seen: UseOfEach['items'] = []
+      let cursor: string | null = ''
+      while (cursor !== null) {
+        const started = performance.now()
+        const page: UseOfEach = await each(admin, cursor ? `?cursor=${cursor}` : '')
+        expect(performance.now() - started).toBeLessThan(1000)
+        expect(page.items.length).toBeLessThanOrEqual(OWN_USE_LIMITS.page)
+        seen.push(...page.items)
+        cursor = page.nextCursor
+      }
+      expect([seen.length, new Set(seen.map((e) => e.user.id)).size, seen[0]!.user.id]).toEqual([501, 501, editor.userId])
+      expect(seen.map((e) => e.usedUsd)).toEqual(seen.map((e) => e.usedUsd).toSorted((x, y) => y - x))
+      expect((await each(admin, '?q=many%200077')).items).toEqual([{ user: { id: expect.any(String) as unknown as string, name: 'Many 0077' }, usedUsd: 0.38 }])
+    } finally {
+      await w.t.admin`delete from users where primary_email like 'many-%@acme.test'`
+    }
+  })
+
   test('their own export holds each chat by day with its name, thread, project, cost and time, and nothing of anybody else', async () => {
     const { admin, editor } = ctx.members.A
     const shop = await workspace({ also: [admin] })

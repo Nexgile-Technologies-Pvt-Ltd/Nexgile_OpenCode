@@ -6,6 +6,8 @@
  *   that looks again (job.ts).
  * - One that somebody closed in this project is not made again for the same words and the same source (`markOf`), whatever they closed it with.
  *   Of a flag without another place the question has to be nearly the same too: a line can lack two things.
+ * - An open one is not made twice either: a run over a whole shop asked for the same 40 and 50 euros of one line two times, once at the number and
+ *   once at the whole line (#2284). The two are one when kind, line, source, question and its numbers are the same.
  * - One that a person decided while the page waited (`settled`) is closed at once, as that person, with what they decided and why: it is there for
  *   whoever asks later, and the same words of the same source are not flagged again. What the page does not say yet stays open, with their words.
  * - Nothing else is written: no text of the document, and no decision of anybody else.
@@ -32,6 +34,14 @@ export type RaisedFrom = string
 
 /** How alike two questions about one line are that ask the same. */
 const SAME_QUESTION = 0.5
+
+const numbersOf = (question: string): string[] => question.match(/\d+(?:[.,]\d+)*/g) ?? []
+/** Two questions about the same words and the same source are one, unless each of them has a number that the other lacks. */
+function asksTheSame(a: string, b: string): boolean {
+  if (wordOverlap(wordsOf(a), wordsOf(b)) < SAME_QUESTION) return false
+  const [ofA, ofB] = [numbersOf(a), numbersOf(b)]
+  return ofA.every((n) => ofB.includes(n)) || ofB.every((n) => ofA.includes(n))
+}
 
 const answersOf = (flag: ProposalFlag): ReviewWalkAnswer[] => flag.answers.map((a) => ({ ...a, settles: [] }))
 
@@ -85,6 +95,15 @@ export async function openQuestionsOf(tx: OrgTx, documentId: string): Promise<Ar
     order by t.created_at, t.id limit 200`
 }
 
+/** The open flags of this document with these marks, whoever made them. */
+async function openFlagsWith(tx: OrgTx, documentId: string, marks: readonly string[]): Promise<OpenQuestion[]> {
+  return tx.named('specs.flags.open_same')<OpenQuestion>`
+    select t.id as "threadId", t.flag_mark as mark, c.body as question from spec_comment_threads t
+      join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id order by seq limit 1) c on true
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and t.flag_mark = any(${`{${marks.join(',')}}`}::text[])
+    order by t.created_at, t.id limit 200`
+}
+
 async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, documentId: string, from: RaisedFrom, flags: readonly ProposalFlag[], placed: ReadonlyArray<PlacedFlag | null>, threads?: Map<number, string>): Promise<RaisedFlags> {
   await lockThreadsOf(tx, documentId)
   const [doc] = await tx.named('specs.flags.document')<{ projectId: string }>`select project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
@@ -95,7 +114,7 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
   const lineOf = (n: number) => placed[n]?.line ?? flags[n]!.anchorText
   const marks = flags.map((flag, n) => markOf(flag.kind, lineOf(n), flag.other))
   const closed = await closedFlags(tx, doc.projectId, [...new Set(marks)])
-  const open: OpenQuestion[] = threads ? await openQuestionsOf(tx, documentId) : []
+  const open: OpenQuestion[] = await openFlagsWith(tx, documentId, [...new Set(marks)])
   const out: RaisedFlags = { made: 0, known: 0, waiting: 0 }
   for (const [n, flag] of flags.entries()) {
     const raisedFrom = `${from}:${n}`
@@ -105,14 +124,13 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
       out.made++
       continue
     }
-    const words = wordsOf(flag.question)
-    const asked = open.find((o) => o.mark === marks[n] && wordOverlap(wordsOf(o.question), words) >= SAME_QUESTION)
+    const asked = flag.settled ? undefined : open.find((o) => o.mark === marks[n] && asksTheSame(o.question, flag.question))
     if (asked) {
       threads?.set(n, asked.threadId)
       out.known++
       continue
     }
-    if (!flag.settled && closed.some((c) => c.mark === marks[n] && (flag.other !== null || wordOverlap(wordsOf(c.question), words) >= SAME_QUESTION))) {
+    if (!flag.settled && closed.some((c) => c.mark === marks[n] && (flag.other !== null || asksTheSame(c.question, flag.question)))) {
       out.known++
       continue
     }
@@ -128,7 +146,7 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
       })
       if (flag.settled) await decidedBefore(env, tx, actor, id, flag.settled)
       threads?.set(n, id)
-      if (threads) open.push({ threadId: id, mark: marks[n]!, question: flag.question })
+      if (!flag.settled) open.push({ threadId: id, mark: marks[n]!, question: flag.question })
       out.made++
     } catch (err) {
       // the document has as many comments as it may: what does not fit is said, and nothing that was made is taken back
