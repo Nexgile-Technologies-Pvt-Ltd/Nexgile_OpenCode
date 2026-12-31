@@ -37,6 +37,7 @@ import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
 import { threadLineHandlers } from './modules/runners/threads/line-routes.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
+import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -257,6 +258,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),
+    ...chatMoveHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
     ...sourceSignInHandlers(deps),

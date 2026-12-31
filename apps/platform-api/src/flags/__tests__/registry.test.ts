@@ -55,6 +55,8 @@ describe('the registry', () => {
       ['cloud.own_roles', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
+      // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.handoff', false, '2027-06-25'],
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
       ['cloud.prompt_hints', false, '2027-06-28'],
@@ -942,6 +944,12 @@ describe('the registry', () => {
       'budgets.mine',
       'budgets.people',
       'budgets.update',
+      // CLI-5: a chat that goes on in the cloud (what is on its way can be thrown away while it is off)
+      'chatMoves.ask',
+      'chatMoves.begin',
+      'chatMoves.finish',
+      'chatMoves.get',
+      'chatMoves.part',
       'codeSearches.continue',
       'codeSearches.estimate',
       'codeSearches.get',

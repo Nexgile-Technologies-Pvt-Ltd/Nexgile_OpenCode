@@ -1,0 +1,88 @@
+/** The routes of moves (`packages/platform-client/src/schemas/chat-moves.ts`) and what a runner reads of one. What happens is in `service.ts`. */
+import type { ROUTES } from '@nexgile/platform-client'
+import { RUNNER_ROUTES, TRANSFER_CONTENT_TYPE, TRANSFER_PART_BYTES, TRANSFER_SIZE_HEADER } from '@nexgile/platform-client/internal'
+import type { HandlerDef } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
+import { bodyBytesMoved } from '../storage/body-gc.ts'
+import { askWorkspace, beginMove, dropMove, finishMove, moveJson, putPart, readMove, type Mover } from './service.ts'
+import { findMove } from './store.ts'
+
+type Handled = 'chatMoves.ask' | 'chatMoves.begin' | 'chatMoves.part' | 'chatMoves.finish' | 'chatMoves.get' | 'chatMoves.drop'
+
+/** While a workspace wakes up it is asked every few seconds. */
+const ASKS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** 500 MB are 100 parts, and a fast line sends several in a second. */
+const PARTS: RateLimitRule = { key: 'user', limit: 1200, windowSeconds: 60 }
+const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
+const PIECES: RateLimitRule = { key: 'runner', limit: 6000, windowSeconds: 60 }
+
+/** A member of the organisation; their role in the workspace is asked in the transaction of the work (`mayMoveInto`). */
+const member = { authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' } } as const
+const OWN_AUDIT = 'the module writes its own audit rows (chat_move.*) in the transaction of the change'
+
+function moverOf(ctx: RequestContext): Mover {
+  const { principal } = ctx
+  if (principal.kind !== 'user' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
+  if (principal.kind === 'api_token' && principal.tokenKind === 'service') throw new ApiError('forbidden', 'A chat belongs to a person, so a service token can not move one.', { details: { reason: 'person_needed' } })
+  return {
+    userId: principal.userId,
+    actor: principal.kind === 'api_token' ? { type: 'api_token', id: principal.tokenId } : { type: 'user', id: principal.userId },
+    requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null,
+  }
+}
+
+export function chatMoveHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<(typeof ROUTES)[K]> } & { 'runner.chatMoves.content': HandlerDef<(typeof RUNNER_ROUTES)['runner.chatMoves.content']> } {
+  return {
+    'chatMoves.ask': {
+      ...member, rateLimit: ASKS,
+      audit: { none: 'it asks which commits and sources a workspace has, and changes nothing' },
+      handle: (ctx, { params, body }) => askWorkspace(deps, params, moverOf(ctx), body.folders),
+    },
+    'chatMoves.begin': {
+      ...member, rateLimit: WRITES, audit: { none: OWN_AUDIT },
+      handle: async (ctx, { params, body }) => ({ move: moveJson(await beginMove(deps, { ...params, moveId: body.id }, moverOf(ctx), body.sizeBytes)) }),
+    },
+    'chatMoves.part': {
+      ...member, rateLimit: PARTS,
+      audit: { none: 'one part of a file; the move is written down when it begins and when the chat is there' },
+      handle: (ctx, { params, query, bodyStream }) => putPart(deps, params, moverOf(ctx), { part: params.part, sha256: query.sha256, declaredLength: ctx.headers.get('content-length'), body: bodyStream }),
+    },
+    'chatMoves.finish': {
+      ...member, rateLimit: WRITES,
+      audit: { none: 'the job writes chat_move.taken or chat_move.failed once the workspace answered' },
+      handle: async (ctx, { params }) => ({ move: moveJson(await finishMove(deps, params, moverOf(ctx))) }),
+    },
+    'chatMoves.get': {
+      ...member, rateLimit: READS, audit: null,
+      handle: async (ctx, { params }) => ({ move: moveJson(await readMove(deps, params, moverOf(ctx))) }),
+    },
+    'chatMoves.drop': {
+      ...member, rateLimit: WRITES, audit: { none: OWN_AUDIT },
+      handle: async (ctx, { params }) => ({ move: moveJson(await dropMove(deps, params, moverOf(ctx))) }),
+    },
+
+    'runner.chatMoves.content': {
+      authz: runnerRoute, rateLimit: PIECES, audit: null,
+      async handle(ctx, { params, query }) {
+        const p = runnerPrincipal(ctx)
+        const move = await deps.db.withOrg(p.orgId, (tx) => findMove(tx, params.moveId), { name: 'chat_moves.content' })
+        // A runner reads what goes into its own workspace, and only while it makes the chat
+        if (!move || move.workspaceId !== p.workspaceId) throw new ApiError('not_found')
+        if (move.state !== 'taking' || !move.handedAt || !move.objectId) throw new ApiError('conflict', 'This move is over.', { details: { reason: 'move_over', state: move.state } })
+        if (query.offset >= move.sizeBytes) throw new ApiError('bad_request', 'The offset is past the end of the file.', { details: { reason: 'offset_out_of_range', sizeBytes: move.sizeBytes } })
+        const length = Math.min(TRANSFER_PART_BYTES, move.sizeBytes - query.offset)
+        const body = await deps.objects.read(p.orgId, move.objectId, { range: { offset: query.offset, length } })
+        ctx.responseHeaders.set('Content-Length', String(length))
+        ctx.responseHeaders.set(TRANSFER_SIZE_HEADER, String(move.sizeBytes))
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        bodyBytesMoved(length)
+        return { body, contentType: TRANSFER_CONTENT_TYPE }
+      },
+    },
+  }
+}

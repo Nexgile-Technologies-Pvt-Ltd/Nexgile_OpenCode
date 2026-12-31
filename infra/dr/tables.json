@@ -924,6 +924,9 @@
   "preview_people": {
     "optional": true
   },
+  "chat_moves": {
+    "optional": true
+  },
   "preview_rules": {
     "optional": true
   },

@@ -617,6 +617,23 @@ async function aPreview(ctx: TwoOrgContext): Promise<{ workspaceId: string; prev
   return { workspaceId: ws.id, previewId, name, ids: [ws.id, ws.name, previewId, name, title] }
 }
 
+/** A chat that A's owner is sending into a workspace of A. */
+async function aChatMove(ctx: TwoOrgContext): Promise<{ workspaceId: string; moveId: string; ids: string[] }> {
+  const ws = await aWorkspace(ctx)
+  const moveId = Bun.randomUUIDv7()
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into chat_moves (org_id, id, workspace_id, created_by, way, state, size_bytes, arrived, upload_object_id, upload_id, created_at)
+    values (${A(ctx)}, ${moveId}, ${ws.id}, ${ctx.members.A.owner.userId}, 'to_cloud', 'uploading', 10, '{1}', ${Bun.randomUUIDv7()}, 'a-secret-upload', ${at})`
+  return { workspaceId: ws.id, moveId, ids: [ws.id, ws.name, moveId] }
+}
+
+async function ofChatMove(ctx: TwoOrgContext) {
+  const m = await aChatMove(ctx)
+  const params = { workspaceId: m.workspaceId, moveId: m.moveId }
+  return { input: { params: { orgId: A(ctx), ...params } }, ids: m.ids, mixed: { params: { orgId: B(ctx), ...params } } }
+}
+
 /** An environment that A builds ahead (MCH-3), with a build that is over and what it printed. */
 async function anEnvironment(ctx: TwoOrgContext): Promise<{ id: string; name: string; repositoryId: string; line: string }> {
   const { repoId: repositoryId } = await aInstallation(ctx)
@@ -6188,6 +6205,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personSources': { exempt: "a runner's session token names its workspace and organisation; takes no id of either, and what it tells is kept for that workspace alone (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  'runner.chatMoves.content': { exempt: "a runner's session token names its workspace and organisation; a move into another workspace or organisation is 404 (chat-moves.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -6846,6 +6864,32 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
     },
   },
+  // CLI-5: the chats that A's people move into their workspaces
+  'chatMoves.ask': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { folders: [] }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'chatMoves.begin': {
+    setup: async (ctx) => {
+      const m = await aChatMove(ctx)
+      const body = { id: m.moveId, sizeBytes: 10 }
+      return { input: { params: { orgId: A(ctx), workspaceId: m.workspaceId }, body }, ids: m.ids, mixed: { params: { orgId: B(ctx), workspaceId: m.workspaceId }, body } }
+    },
+  },
+  'chatMoves.part': {
+    setup: async (ctx) => {
+      const m = await aChatMove(ctx)
+      const params = { workspaceId: m.workspaceId, moveId: m.moveId, part: '1' }
+      const rest = { query: { sha256: 'a'.repeat(64) }, rawBody: new Uint8Array(10) }
+      return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: m.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+    },
+  },
+  'chatMoves.finish': { setup: ofChatMove },
+  'chatMoves.get': { setup: ofChatMove },
+  'chatMoves.drop': { setup: ofChatMove },
   // SHW-1: the addresses of the apps that run in A's workspaces
   'previews.create': {
     setup: async (ctx) => {

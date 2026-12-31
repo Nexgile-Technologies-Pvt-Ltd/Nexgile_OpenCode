@@ -9,6 +9,7 @@
 import type {
   BudgetEndNotice,
   BudgetWait,
+  ChatMoveMark,
   Message,
   TypedError,
   ContentBadge,
@@ -102,6 +103,8 @@ export interface Session {
   costLimitUsd?: number | null
   /** It waits because a budget in money is used up (CTL-1). Absent, or null after the wait = it does not. */
   budgetWait?: BudgetWait | null
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[]
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
@@ -700,7 +703,7 @@ export type SessionEvent =
   /** Its effort changed (the app's model choice, picked in any chip) */
   | { type: 'session_thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'budgetWait' | 'additionalDirectories' | 'modeLocked'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'budgetWait' | 'moves' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }

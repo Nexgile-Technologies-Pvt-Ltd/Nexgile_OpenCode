@@ -579,6 +579,9 @@ const [
   { createRepositoryWiki },
   { createDatabases },
   { EnvironmentBuilds },
+  { MovedFolders, RunnerChatMoves },
+  { generateSessionId },
+  { isSourceUsable, loadWorkspaceSources },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -630,6 +633,9 @@ const [
   import('./repository-wiki.ts'),
   import('./databases.ts'),
   import('./environment/channels.ts'),
+  import('./chat-moves.ts'),
+  import('@nexgile/shared/sessions'),
+  import('@nexgile/shared/sources'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
@@ -660,6 +666,28 @@ logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.
 // WEB-14: files larger than one message, through object storage and the internal API (none without the platform)
 const fileTransfers = platformApi && session
   ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
+  : null
+// CLI-5: chats that people move here from their computers, and their folders that belong to no connected repository
+const movedFolders = new MovedFolders(cfg.configDir)
+const chatMoves = platformApi && session && !building
+  ? new RunnerChatMoves({
+    baseUrl: platformApi.baseUrl,
+    token: session.token,
+    configDir: cfg.configDir,
+    workspaceRoot: cfg.workspaceRoot,
+    workspace: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) ?? null : null),
+    checkouts: () => github?.checkouts.connected() ?? [],
+    engine: () => chats,
+    newChatId: () => generateSessionId(getWorkspaceByNameOrId(engineWorkspaceId!)!.rootPath),
+    sources: () => {
+      const root = engineWorkspaceId && getWorkspaceByNameOrId(engineWorkspaceId)?.rootPath
+      return root ? loadWorkspaceSources(root).filter(isSourceUsable).map(source => source.config.slug) : []
+    },
+    moved: movedFolders,
+    diskFull: () => disk.state().full,
+    used: () => activity.touch('person_active'),
+    backoffMs: 1000 * cfg.timeScale,
+  })
   : null
 // AUT-1: the platform knows the workspace's tasks, so that something from outside can start one (none without a platform)
 const taskStarts = platformApi && session
@@ -1009,7 +1037,7 @@ const trust = new TrustService({
   configDir: cfg.configDir,
   homeDir: cfg.homeDir,
   workspaceRoot: cfg.workspaceRoot,
-  checkouts: () => github?.checkouts.connected() ?? [],
+  checkouts: () => [...(github?.checkouts.connected() ?? []), ...movedFolders.all()],
   emit: (events: RunnerEventEntry[]) => {
     enqueueRunnerEvents(events)
     eventsFlusher?.kick()
@@ -1618,6 +1646,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
     previews,
+    chatMoves,
     webReader,
     volumeHold,
     environmentBuilds,
@@ -1733,6 +1762,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       })
       .catch(error => logEvent('usage.marks', { result: 'open_not_settled', reason: error instanceof Error ? error.message.slice(0, 120) : 'unknown', effect: 'they wait for the next start' }, 'error'))
     chats = sessionManager
+    // CLI-5: what a move left that the runner before this one did not end
+    void chatMoves?.tidy().catch(error => logEvent('runner.chat_moves_tidied', { result: 'error', reason: error instanceof Error ? error.name : 'unknown' }, 'error'))
     watchIdleAgents(sessionManager)
     runnerState.sessionManagerReady = true
   },

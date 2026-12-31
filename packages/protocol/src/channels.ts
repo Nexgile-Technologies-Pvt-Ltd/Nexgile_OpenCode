@@ -1029,6 +1029,18 @@ export const RPC_CHANNELS = {
     // (PreviewLinkArgs) → PreviewLinkResult: the address in the text of the thread's pull request
     LINK: 'previews:link',
   },
+  /**
+   * Chats that move here from a person's computer (CLI-5); answered only by a cloud runner and called only by platform-api's
+   * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
+   */
+  chatMoves: {
+    // (ChatMovesPrepareArgs) → ChatMovesPrepareResult: which commits of the chat's folders the workspace has
+    PREPARE: 'chatMoves:prepare',
+    // (ChatMovesTakeArgs) → ChatMovesTakeResult: makes the chat, once for each move
+    TAKE: 'chatMoves:take',
+    // (ChatMovesDropArgs) → ChatMovesDropResult: takes away what a move that did not end has made
+    DROP: 'chatMoves:drop',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',

@@ -469,6 +469,18 @@ export const FLAGS = [
     enforcedIn: 'modules/previews/door.ts, handlers.ts (previews.open and previews.unlock) and making.ts (runner.previews.create), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
   },
   {
+    key: 'cloud.handoff',
+    description:
+      'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day). Chats that moved before stay as they are.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-25',
+    gates: { routes: ['chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get'] },
+    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
+  },
+  {
     key: 'cloud.push',
     description:
       "Messages on a phone or a computer while the web app is closed, and the app put on a phone (EVR-1): a person allows them in a browser under Account, Notifications, chooses which kinds and when it is quiet, and answers a question with two short answers in the message itself. For a person it is on as soon as it is on for one of their organisations; only the messages of those are sent. Off: no page offers it, the browser takes its service worker away at the next visit, 403 feature_disabled for the settings of an organisation and for an answer, and nothing is sent, not even what waited.",

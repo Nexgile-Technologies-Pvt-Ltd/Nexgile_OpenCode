@@ -3346,6 +3346,21 @@ turned off as a kill switch is.
 - **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
   starts the screen again.
 
+### cloud.handoff
+
+Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[chats that go on in the cloud](../cloud/move-a-chat.md).
+
+- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left.
+- **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then
+  `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
+  now", and the chat on the computer is as it was. Chats that moved before stay, in the workspace and on the computer.
+- **What stops**: `chatMoves.ask`, `begin`, `part`, `finish` and `get` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to. `chatMoves.drop` works, so that
+  what was sent can be thrown away. The rest is deleted after a day.
+- **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
+  ended; the log lines are `chat_moved` and `chat_move_failed` (platform-api) and `runner.chat_moved` (the runner).
+
 ### cloud.previews
 
 Off by default until the owner turns it on (`set cloud.previews --enabled true`, or `--allow-org <slug>` for some organisations). It also needs

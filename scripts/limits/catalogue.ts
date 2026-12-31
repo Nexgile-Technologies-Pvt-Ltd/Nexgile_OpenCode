@@ -257,6 +257,7 @@ import {
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
+  CHAT_MOVE_LIMITS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
   REVIEW_EXPORT_MAX_MONTHS,
@@ -345,6 +346,7 @@ import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
+import { MOVE_LIFETIME_MS } from '../../apps/platform-api/src/modules/chat-moves/store.ts'
 import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS } from '../../apps/platform-api/src/modules/previews/limits.ts'
 import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
 import { LONG_STREAMS, SHORT_STREAMS } from '../../apps/cloud-runner/src/previews.ts'
@@ -513,6 +515,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
+  ['chatMoves.*', 'CLI-5'],
+  ['runner.chatMoves.*', 'CLI-5'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -1401,6 +1405,23 @@ function previewsArea(): LimitArea {
       row('Comments of a visitor', 'person and address', num(COMMENTS.limit), '429 `too_many_comments`, with when the next one can go', duration(COMMENTS.windowSeconds), 'SHW-2'),
       row('One comment, and its picture', 'comment', `${num(PREVIEW_COMMENT_CHARS)} characters and ${bytes(PREVIEW_PICTURE_BYTES)}`, '422 `validation_failed`; the page makes the picture smaller first', '—', 'SHW-2'),
       row('Time until an app that is started again must answer', 'start', duration(SILENT_MS / 1000), 'the page says that nothing answers; whoever may change the workspace starts it again', '—', 'SHW-2'),
+    ],
+  }
+}
+
+/** CLI-5: a chat that goes from a computer into a workspace. */
+function chatMovesArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-5' })
+  return {
+    title: 'Chats that move',
+    intro: 'A chat that a person sends from their computer into a workspace ([move-a-chat.md](move-a-chat.md)). Counted together over all copies of platform-api.',
+    limits: [
+      row('One move', 'move', bytes(CHAT_MOVE_LIMITS.bytes), 'the desktop app says it before sending; 400 `validation_failed`'),
+      row('Moves that are under way', 'person', num(CHAT_MOVE_LIMITS.underWay), '429 `rate_limited` (`details.reason`: `too_many_under_way`)', 'at once'),
+      row('Moves that begin', 'person and organisation', num(CHAT_MOVE_LIMITS.hourly), '429 `rate_limited` (`details.reason`: `hourly`)', duration(3600)),
+      row('One part of a move', 'part', bytes(CHAT_MOVE_LIMITS.partBytes), '400 `bad_request` (`details.reason`: `part_size`)'),
+      row('How long what was sent is kept', 'move', duration(MOVE_LIFETIME_MS / 1000), 'the move ends (`expired`) and what was sent is deleted'),
+      row('Folders of a chat, and commits asked for in each', 'request', `${num(CHAT_MOVE_LIMITS.folders)} and ${num(CHAT_MOVE_LIMITS.commits)}`, '400 `validation_failed`'),
     ],
   }
 }
@@ -3188,6 +3209,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     runnerArea(config),
     gatewayArea(config),
     previewsArea(),
+    chatMovesArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),

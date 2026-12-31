@@ -20,6 +20,7 @@ export type {
   SessionPersistentField,
   SpecReviewRecord,
   BudgetWait,
+  ChatMoveMark,
 } from './types.ts';
 
 // Field constants

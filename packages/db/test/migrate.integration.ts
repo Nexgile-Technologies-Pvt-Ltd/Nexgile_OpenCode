@@ -92,6 +92,7 @@ describe('bun run db:migrate', () => {
       'billing_webhook_events',
       'change_request_decisions',
       'change_requests',
+      'chat_moves',
       'code_import_comparisons',
       'code_import_files',
       'code_import_objects',

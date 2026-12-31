@@ -68,6 +68,7 @@ export type {
   SkillCommandsRan,
   BudgetEndNotice,
   BudgetWait,
+  ChatMoveMark,
   // Auth-related types
   CredentialInputMode,
   AuthRequestType,

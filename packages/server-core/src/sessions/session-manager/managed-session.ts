@@ -20,7 +20,7 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
-import type { BudgetWait, SpecReviewRecord } from '@nexgile/shared/sessions'
+import type { BudgetWait, ChatMoveMark, SpecReviewRecord } from '@nexgile/shared/sessions'
 import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
 import type { TurnInFlight, UnheardMessages } from './unfinished-turn'
 import { tokenUsageNow } from './turn-usage-count'
@@ -273,6 +273,8 @@ export interface ManagedSession {
   turnInFlight?: TurnInFlight
   /** A budget in money was used up, and the chat goes on when there is money again (`budget-end.ts`). */
   budgetWait?: BudgetWait
+  /** CLI-5: its moves to another computer and from there. */
+  moves?: ChatMoveMark[]
   /** The budget that stopped the running turn. */
   turnBudgetEnd?: BudgetEndNotice
   // The messages that this process gives the agent, or (after a start) that one which stopped was giving it (persisted; unfinished-turn.ts)

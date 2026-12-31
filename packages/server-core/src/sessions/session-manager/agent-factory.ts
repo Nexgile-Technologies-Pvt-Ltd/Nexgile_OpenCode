@@ -102,6 +102,7 @@ import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completi
 import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
+import { moveNoteOf, moveNoteTold } from './moves'
 import { agentGitEnv } from './person-git'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
@@ -420,6 +421,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       markBranchSeedApplied,
       getTransferredSessionSummary,
       markTransferredSessionSummaryApplied,
+      getMoveNote: () => moveNoteOf(managed, provider === 'pi'),
+      markMoveNoteTold: () => moveNoteTold.call(this, managed),
       mcpPool: managed.mcpPool,
       poolServerUrl,
       envOverrides,

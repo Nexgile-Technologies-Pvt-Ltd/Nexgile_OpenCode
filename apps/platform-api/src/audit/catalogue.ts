@@ -70,6 +70,7 @@ import {
   KNOWLEDGE_CONNECTION_KINDS,
   PERSON_SOURCE_KINDS,
   PERSON_SOURCE_MODES,
+  CHAT_MOVE_FAILURES,
   PREVIEW_AUDIENCES,
   PREVIEW_REACHES,
   PREVIEW_END_REASONS,
@@ -1484,6 +1485,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from_state: WorkspaceStateCode, volume_retention_days: Count }),
     description: 'A workspace was deleted: its runner is removed at once, its volume after the retention time.',
     sample: { from_state: 'running', volume_retention_days: 7 },
+  },
+  'chat_move.begun': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count }),
+    description: 'A person began to move a chat from their computer into a workspace (CLI-5). What the chat is called and holds is not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000 },
+  },
+  'chat_move.taken': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count, chat_id: z.string().max(200) }),
+    description: 'A chat that a person moved from their computer is in the workspace, with its folder and its changes (CLI-5).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000, chat_id: '261231-calm-river' },
+  },
+  'chat_move.failed': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, failure: z.enum(CHAT_MOVE_FAILURES) }),
+    description: 'A workspace could not take the chat that a person sent: its disk is full (no_room), it runs an older version (outdated), the file does not hold what it says (damaged), it could not be started (workspace), or something else (failed) (CLI-5).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', failure: 'no_room' },
+  },
+  'chat_move.dropped': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, arrived_parts: Count, parts: Count }),
+    description: 'A person stopped a move before the chat was in the workspace, and what was sent was deleted (CLI-5).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', arrived_parts: 3, parts: 12 },
   },
   'preview.created': {
     targetType: 'preview',

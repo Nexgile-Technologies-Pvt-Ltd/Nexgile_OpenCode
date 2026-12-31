@@ -401,6 +401,36 @@ export interface BudgetWait {
 }
 
 /**
+ * CLI-5: a chat went from one computer to another one and goes on there. Both sides keep a mark: the one that it left (`out`)
+ * and the one that it came to (`in`). Up to `lastMessageId` both have the same messages, with the same ids.
+ */
+export interface ChatMoveMark {
+  /** The number of the move, the same on both sides. */
+  id: string;
+  way: 'out' | 'in';
+  at: number;
+  /** The other side. */
+  other: {
+    side: 'computer' | 'cloud';
+    chatId?: string;
+    /** The workspace and its organisation, as a person reads them. */
+    name?: string;
+    organization?: string;
+    /** Where a browser opens the chat there. */
+    address?: string;
+    workspaceId?: string;
+    orgSlug?: string;
+  };
+  /** The last message that both sides have; null for a chat without one. */
+  lastMessageId: string | null;
+  /** The folder it goes on in, and its branch. */
+  folder?: string;
+  branch?: string;
+  /** What the agent is told once, before its next answer. */
+  note?: string;
+}
+
+/**
  * What a skill's or command's `!` commands did (SKL-07): the "Ran 2 commands for git-context"
  * row in the chat (an `info` message with `skillCommandsRan`), which opens to each command, its
  * exit code and its output.

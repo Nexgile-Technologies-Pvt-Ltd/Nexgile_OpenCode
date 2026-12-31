@@ -45,6 +45,7 @@ may read it.
 | `old_system_file` | OLD-7 | `exports` | 500 MiB | ZIP, Excel, PDF, JSON | the service | 30 days | no | nobody through the object routes: `specs.oldSystemFiles.download` checks that the reader may open every feature and every handbook file whose words are in it | 5 minutes |
 | `word_template` | SGN-3 | `objects` | 20 MiB | Word (`.docx`) | the service, as a cleaned copy of the upload | until it is replaced or taken away | yes | nobody (the file maker alone) | none |
 | `code_import_upload` | DBR-1.2 | `objects` | 128 MiB | `text/plain`, `.zip`, `.gz` | a browser or an API client | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone: a secret in it is not hidden yet) | none |
+| `chat_move` | CLI-5 | `objects` | 500 MiB | `application/octet-stream` | platform-api, from the parts of 5 MiB that the desktop app sends it | until the workspace made the chat of it: seconds, or 1 day when it did not | no | nobody (the workspace's runner reads it over the internal API) | — |
 | `code_upload` | RPO-17 | `objects` | 2 GiB | `application/octet-stream` (a zip, tar or tar.gz) | platform-api, from the parts of 8 MiB that a browser or an API client sends it | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone) | none |
 | `code_import_pack` | RPO-17 | `objects` | 116 MiB (16 MiB as a rule) | `application/octet-stream` | platform-api (the job that reads an upload) | as long as the uploaded code | yes | nobody (platform-api alone: it answers a file with its secrets masked, and a runner's `git fetch`) | none |
 | `figma_picture` | DSI-5 | `objects` | 20 MiB | PNG | the service, from Figma | as long as the version of the frame it shows | yes | nobody through the object routes: `specs.figma.picture` checks for a role on the project | none |
@@ -62,7 +63,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts

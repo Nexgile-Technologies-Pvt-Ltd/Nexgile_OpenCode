@@ -324,6 +324,12 @@ export interface CoreBackendConfig {
   /** Callback invoked after transferred session summary has been injected. */
   markTransferredSessionSummaryApplied?: () => void;
 
+  /** CLI-5: what the agent of a chat that came from another computer has to know, once (`<chat_moved>`). */
+  getMoveNote?: () => string | null;
+
+  /** Callback invoked after the note was put in front of a message. */
+  markMoveNoteTold?: () => void;
+
   /**
    * Optional callback to resize an oversized image for API compatibility.
    * Called from PreToolUse when Read targets an image exceeding the base64 size limit.

@@ -15,7 +15,7 @@ import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
 import { InitGate } from '@nexgile/server-core/domain'
 import type { LlmConnection, Workspace, WorkspaceInfo } from '@nexgile/shared/config'
-import type { ActiveSessionInfo } from '@nexgile/core/types'
+import type { ActiveSessionInfo, ChatMoveMark } from '@nexgile/core/types'
 import type {
   SessionBundle,
   DispatchMode,
@@ -117,6 +117,8 @@ import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
+import * as moves from './session-manager/moves'
+import type { NewChat } from '../chat-moves/take'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
@@ -1026,7 +1028,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
+    internal?: { id?: string; emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -1930,6 +1932,22 @@ export class SessionManager implements ISessionManager {
     payload: RemoteSessionTransferPayload,
   ): Promise<ImportRemoteSessionTransferResult> {
     return transfer.importRemoteSessionTransfer.call(this, workspaceId, payload)
+  }
+
+  chatToMove(sessionId: string, workspaceId: string): Promise<moves.ChatToMove | null> {
+    return moves.chatToMove.call(this, sessionId, workspaceId)
+  }
+
+  makeMovedChat(workspaceId: string, chat: NewChat, personId?: string): Promise<void> {
+    return moves.makeMovedChat.call(this, workspaceId, chat, personId)
+  }
+
+  hasMovedChat(sessionId: string): boolean {
+    return moves.hasMovedChat.call(this, sessionId)
+  }
+
+  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): void {
+    moves.markChatMoved.call(this, sessionId, moveId, mark)
   }
 
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {
