@@ -700,6 +700,9 @@ describe('rights, the switch and the size', () => {
   test('1,000 features in 100 places are answered in a part of two seconds, set as one action, and taken back', async () => {
     const s = await aShop([])
     await w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, position, markdown, markdown_sha256, size_bytes) select gen_random_uuid(), ${A}, ${s.projectId}, 'feature', 'big-' || n, 'Feature ' || n, 'a' || lpad(n::text, 4, '0') || 'v', '', repeat('0', 64), 0 from generate_series(1, 1000) n`
+    // PostgreSQL counts a table by itself within a minute. In one that nobody ever counted, the check that a cell names a feature that is there
+    // reads all features of the organisation for each of the 50,000 cells, by another index that looks as good
+    await w.t.admin.unsafe('analyze spec_documents')
     const t0 = await add(s, Array.from({ length: 100 }, (_, n) => `Site ${n}`))
     expect(t0.features).toHaveLength(1_000)
     const timed = async <T>(what: string, run: () => Promise<T>, within = TWO): Promise<T> => {
