@@ -2486,6 +2486,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   rolesMark: { call: (tx) => store.rolesMark(tx), answer: '' },
   listEverybody: { call: (tx) => store.listEverybody(tx), answer: [] },
   listOpenAsked: { call: (tx) => store.listOpenAsked(tx, 'try:tester'), answer: [] },
+  whoHasNotHeard: { call: (tx) => store.whoHasNotHeard(tx, [{ ids: ['approval'], people: ['lee'] }], ['asked']), answer: [{ id: 'approval', person: 'lee' }] },
   giveQuestionTo: { call: (tx) => store.giveQuestionTo(tx, 'question', 'operator'), answer: false },
   // record-lists.ts
   listRunRecordEnds: { call: (tx, ids) => store.listRunRecordEnds(tx, { runId: ids.runId }), answer: [] },
@@ -3804,6 +3805,7 @@ const READS_MANY: Record<string, string> = {
   listInbox: 'puts everything that is open for a person in its order',
   countInbox: 'as listInbox',
   listOpenAsked: 'looks at everything that is open, once after somebody got a role or lost one',
+  whoHasNotHeard: 'as listOpenAsked',
   listAgentActions: 'the page of one agent, over the actions of the last days',
   countDoorUse: 'the page of the outside agents',
   listReleases: 'counts the open runs of each release, for the page of the releases',

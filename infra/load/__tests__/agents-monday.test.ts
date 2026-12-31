@@ -11,7 +11,7 @@ import { A8, backOf, breaksOf, partsOf, waitingOf } from '../scenarios/A8-agents
 describe('A8', () => {
   it('is what the issue asks for at scale 1, and a small run has some of everything', () => {
     // 2 GB of files at the same moment: no file has more than 50 MB
-    expect(A8.plan(1)).toEqual({ people: 2_000, conversations: 300, eventsPerSecond: 50, filesAtOnce: 40, searchers: 20, programsInBoxes: 20, reportsAtOnce: 10, approvalsThatWait: 5_000, messagesOfOneTalk: 500, refusalsPerSecond: 20 })
+    expect(A8.plan(1)).toEqual({ people: 2_000, conversations: 300, eventsPerSecond: 50, filesAtOnce: 40, searchers: 20, programsInBoxes: 20, reportsAtOnce: 10, approvalsThatWait: 5_000, messagesOfOneTalk: 500, refusalsPerSecond: 20, peopleWithLetters: 20 })
     expect(Object.values(A8.plan(0.001)).every((many) => many >= 1)).toBe(true)
   })
 
@@ -60,7 +60,7 @@ describe('A8', () => {
   })
 
   it('says it when the settings of the load test have no place for a part any more', () => {
-    expect(() => mondaySettings({ objects: { address: 'http://127.0.0.1:1', bucket: 'b' }, boxes: 'http://127.0.0.1:2', studio: 'http://127.0.0.1:3', index: { host: '127.0.0.1', port: 4, user: 'r' } })('areas: {}\n')).toThrow('have no')
+    expect(() => mondaySettings({ objects: { address: 'http://127.0.0.1:1', bucket: 'b' }, boxes: 'http://127.0.0.1:2', studio: 'http://127.0.0.1:3', index: { host: '127.0.0.1', port: 4, user: 'r' }, grpcPort: 5 })('areas: {}\n')).toThrow('have no')
   })
 })
 

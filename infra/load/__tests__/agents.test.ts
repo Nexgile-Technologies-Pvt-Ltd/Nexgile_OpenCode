@@ -152,7 +152,7 @@ describe('the made-up company', () => {
     expect(first.filter((status) => status === 429)).toHaveLength(10)
     await fetch(`${company.url}/_set`, { method: 'POST', body: JSON.stringify({ model429: 0 }) })
     expect(await Promise.all(Array.from({ length: 20 }, ask))).toEqual(Array.from({ length: 20 }, () => 200))
-    expect((await books()).calls).toEqual({ ledger: 0, archive: 0, model: 60, model429: 10, embeddings: 0 })
+    expect((await books()).calls).toEqual({ ledger: 0, archive: 0, model: 60, model429: 10, embeddings: 0, misled: 0 })
   })
 })
 

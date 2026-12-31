@@ -85,6 +85,45 @@ test('while the other Runtime works nobody can open it, and when somebody was fa
   await expect(banner.getByRole('button')).toHaveCount(0)
 })
 
+test('an answer that is late, is refused or never comes leaves what was typed, and the area is opened once', async ({ context, bench }) => {
+  await bench.tell('restored', { area: 'finance', notThere: 1 })
+  await bench.signInAs(context, 'Olga', { finance: ['operator'] })
+  const page = await context.newPage()
+  let way: 'refused' | 'lost' | 'late' = 'refused'
+  let asked = 0
+  await page.route('**/recovery/open', async (route) => {
+    asked++
+    if (way === 'refused') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong here.' } } })
+    if (way === 'lost') return route.abort()
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    return route.continue()
+  })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const banner = page.getByRole('region', { name: BANNER })
+  await banner.getByRole('button', { name: 'Open the area…' }).click()
+  const [field, send] = [banner.getByRole('textbox'), banner.getByRole('button', { name: 'Open the area now' })]
+  const said = 'Compared the refunds of 24 December: none is missing.'
+  await field.fill(said)
+  await send.click()
+  await expect(banner.getByRole('alert')).not.toBeEmpty()
+  await expect(field).toHaveValue(said)
+  await expectAccessible(page)
+
+  way = 'lost'
+  await send.click()
+  // the page asks what holds as soon as the line is there again, and then it knows
+  await expect(banner.getByRole('alert')).toContainText('No answer came, and it was not done. You can send it again.')
+  await expect(field).toHaveValue(said)
+
+  way = 'late'
+  await send.dblclick()
+  await expect(send).toBeDisabled()
+  await expect(field).toHaveValue(said)
+  await expect(saidByFrame(page).getByText('The area is open again.')).toBeVisible({ timeout: 15_000 })
+  await expect(banner).toBeHidden()
+  expect(asked).toBe(3)
+})
+
 /** What was done outside after the moment, as a hosted Runtime tells it: one row for each minute before the end. */
 const actions = (count: number) =>
   Array.from({ length: count }, (_, n) => ({
