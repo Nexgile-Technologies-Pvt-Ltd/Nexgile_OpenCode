@@ -383,6 +383,8 @@ tasks:
 
 `workspace` is the first long number in the address of every page of Asana.
 
+`projects` keeps a connection to some projects: their numbers with a comma between them, and `own` for those that belong to the account, also the ones that it makes later. Every action holds to them: a task cannot be moved out of them or into them, a comment or a file is looked up by its task, and a task below another one by the one above it. What belongs to the whole company (tags, fields and goals) can then be read and not changed. Without this setting the connection works in all that the account sees.
+
 | What the package does | The right |
 | --- | --- |
 | Finds and reads tasks | `tasks:read`, `projects:read`, `custom_fields:read`, `users:read`, `workspaces.typeahead:read` |
@@ -390,8 +392,13 @@ tasks:
 | Reads, writes and deletes comments | `stories:read`, `stories:write`, `stories:delete` |
 | Reads, adds and removes files | `attachments:read`, `attachments:write`, `attachments:delete` |
 | Deletes tasks | `tasks:delete` |
+| Makes, copies, changes and archives projects and their sections | `projects:write`, `jobs:read`, `project_templates:read`, `teams:read`, `workspaces:read` |
+| Reads who is in a team, reads portfolios and goals | `team_memberships:read`, `portfolios:read`, `goals:read` |
+| Puts projects into portfolios | `portfolios:write` |
+| Makes fields and their choices, makes tags | `custom_fields:write`, `tags:read`, `tags:write` |
+| Writes and reads how a project stands, its brief and its people, changes a goal, reads periods, plans who works how much, deletes a tag or a field | `default`, "Full permissions" |
 
-The form of the connection shows the rights that the chosen actions need, and no others.
+The form of the connection shows the rights that the chosen actions need, and no others. For the last line of the table Asana has [no smaller right yet](https://developers.asana.com/docs/oauth-scopes): only "Full permissions" opens it, and an app that asks for it can ask for nothing beside it. So the form asks for `default` alone as soon as one of these actions is chosen. With a personal access token there is no such choice.
 
 ### What to know
 
@@ -407,7 +414,41 @@ The form of the connection shows the rights that the chosen actions need, and no
 - **Lost answers.** A task carries no number of the attempt in Asana. Before a new task or comment, the Runtime writes down which ones with the same words the account has made already. When the answer gets lost, a further one with the same words, made since then, is the one.
 - **Out of its last project**, a task is seen only by those who follow it or have it. The step says so.
 - **A deleted task** can be taken back in Asana for 30 days, by the person who has deleted it, and not by a package.
-- **Starts** ask every five minutes, in one project, or for all tasks that the account has: a new task, a changed one, one that went into another section, a new comment. What the account itself did starts nothing, unless `alsoOwn` says so.
+- **Starts** ask every five minutes, in one project, or for all tasks that the account has: a new task, a changed one, one that went into another section, a new comment. Two more look at all projects or at one: a project got a new state, somebody made a project. What the account itself did starts nothing, unless `alsoOwn` says so.
+
+### Projects
+
+- **From a template.** "Read a template of projects" says which dates and roles it asks for. The beginning goes into `start`, the end into `due`, every other date into `dates` by its name. A date that is missing is said before anything is made.
+- **Dates and public holidays.** Asana counts the dates of the tasks from the beginning, and knows weekends but no holidays. With `freeDays` every task that would lie on one of these days goes on to the next day of work, also the tasks below another one. `alsoWeekends` says that people work on Saturdays and Sundays. The answer says how many were moved.
+- **A copy** takes with it what `takes` names. As long as you say nothing: the texts, who has a task, the dates, the tasks below and the tags, and nobody of the people, so nobody is told. `start` or `due` moves every date by the same number of days.
+- **Making and copying takes Asana up to a minute.** The run waits, and asks how far it is. When the answer with the number of the work is lost, a new project with this name shows that Asana has heard it. A part of a project that Asana could not finish is told, and stays for somebody to look at.
+- **An archived project** is opened again with one press on the page of the run.
+- **Two sections with one name**: the step says so, with the number of each.
+- **"Move tasks to a section"** takes the named tasks or all of one section, a hundred with one call, in their order. The answer says whether others are left.
+- **How a project stands** is told by Asana to everybody who follows the project.
+- **People.** Bringing somebody in, taking somebody out, and making a project private or open wait for a person, who sees what each one may do before and after. An owner cannot be taken out.
+
+### What needs which plan
+
+The step says it in the words of Asana, with the name of the plan. Asana has changed what is in which plan before, so [its page](https://asana.com/pricing) counts.
+
+| What | The smallest plan (read on 2026-12-31) |
+| --- | --- |
+| Templates of projects, own fields, the beginning and the end of a project, the search | Starter |
+| Portfolios, goals, periods | Advanced |
+| Who works how much ("allocations") | Enterprise |
+
+A portfolio that somebody else owns is found by its name only: Asana lists only those that the account owns.
+
+### What has no way back, and why
+
+Every other action that changes something can be taken back from the page of the run.
+
+| Action | Why not |
+| --- | --- |
+| Change a project, a section, a goal, a plan or a choice of a field | The answer holds what stood there `before`. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Move tasks to a section, put a task below another one | The answer says where they were. The same action brings them back |
+| Delete a task, a comment, a file, a state, a plan, a tag or a field | Asana gives none of them back to a program. Each waits for a person first |
 
 ### When something is refused
 
@@ -417,6 +458,9 @@ The form of the connection shows the rights that the chosen actions need, and no
 | There is no project "…" here | It has another name, is archived, or is private and the account is no member | Look at "Find projects", or take the account into the project |
 | The project has no section "…" | The sections have other names | Take one of those that the step names |
 | Finding tasks by words alone needs a paid plan | The workspace has a free plan | Name a project, a section or a person |
+| … need another plan of Asana | The workspace does not pay for it. The answer of Asana with the name of the plan stands behind it | Another plan, or leave the step out |
+| This connection works only in the projects that its setting "projects" names | The setting `projects` keeps it out | An administrator adds the project, or `own` |
+| In an organisation every project belongs to a team | No team was named | Name one. "List the teams" shows them |
 | Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
 | It takes no more calls for now | 1,500 calls in a minute, 150 on a free plan, 60 of the search | Nothing. The Runtime waits as long as Asana says |
 

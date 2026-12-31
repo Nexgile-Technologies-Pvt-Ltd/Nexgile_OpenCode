@@ -1438,13 +1438,20 @@ It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](
 | A start without the due date beside it | 400 | [developers.asana.com](https://developers.asana.com/reference/updatetask) |
 | An answer to an answer | 400 | [developers.asana.com](https://developers.asana.com/reference/createstoryfortask) |
 | A comment of somebody else, to delete it | 403 | [developers.asana.com](https://developers.asana.com/reference/deletestory) |
-| The search and the own fields on a free plan | 402 Payment Required | [developers.asana.com](https://developers.asana.com/reference/searchtasksforworkspace) |
+| The search, own fields, templates and dates of projects on a free plan, portfolios and goals below Advanced, allocations below Enterprise | 402 Payment Required | [developers.asana.com](https://developers.asana.com/docs/errors) |
+| A template without a day for each of its dates | 422 | [developers.asana.com](https://developers.asana.com/reference/instantiateproject) |
+| New dates of a copy without `task_dates`, or with a beginning and an end | 400 | [developers.asana.com](https://developers.asana.com/reference/duplicateproject) |
+| A project of an organisation without a team, or in a team of others | 400 or 403 | [developers.asana.com](https://developers.asana.com/reference/createproject) |
+| A section with tasks in it, or the last one of a project, to delete it | 400 | [developers.asana.com](https://developers.asana.com/reference/deletesection) |
+| The number of a goal that Asana works out itself, or of a goal without one | 400 | [developers.asana.com](https://developers.asana.com/reference/updategoalmetric) |
+| A second field with the same name, and the last choice of a field that is still offered, to hide it | 400 | [developers.asana.com](https://developers.asana.com/reference/createcustomfield) |
+| A sign-in that asks for `default` and for single scopes | 400 forbidden_scopes | [developers.asana.com](https://developers.asana.com/docs/oauth#forbidden-scopes-despite-full-permissions) |
 | More than 1,500 calls in a minute, 150 on a free plan, or 60 of the search | 429 with Retry-After | [developers.asana.com](https://developers.asana.com/docs/rate-limits) |
 | A link to a file after two minutes, or with a sign-in beside it | 403 or 400 of the store | [developers.asana.com](https://developers.asana.com/reference/getattachment) |
 
-It does not play: webhooks, whose address has to answer a handshake, and the stream of events; goals, portfolios, templates, milestones, approvals and own types of tasks; the limits for calls at the same time and for costly questions; the web pages, and what a rule of a project does by itself; a request with a field or an `opt_fields` that it does not know is refused here, and Asana takes no notice of some.
+It does not play: webhooks, whose address has to answer a handshake, and the stream of events; milestones, approvals, own types of tasks, and members of portfolios and goals; the limits for calls at the same time and for costly questions; the web pages, and what a rule of a project does by itself; a request with a field or an `opt_fields` that it does not know is refused here, and Asana takes no notice of some.
 
-It follows these documents, read on 2026-12-29: [developers.asana.com/reference/rest-api-reference](https://developers.asana.com/reference/rest-api-reference), [developers.asana.com/docs/rich-text](https://developers.asana.com/docs/rich-text), [developers.asana.com/docs/errors](https://developers.asana.com/docs/errors), [developers.asana.com/docs/rate-limits](https://developers.asana.com/docs/rate-limits), [developers.asana.com/docs/oauth](https://developers.asana.com/docs/oauth), [developers.asana.com/docs/oauth-scopes](https://developers.asana.com/docs/oauth-scopes), [developers.asana.com/docs/custom-fields-guide](https://developers.asana.com/docs/custom-fields-guide), [forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924](https://forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924).
+It follows these documents, read on 2026-12-31: [developers.asana.com/reference/rest-api-reference](https://developers.asana.com/reference/rest-api-reference), [developers.asana.com/docs/rich-text](https://developers.asana.com/docs/rich-text), [developers.asana.com/docs/errors](https://developers.asana.com/docs/errors), [developers.asana.com/docs/rate-limits](https://developers.asana.com/docs/rate-limits), [developers.asana.com/docs/oauth](https://developers.asana.com/docs/oauth), [developers.asana.com/docs/oauth-scopes](https://developers.asana.com/docs/oauth-scopes), [developers.asana.com/docs/custom-fields-guide](https://developers.asana.com/docs/custom-fields-guide), [forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924](https://forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924).
 
 | Command | What it takes and does |
 | --- | --- |
@@ -1452,7 +1459,13 @@ It follows these documents, read on 2026-12-29: [developers.asana.com/reference/
 | `POST /_dev/asana/change` | `{ "task": "its number or name", "person"?: "mia", "name"?, "html"?, "assignee"?: "eddie" or null, "done"?: true, "due"?: "2027-04-30" or null, "priority"?: "High", "project"?: "Website", "section"?: "Doing" }` changes a task as a person |
 | `POST /_dev/asana/comment` | `{ "task": "its number or name", "text": "…", "person"?: "mia" }` comments on a task as a person |
 | `POST /_dev/asana/delete` | `{ "task": "its number or name" }` puts a task into the trash |
-| `POST /_dev/asana/plan` | { "plan": "free" }: the workspace pays, or not. On a free plan there is no search, and fewer calls |
+| `POST /_dev/asana/plan` | { "plan": "free" }, or "starter", "advanced", "enterprise": what the workspace pays for. On a free plan there is no search, no field of your own and no template, and fewer calls |
+| `POST /_dev/asana/jobs` | { "seconds"?: 60, "break"?: 1 }: so long a copy of a project or of a task takes, and so many of the next ones break in the middle |
+| `POST /_dev/asana/organization` | { "is": false }: the workspace is one without teams |
+| `POST /_dev/asana/team` | `{ "name": "…" }` makes a team in which nobody is yet |
+| `POST /_dev/asana/template` | `{ "name": "Fair", "tasks": 40, "sections": ["Before", "After"], "date"?: "Day of the fair" }` makes a template whose tasks follow each other day by day, or { "name": "…", "gone": true } takes one away |
+| `POST /_dev/asana/state` | `{ "project"?: "Website", "state": "at_risk", "title": "…", "text"?: "…", "person"?: "adam" }` writes as a person how a project stands |
+| `POST /_dev/asana/project` | `{ "name": "…", "person"?: "mia", "sections"?: ["To do"], "private"?: true }` makes a project as a person |
 | `POST /_dev/asana/member` | `{ "people": ["mia"], "project": "Salaries" }` says who sees a private project |
 | `POST /_dev/asana/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/asana/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
