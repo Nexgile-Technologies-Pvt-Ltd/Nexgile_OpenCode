@@ -386,6 +386,8 @@ function Unknown({ field: { name, value } }: { field: FormField }) {
 function titleOf(value: unknown, instead: string): string {
   if (!isFields(value)) return instead
   for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column', 'repository']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
+  // Somebody outside the company. A value of the run is no name before the run has it
+  for (const name of ['name', 'email']) if (typeof value[name] === 'string' && value[name] !== '' && !value[name].includes('${')) return value[name]
   return instead
 }
 

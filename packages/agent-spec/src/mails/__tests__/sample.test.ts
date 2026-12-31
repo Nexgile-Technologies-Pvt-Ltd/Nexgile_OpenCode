@@ -47,6 +47,14 @@ describe('the preview of an email', () => {
     })
   })
 
+  test('names no later day than the end of the link, also when the question itself is open for longer', () => {
+    const sooner = structuredClone(offer)
+    Object.assign((sooner.workflows.offer!.steps[1] as unknown as { outside: object }).outside, { end: '1d' })
+    const mail = sampleMail(sooner, QUESTION, 'en', at)!
+    expect(mail.subject).toMatch(/until Tuesday,? 29 December 2026$/)
+    expect(mail.outside!.only).toContain('until 29 December 2026 at 10:00 CET')
+  })
+
   test('has nothing around the words where only people of the area are asked', () => {
     expect(sampleMail(offer, { workflow: 'month-report', step: ['steps', 1] }, 'en', at)).toMatchObject({ outside: null, text: expect.stringContaining('names 12 approvals with €1,234.50.') })
   })

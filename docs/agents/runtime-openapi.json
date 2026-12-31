@@ -231749,6 +231749,15 @@
             }
           },
           {
+            "name": "without",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "tried_again"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,

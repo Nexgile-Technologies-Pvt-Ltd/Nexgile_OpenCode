@@ -75,7 +75,7 @@ Everything that is asked before a run begins is asked before a try: the rules, [
 
 ## Who hears of it, and when
 
-Nobody, while a try is left. When the last one has failed, or none can begin any more, there is one entry on the page Problems (`tries.over`) with the time and the reason of every try, and one [alert](alerts.md) (`tries_over`). When a person has to go on, the entry is `tries.asks`. Both go away when somebody repeats the run or lets it go on.
+Nobody, while a try is left. When the last one has failed, or none can begin any more, there is one entry on the page Problems (`tries.over`) with the time and the reason of every try, and one [alert](alerts.md) (`tries_over`). When a person has to go on, the entry is `tries.asks`. Both go away when somebody repeats the run or lets it go on. The list "Runs that failed in the last 24 hours" on that page leaves out a run that was tried again, and one whose next try has a time: when the third try goes well at night, nobody finds anything there in the morning.
 
 An area without an alert of this kind has one of ours: an email to its operators. As soon as it has its own, that one counts alone.
 

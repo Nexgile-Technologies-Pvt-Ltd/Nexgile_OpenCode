@@ -69,3 +69,26 @@ test('a long text costs no time', () => {
     expect([part, performance.now() - began < 1000]).toEqual([part, true])
   }
 })
+
+describe('a calculation where only values are filled in', () => {
+  const lists: ExprTypes = { input: typeOfData({ type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { amount: { type: 'integer' } }, required: ['amount'] } }, price: { type: 'integer' } }, required: ['lines', 'price'] }) }
+  const WHY = (name: string) => `Nothing is calculated here, and "${name}(…)" stays a text. Write it into a step of the kind "data" before this one, and use its result.`
+
+  test('of a list is a mistake, and the message says where it is calculated', () => {
+    const { errors, warnings } = checkTemplate('sum(${input.lines}, "amount")', lists)
+    expect([errors.map(({ code, message }) => [code, message]), warnings]).toEqual([[['wrong_type', WHY('sum')]], []])
+    // no calculation: what holds for every list in a text
+    expect(checkTemplate('The lines: ${input.lines}', lists).errors[0]!.message).toBe('A list cannot be written into a text. Use one of its fields, or let the text be only this reference.')
+  })
+
+  test('of a single value stays a text, and there is a warning', () => {
+    for (const [text, name] of [['round(${input.price}, 2)', 'round'], [' max(${input.price}, (2)) ', 'max']] as const) {
+      const { errors, warnings, template } = checkTemplate(text, lists)
+      expect([errors, warnings, template?.text]).toEqual([[], [{ code: 'other_notation', message: WHY(name), from: 0, to: text.length }], text])
+    }
+  })
+
+  test.each(['round(2)', 'max (${input.price})', 'Round(${input.price})', 'price(${input.price})', 'min(${input.price}) and max(${input.price})', 'len(${input.price}', 'The sum(${input.price})'])('%s is only a text', (text) => {
+    expect(checkTemplate(text, lists).warnings).toEqual([])
+  })
+})

@@ -103,6 +103,8 @@ export function sampleMail(all: Entries, where: WhereWords, wanted: string | nul
   const reader: Reader = { language, timeZone }
   const after = (ms: number) => new Date(now.getTime() + ms)
   const deadlineMs = durationMs(deadline)!
+  // as the Runtime says it to people outside, whose time can end before the deadline of the question
+  const saidMs = outside?.end === undefined ? deadlineMs : Math.min(deadlineMs, durationMs(outside.end)!)
   const found = new Map<MailKind, Set<string>>()
   const say = (at: string): string | null => {
     const place = places.find(({ path }) => path.join('.') === at)
@@ -114,7 +116,7 @@ export function sampleMail(all: Entries, where: WhereWords, wanted: string | nul
         if (kind !== null) found.set(kind, (found.get(kind) ?? new Set()).add(reference.text))
       }
     }
-    return checked?.form === 'template' ? fill(checked.checked, { ...samplesFor(place.types, now, timeZone), deadline: deadlineFor(after(deadlineMs), reader) }, reader) : place.text
+    return checked?.form === 'template' ? fill(checked.checked, { ...samplesFor(place.types, now, timeZone), deadline: deadlineFor(after(saidMs), reader) }, reader) : place.text
   }
   const [subject, text] = [say(`mail.texts.${language}.subject`)!, say(`mail.texts.${language}.text`)!]
   const own = mail!.texts[language]!

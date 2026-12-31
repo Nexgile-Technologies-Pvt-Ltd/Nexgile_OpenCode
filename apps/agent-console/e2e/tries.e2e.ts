@@ -255,6 +255,32 @@ test('the history shows the tries of each night, a night that waits for a person
   expect((await api('POST', `runs/${series.id}/tries/now`)).body.error).toMatchObject({ code: 'conflict' })
 })
 
+test('Problems leaves out what is tried again, and what went well in the end; when the last try has failed, one run stands there and one entry', async ({ context, bench }) => {
+  const area = 'gloaming'
+  await bench.tell('nights', { area, tryAgain: '{ times: 1, pause: 10h }' })
+  const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+  await bench.tell('night', { area, books: ['away', 'there'], at: inHours(-3) })
+  const { page } = await open(bench, context, area, { path: 'problems' })
+  const failed = page.getByRole('region', { name: 'Runs that failed in the last 24 hours' })
+  const entry = page.getByRole('region', { name: 'What the Runtime has noticed' }).getByRole('listitem').filter({ hasText: 'A run failed, and it is not tried again any more' })
+  // its agents have nobody who answers for them: that stands there as soon as the Runtime has answered
+  const nothingOfTheRuns = async (): Promise<void> => {
+    await expect(page.getByRole('region', { name: 'Agents' }).getByRole('listitem').first()).toBeVisible()
+    await expect(page.getByText('Loading…')).toHaveCount(0)
+    await expect(failed).toHaveCount(0)
+    await expect(entry).toHaveCount(0)
+  }
+  await nothingOfTheRuns()
+  await bench.tell('night', { area, books: ['away'], at: inHours(-2), nextAt: inHours(1) })
+  await page.reload()
+  await nothingOfTheRuns()
+  await bench.tell('night', { area, books: ['away', 'away'], at: inHours(-1) })
+  await page.reload()
+  await expect(failed.getByRole('listitem')).toHaveCount(1)
+  await expect(entry).toHaveCount(1)
+  await expectAccessible(page)
+})
+
 test('on the page of a run its tries stand too, and a try begins from there', async ({ context, bench }) => {
   const area = 'moonrise'
   await bench.tell('nights', { area, tryAgain: '{ times: 1, pause: 10h }' })

@@ -140,7 +140,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
       {step.state === 'pinned' && <p className="text-secondary" data-step-pinned="">{t('studio.try.step.pinnedAbout')}</p>}
       {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
-      {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} isAtComputer={step.computer !== undefined} />)}
+      {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} step={name.step} said={said} onSay={onSay} isAtComputer={step.computer !== undefined} />)}
       {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
       {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" files={step.files} />}
       {step.fit && <FitOfStep fit={step.fit} />}
@@ -178,7 +178,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         : <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />}
       {step.sentences && <Held sentences={step.sentences} />}
       {step.proposed && <Proposed found={step.proposed} />}
-      {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
+      {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} step={name.step} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
       {nothing && <p className="text-secondary">{t('studio.try.step.nothing')}</p>}
       {start && <PinHere tryId={tryId} start={start} step={step} model={model} />}

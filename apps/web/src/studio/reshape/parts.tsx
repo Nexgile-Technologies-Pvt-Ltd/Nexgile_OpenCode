@@ -15,9 +15,9 @@ export interface PartProps {
   children: ReactNode
 }
 const MISSING = 'rounded border px-1 text-[0.6875rem]'
-export function Missing({ isAsked }: { isAsked: boolean }) {
+export function Missing({ id, isAsked }: { id?: string; isAsked: boolean }) {
   const { t } = useTranslation()
-  return <span className={`${MISSING} ${isAsked ? 'border-destructive text-destructive' : 'border-border text-secondary'}`}>{t('studio.form.isMissing')}</span>
+  return <span id={id} className={`${MISSING} ${isAsked ? 'border-destructive text-destructive' : 'border-border text-secondary'}`}>{t('studio.form.isMissing')}</span>
 }
 export function Part({ id, label, isOpen, isAsked, problem, hint, children }: PartProps) {
   return (

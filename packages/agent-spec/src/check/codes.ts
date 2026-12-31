@@ -974,7 +974,7 @@ export const EXPRESSION_CODES = {
   unknown_reference: 'A reference names a step that is not always finished before, or something that there is not.',
   unknown_field: 'A reference names a field that the schema does not have.',
   bad_reference: 'What stands in `${…}` is no reference.',
-  other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning.',
+  other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning.',
   may_be_missing: 'A value may be missing, and the run would stop. A warning.',
   may_be_too_long: 'A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning.',
   odd_blank: 'A text in a comparison has a blank that is not the one of the keyboard, as Word puts it there. It fits only a text that has it too. A warning.',

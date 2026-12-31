@@ -13,6 +13,8 @@ const example = (name: string) => {
 }
 export const REFUND = example('refund')
 export const MODEL = REFUND.package.model
+/** Asks somebody outside the company, by a question and by an approval. */
+export const OFFER = example('offer').package.model
 /** Every kind of step, and a workflow that starts itself. */
 export const EVERYTHING = example('everything').package.model
 

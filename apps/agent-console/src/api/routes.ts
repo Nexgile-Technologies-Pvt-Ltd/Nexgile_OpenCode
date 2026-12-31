@@ -27823,6 +27823,7 @@ export interface ApiRoutes {
       rule?: string
       not?: string
       own?: "cases"
+      without?: "tried_again"
       before?: string
       limit?: number
       with?: "facts"
