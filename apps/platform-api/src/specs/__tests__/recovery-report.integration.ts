@@ -64,7 +64,7 @@ type Who = 'owner' | 'admin' | 'editor' | 'second' | 'viewer' | 'stranger' | 'ou
 
 let w: OrgsWorld
 let c: TwoOrgContext
-/** The application with `specs.full_depth` on; `w` itself has it off, as it is by default. */
+/** The application with `specs.full_depth` on; `w` itself has it off. */
 let on: WorldApp
 let sctx: SpecsContext
 let ai: SharedAiConnection
@@ -75,7 +75,7 @@ let git = ''
 const P = {} as Record<Who, Person>
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'rep')
   A = c.orgA.id
   P.owner = c.members.A.owner

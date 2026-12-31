@@ -452,7 +452,7 @@ const sum = (list: readonly number[]) => Math.round(list.reduce((a, b) => a + b,
 
 describe('the branches of a tree (WHL-1)', () => {
   const change = async (on: boolean) => {
-    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
+    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
     await w.deps.flags.refresh()
   }
   beforeAll(() => change(true))
@@ -1297,7 +1297,7 @@ describe('the page of a feature (DPH-2)', () => {
   test("an area is told the project's template, and what it proposes has its headings in their order; nothing of it while the switch is off", async () => {
     const words = '## What the page of a new feature starts with'
     const template = '# {{title}}\n\n## Owner\n\n_Who answers questions._\n\n## Overview\n\n_What it is for._\n\n## Rules\n\n_Limits._\n'
-    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
+    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
     const texts = async (ids: Ids) => ((await w.t.admin`
       select p.value ->> 'markdown' as markdown from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id cross join lateral jsonb_array_elements(m.proposals) p(value)
       where c.project_id = ${ids.projectId} and p.value ->> 'documentType' = 'feature'`) as Array<{ markdown: string }>).map((r) => r.markdown)

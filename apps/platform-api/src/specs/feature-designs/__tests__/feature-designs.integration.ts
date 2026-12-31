@@ -741,7 +741,7 @@ describe('a feature of which nothing is built is designed from its requirements'
   const PAGE = '# Saved basket\n\n## Requirements\n\n### REQ-SVB-001: Keep the basket\n\n**User Story:** As a buyer, I want my basket back, so that I do not begin again.\n\n#### Acceptance Criteria\n\n1. **AC-SVB-001.1** WHEN a buyer comes back THE SYSTEM SHALL show the basket.\n'
   const HOW = '# Saved basket\n\n## How it works\n\nOne row holds the basket of a buyer (SVB-001).\n'
   const flip = async (on: boolean) => {
-    await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-7 test' })
+    await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-7 test' })
     await w.deps.flags.refresh()
   }
   afterEach(() => flip(false))

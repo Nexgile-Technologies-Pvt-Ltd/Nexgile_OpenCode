@@ -39,7 +39,7 @@ type Who = 'owner' | 'admin' | 'editor' | 'second' | 'viewer' | 'stranger' | 'ou
 let gh: FakeGitHub
 let w: OrgsWorld
 let c: TwoOrgContext
-/** The application with `specs.full_depth` on; `w` itself has it off, as it is by default. */
+/** The application with `specs.full_depth` on; `w` itself has it off. */
 let on: WorldApp
 let sctx: SpecsContext
 let ai: SharedAiConnection
@@ -60,7 +60,7 @@ beforeAll(async () => {
   const fixtures = testFixtures()
   fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA ? { ...r, source: 'infra/dev/fixtures/hello-world' } : r))
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'tre')
   A = c.orgA.id
   P.owner = c.members.A.owner

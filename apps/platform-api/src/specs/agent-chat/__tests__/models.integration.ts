@@ -76,7 +76,7 @@ const ELSEWHERE = 'elsewhere'
 const sharedApp = () => w.app({ deps: { flags: w.deps.flags } })
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'agm')
   A = c.orgA.id
   B = c.orgB.id

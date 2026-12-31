@@ -38,7 +38,7 @@ let git = ''
 const P = {} as Record<Who, Person>
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'wrk')
   A = c.orgA.id
   P.owner = c.members.A.owner
