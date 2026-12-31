@@ -853,7 +853,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...WIKI_PERSONAL_COLUMNS,
     // data-questions.json (WIS-4, data-connections/privacy.ts): what the person asked the databases of the organisation
     ...DATA_PERSONAL_COLUMNS,
-    // pull-request-files-read.json and pull-request-explanations.json (PRQ-4, pull-requests/privacy.ts): the files of pull requests that the person marked as read, and which ones they had explained
+    // pull-request-*.json (PRQ-4, PRQ-5, pull-requests/privacy.ts): the files of pull requests that the person marked as read, which ones they had explained, and what they wrote, asked and had repaired
     ...PULL_REQUEST_PERSONAL_COLUMNS,
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'signed_again_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],

@@ -64,7 +64,7 @@ export async function peopleReviewsWorld() {
     },
   } as unknown as PeopleReviewsEnv['people']
   const given = () => {
-    if (!state.files) throw new HostAccessError('github', 'token_refused', 'no')
+    if (!state.files) throw new HostAccessError('gitlab', 'token_refused', 'no')
     return state.files
   }
   const files = {

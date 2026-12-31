@@ -56,7 +56,7 @@ describe('an answer', () => {
       question: 'Why was this changed?', place: { path: 'src/orders.ts', side: 'new', from: 3, to: 3 }, head: vera.head(), state: 'written', problem: null, answer: 'It is **new**, see [1].', read: [], model: 'made-up',
       places: [{ path: 'src/orders.ts', side: 'new', from: 3, to: 4, isInChange: true, url: expect.stringContaining(`/blob/${vera.head()}/src/orders.ts#L3-L4`) }],
     })
-    const [{ message }] = x.state.asked as [{ message: string }]
+    const { message } = x.state.asked[0]!
     expect(message).toContain('<marked place="src/orders.ts:3">\nnew 3\n</marked>')
     expect(message).toContain('<question>\nWhy was this changed?\n</question>')
     expect(message).toContain('src/orders.test.ts')

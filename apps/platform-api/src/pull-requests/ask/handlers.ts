@@ -18,7 +18,7 @@ type Routes = typeof ROUTES
 /** Each asks a model. */
 const ASKS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 /** Of one person about one pull request, at the same time. */
-const AT_ONCE = 3
+export const QUESTIONS_AT_ONCE = 3
 
 interface Given {
   env: PeopleReviewsEnv
@@ -59,7 +59,7 @@ export function questionHandlers({ env, reader, opened, inOrg, meta, looks }: Gi
         const row = await inOrg(orgId, userId, 'ask', async (tx) => {
           const at = new Date(env.now())
           const before = await questionsOf(tx, mine, L.questions)
-          if (!before.some((q) => q.id === id) && before.filter((q) => q.state === 'waiting' || q.state === 'writing').length >= AT_ONCE) {
+          if (!before.some((q) => q.id === id) && before.filter((q) => q.state === 'waiting' || q.state === 'writing').length >= QUESTIONS_AT_ONCE) {
             throw new ApiError('conflict', 'Wait for an answer to your other questions first.', { details: { reason: 'too_many' } })
           }
           const added = await addQuestion(tx, mine, { id, headSha: head, question, place }, L.questions, at)

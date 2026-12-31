@@ -6,6 +6,8 @@ import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { talkingHost, type TalkingHost } from '../../../test/helpers/talking.ts'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { findingMark } from '../../review/host.ts'
+import type { ExportPartContext } from '../../privacy/index.ts'
+import { personalPart } from '../privacy.ts'
 import { HostAway } from '../talk/host.ts'
 import { peopleReviewsWorld, type PeopleReviewsWorld } from './people-reviews-world.ts'
 
@@ -321,5 +323,27 @@ describe('what stands at the host', () => {
     await x.send()
     expect((await vera.talk()).conversations.map((c) => [c.comments[0]!.body, c.comments[0]!.author.isMe])).toContainEqual(['For Vera', false])
     expect((await olaf.talk()).conversations.every((c) => c.comments[0]!.author.isMe)).toBe(true)
+  })
+})
+
+describe('the export of a person', () => {
+  test('holds what they wrote and did not send, their questions and how the last sending ended, and nothing of anybody else', async () => {
+    const who = await x.member('editor', 'exports')
+    const { number, vera: mine } = await opened(who)
+    const { id } = there
+    await mine.say('The text of my review')
+    await mine.comment('src/orders.ts', 'new', 3, 4, 'A comment that waits')
+    expect((await mine.call('POST', '/questions', { id: Bun.randomUUIDv7(), head: mine.head(), question: 'What is new?', place: null })).status).toBe(202)
+    await x.work('pull_requests.answer')
+    const files: Record<string, unknown[]> = {}
+    const counts: Record<string, number> = {}
+    const run = (userId: string) => personalPart({ db: x.w.t.db, userId, archive: { addRedactedJson: (name: string, rows: unknown[]) => void (files[name] = rows) }, count: (name: string, n: number) => void (counts[name] = n) } as unknown as ExportPartContext)
+    await run(who.userId)
+    expect(files['pull-request-reviews.json']).toMatchObject([{ orgId: x.A, repositoryId: id, number, text: 'The text of my review', state: 'writing', notSent: [{ text: 'A comment that waits', path: 'src/orders.ts', side: 'new', fromLine: 3, toLine: 4 }] }])
+    expect(files['pull-request-questions.json']).toMatchObject([{ number, question: 'What is new?', answer: { text: 'Yes.' } }])
+    expect(counts).toMatchObject({ pullRequestReviews: 1, pullRequestQuestions: 1, pullRequestRepairsAsked: 0 })
+    expect(JSON.stringify(files)).not.toContain('"cursor"')
+    await run(x.P.viewer.userId)
+    expect(JSON.stringify(files)).not.toContain('my review')
   })
 })

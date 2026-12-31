@@ -167,6 +167,7 @@ export function answeredIn(answer: string, of: { changed: ChangedLines; read: re
       const shown = [...new Set(list.split(/[,;]/).flatMap((n) => numbers[Number(n) - 1] ?? []))]
       return shown.length > 0 ? ` ${shown.map((n) => `[${n}]`).join('')}` : ''
     })
+    .replace(/( \[\d+\])\1+/g, '$1')
   // code stays as it is: `list[1]` names no place
   const text = of.mask(said['answer']).replace(CONTROLS, '').split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => (i % 2 === 1 ? part : plain(part))).join('').trim()
   return text === '' ? null : { text: cut(text, ASK_LIMITS.answerChars), places }
@@ -174,8 +175,9 @@ export function answeredIn(answer: string, of: { changed: ChangedLines; read: re
 
 /** Which file, and which of its lines, the model asked for. */
 export function wantedFile(said: string): { path: string; from: number; to: number | null } | null {
-  const m = PLACE.exec(said.trim())
-  const path = (m ? m[1]! : said).trim().replace(/^`|`$/g, '').replace(/^\.?\/+/, '')
+  const plain = said.trim().replace(/^`|`$/g, '')
+  const m = PLACE.exec(plain)
+  const path = (m ? m[1]! : plain).trim().replace(/^\.?\/+/, '')
   if (path === '' || path.length > 4_096 || /\p{Cc}/u.test(path) || path.split('/').some((part) => part === '..' || part === '.' || part === '')) return null
   if (!m) return { path, from: 1, to: null }
   const [first, last] = [Number(m[3]), Number(m[4] ?? m[3])]
