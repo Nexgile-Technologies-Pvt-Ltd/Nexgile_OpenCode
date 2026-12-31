@@ -50,7 +50,7 @@ describe('the list', () => {
     const html = drawn(list([own[0]!, flagged(2), flagged(3, { isLookedAt: true }), flagged(4, { sent: { to: ADAM, by: MIA, at: AT, isToMe: false } }), flagged(5, { documentType: 'spec', oneByOne: true })]))
     expect([at(html, 'data-take-over-all-clean'), at(html, 'data-take-over-all-flagged'), panel(html, 'take-over-flagged')]).toEqual(['1', '2', '3'])
     expect(textOf(html)).toContain('Accept 2 with their flags')
-    expect(textOf(html)).toContain('each flag stands open at its sentence in the page')
+    expect(textOf(html)).toContain('a flag at a sentence stays open there until somebody decides it')
     expect(html).toContain('aria-describedby="take-over-flags-mean"')
     // for whoever may only read there is none
     expect(at(drawn(list([flagged(2), flagged(3)], { mayTake: false })), 'data-take-over-all-flagged')).toBeNull()
