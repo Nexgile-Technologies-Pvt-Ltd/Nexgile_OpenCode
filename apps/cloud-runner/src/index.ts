@@ -56,7 +56,7 @@ import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { workstreamGoals } from './workstream-goals.ts'
-import { createTaskStarts, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
+import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
@@ -1819,6 +1819,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       taskLimitReached: taskLimitNotifier({ emit: emitTaskEvents }),
       taskLimitsSet: taskLimitsSetNotifier({ emit: emitTaskEvents }),
       taskFullChanged: (_workspaceId, now) => (now ? taskStarts?.tell() : taskStarts?.changed()),
+      ...(taskStarts ? { taskEventSeen: taskEventNotifier({ emit: emitTaskEvents, hasCheck: (taskId) => taskStarts.hasCheck(taskId) }) } : {}),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)

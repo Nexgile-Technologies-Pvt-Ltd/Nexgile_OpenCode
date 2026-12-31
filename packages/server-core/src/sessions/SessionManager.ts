@@ -84,6 +84,7 @@ import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
+import { checkStarts } from './session-manager/task-checks'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -1936,6 +1937,11 @@ export class SessionManager implements ISessionManager {
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
   startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer> {
     return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-4: scripts of the workspace say whether what came in starts a run. */
+  checkStarts(workspaceId: string, runs: unknown): Promise<{ results: import('@nexgile/shared/threads/task-starts').TaskCheckSaid[] }> {
+    return checkStarts(workspaceId, runs)
   }
 
   /** AUT-5: automations.json changed, or the workspace was opened. */

@@ -25,6 +25,8 @@ export interface StartsWorkspace {
   route: string
   script(respond: FakeResponder): void
   requests(): Array<{ body: unknown }>
+  /** Where the scripted model answers. */
+  model: Awaited<ReturnType<typeof startScriptedModel>>
 }
 
 export const test = base.extend<object, { startsWorkspace: StartsWorkspace }>({
@@ -48,7 +50,7 @@ export const test = base.extend<object, { startsWorkspace: StartsWorkspace }>({
       await setFlag(TASK_STARTS_FLAG, '--enabled', 'true', '--allow-org', org.slug)
       const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub: fake.helpers, model })
       await context.close()
-      await use({ org, workspace, route, script: (next) => { respond = next }, requests: () => model.requests })
+      await use({ org, workspace, route, script: (next) => { respond = next }, requests: () => model.requests, model })
     } finally {
       await context.close().catch(() => {})
       await setFlag(TASK_STARTS_FLAG, '--remove-allow-org', org.slug).catch(() => '')

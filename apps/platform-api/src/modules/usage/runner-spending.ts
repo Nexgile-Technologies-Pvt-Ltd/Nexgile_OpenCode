@@ -125,6 +125,8 @@ export const SPENDING: SpendingTable = {
   'task-starts': {
     'workspaces:get': null,
     'automations:startTasks': 'automation',
+    // a script says whether a run begins, and no model is asked
+    'automations:checkStarts': null,
   },
 }
 

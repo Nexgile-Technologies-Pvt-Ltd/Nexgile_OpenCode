@@ -50,6 +50,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('workspace.transferred', 'agents', true, true, false),
   entry('workspace.task_full', 'agents', true, true, false, 'budget'),
   entry('workspace.task_off', 'agents', true, true, false, 'finished'),
+  entry('workspace.task_asks', 'agents', true, true, false, 'waits'),
+  entry('workspace.task_check_failed', 'agents', true, true, false, 'finished'),
   entry('workspace.asked_for', 'agents', true, false, false, 'waits'),
   entry('benefit.people_shown', 'organization', true, false, false),
   entry('chat.shared', 'agents', true, true, false, 'named'),

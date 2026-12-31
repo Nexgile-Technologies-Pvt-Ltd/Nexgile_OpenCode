@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1082 channels.
+1083 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 847 | 0 |
+| Served by runner | 848 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 170 | |
@@ -1784,7 +1784,7 @@ Works in the cloud:
 
 ### automations
 
-17 channels: 17 work.
+18 channels: 18 work.
 
 Works in the cloud:
 
@@ -1802,6 +1802,7 @@ Works in the cloud:
 | `automations:updateSchedule` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `automations:runScheduleNow` | Served by runner | editor and up, with `cowork.threads.start` | Runs a scheduled task now; its schedule stays put. |
 | `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
+| `automations:checkStarts` | Served by runner | platform services only | AUT-4: a script of the workspace says whether something that came in starts a run of a task, in the sandbox, ten seconds, without the network unless whoever manages the workspace allowed it. From platform-api's task-starts service. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `automations:getLimits` | Served by runner | viewer and up | AUT-5: what a task may use at most, and what it used in this hour, today and in this month. |
 | `automations:setLimits` | Served by runner | owner and up, with `cowork.settings` | AUT-5: the limits of a task. An editor starts a task by hand, within them. |

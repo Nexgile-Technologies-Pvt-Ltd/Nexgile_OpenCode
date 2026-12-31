@@ -245,6 +245,8 @@ export interface HostTaskStarts {
   When: ComponentType<{ taskId: string; own: readonly HostOwnStart[]; onOwn: ((type: HostOwnStart['type']) => void) | null; hasGitHub: boolean }>
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
+  /** Below that: what looks at everything that comes in before it starts a run (AUT-4). */
+  Check: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }

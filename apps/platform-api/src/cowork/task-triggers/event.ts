@@ -15,8 +15,8 @@ import { TASK_TRIGGER_LIMITS, TRIGGER_CATALOGUE, type TaskTriggerCheck, type Tas
 import { isOn, type TaskStartsEnv } from '../task-starts/env.ts'
 import { planLimitNotice } from '../task-starts/limit-notices.ts'
 import { hidden, TITLE_MAX, cutTo, type Content } from '../task-starts/message.ts'
-import { planStart } from '../task-starts/start.ts'
-import { addHeldBack, addMessages, dropOldContents, fullNow, knownKeys, readTask, startedBySubject, type NewMessage, type TaskKey } from '../task-starts/store.ts'
+import { planAfter } from '../task-starts/start.ts'
+import { addHeldBack, addMessages, dropOldContents, fullNow, knownKeys, readTask, seenOtherwise, startedBySubject, type NewMessage, type TaskKey } from '../task-starts/store.ts'
 import { stillListening, triggersUsed, type Listener } from './store.ts'
 
 /** What of a text (a ticket's, an alarm's) goes along. */
@@ -99,7 +99,10 @@ async function startTask(tx: OrgTx, env: TaskStartsEnv, hits: readonly Hit[]): P
   // told a second time: it neither counts for the guard against loops nor stands in the list as something that came again
   const known = await knownKeys(tx, key, [...events.keys()].map(hashOf))
   for (const one of [...events.keys()]) if (known.has(hashOf(one))) events.delete(one)
-  env.metrics.taskMessages.inc({ outcome: 'repeated' }, known.size)
+  // the workspace saw it by itself before, and told it here because the task has a check (AUT-4)
+  const seen = await seenOtherwise(tx, key, [...events.values()].flatMap((h) => h.event.mark ?? []), 'trigger', now)
+  for (const [one, { event }] of [...events]) if (event.mark && seen.has(event.mark)) events.delete(one)
+  env.metrics.taskMessages.inc({ outcome: 'repeated' }, known.size + seen.size)
   if (events.size === 0) return 0
   const subjects = [...new Set([...events.values()].flatMap((h) => h.event.subject ?? []))]
   const before = subjects.length > 0 ? await startedBySubject(tx, key, subjects, new Date(now.getTime() - HOUR_MS)) : new Map<string, number>()
@@ -120,11 +123,11 @@ async function startTask(tx: OrgTx, env: TaskStartsEnv, hits: readonly Hit[]): P
     })
   }
   if (messages.length === 0) return 0
-  const { taken, isNew, skipped } = await addMessages(tx, key, messages, now, fullNow(task.full, now.getTime()))
+  const { taken, skipped, ...next } = await addMessages(tx, key, messages, now, fullNow(task.full, now.getTime()))
   await planLimitNotice(tx, env, key, task.toldAt, skipped, now)
   await triggersUsed(tx, [...new Set(messages.flatMap((m, i) => (taken[i]!.result === 'taken' ? [m.startId] : [])))], now)
   await dropOldContents(tx, workspaceId, [taskId])
-  if (isNew) await planStart(tx, env, workspaceId, now)
+  await planAfter(tx, env, key, next, now)
   let started = 0
   for (const one of taken) {
     env.metrics.taskMessages.inc({ outcome: one.result === 'too_many' ? 'too_many' : one.skipped ? 'skipped' : 'taken' })

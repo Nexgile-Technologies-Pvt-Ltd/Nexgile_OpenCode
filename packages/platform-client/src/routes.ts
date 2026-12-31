@@ -250,6 +250,7 @@ import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
+import { TASK_CHECK_ROUTES } from './schemas/task-checks.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { TASK_TRIGGER_ROUTES } from './schemas/task-triggers.ts'
 import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
@@ -308,6 +309,7 @@ export const ROUTES = {
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...TASK_CHECK_ROUTES,
   ...TASK_TRIGGER_ROUTES,
   ...TICKET_START_ROUTES,
   ...CHAT_PROGRAM_ROUTES,

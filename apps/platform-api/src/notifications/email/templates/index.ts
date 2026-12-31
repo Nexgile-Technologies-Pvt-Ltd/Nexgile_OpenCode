@@ -806,6 +806,30 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.task_asks': (data, ctx) => {
+    const key = `${P}.workspace.task_asks`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [data.problem ? { key: `${P}.workspace.task_check.problems.${data.problem}` } : { key: `${key}.unsure`, params }, { key: `${key}.waits`, params }],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.task_check_failed': (data, ctx) => {
+    const key = `${P}.workspace.task_check`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.problems.${data.problem}` }, { key: `${key}.skipped`, params }, { key: `${key}.page` }],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
   'workspace.asked_for': (data, ctx) => {
     const who = data.byName ? { key: `${P}.workspace.asked_for.subject`, params: { name: data.byName } } : { key: `${P}.workspace.asked_for.subjectNoName` }
     const where = data.name ? { key: `${P}.workspace.asked_for.body`, params: { place: data.name } } : { key: `${P}.workspace.asked_for.bodyNoPlace` }

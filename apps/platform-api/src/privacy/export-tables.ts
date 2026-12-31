@@ -1062,10 +1062,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // published-pages.json (SHW-3's part, modules/publications/privacy.ts): the creations that the person published, and what they wrote into published pages
     publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
     publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
-    // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
+    // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses and checks that the person made for tasks, what they started again, and what they answered
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
-    cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of'],
+    cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of', 'number', 'state', 'decided_by', 'decided_at'],
+    cowork_task_checks: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
     // chat-accounts.json (DOR-4's part, cowork/chat/privacy.ts): the accounts in chat programs that the person linked
     cowork_chat_accounts: ['org_id', 'outside_id', 'name', 'user_id', 'linked_at', 'last_message_at'],
     cowork_chat_programs: ['kind', 'name'],

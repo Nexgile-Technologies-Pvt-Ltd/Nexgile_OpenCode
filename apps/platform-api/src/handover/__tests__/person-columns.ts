@@ -482,6 +482,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'notification_rules.set_by',
     'studio_finding_events.to_user',
     'cowork_task_messages.in_name_of',
+    'cowork_task_messages.decided_by',
     'cowork_chat_programs.connected_by',
     'cowork_chat_programs.updated_by',
     'cowork_chat_rooms.updated_by',
@@ -760,6 +761,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [RUNNING]: ['shared_chat_words.user_id', 'shared_chat_reads.user_id', 'agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'chat_moves.created_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'several_answers.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'rule_reason_checks.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for', 'ticket_agent_runs.asked_by'],
   'In whose name an address of a task works (AUT-1): when they may not start tasks there any more its messages wait, and the owner of the workspace makes a new address, which is theirs then.':
     ['cowork_task_starts.made_by'],
+  // AUT-4: what the workspace sees at GitHub by itself starts in their name when the task has a check
+  'Who saved what looks at the messages of a task: without them the owner of the workspace stands in their place, and the check goes on.': ['cowork_task_checks.made_by'],
   'For whom a command in a comment works whose writer has not linked an account: once that person has left, such a command says that nobody is named, and the page shows the empty field.': [
     'comment_command_repositories.acts_for',
   ],

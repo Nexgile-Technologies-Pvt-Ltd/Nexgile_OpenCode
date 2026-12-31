@@ -72,6 +72,11 @@ export interface SessionRuntimeHooks {
    * a limit and waits for the answer, which comes when the platform keeps to it.
    */
   taskFullChanged?: (workspaceId: string, now?: boolean) => void | Promise<void>
+  /**
+   * AUT-4: a task that looks at GitHub by itself saw something. True: something looks at it first (`cowork/task-checks` of platform-api), and it comes back as a start
+   * from outside when it shall run. Only the cloud runner sets it: elsewhere a task has no check.
+   */
+  taskEventSeen?: (seen: { workspaceId: string; taskId: string; event: import('@nexgile/shared/threads/github-events').GitHubEvent }) => Promise<boolean>
   /** DOR-1: a thread that somebody started from outside the app changed (`threads/outside-events.ts`). Only the cloud runner sets it. */
   outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
   /** DOR-1: whether the platform switched work from outside the app off. */

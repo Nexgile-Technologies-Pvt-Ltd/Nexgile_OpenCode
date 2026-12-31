@@ -908,7 +908,7 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
 }
 
 /** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
-let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
+let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; askedId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
 const aStartableTask = (ctx: TwoOrgContext) =>
   (taskOfA ??= (async () => {
     const ws = await aWorkspace(ctx)
@@ -921,18 +921,22 @@ const aStartableTask = (ctx: TwoOrgContext) =>
     const actor = { userId: ctx.members.A.owner.userId, tokenId: null, requestId: `iso-${n}`, ip: null, userAgent: null }
     // AUT-2: a trigger that listens to a repository of A
     const { repoId: repositoryId, fullName } = await aInstallation(ctx)
-    const { secret, messageId, madeAt, triggerId } = await ctx.world.t.db.withOrg(
+    const { secret, messageId, askedId, madeAt, triggerId } = await ctx.world.t.db.withOrg(
       ctx.orgA.id,
       async (tx) => {
         await putTasks(tx, ws.id, [{ id: taskId, name: 'A secret task', project, enabled: true, runs: 'thread', uses: ['a_secret_field'] }], now)
         const { secret, address } = await makeAddress(tx, env, actor, key, null)
         const { taken } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
         const triggerId = await insertTrigger(tx, key, { type: 'code_push', repositoryId, branches: ['a-secret-branch'] }, actor.userId, now)
-        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString(), triggerId }
+        // AUT-4: a check, and a message that it asks a person about
+        const { taken: asked } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
+        return { secret, messageId: (taken[0] as { id: string }).id, askedId: (asked[0] as { id: string }).id, madeAt: address.madeAt.toISOString(), triggerId }
       },
       { userId: actor.userId },
     )
-    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message', triggerId, 'a-secret-branch', fullName, repositoryId], workspaceId: ws.id, taskId, messageId, madeAt, triggerId, repositoryId }
+    await ctx.world.t.admin`insert into cowork_task_checks (org_id, workspace_id, task_id, kind, sentence, not_sure, failed, made_by, made_at, since) values (${ctx.orgA.id}, ${ws.id}, ${taskId}, 'sentence', 'A secret question', 'ask', 'ask', ${actor.userId}, ${now}, ${now})`
+    await ctx.world.t.admin`update cowork_task_messages set state = 'asking', check_answer = 'unsure', check_reason = 'A secret reason', checked_at = ${now} where id = ${askedId}`
+    return { ids: [secret, messageId, askedId, taskId, ws.id, 'A secret task', 'A secret question', 'A secret reason', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message', triggerId, 'a-secret-branch', fullName, repositoryId], workspaceId: ws.id, taskId, messageId, askedId, madeAt, triggerId, repositoryId }
   })())
 type StartableTaskOfA = Awaited<ReturnType<typeof aStartableTask>>
 const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture => ({
@@ -6822,6 +6826,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'tasks.messages.list': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.messages.read': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId } })),
   'tasks.messages.again': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId }, body: {} })),
+  'tasks.messages.decide': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.askedId }, body: { run: true } })),
+  'tasks.check.read': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.check.save': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { version: 1, check: { kind: 'script', script: 'checks/a.ts', network: false, notSure: 'skip', failed: 'skip' } } })),
+  'tasks.check.try': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { check: { kind: 'sentence', sentence: 'Is it an alarm?', model: null, monthUsd: null, notSure: 'skip', failed: 'skip' } } })),
+  'tasks.check.remove': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.triggers.offer': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.triggers.choices': taskFixture((t) => ({ params: { taskId: t.taskId }, query: { of: 'repositories' } })),
   'tasks.triggers.try': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { trigger: { type: 'code_push', repositoryId: t.repositoryId } } })),

@@ -120,6 +120,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
+  RPC_CHANNELS.automations.CHECK_STARTS,
   RPC_CHANNELS.automations.GET_LIMITS,
   RPC_CHANNELS.automations.SET_LIMITS,
   RPC_CHANNELS.automations.RAISE_LIMITS,
@@ -463,6 +464,12 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   server.handle(RPC_CHANNELS.automations.START_TASKS, async (_ctx, workspaceId: string, starts: unknown) => {
     if (!deps.sessionManager.startTasks) throw new Error('This server runs no scheduled tasks')
     return deps.sessionManager.startTasks(workspaceId, starts)
+  })
+
+  // AUT-4: before that, scripts of the workspace may say which of it starts one.
+  server.handle(RPC_CHANNELS.automations.CHECK_STARTS, async (_ctx, workspaceId: string, runs: unknown) => {
+    if (!deps.sessionManager.checkStarts) throw new Error('This server runs no scheduled tasks')
+    return deps.sessionManager.checkStarts(workspaceId, runs)
   })
 
   // AUT-5: what a task may use at most, and what it used. Only an owner of a cloud workspace changes it (`minRole`).

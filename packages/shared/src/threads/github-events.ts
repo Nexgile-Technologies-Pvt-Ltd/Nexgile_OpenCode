@@ -458,6 +458,39 @@ export function markOfGitHubEvent(event: GitHubEvent): string | null {
   })
 }
 
+/** Bytes of the fields of an event that a workspace tells the platform of (AUT-4), so that the runner event keeps to its size. */
+const TOLD_BYTES = 6_500
+
+/** GitHub's conclusions as the platform calls them (`CONCLUSIONS` of `cowork/repository-news`). */
+const CI_RESULTS: Readonly<Record<string, string>> = {
+  success: 'passed', neutral: 'passed', failure: 'failed', timed_out: 'failed', action_required: 'failed', startup_failure: 'failed', cancelled: 'stopped',
+}
+
+/** An event under the names that the platform's triggers give the same one (`{{event.author}}`, AUT-3), for the check of a task. A long text is cut. */
+export function githubEventFields({ kind, title, ref, url, author, body, commit, fields }: GitHubEvent): Record<string, string> {
+  const plain = (value: string | string[] | undefined): string => (Array.isArray(value) ? value.join(', ') : value ?? '')
+  const ended = title.lastIndexOf(': ')
+  const out: Record<string, string> = {
+    ...(isPullKind(kind) ? { number: ref.replace(/^#/, ''), head: plain(fields.head), base: plain(fields.base), labels: plain(fields.labels), draft: plain(fields.draft) } : {}),
+    ...(kind === 'ci_finished' || kind === 'push' ? { branch: ref } : {}),
+    ...(kind === 'release_published' ? { tag: ref } : {}),
+    // "<name>: <conclusion>" (`parseWorkflowRuns`), in the words of the triggers
+    ...(kind === 'ci_finished' && ended > 0 ? { name: title.slice(0, ended), result: CI_RESULTS[title.slice(ended + 2)] ?? title.slice(ended + 2) } : {}),
+    author: author ?? '', commit: commit ?? '', link: url ?? '', repository: repositoryIn(url)?.split('/').slice(1).join('/') ?? '', host: 'github',
+  }
+  const bytes = (value: string): number => new TextEncoder().encode(JSON.stringify(value)).length
+  const kept: Record<string, string> = {}
+  let room = TOLD_BYTES
+  for (const [name, value] of Object.entries({ ...out, text: body.trim() })) {
+    let said = value.toWellFormed().slice(0, name === 'text' ? 6_000 : 500)
+    while (said && bytes(said) > room) said = said.slice(0, Math.floor(said.length * 0.8)).toWellFormed()
+    if (!said) continue
+    room -= bytes(said) + name.length + 4
+    kept[name] = said
+  }
+  return kept
+}
+
 const EVENT_WORDS: Record<GitHubEventKind, string> = {
   pr_opened: 'Pull request opened',
   pr_updated: 'Pull request updated',

@@ -22,6 +22,7 @@ import { FLAG_KEY_PATTERN } from '@nexgile/platform-client/schemas/flags'
 import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { PUSH_BROWSERS, PUSH_DEVICE_KINDS, PUSH_SHOWS, PUSH_SYSTEMS } from '@nexgile/platform-client/schemas/push'
 import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { TASK_CHECK_ANSWERS, TASK_CHECK_FAILED, TASK_CHECK_KINDS, TASK_CHECK_UNSURE } from '@nexgile/platform-client/schemas/task-checks'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
@@ -712,6 +713,8 @@ const SigningOwner = z.enum(['organisation', 'person'])
 const CoworkTaskId = z.string().min(1).max(100)
 /** One of the types of `trigger-catalogue.ts` (AUT-2). */
 const TaskTriggerName = z.string().max(64).regex(/^[a-z][a-z_]{0,63}$/)
+/** AUT-4: what looks at the messages of a task. */
+const TaskCheckDetails = { task_id: CoworkTaskId, kind: z.enum(TASK_CHECK_KINDS), not_sure: z.enum(TASK_CHECK_UNSURE), failed: z.enum(TASK_CHECK_FAILED), network: z.boolean().optional() }
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 /** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
 const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
@@ -2233,6 +2236,31 @@ export const AUDIT_ACTIONS = {
     description: 'A trigger of a scheduled task was removed: it starts nothing any more.',
     sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled' },
   },
+  // AUT-4: never the sentence, the name of the script or a word of a message
+  'workspace.task_check_added': {
+    targetType: 'workspace',
+    details: z.strictObject(TaskCheckDetails),
+    description: 'A scheduled task looks from now on at what comes in before it starts a run: a small model answers a sentence, or a script of the workspace says so. `not_sure`, `failed`: what becomes of a message then; `network`: the script may reach the network.',
+    sample: { task_id: 'k3xw9a', kind: 'sentence', not_sure: 'ask', failed: 'ask' },
+  },
+  'workspace.task_check_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ ...TaskCheckDetails, changed: z.array(z.enum(['kind', 'sentence', 'model', 'month_usd', 'script', 'network', 'not_sure', 'failed'])).min(1).max(8) }),
+    description: 'What a scheduled task asks before it starts a run was changed.',
+    sample: { task_id: 'k3xw9a', kind: 'sentence', not_sure: 'run', failed: 'ask', changed: ['not_sure'] },
+  },
+  'workspace.task_check_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, kind: z.enum(TASK_CHECK_KINDS) }),
+    description: 'A scheduled task asks nothing any more before it starts a run: everything that comes in starts one.',
+    sample: { task_id: 'k3xw9a', kind: 'sentence' },
+  },
+  'workspace.task_question_answered': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, message_id: Uuid, number: z.int().min(1).optional(), run: z.boolean() }),
+    description: 'A person said whether a message starts a run of a scheduled task (`run`), because its check was not sure or failed. The run has their rights.',
+    sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, run: true },
+  },
   'workspace.task_started': {
     targetType: 'workspace',
     details: z.strictObject({
@@ -2243,10 +2271,11 @@ export const AUDIT_ACTIONS = {
       again_of: z.int().min(1).optional(),
       trigger_id: Uuid.optional(),
       trigger: TaskTriggerName.optional(),
+      check: z.enum(TASK_CHECK_ANSWERS).optional(),
       thread_id: z.string().max(200).optional(),
       session_id: z.string().max(200).optional(),
     }),
-    description: 'A message to the address of a scheduled task, or one of its triggers (`trigger`), started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
+    description: 'A message to the address of a scheduled task, or one of its triggers (`trigger`), started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task; `check`: what the check of the task said of it.',
     sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, for_user_id: '01a2273d-97a2-7000-9e62-918f72541c84', thread_id: 'th_4mz2' },
   },
   'workspace.task_started_again': {

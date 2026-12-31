@@ -1318,7 +1318,10 @@ describe('the registry', () => {
       'skills.library.publishFromWorkspace',
       'skills.library.workspaceInstall',
       // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
-      'tasks.address.make', 'tasks.address.remove', 'tasks.address.update', 'tasks.list', 'tasks.messages.again', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
+      'tasks.address.make', 'tasks.address.remove', 'tasks.address.update',
+      // AUT-4: the check before a run
+      'tasks.check.read', 'tasks.check.remove', 'tasks.check.save', 'tasks.check.try',
+      'tasks.list', 'tasks.messages.again', 'tasks.messages.decide', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
       // MCH-1: a machine of its own for a thread; what stops, keeps and deletes one is not behind it
       'threadMachines.start',
       'ticketStarts.list',

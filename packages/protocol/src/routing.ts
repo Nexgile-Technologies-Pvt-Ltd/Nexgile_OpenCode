@@ -985,6 +985,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
+  RPC_CHANNELS.automations.CHECK_STARTS,
   RPC_CHANNELS.automations.CHANGED,
   RPC_CHANNELS.automations.GET_LIMITS,
   RPC_CHANNELS.automations.SET_LIMITS,

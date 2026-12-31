@@ -2630,6 +2630,9 @@
   "cowork_repository_looks": {
     "optional": true
   },
+  "cowork_task_checks": {
+    "optional": true
+  },
   "cowork_task_messages": {
     "optional": true
   },

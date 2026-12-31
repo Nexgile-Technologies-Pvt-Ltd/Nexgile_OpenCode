@@ -77,6 +77,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'workspace.transferred': { workspaceId: WORKSPACE, workspaceName: 'payments-service', byName: 'Adam Admin' },
   'workspace.task_full': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', by: 'hour', count: 47, until: '2026-11-30T15:00:00.000Z' },
   'workspace.task_off': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', why: 'skipped', count: 100 },
+  'workspace.task_asks': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', count: 2, problem: null },
+  'workspace.task_check_failed': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', count: 12, problem: 'no_script' },
   'workspace.asked_for': { name: 'Nexgile Commerce', work: 'run', byName: 'Eddie Editor' },
   'benefit.people_shown': { byName: 'Olivia Owner' },
   'chat.shared': { sharedChatId: '01a22d90-0000-7000-8000-0000000000c4', title: 'Repair the export of invoices', can: 'read', actorName: 'Mia Member' },

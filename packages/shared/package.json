@@ -423,6 +423,7 @@
     "./automations/schedule-text": "./src/automations/schedule-text.ts",
     "./automations/task-ledger": "./src/automations/task-ledger.ts",
     "./automations/task-limits": "./src/automations/task-limits.ts",
+    "./automations/run-check": "./src/automations/run-check.ts",
     "./protocol": "./src/protocol-reexport.ts",
     "./protocol/cloud-availability": "./src/protocol-cloud-availability-reexport.ts",
     "./protocol/cloud-rights": "./src/protocol-cloud-rights-reexport.ts",

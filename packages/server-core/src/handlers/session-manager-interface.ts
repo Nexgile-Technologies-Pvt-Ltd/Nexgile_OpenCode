@@ -694,6 +694,8 @@ export interface ISessionManager {
    * start once. A start that has no result in the answer is not settled yet: the platform hands it over again.
    */
   startTasks?(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer>
+  /** AUT-4: asks the scripts that look at what came in for tasks (`TaskCheckRun[]`); every message has an answer, also when its script failed. */
+  checkStarts?(workspaceId: string, runs: unknown): Promise<{ results: import('@nexgile/shared/threads/task-starts').TaskCheckSaid[] }>
   /** AUT-5: what a task may use at most and what it used; null when it is gone. */
   getTaskLimits?(workspaceId: string, taskId: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null>
   setTaskLimits?(workspaceId: string, taskId: unknown, limits: unknown, from: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>

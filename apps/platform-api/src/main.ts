@@ -195,6 +195,7 @@ import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerFilmJobs } from './handoff/films/keep.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
+import { registerSeenEventSink } from './cowork/task-checks/own-events.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
@@ -664,6 +665,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-1: how the runs stand that a message started (`task_start.changed`)
   const removeTaskStartSink = registerTaskStartSink(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_start_sink', async () => removeTaskStartSink())
+  // AUT-4: what a task saw at GitHub from inside its workspace, for its check (`task_event.seen`)
+  const removeSeenEventSink = registerSeenEventSink(() => taskStartsEnvOf(deps))
+  deps.lifecycle.onShutdown('cowork.task_event_sink', async () => removeSeenEventSink())
   // PRQ-6: the commits that the workspaces tell of, with whose name stands on them (`session.committed`)
   const removeCommitsSink = registerCommitsSink(deps)
   deps.lifecycle.onShutdown('git.commits_sink', async () => removeCommitsSink())

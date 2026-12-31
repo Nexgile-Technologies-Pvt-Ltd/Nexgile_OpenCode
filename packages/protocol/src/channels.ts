@@ -1366,6 +1366,8 @@ export const RPC_CHANNELS = {
     RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
     /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
     START_TASKS: 'automations:startTasks',
+    /** AUT-4: scripts of the workspace look at what came in for tasks (workspaceId, TaskCheckRun[]) → { results: TaskCheckSaid[] }; the platform alone calls it. */
+    CHECK_STARTS: 'automations:checkStarts',
     CHANGED: 'automations:changed',
     /** AUT-5: what a task may use at most, and what it used (workspaceId, taskId) → TaskLimitsView | null */
     GET_LIMITS: 'automations:getLimits',
