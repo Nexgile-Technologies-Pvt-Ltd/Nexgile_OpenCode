@@ -282,8 +282,9 @@ than one feature, "All features in one go" is its first answer. The agent names 
 - **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
-- **What nobody wrote** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves open ("Open: what
-  happens when a tool is lost?"), then what the agent misses.
+- **What the agent found no answer to** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves
+  open ("Open: what happens when a tool is lost?"), then what the agent misses. The tree is made from a line about each thing and not from the whole
+  documents, so each page looks into the sources for an answer first; what it does not find is a flag there.
 - **Each criterion says who asks for it.** Where a page of a program that runs names lines of code, a page of a new product names the sentence that asks for
   the criterion: of a file in Knowledge, of a ticket, of the project's description, of a product page, or of what was answered in Get started
   ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
