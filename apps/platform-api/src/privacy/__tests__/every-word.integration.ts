@@ -445,7 +445,8 @@ describe('an organisation with something in every table', () => {
     'a project of Studio that only some people open': {
       on: 'studio_projects',
       closedFiles: [],
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : null) }),
+      // what a note about an agent was before names the project as its note does, and the database has no key for that
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : table === 'studio_registry_value_history' ? { project_id: LOCK } : null) }),
     },
     'a list for named people': {
       on: 'demand_lists',
