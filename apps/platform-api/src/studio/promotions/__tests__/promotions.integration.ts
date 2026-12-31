@@ -5,7 +5,7 @@
  * Run by `bun run test:platform studio/promotions` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { StudioComparison, StudioPromotion, StudioPromotionFiles, StudioReleasePage } from '@nexgile/platform-client'
+import { StudioComparison, StudioLocks, StudioPromotion, StudioPromotionFiles, StudioReleasePage } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
@@ -235,6 +235,45 @@ describe('a protected branch', () => {
     expect(refused(await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 1 }), 409, 'conflict').reason).toBe('ended')
     expect((await recorded('studio.promotion.ended', main)).length).toBe(1)
     await p.bring(form, main)
+  })
+})
+
+describe('a locked branch', () => {
+  const lock = async (id: string, path = ''): Promise<string> =>
+    StudioLocks.parse(await s.ok(olivia, 'POST', `/projects/${id}/locks`, { path, reason: 'The audit looks at it.' })).open.find((one) => one.path === path)!.id
+  const unlock = (id: string, lockId: string) => s.ok(olivia, 'POST', `/projects/${id}/locks/${lockId}/unlock`)
+
+  test('takes nothing in: not by bringing, not by a yes, not by bringing back. What waits stays as it was, and one may bring from it', async () => {
+    const { main, form } = await start('Locked')
+    const other = await p.branch(main, 'other-form')
+    await p.save(form, [AGENT({ title: 'New', model: 'main' })])
+    const [byProject, byFile] = [await lock(main), await lock(main, AGENT({}).path)]
+    const before = await p.files(main)
+    for (const held of [byProject, byFile]) {
+      const { reason, lock: by } = refused(await p.ask(form, main), 409, 'conflict')
+      expect([reason, by.id]).toEqual(['locked', held])
+      await unlock(main, held)
+    }
+    expect((await s.ok(eddie, 'GET', `/projects/${main}/promotions`)).promotions).toEqual([])
+    const done = await p.bring(form, main)
+
+    const again = await lock(main)
+    expect(refused(await p.step(main, done.id, 'undo', eddie, { target: 2 }), 409, 'conflict').reason).toBe('locked')
+    // the other way nothing of the locked one changes
+    await p.bring(main, other)
+    await unlock(main, again)
+    await p.undo(done)
+    expect(await p.files(main)).toEqual(before)
+
+    await p.protect(main, main, olivia)
+    await p.save(form, [AGENT({ title: 'Newer', model: 'main' })])
+    const asked = await p.bring(form, main)
+    const last = await lock(main)
+    expect(refused(await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 3 }), 409, 'conflict').reason).toBe('locked')
+    expect((await p.get(main, asked.id)).promotion).toMatchObject({ state: 'asked', answers: [] })
+    expect(await p.files(main)).toEqual(before)
+    await unlock(main, last)
+    expect(StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 3 })).body)).toMatchObject({ state: 'done', target: { before: 3, version: 4 } })
   })
 })
 

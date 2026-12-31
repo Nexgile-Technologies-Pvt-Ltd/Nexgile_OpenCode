@@ -23,11 +23,15 @@ const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.$
 const REFUSED = idsOf(`
   projects.update projects.delete versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.takeNewerIn tests.make tests.accept caseTests.take improve.take decisionTables.take modelChoice.take toolTexts.start toolTexts.work toolTexts.take map.settings map.decide map.approve map.drafts
   pipeline.send judges.use judges.takeAll judges.setSeverity judges.propose assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
-/** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project. */
+/**
+ * What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project.
+ * Bringing a branch into another one is asked here from the locked one. That a locked one takes nothing in is in ../../promotions/__tests__/promotions.integration.ts.
+ */
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
   access.get access.open access.find access.add access.change access.remove units.placeProject locks.list locks.lock locks.unlock locks.ask
   branches.list branches.make branches.rename branches.rules branches.delete branches.bringBack branches.takeIn
+  promotions.list promotions.look promotions.compare promotions.files promotions.bring promotions.get promotions.answer promotions.renew promotions.withdraw promotions.undo promotions.request promotions.merge
   store.origin texts.ofProject readySkills.inProject readySkills.newerIn readySkills.readers git.get git.connect git.look git.decide git.disconnect git.owners git.make
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
   answers.ofChat answers.mark answers.unmark answers.notRight answers.done examples.list tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop
