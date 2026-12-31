@@ -185,6 +185,8 @@ const ONE_PAGE_CARD = [
 const ONE_PAGE_DRAFT = [
   'Each feature has one page here. When the page is the page of a feature, write into it what the feature does: its overview, and each requirement with its user story and its criteria, as the writing rules say. Keep the requirements that are there and their ids. A spec that stands under a feature says only what will be different about it.',
   '',
+  'It is a first draft since a person has not read it yet, not since it is short: read the writing rules first, take each requirement through the project\'s list of cases before you write it, and say in `cases` of suggest_spec_change what answers each case.',
+  '',
 ]
 
 /** `skill`: the project's copy of the skill; null: it has none. `oneByOne` (EAS-2): the questions come one after the other. */

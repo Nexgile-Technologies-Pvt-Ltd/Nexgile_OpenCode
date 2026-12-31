@@ -1904,7 +1904,7 @@ evidence too; those of a test that is switched off are refused (`test_off`, `pla
 feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
 stays: else it is `invalid_input`, and the message names the next free id or the one left out. DPH-4: in full depth the id that the template of this page shows as its example is free (also when later ones were given first), an id that waits
 in another suggestion of the caller is refused with that suggestion's id, for `insteadOf`, and a requirement may be written while the heading of its section still waits in an earlier
-suggestion: a page is written in parts. The answer counts the evidence that is not checked yet and the rules that have
+suggestion: a page is written in parts; `cases` says what answers each case of the requirements it brings, as `propose_document` takes it, and is not kept. The answer counts the evidence that is not checked yet and the rules that have
 none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a feature, not with `delete`) says which rules
 the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
 id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`
@@ -3150,6 +3150,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   and a requirement whose cases all have an answer is left alone, however short it is. One with fewer than eight criteria and more than three reasons is
   named once with the cases that it leaves out. Without `cases` it asks for them. A page is never refused over
   how the cases are written down, and nothing of it is kept (`specs/agent-chat/said-cases.ts`). Some descriptions are shorter; they say the same.
+  `suggest_spec_change` takes the same field and answers the same way for requirements that it brings into a page that exists; the descriptions of its
+  `insteadOf` and `answersThread` say what they said in fewer words.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.

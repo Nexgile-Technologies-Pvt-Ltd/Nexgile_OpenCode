@@ -1043,6 +1043,8 @@ describe('requirements that say too little (DPH-4)', () => {
 
   test('beside an open page that has only its template: the number that the template shows is free, its parts count as written, and a new requirement that is too short is named', async () => {
     const page = await emptyPage('sort-invoices-by-day', 'Sort invoices by day')
+    const { cases } = await w.t.db.withOrg(A, (tx) => casesFor(tx, projectId), { userId: P.owner.userId })
+    const answered = { Sort: Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : '?'])) }
     const id = /REQ-[A-Z0-9]+-001/.exec(page.markdown)![0]
     const a = await asked(P.editor, async (t) => {
       const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', ...args })
@@ -1056,7 +1058,7 @@ describe('requirements that say too little (DPH-4)', () => {
       // the same requirement once more: the one that waits is named, and with it given the requirement keeps its number
       const twice = await change({ kind: 'insert', quote: { exact: '## Requirements' }, text: block(id, 'Sort', 9) })
       expect([twice.isError, twice.text]).toEqual([true, expect.stringContaining(`${id} waits in your suggestion ${idOf(thin.text)} already.`)])
-      const deeper = await change({ kind: 'insert', quote: { exact: '## Requirements' }, text: block(id, 'Sort', 9), insteadOf: [idOf(thin.text)] })
+      const deeper = await change({ kind: 'insert', quote: { exact: '## Requirements' }, text: block(id, 'Sort', 9), cases: answered, insteadOf: [idOf(thin.text)] })
       expect(deeper.isError, deeper.text).toBe(false)
       expect(deeper.text).not.toContain(NOT_DEEP)
       const words = await change({ kind: 'replace', quote: { exact: '_Terms that a reader could take another way._' }, text: '- **Day**: the day on which an invoice arrived.' })
@@ -1071,6 +1073,40 @@ describe('requirements that say too little (DPH-4)', () => {
     expect(text.match(/of Sort ends/g)).toHaveLength(9)
     // the number was given now, so a further page of the same letters goes on after it
     expect((await emptyPage('sort-invoices-by-date', 'Sort invoices by date')).markdown).not.toContain(`### ${id}: `)
+  })
+
+  test('beside an open page the agent says of the cases what it says for a new page, and hears of the same gaps', async () => {
+    const { cases } = await w.t.db.withOrg(A, (tx) => casesFor(tx, projectId), { userId: P.owner.userId })
+    const all = Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : '?']))
+    const nameOf = (id: string) => cases.find((c) => c.id === id)!.name
+    const page = await emptyPage('refuse-an-invoice', 'Refuse an invoice')
+    const a = await asked(P.editor, async (t) => {
+      const suggested = async (title: string, n: number, more: Record<string, unknown>) => {
+        const made = await t.call('suggest_spec_change', { document: page.id, kind: 'insert', at: 'end', text: `## Requirements\n\n${block('REQ-RFS-001', title, n)}`, note: 'The first draft', ...more })
+        expect(made.isError, made.text).toBe(false)
+        return made.text
+      }
+      const some = await suggested('Refuse', 4, { cases: { Refuse: { ...all, taken_back: '9', no_right: null } } })
+      expect(some).toContain(`${NOT_DEEP} Nothing answers these cases: of "Refuse" "${nameOf('no_right')}" and "${nameOf('taken_back')}".`)
+      expect(some).toContain('say in cases why it cannot happen')
+      expect(some).toContain('name this suggestion in insteadOf')
+      // each is named once, also when it is suggested again and still leaves a case out; another one that comes with it is named
+      const again = await suggested('Refuse', 4, { cases: { Refuse: { ...all, no_right: null } }, insteadOf: [idOf(some)] })
+      expect(again).not.toContain(NOT_DEEP)
+      const excuses = Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : 'it cannot come up here']))
+      const two = `## Requirements\n\n${block('REQ-RFS-001', 'Refuse', 4)}\n\n${block('REQ-RFS-002', 'Take back a refusal', 3)}`
+      const more = await suggested('Refuse', 4, { text: two, cases: { 'REQ-RFS-001': all, 'REQ-RFS-002': excuses }, insteadOf: [idOf(again)] })
+      expect(more).toContain(`${NOT_DEEP} You left out as not needed: of "Take back a refusal", which has 3 criteria`)
+      expect(more).not.toContain('"Refuse"')
+      // whoever says at once what answers each case hears nothing
+      const third = await suggested('Refuse', 4, { text: block('REQ-RFS-003', 'Tell the supplier', 3), cases: { 'REQ-RFS-003': all } })
+      expect(third).not.toContain(NOT_DEEP)
+      t.done('One requirement waits for you.')
+    }, 'Write the requirements of the page Refuse an invoice')
+    await ended(P.editor, a)
+    // what it said of the cases is kept nowhere
+    const kept = await w.t.admin`select 1 from spec_suggestions where document_id = ${page.id} and spec_suggestions::text like '%it cannot come up here%'`
+    expect(kept).toHaveLength(0)
   })
 
   test('beside an open page: new requirements behind further criteria of the first one are looked at as well, and one that stands in the place of the example', async () => {
