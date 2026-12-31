@@ -1,19 +1,19 @@
 /** DPH-4: which requirements of a text that an agent handed in say too little, and what it is told of them. */
 import { describe, expect, test } from 'bun:test'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
-import { FEW_CRITERIA, shallowNote, shallowOf } from '../page-depth.ts'
-import { unsaidCases } from '../said-cases.ts'
+import { FEW_CRITERIA, FEW_REASONS, shallowNote, shallowOf } from '../page-depth.ts'
+import { unansweredCases } from '../said-cases.ts'
 
 const criteria = (n: number, of = 'match') => Array.from({ length: n }, (_, i) => `${i + 1}. WHEN step ${i + 1} of ${of} ends THEN THE product SHALL write line ${i + 1}.`).join('\n')
 const deep = (id: string, title: string, n: number) => `### ${id}: ${title}\n\n**User Story:** As a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance Criteria\n\n${criteria(n, title)}`
 const feature = (...parts: string[]) => `# Match invoices\n\n## Overview\n\nInvoices and orders.\n\n## Requirements\n\n${parts.join('\n\n')}\n`
-const NOTHING = { few: [], open: [], unsaid: [], lines: [] }
+const NOTHING = { few: [], open: [], excused: [], unsaid: [], lines: [] }
 const CASES = ['Usual way', 'Wrong input', 'No right']
 
 describe('what says too little', () => {
   test('a requirement with fewer criteria than are usual; one that has them is not named', () => {
     const text = feature(deep('REQ-MAT-001', 'Compare', FEW_CRITERIA - 1), deep('REQ-MAT-002', 'Send', FEW_CRITERIA), deep('REQ-MAT-003', 'Decide', 1))
-    expect(shallowOf(text, 'feature')).toEqual({ few: [{ title: 'Compare', criteria: 7 }, { title: 'Decide', criteria: 1 }], open: [], unsaid: [], lines: [] })
+    expect(shallowOf(text, 'feature')).toEqual({ ...NOTHING, few: [{ title: 'Compare', criteria: 7 }, { title: 'Decide', criteria: 1 }] })
   })
 
   test('a requirement that has a story and no criterion yet', () => {
@@ -81,12 +81,27 @@ describe('what the agent says of the cases', () => {
   const page = feature(deep('REQ-MAT-001', 'Compare', 3), deep('REQ-MAT-002', 'Send', FEW_CRITERIA), deep('REQ-MAT-003', 'Decide', FEW_CRITERIA + 1))
   const of = (said?: Record<string, unknown>) => shallowOf(page, 'feature', null, { said, cases })
 
-  test('a requirement whose cases are all answered, asked or not needed is not named, however short it is', () => {
+  test('a requirement whose cases are answered, asked or, a few of them, not needed is not named, however short it is', () => {
     expect(of({ Compare: all, 'REQ-MAT-002: Send': all, 'req-mat-003': all })).toEqual(NOTHING)
   })
 
   test('the cases that nothing answers are named with their requirement; a word about a requirement that is not there does no harm', () => {
     expect(of({ Compare: { ...all, limits: '' }, Send: { normal_way: '1' }, Decide: all, Unknown: {} })).toEqual({ ...NOTHING, open: [{ title: 'Compare', cases: ['Below and above each limit'] }, { title: 'Send', cases: ['Below and above each limit', 'Taken back'] }] })
+  })
+
+  test('a short requirement with many reasons is named with the cases that it leaves out; a few reasons, and a long one, are fine', () => {
+    const many = Array.from({ length: FEW_REASONS + 3 }, (_, i) => ({ id: `case_${i}`, name: `Case ${i}` }))
+    const reasons = (n: number) => ({ normal_way: '1', ...Object.fromEntries(many.map((c, i) => [c.id, i < n ? 'the product does it by itself' : '2'])) })
+    const about = (said: Record<string, unknown>) => shallowOf(page, 'feature', null, { said, cases: [cases[0]!, ...many] })
+    expect(about({ Compare: reasons(FEW_REASONS), Send: reasons(FEW_REASONS + 3), Decide: reasons(FEW_REASONS + 3) })).toEqual(NOTHING)
+    const found = about({ Compare: reasons(FEW_REASONS + 1), Send: reasons(0), Decide: reasons(0) })
+    expect(found).toEqual({ ...NOTHING, excused: [{ title: 'Compare', criteria: 3, cases: ['Case 0', 'Case 1', 'Case 2', 'Case 3'] }] })
+    const note = shallowNote(found, CASES, 'pieces')
+    expect(note).toContain('You left out as not needed: of "Compare", which has 3 criteria, "Case 0", "Case 1", "Case 2", "Case 3". Look at each of them once more')
+    expect(note).toContain('through those cases.')
+    expect(note).toContain('with goesOn: true and the same type and title')
+    // it is named once: with the page as it was, nothing more is said
+    expect(shallowOf(page, 'feature', page, { said: { Compare: reasons(FEW_REASONS + 3) }, cases: [cases[0]!, ...many] })).toEqual(NOTHING)
   })
 
   test('without a word about the cases the short ones are counted and the others are asked for', () => {
@@ -97,19 +112,23 @@ describe('what the agent says of the cases', () => {
 
   test('each way to write it down, and what does not count', () => {
     const [requirement] = casedRequirementsOf(page, 'feature')
-    const says = (value: unknown, id = 'limits') => unsaidCases(requirement!, { Compare: { ...all, [id]: value } }, cases)!.length === 0
+    const says = (value: unknown, id = 'limits') => unansweredCases(requirement!, { Compare: { ...all, [id]: value } }, cases)!.unsaid.length === 0
     for (const good of [1, '3', '1, 2', '2 and 3', [1, 2], ['AC-MAT-001.3'], 'criterion 2', 'criteria 1-3', '1.3', '2: refuses it', '?', '? how many', 'a question asks it', '- no number here', 'es gibt keine Grenze', '制限のない一覧を表示するだけ']) expect([good, says(good)]).toEqual([good, true])
     for (const bad of ['', ' ', null, undefined, 0, '4', '1, 9', '-', 'n/a', 'no', {}, [], [['1']], true]) expect([bad, says(bad)]).toEqual([bad, false])
     // the usual way always applies
     expect([says('does not apply here', 'normal_way'), says('2', 'normal_way')]).toEqual([false, true])
     // by the name of the case instead of its id
-    expect(unsaidCases(requirement!, { compare: { 'Usual way': '1', 'below and above each limit': '?', 'Taken back': '3' } }, cases)).toEqual([])
+    expect(unansweredCases(requirement!, { compare: { 'Usual way': '1', 'below and above each limit': '?', 'Taken back': '3' } }, cases)).toEqual({ unsaid: [], excused: [] })
+    // a reason is no answer, unless it names the rule that holds the case
+    const excused = (value: unknown) => unansweredCases(requirement!, { Compare: { ...all, taken_back: value } }, cases)!.excused.length === 1
+    for (const reason of ['a sent letter stays sent', 'not needed: nobody decides anything', 'nicht nötig: niemand entscheidet etwas']) expect([reason, excused(reason)]).toEqual([reason, true])
+    for (const held of ['not here: REQ-MAT-009 holds it for every step', 'AC-MAT-009.2 says it', 'siehe REQ-9', '2', '?']) expect([held, excused(held)]).toEqual([held, false])
   })
 
   test('a very long word is read at once', () => {
     const [requirement] = casedRequirementsOf(page, 'feature')
     const started = performance.now()
-    for (const long of ['1'.repeat(200_000), `${'a-'.repeat(100_000)}!`, '1,'.repeat(100_000), ' '.repeat(200_000)]) unsaidCases(requirement!, { Compare: { ...all, limits: long } }, cases)
+    for (const long of ['1'.repeat(200_000), `${'a-'.repeat(100_000)}!`, '1,'.repeat(100_000), ' '.repeat(200_000), 'AB-'.repeat(100_000)]) unansweredCases(requirement!, { Compare: { ...all, limits: long } }, cases)
     expect(performance.now() - started).toBeLessThan(500)
   })
 

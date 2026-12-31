@@ -26683,7 +26683,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "properties": {
         "cases": {
-          "description": "Full depth: the cases of each requirement in markdown, {"its title": {"normal_way": "1", "limits": "?"}}: the number of the criterion, ? if asked, or why it does not apply",
+          "description": "Full depth: the cases of each requirement in markdown, {"its title": {"normal_way": "1", "limits": "?"}}: the number of the criterion, ? if asked, or why it cannot happen",
           "type": "object",
         },
         "change": {

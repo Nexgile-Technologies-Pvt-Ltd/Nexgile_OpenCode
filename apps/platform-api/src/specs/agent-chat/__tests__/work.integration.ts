@@ -924,9 +924,10 @@ describe('requirements that say too little (DPH-4)', () => {
     expect(first!.markdown.match(/of Compare ends/g)).toHaveLength(10)
   })
 
-  test('what the agent says of the cases counts: what nothing answers is named, and a short requirement with an answer to each case is left alone', async () => {
+  test('what the agent says of the cases counts: what nothing answers is named, a short requirement with an answer to each case is left alone, and one that is short for many reasons is looked at once more', async () => {
     const { cases } = await w.t.db.withOrg(A, (tx) => casesFor(tx, projectId), { userId: P.owner.userId })
-    const all = Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : i % 2 === 1 ? '?' : 'it cannot come up here']))
+    const said = (reasons: number) => Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : i <= reasons ? 'it cannot come up here' : '?']))
+    const all = said(3)
     const a = await asked(P.editor, async (t) => {
       const text = (n: number) => `# Pay invoices\n\n## Requirements\n\n${block('REQ-PAY-001', 'Pay', n)}\n`
       const some = await t.call('propose_document', feature('Pay invoices', text(4), { cases: { Pay: { ...all, taken_back: '9', no_right: null } } }))
@@ -937,6 +938,12 @@ describe('requirements that say too little (DPH-4)', () => {
       const whole = await t.call('propose_document', feature('Keep invoices', `# Keep invoices\n\n## Requirements\n\n${block('REQ-KEP-001', 'Keep', 2)}\n`, { cases: { 'REQ-KEP-001: Keep': all } }))
       expect(whole.isError, whole.text).toBe(false)
       expect(whole.text).not.toContain(NOT_DEEP)
+      // the short way out: half of the cases left out for a reason; what it still leaves out then stays out
+      const short = () => t.call('propose_document', feature('Sort invoices', `# Sort invoices\n\n## Requirements\n\n${block('REQ-SRT-001', 'Sort', 2)}\n`, { cases: { Sort: said(7) }, goesOn: true }))
+      const excused = await t.call('propose_document', feature('Sort invoices', `# Sort invoices\n\n## Requirements\n\n${block('REQ-SRT-001', 'Sort', 2)}\n`, { cases: { Sort: said(7) } }))
+      expect(excused.text).toContain(`${NOT_DEEP} You left out as not needed: of "Sort", which has 2 criteria, "${cases[1]!.name}", "`)
+      expect(excused.text).toContain('Look at each of them once more')
+      expect((await short()).text).not.toContain(NOT_DEEP)
       // a page is not lost over how the cases are written down, and a page of another kind has none
       for (const odd of [{ Send: 'all' }, { Send: { normal_way: ['1'], limits: { a: 1 } } }, { Send: [1, 2] }]) {
         const made = await t.call('propose_document', feature('Send invoices', `# Send invoices\n\n## Requirements\n\n${block('REQ-SND-001', 'Send', 9)}\n`, { cases: odd }))
@@ -945,10 +952,10 @@ describe('requirements that say too little (DPH-4)', () => {
       const note = await t.call('propose_document', { type: 'note', title: 'The shop', markdown: '# The shop\n\n## Parts\n\nOne part.', summary: 'One part', cases: { Parts: {} } })
       expect(note.isError, note.text).toBe(false)
       expect(note.text).not.toContain(NOT_DEEP)
-      t.done('Three pages and a note.')
+      t.done('Four pages and a note.')
     })
     const m = await ended(P.editor, a)
-    expect(cards(m).map((p) => p.title)).toEqual(['Pay invoices', 'Keep invoices', 'Send invoices', 'The shop'])
+    expect(cards(m).map((p) => p.title)).toEqual(['Pay invoices', 'Keep invoices', 'Sort invoices', 'Send invoices', 'The shop'])
     // what it said of the cases is no part of the card
     expect(JSON.stringify(cards(m))).not.toContain('it cannot come up here')
   })

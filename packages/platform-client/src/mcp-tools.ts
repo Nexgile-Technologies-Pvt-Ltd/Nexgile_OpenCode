@@ -2948,7 +2948,7 @@ const ProposeDocumentInput = z.strictObject({
   cases: z
     .record(z.string(), z.unknown())
     .optional()
-    .describe('Full depth: the cases of each requirement in markdown, {"its title": {"normal_way": "1", "limits": "?"}}: the number of the criterion, ? if asked, or why it does not apply'),
+    .describe('Full depth: the cases of each requirement in markdown, {"its title": {"normal_way": "1", "limits": "?"}}: the number of the criterion, ? if asked, or why it cannot happen'),
   change: z
     .strictObject({
       why: z.string().trim().min(1).max(AGENT_CHAT_LIMITS.changeWhyChars).refine(oneLine, { message: 'must not contain control characters' }).describe('One sentence for the person: what you chose, and by which of their words'),
