@@ -127,7 +127,8 @@ export interface SetupSwitchedOff {
 
 /** `source`: under which number its keys are entered */
 export interface SetupTaken { id: string; becomes: string; source?: string }
-export interface SetupProblem { id: string; reason: 'changed' | 'gone' | 'failed' | 'noRight'; detail?: string }
+/** `detail`: with `locked` the folder, with `failed` what the system said */
+export interface SetupProblem { id: string; reason: 'changed' | 'gone' | 'locked' | 'full' | 'failed' | 'noRight'; detail?: string }
 export interface SetupTakeResult {
   taken: SetupTaken[];
   problems: SetupProblem[];

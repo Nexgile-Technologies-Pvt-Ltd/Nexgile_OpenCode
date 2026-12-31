@@ -2,7 +2,7 @@
 import { PERMISSION_MODE_ORDER, type PermissionMode } from '@nexgile/shared/agent/mode-types'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 
-export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'doctor', 'update', 'help', 'version'] as const
+export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'setup', 'doctor', 'update', 'help', 'version'] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export interface Args {
@@ -31,6 +31,10 @@ export interface Args {
   url?: string
   isAll: boolean
   isCheck: boolean
+  /** With setup: no question */
+  isYes: boolean
+  /** With setup: the file for a cloud workspace */
+  out?: string
 }
 
 export class UsageError extends Error {
@@ -89,7 +93,9 @@ export const FLAGS: readonly Flag[] = [
   { names: ['--no-save'], help: 'With -p: delete the chat at the end', set: (args) => { args.isKept = false } },
   { names: ['--plain'], help: 'Lines that a screen reader reads well, instead of the full screen', set: (args) => { args.isPlain = true } },
   { names: ['--url'], value: 'address', help: 'With login: a model server of your own, with --model', set: (args, value) => { args.url = value } },
-  { names: ['--all'], help: 'With sessions: those of every folder', set: (args) => { args.isAll = true } },
+  { names: ['--all'], help: 'With sessions: those of every folder. With setup: each thing with its file', set: (args) => { args.isAll = true } },
+  { names: ['-y', '--yes'], help: 'With setup: take over what is ticked, without a question', set: (args) => { args.isYes = true } },
+  { names: ['--out'], value: 'file', help: 'With setup: write the setup of this computer into a file, without its keys', set: (args, value) => { args.out = value } },
   { names: ['--check'], help: 'With update: only look', set: (args) => { args.isCheck = true } },
   { names: ['-h', '--help'], help: 'This page', set: (args) => { args.command = 'help' } },
   { names: ['-v', '--version'], help: 'The version', set: (args) => { args.command = 'version' } },
@@ -112,7 +118,7 @@ function near(word: string, words: string[]): string | null {
 }
 
 export function parseArgs(argv: string[]): Args {
-  const args: Args = { command: 'chat', rest: [], isJson: false, isPlain: false, sources: [], isTrusted: false, hasNoInput: false, isKept: true, isAll: false, isCheck: false }
+  const args: Args = { command: 'chat', rest: [], isJson: false, isPlain: false, sources: [], isTrusted: false, hasNoInput: false, isKept: true, isAll: false, isCheck: false, isYes: false }
   const names = FLAGS.flatMap((flag) => flag.names)
   let isWords = false
   for (let i = 0; i < argv.length; i++) {
@@ -158,6 +164,7 @@ const pages: Record<string, string[]> = {
     'nexgile logout [provider]      Sign out of Nexgile Cloud, or take the key of a provider away',
     'nexgile config                 Look at the settings, or change one',
     'nexgile mcp                    The sources: list, add, remove, test',
+    'nexgile setup                  Take over what you have in other tools',
     'nexgile doctor                 Look whether everything works on this computer',
     'nexgile update [version]       Get the newest version, or go back to an older one',
   ],

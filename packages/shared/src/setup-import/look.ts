@@ -33,6 +33,13 @@ import {
 } from './sources.ts';
 import { SETUP_KINDS, type SetupItem, type SetupKeys, type SetupLook, type SetupNote, type SetupScope, type SetupSecret, type SetupState, type SetupTool } from './types.ts';
 
+/** A path as a person writes it: `.nexgile/commands/ship.md`, `~/.nexgile-opencode/hooks.json` */
+export function shownPath(path: string, projectRoot: string | undefined, configDir: string): string {
+  const slashes = (text: string): string => text.replace(/\\/g, '/');
+  if (projectRoot && slashes(path).startsWith(`${slashes(projectRoot)}/`)) return slashes(path).slice(slashes(projectRoot).length + 1);
+  return `${slashes(path)}/`.startsWith(`${slashes(configDir)}/`) ? `~/${DEFAULT_CONFIG_DIR_NAME}${slashes(path).slice(slashes(configDir).length)}` : slashes(path);
+}
+
 export interface SetupContext {
   /** The folder of the repository; without it only the home folder is looked at */
   projectRoot?: string;
@@ -134,13 +141,7 @@ class Look {
     return scope === 'person' ? this.configDir : join(this.context.projectRoot!, '.nexgile');
   }
 
-  /** A path as a person writes it */
-  shown(path: string): string {
-    const slashes = (text: string): string => text.replace(/\\/g, '/');
-    const { projectRoot } = this.context;
-    if (projectRoot && slashes(path).startsWith(`${slashes(projectRoot)}/`)) return slashes(path).slice(slashes(projectRoot).length + 1);
-    return slashes(path).startsWith(`${slashes(this.configDir)}/`) ? `~/${DEFAULT_CONFIG_DIR_NAME}/${slashes(path).slice(slashes(this.configDir).length + 1)}` : slashes(path);
-  }
+  shown(path: string): string { return shownPath(path, this.context.projectRoot, this.configDir); }
 
   id(scope: SetupScope, found: Found): string {
     const id = `${scope}:${found.tool}:${found.kind}:${found.name}`;

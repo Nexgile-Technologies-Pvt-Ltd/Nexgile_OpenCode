@@ -116,7 +116,7 @@ describe('words', () => {
   test('every reason and every problem of the module has words', () => {
     const texts = en as Record<string, string>
     for (const key of SETUP_NOTES) expect(texts[`settings.bringSetup.notes.${key}`] ?? texts[`settings.bringSetup.notes.${key}_other`], key).toBeString()
-    for (const reason of ['changed', 'gone', 'failed', 'noRight'] as const) expect(problemText(t, { id: 'x', reason, detail: 'the disk is full' })).not.toContain('settings.')
+    for (const reason of ['changed', 'gone', 'locked', 'full', 'failed', 'noRight'] as const) expect(problemText(t, { id: 'x', reason, detail: 'the disk is full' })).not.toContain('settings.')
   })
 })
 

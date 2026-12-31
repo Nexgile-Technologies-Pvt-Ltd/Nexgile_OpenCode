@@ -9,11 +9,15 @@ import { isTicked } from './groups'
 export interface TypedKey { place: string; name: string; value: string }
 export const errorText = (error: unknown): string => (error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
 
-export interface TakeOutcome extends Pick<SetupTakeResult, 'problems'> { taken: number; isOff: boolean; items: ReadonlyMap<string, SetupItem> }
+/** `isOlder`: a cloud workspace that was started before this page was made */
+export interface SetupFailure { text: string; isOlder: boolean }
+const failureOf = (error: unknown): SetupFailure => ({ text: errorText(error), isOlder: ['CHANNEL_NOT_FOUND', 'CHANNEL_NOT_ALLOWED', 'HANDLER_NOT_FOUND'].includes(String((error as { code?: unknown } | null)?.code)) })
+
+export interface TakeOutcome extends Pick<SetupTakeResult, 'problems'> { taken: number; isOff: boolean; isRepository: boolean; items: ReadonlyMap<string, SetupItem> }
 
 export function useBringSetup(workspaceId: string | undefined, workingDirectory: string | undefined, keys: SetupKeys | undefined) {
   const [look, setLook] = React.useState<SetupLook | null>(null)
-  const [error, setError] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<SetupFailure | null>(null)
   const [isLooking, setLooking] = React.useState(false)
   const [isTaking, setTaking] = React.useState(false)
   const [home, setHome] = React.useState<SetupHome | null>(null)
@@ -36,7 +40,7 @@ export function useBringSetup(workspaceId: string | undefined, workingDirectory:
       setLook(found)
       setError(null)
     } catch (failure) {
-      if (mine === turn.current) setError(errorText(failure))
+      if (mine === turn.current) setError(failureOf(failure))
     } finally {
       if (mine === turn.current) setLooking(false)
     }
@@ -86,9 +90,9 @@ export function useBringSetup(workspaceId: string | undefined, workingDirectory:
       setLook(result.look)
       setError(null)
       setChanged(before => new Map([...before].filter(([id]) => !taken.has(id))))
-      setOutcome({ taken: taken.size, problems: result.problems, isOff: items.some(item => taken.has(item.id) && item.isOff), items: new Map(items.map(item => [item.id, item])) })
+      setOutcome({ taken: taken.size, problems: result.problems, isOff: items.some(item => taken.has(item.id) && item.isOff), isRepository: items.some(item => taken.has(item.id) && item.becomes?.startsWith('.nexgile/')), items: new Map(items.map(item => [item.id, item])) })
     } catch (failure) {
-      setError(errorText(failure))
+      setError(failureOf(failure))
     } finally {
       setTaking(false)
     }

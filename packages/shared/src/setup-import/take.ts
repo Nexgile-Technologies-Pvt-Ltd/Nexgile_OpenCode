@@ -4,7 +4,7 @@
  * Every file is written whole or not at all (written beside it and put in its place). What is about to be written stands in the record before the first file, so
  * a program that is killed at any moment leaves files that the next look knows: nothing is lost, and nothing is there twice.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import type { PermissionsConfigFile } from '../agent/mode-types.ts';
@@ -21,7 +21,7 @@ import { resolveConfigDir } from '../config/paths.ts';
 import { whatRuns } from './convert-files.ts';
 import { fingerprint } from './files.ts';
 import { editFrontMatter } from './front-matter.ts';
-import { lookAtSetup, type Looked, type Plan, type PlannedItem, type SetupContext } from './look.ts';
+import { lookAtSetup, shownPath, type Looked, type Plan, type PlannedItem, type SetupContext } from './look.ts';
 import { readSetupRecord, withSetupLock, writeSetupRecord, type SetupRecord } from './record.ts';
 import type { SetupChoice, SetupItem, SetupLook, SetupProblem, SetupSwitchedOff, SetupTaken, SetupTakeResult, SetupWaitingSource } from './types.ts';
 
@@ -63,6 +63,7 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
     const at = new Date().toISOString();
     for (const entry of chosen) record.pending[entry.key] = { wrote: entry.wanted, target: entry.target, at };
     if (chosen.length) writeSetupRecord(configDir, record);
+    sweep(chosen.flatMap(({ plan }) => (plan!.kind === 'skill' ? [] : [plan!.path])));
 
     const done = (entry: PlannedItem): void => {
       record.items[entry.key] = { wrote: entry.wanted, target: entry.target, at };
@@ -76,7 +77,7 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
     };
     const failed = (entry: PlannedItem, error: unknown): void => {
       delete record.pending[entry.key];
-      problems.push({ id: entry.item.id, reason: 'failed', detail: (error as Error).message.slice(0, 300) });
+      problems.push({ id: entry.item.id, ...whyNotWritten(error as NodeJS.ErrnoException, context.projectRoot, configDir) });
     };
     // What stands together in one file is written with one stroke
     const together = new Map<string, PlannedItem[]>();
@@ -102,6 +103,35 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
 }
 
 const takenOf = ({ item, plan }: PlannedItem): SetupTaken => ({ id: item.id, becomes: item.becomes ?? item.from, ...(plan?.kind === 'source' && plan.secrets.length ? { source: sourceId(plan.path, plan.name) } : {}) });
+
+/** The two reasons a person can do something about are said in words, without the name of the file that is put in place at the end */
+export function whyNotWritten(error: NodeJS.ErrnoException, projectRoot: string | undefined, configDir: string): Omit<SetupProblem, 'id'> {
+  if (error.code === 'ENOSPC' || error.code === 'EDQUOT') return { reason: 'full' };
+  if (!error.path || !['EACCES', 'EPERM', 'EROFS'].includes(error.code ?? '')) return { reason: 'failed', detail: error.message.slice(0, 300) };
+  let folder = dirname(error.path);
+  while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder);
+  return { reason: 'locked', detail: shownPath(folder, projectRoot, configDir) };
+}
+
+/** `atomicWriteFileSync` writes beside the file and renames. A program that is killed between the two leaves its half: it goes before the file is written again. */
+function sweep(paths: readonly string[]): void {
+  for (const folder of new Set(paths.map(dirname))) {
+    const ours = new Set(paths.filter(path => dirname(path) === folder).map(path => basename(path)));
+    let names: string[];
+    try { names = readdirSync(folder); } catch { continue; }
+    for (const name of names) {
+      const [, file, pid] = /^(.+)\.(\d+)\.[0-9a-f]{12}\.tmp$/.exec(name) ?? [];
+      if (!file || !ours.has(file)) continue;
+      const path = join(folder, name);
+      // Somebody else of this app may be writing the same file right now
+      try { if (!isRunning(Number(pid)) || Date.now() - statSync(path).mtimeMs > 60_000) rmSync(path, { force: true }); } catch { /* gone already */ }
+    }
+  }
+}
+
+function isRunning(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
+}
 
 /** A skill is a folder: it is made beside our skills and put in its place whole */
 function writeSkill(plan: Extract<Plan, { kind: 'skill' }>): void {

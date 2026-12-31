@@ -16,6 +16,7 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Source setup guides](./source-guides.md) | Service-specific steps for GitHub, Linear, Slack, Google, Microsoft and more |
 | [Skills](./skills.md) | Reusable instruction sets the agent can use |
 | [Slash commands](./slash-commands.md) | The `/` menu: permission levels, agents, sub-agents, skills, plugin commands, steering files and built-in commands |
+| [Bring your setup](./bring-your-setup.md) | Taking over rules, commands, agents, skills, hooks, sources, permissions and keys of the keyboard from other tools, also into a cloud workspace |
 | [Custom agents](./custom-agents.md) | Agent profiles with their own instructions, tools, permissions and hooks, and `/agent-name` commands |
 | [Project rules and ignore files](./project-rules.md) | `AGENTS.md`, steering files and when each reaches the agent, and `.nexgileignore` for files the agent must not see |
 | [Hooks](./hooks.md) | Commands and checks that run when something happens: a prompt, a tool call, a saved file, the end of a task |

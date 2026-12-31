@@ -73,13 +73,13 @@ export default function BringSetupPage() {
     <SettingsPage
       title={t(`${W}.title`)}
       description={t(lead)}
-      actions={<HeaderMenu route={routes.view.settings('bring-setup')} />}
+      actions={<HeaderMenu route={routes.view.settings('bring-setup')} helpFeature="bring-your-setup" />}
     >
-      {isCloud && <HomeFolderCard repository={look.repository} home={setup.home} isBusy={setup.isLooking || setup.isTaking} onHome={setup.useHome} />}
+      {isCloud && isOwner && <HomeFolderCard repository={look.repository} home={setup.home} isBusy={setup.isLooking || setup.isTaking} onHome={setup.useHome} />}
 
       {setup.error && (
         <div className="space-y-2" data-testid="setup-error">
-          <ErrorNote error={setup.error} title={t(`${W}.failed.title`)} />
+          {setup.error.isOlder ? <p role="alert" className="text-label">{t(`${W}.failed.older`)}</p> : <ErrorNote error={setup.error.text} title={t(look ? `${W}.failed.last` : `${W}.failed.title`)} />}
           <Button size="sm" variant="secondary" disabled={setup.isLooking} onClick={() => void setup.lookAgain()}>{t(`${W}.failed.again`)}</Button>
         </div>
       )}
@@ -181,6 +181,7 @@ function Outcome({ outcome }: { outcome: TakeOutcome }) {
     <SettingsCard>
       <div className="space-y-1.5 px-4 py-3 text-label" data-testid="setup-outcome">
         <p className="font-semibold">{outcome.taken ? t(`${W}.result.done`, { count: outcome.taken }) : t(`${W}.result.nothing`)}{outcome.isOff ? <span className="font-normal"> {t(`${W}.result.off`)}</span> : null}</p>
+        {outcome.isRepository && <p>{t(`${W}.result.repository`)}</p>}
         {outcome.problems.length > 0 && (
           <>
             <p>{t(`${W}.result.problems`, { count: outcome.problems.length })}</p>

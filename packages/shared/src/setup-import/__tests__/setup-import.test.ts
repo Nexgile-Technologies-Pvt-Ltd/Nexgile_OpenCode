@@ -12,6 +12,7 @@ import { parseMcpConfig } from '../../mcp-config/parse.ts';
 import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/marketplace.ts';
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
 import { OUR_FOLDER } from '../sources.ts';
+import { whyNotWritten } from '../take.ts';
 import { SETUPS, writeFiles, type MadeUpSetup } from './homes.ts';
 
 const made: string[] = [];
@@ -270,6 +271,15 @@ describe('two at once', () => {
     expect(result.taken).toHaveLength(1);
   });
 
+  test('half a file of a program that was killed goes away with the next taking over, and what somebody writes right now stays', async () => {
+    const { context, config } = computer({ home: { '.claude/commands/a.md': 'a' } });
+    const gone = Bun.spawnSync(['true']).pid;
+    const [dead, now, other] = [`a.md.${gone}.0123456789ab.tmp`, `a.md.${process.pid}.0123456789ab.tmp`, `b.md.${gone}.0123456789ab.tmp`];
+    writeFiles(config, Object.fromEntries([dead, now, other].map(name => [`commands/${name}`, 'half'])));
+    await taking(context);
+    expect(readdirSync(join(config, 'commands')).sort()).toEqual(['a.md', now, other].sort());
+  });
+
   test('the lock of a program that was killed is taken over', async () => {
     const { context, config } = computer(setup);
     writeFileSync(join(config, 'setup-import.lock'), '999999999');
@@ -333,6 +343,18 @@ describe('corner cases', () => {
     for (const file of files) expect(file).toMatch(/^[a-z0-9][\w.-]{0,80}\.md$/);
   });
 
+  test('what could not be written says why: which folder, or that the disk is full', () => {
+    const { shop, config } = computer();
+    mkdirSync(join(shop, '.nexgile'));
+    const why = (code: string, path?: string) => whyNotWritten(Object.assign(new Error(`${code}: said by the system`), { code, path }), shop, config);
+    expect(why('EACCES', join(shop, '.nexgile', 'commands', 'team', 'ship.md.7.0123456789ab.tmp'))).toEqual({ reason: 'locked', detail: '.nexgile' });
+    expect(why('EROFS', join(config, 'hooks.json'))).toEqual({ reason: 'locked', detail: `~/${DEFAULT_CONFIG_DIR_NAME}` });
+    expect(why('EPERM', join(shop, 'AGENTS.md'))).toEqual({ reason: 'locked', detail: shop });
+    expect(why('ENOSPC', join(config, 'hooks.json'))).toEqual({ reason: 'full' });
+    expect(why('EISDIR', join(config, 'hooks.json'))).toEqual({ reason: 'failed', detail: 'EISDIR: said by the system' });
+    expect(why('EACCES')).toEqual({ reason: 'failed', detail: 'EACCES: said by the system' });
+  });
+
   test('our own file with a mistake in it is not written over', async () => {
     const { context, config } = computer({ home: { '.codex/config.toml': '[mcp_servers.x]\ncommand = "x"\n' } });
     writeFileSync(join(config, 'mcp.json'), '{ "mcpServers": { mine');
@@ -371,7 +393,7 @@ describe('corner cases', () => {
     try {
       const result = await taking({ ...context, ...unpacked.context });
       expect(result.taken).toHaveLength(1);
-      const [{ hook }] = hooksIn(readFileSync(join(config, 'hooks.json'), 'utf-8')).hooks as [{ hook: { args: string[] } }];
+      const [{ hook }] = hooksIn(readFileSync(join(config, 'hooks.json'), 'utf-8')).hooks as unknown as [{ hook: { args: string[] } }];
       expect(hook.args.at(-1)).toBe(`"${join(config, 'setup-files/.claude/hooks/done.py')}" --now`);
       expect(readFileSync(join(config, 'setup-files/.claude/hooks/done.py'), 'utf-8')).toBe('print(1)');
     } finally { unpacked.remove(); }

@@ -7,6 +7,7 @@ import { login } from './commands/login'
 import { logout } from './commands/logout'
 import { mcp } from './commands/mcp'
 import { sessions } from './commands/sessions'
+import { setup } from './commands/setup'
 import { placesHere, update } from './commands/update'
 import { ASKING } from './engine/key-store/asking'
 import { EngineError } from './engine/start'
@@ -31,6 +32,7 @@ async function work(args: Args, env: Record<string, string>, output: Output): Pr
   }
   if (isChat && args.isJson && args.command !== 'print') throw new UsageError('--json goes with -p.')
   if (args.maxSteps !== undefined && args.command !== 'print') throw new UsageError('--max-steps goes with -p.')
+  if ((args.isYes || args.out !== undefined) && args.command !== 'setup') throw new UsageError(`${args.isYes ? '--yes' : '--out'} goes with nexgile setup.`)
   if (!args.isKept && args.command !== 'print') throw new UsageError('--no-save goes with -p.')
 
   const here = openHere({ env, ...(args.folder ? { folder: args.folder } : {}) })
@@ -41,6 +43,7 @@ async function work(args: Args, env: Record<string, string>, output: Output): Pr
       case 'sessions': return await sessions(here, args, output)
       case 'config': return await config(here, args.rest, args.isJson, output)
       case 'mcp': return await mcp(here, args.rest, args.isJson, output)
+      case 'setup': return await setup(here, args, output)
       case 'doctor': return await doctor(here, args.isJson, output)
       case 'login': return await login(here, args.rest, args, output)
       case 'logout': return await logout(here, args.rest, output)
