@@ -1027,7 +1027,10 @@ describe('requirements that say too little (DPH-4)', () => {
       const [right, back] = ['no_right', 'taken_back'].map((id) => cases.find((c) => c.id === id)!.name)
       expect(some.text).toContain(`${NOT_DEEP} Nothing answers these cases: of "Pay" "${right}" and "${back}".`)
       expect(some.text).not.toContain('are usual')
-      const whole = await t.call('propose_document', feature('Keep invoices', `# Keep invoices\n\n## Requirements\n\n${block('REQ-KEP-001', 'Keep', 2)}\n`, { cases: { 'REQ-KEP-001: Keep': all } }))
+      // a question that nobody can answer, because it stands nowhere
+      expect(some.text).toContain('You say that a question asks these cases, and none stands there: of "Pay" "')
+      const flags = [{ at: 'REQ-KEP-001', kind: 'missing', says: 'Nobody says it.', question: 'How long is an invoice kept?' }]
+      const whole = await t.call('propose_document', feature('Keep invoices', `# Keep invoices\n\n## Requirements\n\n${block('REQ-KEP-001', 'Keep', 2)}\n`, { cases: { 'REQ-KEP-001: Keep': all }, flags }))
       expect(whole.isError, whole.text).toBe(false)
       expect(whole.text).not.toContain(NOT_DEEP)
       // the short way out: half of the cases left out for a reason; what it still leaves out then stays out

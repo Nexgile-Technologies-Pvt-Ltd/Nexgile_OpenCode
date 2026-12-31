@@ -322,7 +322,11 @@ rules, however somebody asked for it (DPH-4, issue #2239):
   and asked for them otherwise. One that has fewer than eight criteria and leaves out more than three cases for a reason is named with those cases, so
   that the agent looks at them once more: that no source speaks of a case is a question, not a reason. Three or more such requirements of a page may
   be the limits, rights or errors of one action: the agent is asked to make them one then. Words that no test can check ("fast", "as the person
-  is used to it") are named with their requirement in the same answer. What it leaves out again stays out. Nobody else reads this list: the second agent, which
+  is used to it") are named with their requirement in the same answer. Its word is looked at too: a criterion that it names for **Dates and languages**
+  or **Each field and button** and that says nothing of either (it only holds a day, or somebody chooses something) is named with what the case
+  asks, and so is a case of which it says that a question asks it while none stands at the requirement. **Two people at once** and **Done twice** come
+  up wherever something is changed: a reason for leaving one of them out is looked at once more. What holds for the whole page, such as the
+  language and the form of dates, stands in one criterion of the requirement that shows it first, never in a requirement of its own, and the other requirements name it by its ID. What it leaves out again stays out. Nobody else reads this list: the second agent, which
   [looks whether the page is complete](checks.md#is-it-complete), judges the text itself.
 - **What rests on nothing says so.** The agent names what it concluded itself as concluded, with the reason. A rule of a feature's page for which it
   names nothing at all is [marked as concluded by the server](rule-evidence.md#read-concluded-or-confirmed), and the tool's answer says which.
