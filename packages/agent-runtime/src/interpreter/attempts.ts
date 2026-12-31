@@ -19,7 +19,7 @@ export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
  */
 export async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectData | undefined, who: string): Promise<void> {
   if (takes === undefined) return
-  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value)
+  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value, 'for work')
   const [wrong] = checkData(takes, value)
   if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}`)
 }

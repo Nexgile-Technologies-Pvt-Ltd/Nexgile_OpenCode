@@ -246,6 +246,8 @@ export const store = workflow(
     for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt', 'html'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
     for (const as of ['xlsx', 'csv', 'html'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
     w.writeFile('part-html', { name: 'Part', blocks: [{ heading: 'The part {{partId}}' }, { heading: 'Where', level: 3 }, { heading: 'In the store', level: 4 }], with: with_ })
+    for (const as of ['base64', 'base64url', 'hex', 'jws'] as const) for (const way of ['rsa-sha256', 'rsa-pss-sha256'] as const) w.sign(`signed-${as}-${way}`, { value: with_.partId, way, key: 'parts', layout: { as } })
+    w.decrypt('opened', { value: with_.partId, way: 'openpgp', key: 'parts', agentsMayRead: true, onFailure: 'continue' })
     w.writeFile('part-xml', { name: 'Part', template: partFeed, with: with_, as: 'xml' })
     w.writeFile('part-json', { name: 'Part', value: with_, shape: PART_ID, as: 'json', amounts: 'text', layout: 'readable' })
     w.end('stored')

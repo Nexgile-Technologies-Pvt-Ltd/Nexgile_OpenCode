@@ -188,6 +188,12 @@ export function* largerChanges(): Generator<OneChange> {
   const keep = (one: object) => step({ kind: 'keep-in-knowledge', connection: 'k', key: 'a', ...one })
   yield pair('it keeps the file instead of a text', keep({ text: 'So it goes.' }), keep({ file: '${input.a}' }))
   yield pair('it takes the document out', keep({ text: 'So it goes.' }), keep({ take_out: true }))
+  const protect = (one: object) => step({ kind: 'protect', do: 'decrypt', way: 'aes-256-gcm', key: 'k', value: '${input.a}', ...one })
+  yield pair('it is signed and not encrypted', protect({ do: 'encrypt' }), protect({ do: 'sign', way: 'ed25519' }))
+  yield pair('agents may read some of it', protect({}), protect({ agents_may_read: ['a'] }))
+  yield pair('agents may read all of it', protect({ agents_may_read: ['a'] }), protect({ agents_may_read: true }))
+  yield pair('agents may read other fields of it', protect({ agents_may_read: ['a', 'b'] }), protect({ agents_may_read: ['a', 'c'] }))
+  yield pair('nobody has to have signed it any more', protect({ way: 'openpgp', signed_by: 'a' }), protect({ way: 'openpgp' }))
   const flow = (more: object) => step({ kind: 'workflow', workflow: 'check', ...more })
   const expects = { input: { type: 'object', properties: {} } }
   yield pair('a flow of another package', flow({}), flow({ package: 'credit-check', release: '^3.2', expects }))

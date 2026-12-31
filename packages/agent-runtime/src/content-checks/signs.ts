@@ -14,6 +14,7 @@ export const LABELS: Readonly<Record<ContentKind, string>> = {
   name: 'person', address: 'address', birth_date: 'birthdate', user_name: 'user',
   tax_id: 'taxid', national_id: 'idnumber', health_id: 'healthid', passport: 'passport', driving_licence: 'licence', number_plate: 'plate', bank_code: 'bank',
   ip_address: 'ip', mac_address: 'mac', location: 'place',
+  opened: 'opened', readable: 'readable',
 }
 const NO_KINDS: ReadonlySet<ContentKind> = new Set()
 /** The kinds of the first version. What looks like one of their signs is always foreign, also without its five letters. */

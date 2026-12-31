@@ -36,10 +36,10 @@ export const TryPins = z.object({
 })
 export type TryPins = z.infer<typeof TryPins>
 
-/** The steps that give something and change nothing. A new kind says here which it is. */
+/** The steps that give something and change nothing. What `protect` has opened stands nowhere, so nothing of it is kept for a next try. A new kind says here which it is. */
 const GIVES: Readonly<Record<StepKind, boolean>> = {
   agent: true, read: true, rule: true, ask: true, each: true, repeat: true, wait: true, data: true, script: true, code: true, classify: true, rank: true, improve: true, plan: true, computer: true, workbench: true, workflow: true,
-  action: false, remember: false, 'keep-in-knowledge': false, 'write-file': false, choose: false, parallel: false, end: false,
+  action: false, remember: false, 'keep-in-knowledge': false, protect: false, 'write-file': false, choose: false, parallel: false, end: false,
 }
 export const mayBePinned = (step: Pick<Step, 'kind'> & { event?: string }): boolean => GIVES[step.kind] === true && (step.kind !== 'wait' || step.event !== undefined)
 
