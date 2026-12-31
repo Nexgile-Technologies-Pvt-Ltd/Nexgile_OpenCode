@@ -159,6 +159,11 @@ test('whoever may not change it reads who said yes and why, and sees no value of
   await expect(card(auditor, 'code')).toContainText('The office in Lyon has no server of its own.')
   await expect(main(auditor).getByRole('button')).toHaveCount(0)
   await expect(card(auditor, 'code')).not.toContainText('e2b_')
+  // every time on the page stands in the time zone of the area, whether it is about the account or about the own box
+  const { timeZone } = await (await auditor.request.get(`${bench.address}/api/v1/areas/hinterland/outside-places`)).json()
+  const { state } = await (await auditor.request.get(`${bench.address}/api/v1/areas/hinterland/box`)).json()
+  expect(timeZone).not.toBe('UTC')
+  await expect(main(auditor)).toContainText(`from the inside on ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(Date.parse(state.triedAt))}.`)
   const { page: builder } = await open(bench, context, 'hinterland', 'Berta Builder', ['builder'])
   await expect(line(builder, 'e2b')).toBeVisible()
   await expect(card(builder, 'browsers')).not.toContainText('collect.example.net')
