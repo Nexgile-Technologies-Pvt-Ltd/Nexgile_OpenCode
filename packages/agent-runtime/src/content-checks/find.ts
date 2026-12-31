@@ -142,12 +142,15 @@ function lastGroupOfCard(text: string, chain: readonly Group[], i: number): numb
 
 // ── bank accounts ───────────────────────────────────────────────────────────
 
-const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})[ \t./_-]{0,3}[A-Za-z0-9])/gu
-const IBAN_GAP = /^(?:[ \t]{1,3}(?=[A-Za-z0-9])|[./_-](?=[A-Za-z0-9])| - (?=\d))/
+const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})(?:[ \t./_-]{0,3}|[ \t*_`]{1,8}|[ \t]{0,4}\r?\n[ \t>|*]{0,20})[A-Za-z0-9])/gu
+/** Also with a part of it in bold or as code: `**DE89** 3704`. */
+const IBAN_GAP = /^(?:[ \t]{1,3}(?=[A-Za-z0-9])|[./_-](?=[A-Za-z0-9])| - (?=\d)|[*_`]{1,3}[ \t]{0,3}[*_`]{0,3}(?=[A-Za-z0-9])|[ \t]{1,3}[*_`]{1,3}(?=[A-Za-z0-9]))/
 /** Where the five parts of a UUID start in it. Some of them have the check digits of an account by chance. */
 const UUID_PARTS = [0, 9, 14, 19, 24]
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
 const inUuid = (text: string, start: number) => UUID_PARTS.some((at) => start >= at && UUID.test(text.slice(start - at, start - at + 37)))
+/** An account that stands in a narrow column has each group in a line of its own. */
+const MOST_LINE_BREAKS = 8
 const LINE_BREAK = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}/
 
 const IBAN_WORD = /\biban\b[^\p{L}\p{N}\n]{0,8}$/iu
@@ -160,17 +163,17 @@ function findIbans(text: string, out: Found): Rest {
     const head = match[1]!
     const length = IBAN_LENGTHS[head.slice(0, 2).toUpperCase()]
     if (!length) return
-    // exactly the country's length, with spaces, dashes and the like and at most one line break between
+    // exactly the country's length, with spaces, dashes and the like and some line breaks between
     let value = head.replace(' ', '').toUpperCase()
     let end = start + head.length
-    let broken = false
+    let breaks = 0
     while (value.length < length) {
-      const gap = /[A-Za-z0-9]/.test(text[end] ?? '') ? null : IBAN_GAP.exec(text.slice(end, end + 4))
+      const gap = /[A-Za-z0-9]/.test(text[end] ?? '') ? null : IBAN_GAP.exec(text.slice(end, end + 10))
       if (gap) end += gap[0].length
-      else if (!broken && /[ \r\n]/.test(text[end] ?? '')) {
+      else if (breaks < MOST_LINE_BREAKS && /[ \r\n]/.test(text[end] ?? '')) {
         const skip = LINE_BREAK.exec(text.slice(end, end + 40))
         if (!skip) break
-        broken = true
+        breaks++
         end += skip[0].length
       }
       const c = text[end] ?? ''
@@ -355,7 +358,7 @@ for (const [country, length] of Object.entries(IBAN_LENGTHS)) COUNTRIES.set(leng
  */
 export const WIDE_SHAPES: Readonly<Record<Exclude<FirstShape, 'secret'>, readonly RegExp[]>> = {
   card: [String.raw`\d{13,19}`, String.raw`\d(?:(?:${JOINED})\d){12,18}`, ...CARD_LAYOUTS.map((layout) => [...layout].map((size) => String.raw`\d{${size}}`).join(`(?:${JOINED})`))].map((digits) => new RegExp(NO_GROUP_BEFORE + digits, 'u')),
-  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ \t]{1,3}|[./_-]| - |${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
+  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ \t]{1,3}|[./_-]| - |[ \t]{0,3}[*_\x60]{1,3}[ \t]{0,3}[*_\x60]{0,3}|${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
   us_ssn: [SSN],
   email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u'), ...EMAIL_OTHERWISE],
   phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE, PHONE_ANY, PHONE_IN_LINK],
