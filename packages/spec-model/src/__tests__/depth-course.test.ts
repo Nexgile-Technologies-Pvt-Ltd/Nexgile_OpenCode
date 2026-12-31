@@ -47,6 +47,19 @@ describe('the course of a requirement', () => {
     expect(c).toMatchObject({ step: 'look', cases: { done_twice: { is: 'look', said: '"of two changes the first is saved"' } } })
     expect(states(afterLook(c, look({ done_twice: { ...answered, where: 'a7' } }), o))).toEqual({ done_twice: 'answered' })
     expect(afterLook(c, look({ done_twice: missing }), o).step).toBe('fill')
+    // whoever says the same as before, without a word why, does not outweigh it
+    const again = (source: { where: string; words: string } | null, why = ''): Look => look({ done_twice: { is: 'missing', source, why } })
+    const first = { where: 'S1', words: 'The first change is kept.' }
+    const claimed = afterFill(afterLook(newCourse(['done_twice']), again(first), o), fillOf({ done_twice: rule }), o)
+    expect(afterLook(claimed, again(first), o)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: 'a7', words: 'of two changes the first is saved' }, question: null } } })
+    expect(afterLook(claimed, again(null), o).step).toBe('done')
+    for (const more of [again(first, 'It does not say who is told.'), again({ where: 'S2', words: 'The first change is kept.' }), again({ where: 'S1', words: 'Whoever comes second reads what the other one wrote.' })]) expect(afterLook(claimed, more, o).step).toBe('fill')
+    const spared = afterFill(afterLook(newCourse(['done_twice']), again(first), o), fillOf({ done_twice: { do: 'not_needed', why: 'It is a rule.' } }), o)
+    expect(afterLook(spared, again(first), o)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'not_needed', at: null, why: 'It is a rule.' } } })
+    // what it wrote since is what counts, not the words that it named before
+    const wrote = afterFill(afterLook(claimed, again(first, 'Who is told?'), o), fillOf({ done_twice: { do: 'criteria', criteria: [{ text: 'THEN the second person is told', from: null }] } }), o)
+    expect(afterLook(wrote, again(first), o).step).toBe('done')
+    expect(states(afterLook(wrote, again(first), o))).toEqual({ done_twice: 'question' })
     const likely = { ...o, isLikely: () => true }
     const doubt = afterLook(newCourse(['done_twice']), look({ done_twice: { is: 'not_needed', why: 'It is a rule.' } }), likely)
     expect(afterFill(doubt, fillOf({ done_twice: rule }), likely)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: 'a7', words: 'of two changes the first is saved' }, why: '', doubt: false } } })

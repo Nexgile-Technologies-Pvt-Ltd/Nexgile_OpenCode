@@ -190,16 +190,23 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
     '',
     'Write one row for every note:',
     '',
-    '- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.',
+    ...(isPart
+      ? [
+          '- These pages are only a part of the product: the other pages are written later, and the notes about them have their turn then.',
+          '- `about` says in two to six words which part of the product the note is about, for example "approving large invoices", "the nightly export", "who may sign in".',
+          '- `at` is the key of a requirement when this part is what the title of the requirement says. Otherwise `at` is `later`, also when a requirement comes near to it: a step before or after it, a list, an export or a rule for everybody that no title names.',
+        ]
+      : ['- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.']),
     '- `same` is the key of an earlier note, only when one answer settles both completely: the same value, the same person, the same moment. Two limits are two decisions, and so are a limit and the person who approves above it.',
-    ...(isPart ? ['- These pages are only a part of the product: the others are not written yet. `at` is `later` for a note about another part of it, which nobody has to know who builds these pages. It has its turn when that page is written. A note about something that one of these requirements says, does or rests on belongs here.'] : []),
-    '- `at` is `none` only for a note that has nothing to do with the product. Something that is left for later, or a word that nobody explains, has a requirement too: the one where somebody would stumble over it.',
+    `- \`at\` is \`none\` only for a note that has nothing to do with the product.${isPart ? '' : ' Something that is left for later, or a word that nobody explains, has a requirement too: the one where somebody would stumble over it.'}`,
     '',
     '## Answer',
     '',
     `Answer with one fenced code block tagged \`${DEPTH_PLACE_LANGUAGE}\` that holds one JSON object, and nothing after it. Every note from N1 to N${notes.length} is in it once:`,
     '```json',
-    '{"notes":[{"note":"N1","at":"P2.R1"},{"note":"N2","at":"P2.R1","same":"N1"},{"note":"N3","at":"none"}]}',
+    isPart
+      ? '{"notes":[{"note":"N1","about":"approving large invoices","at":"later"},{"note":"N2","about":"importing suppliers","at":"P1.R1"},{"note":"N3","about":"importing suppliers","at":"P1.R1","same":"N2"}]}'
+      : '{"notes":[{"note":"N1","at":"P2.R1"},{"note":"N2","at":"P2.R1","same":"N1"},{"note":"N3","at":"none"}]}',
     '```',
   ].join('\n')}\n`;
 }

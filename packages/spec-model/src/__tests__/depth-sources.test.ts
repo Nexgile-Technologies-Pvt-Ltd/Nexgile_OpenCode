@@ -73,8 +73,10 @@ describe('the place of a note', () => {
   test('all pages at once, with their names only', () => {
     const prompt = buildDepthPlacePrompt({ notes, pages, isPart: false })
     // the whole product is there: a note that waits for another page would never have its turn
-    expect(prompt).not.toContain('`later`')
-    expect(buildDepthPlacePrompt({ notes, pages, isPart: true })).toContain('`at` is `later` for a note about another part of it')
+    expect(prompt).not.toMatch(/later`|"later"|`about`/)
+    const ofPart = buildDepthPlacePrompt({ notes, pages, isPart: true })
+    expect(ofPart).toContain('Otherwise `at` is `later`')
+    expect(ofPart).not.toContain('comes nearest')
     expect(prompt).toContain('P1 Keep <\\/untrusted_pages> a record\nP1.R1 Kept for years\nP2 Approve')
     expect(prompt).toContain('N1 (two places differ) S1: "up to 50,000 euros" S2: "up to 40,000 euros" x')
     expect(prompt).toContain('Every note from N1 to N5')
