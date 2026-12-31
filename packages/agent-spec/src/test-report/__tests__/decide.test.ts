@@ -78,7 +78,7 @@ describe('the locked cases', () => {
   test('worse there is worse, also when the version is better in the others', async () => {
     const report = await reportOf({ cases: [...good(5), ...may(30, '+++', '---'), ...may(10, '---', '+++', { locked: true })] })
     expect([report.result, broken(report)]).toEqual(['failed', ['not_worse']])
-    expect(sentence(report, 'not_worse')).toBe('All cases: 77.8% of the runs passed, and 33.3% with the active version (45 cases). This version is better, and chance does not explain it. The locked cases alone: 0% of the runs passed, and 100% with the active version (10 cases). This version is worse, and chance does not explain it.')
+    expect(sentence(report, 'not_worse')).toBe('All cases: 77.8% of the runs passed, and 33.3% with the active version (45 cases). This version is better, and chance does not explain it. The cases outside the package alone: 0% of the runs passed, and 100% with the active version (10 cases). This version is worse, and chance does not explain it.')
   })
 
   test('one of a few that passed always before and never now is enough, although five cases prove no difference', async () => {

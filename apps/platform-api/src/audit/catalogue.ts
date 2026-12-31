@@ -7713,7 +7713,7 @@ export const AUDIT_ACTIONS = {
   'studio.tests.locked_read': {
     targetType: 'studio_project',
     details: z.strictObject({ cases: Count }),
-    description: 'A person took all locked cases of a project as tests.',
+    description: 'A person took all locked cases of a project as tests, alone or with the real runs that go with the tests of a release.',
     sample: { cases: 60 },
   },
   // EVA-6: sets out of many real runs, and sets as files. No row holds a word of a case
