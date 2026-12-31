@@ -124,6 +124,46 @@ describe.skipIf(fixture.isMissing)('where a notice stands', () => {
     }
   }), 60_000)
 
+  for (const isOn of [true, false]) {
+    test(`the next one comes as the person presses View${isOn ? ', with the mouse on it' : ''}: the press reaches neither the page nor the new one`, () => fixture.open(async (page) => {
+      const base = await Bun.file(join(import.meta.dir, '../../../../../packages/ui/src/styles/base.css')).text()
+      await page.addStyleTag({ content: base.slice(base.indexOf('@keyframes notice-comes')) })
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await press(page, 'Answer')
+      await stand(page, 'below')
+      // it stands still, and its button answers
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-sonner-toast] [data-button]')!).pointerEvents === 'auto')
+      const view = await page.locator('[data-sonner-toast] [data-button]').boundingBox()
+      const at = { x: view!.x + view!.width / 2, y: view!.y + view!.height / 2 }
+      if (isOn) {
+        await page.mouse.move(at.x, at.y)
+        await page.locator('[data-sonner-toast][data-expanded="true"]').waitFor()
+      }
+      // what a press meets at the place of that View, in each picture from the moment that the next notice is there
+      const met = await page.evaluate(async ({ x, y }) => {
+        const seen: { after: number; what: string }[] = []
+        let came = 0
+        ;[...document.querySelectorAll('button')].find((one) => one.textContent === 'Answer')!.click()
+        for (;;) {
+          await new Promise(requestAnimationFrame)
+          if (document.querySelectorAll('[data-sonner-toast]').length < 2) continue
+          came ||= performance.now()
+          const after = performance.now() - came
+          const one = document.elementFromPoint(x, y)
+          seen.push({ after, what: !one?.closest('[data-sonner-toaster]') ? 'page' : one.closest('[data-index="0"]') && one.closest('button') ? 'new' : 'notice' })
+          if (after > 1200) return seen
+        }
+      }, at)
+      const first = met.filter(({ after }) => after < 600)
+      expect(first.length).toBeGreaterThan(10)
+      expect(new Set(first.map(({ what }) => what))).toEqual(new Set(['notice']))
+      // a moment later the one in front answers
+      expect(met.at(-1)!.what).toBe('new')
+      await page.mouse.click(at.x, at.y)
+      await page.waitForFunction(() => document.querySelector('[data-seen]')!.textContent === '1', undefined, { timeout: 3_000 })
+    }), 60_000)
+  }
+
   test('coming and going it never crosses the buttons and tabs above it', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.addStyleTag({ path: join(import.meta.dir, '../toast-place.css') })
