@@ -1,0 +1,145 @@
+id: repair-issue
+title: Repair the mistake of an issue
+description: From an issue to a pull request with green checks, or to a person of the team.
+time_zone: Europe/Berlin
+case: { key: "${input.issue}", keep: 90d }
+triggers:
+  - { id: by-hand, title: Give an issue to the agents, kind: manual }
+  # The Git server says that somebody has put a label on an issue, and the rule "is-it-for-us" knows which label hands it to the agents. Each time is a case of
+  # its own: whoever takes the label off and puts it on again lets an agent try once more, on the branch that is there
+  - { id: from-label, title: A label on an issue, kind: event, proof: signature, case_key: "${run.id}", limit: { at_once: 5, per_hour: 60 } }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository, description: "Such as shop/web", minLength: 1, maxLength: 200 }
+    issue: { type: string, title: Address or number of the issue, minLength: 1, maxLength: 500 }
+    label: { type: string, title: Label, description: "Only for a start by your Git server. By hand, leave it empty.", maxLength: 200 }
+  required: [repository, issue]
+steps:
+  - id: ours
+    title: Is it for the agents?
+    kind: rule
+    rule: is-it-for-us
+    with: { label: "${input.label}" }
+  - id: taken
+    title: Do they take it?
+    kind: choose
+    branches:
+      - id: other
+        title: Another label
+        when: not ${steps.ours.output.is_ours}
+        steps:
+          - { id: not-ours, title: Nothing to do, kind: end, result: not-ours, message: "${steps.ours.output.why}" }
+    otherwise: { steps: [] }
+  - id: issue
+    title: Read the issue
+    kind: read
+    read: get-issue
+    with: { repository: "${input.repository}", issue: "${input.issue}" }
+    retry: { attempts: 4, wait: 30s, errors: any_error }
+    on_failure:
+      steps:
+        - { id: no-issue, title: The issue was not read, kind: end, result: open, message: "The Git server has no issue ${input.issue} in ${input.repository}, or it did not answer." }
+      then: stop
+  - id: sort
+    title: What kind of issue is it?
+    kind: agent
+    agent: issue-reader
+    with: { title: "${steps.issue.output.title}", text: "${steps.issue.output.text}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: next
+    title: Who goes on?
+    kind: rule
+    rule: who-goes-on
+    with: { kind: "${steps.sort.output.kind}", size: "${steps.sort.output.size}", is_clear: "${steps.sort.output.is_clear}" }
+  - id: what-now
+    title: Repair it, ask or leave it?
+    kind: choose
+    branches:
+      - id: leave
+        title: Nothing to repair
+        when: ${steps.next.output.next} == 'leave'
+        steps:
+          - { id: left-as-question, title: A person answers, kind: end, result: for-the-team, message: "${steps.next.output.why} ${steps.sort.output.summary}" }
+      - id: ask
+        title: The team says what happens
+        when: ${steps.next.output.next} == 'ask'
+        steps:
+          - id: ask-team
+            title: Ask the team
+            kind: ask
+            to: role:dev-team
+            question: "Shall an agent try this issue? ${steps.next.output.why} ${steps.sort.output.summary} ${steps.sort.output.missing}"
+            form:
+              - id: decision
+                label: What happens with it?
+                kind: choice
+                required: true
+                options:
+                  - { value: repair, label: An agent repairs it }
+                  - { value: leave, label: We do it ourselves }
+              - { id: words, label: What the agent has to know, kind: text, max_length: 2000 }
+            deadline: 2d
+            stand_in: role:dev-lead
+            give_up: 14d
+            on_failure:
+              steps:
+                - { id: nobody-said, title: Nobody has answered, kind: end, result: open, message: "Nobody has said what happens with ${steps.issue.output.address}. Nothing was changed." }
+              then: stop
+          - id: said
+            title: What the team said
+            kind: choose
+            branches:
+              - id: ourselves
+                title: The team does it
+                when: ${steps.ask-team.output.decision} == 'leave'
+                steps:
+                  - { id: left, title: The team does it, kind: end, result: for-the-team, message: "The team does ${steps.issue.output.address} itself." }
+            otherwise: { steps: [] }
+    otherwise: { steps: [] }
+  - id: words
+    title: What the team has added
+    kind: rule
+    rule: words-of-the-team
+    with: { words: "${steps.ask-team.output.words}" }
+  - id: repair
+    title: Repair and open a pull request
+    kind: workbench
+    agent: repairer
+    goal: Repair the mistake that the issue describes, prove it with a test, open a pull request, and see that its checks are green.
+    with: { title: "${steps.issue.output.title}", text: "${steps.issue.output.text}", address: "${steps.issue.output.address}", from_the_team: "${steps.words.output.words}" }
+    workbench:
+      image: node
+      # The Runtime fetches and pushes. The key of the Git server never comes onto the workbench
+      repositories:
+        - { connection: code, repository: "${input.repository}", branch: "agent/issue-${steps.issue.output.number}" }
+      # The workbench is closed while the server tests
+      checks: { within: 2h, tries: 3 }
+      network:
+        connection: computers
+        packages: { npm: ["*"] }
+      keep: 14d
+    budget: { money: { amount: "3.00", currency: EUR } }
+    timeout: 5d
+    on_failure:
+      steps:
+        - { id: broken, title: It did not come to an end, kind: end, result: for-the-team, message: "The work on ${steps.issue.output.address} did not come to an end. What there is stands in its folder and on its branch." }
+      then: stop
+  - id: done
+    title: Is it repaired?
+    kind: choose
+    branches:
+      - id: yes
+        title: Repaired, with green checks
+        when: ${steps.repair.output.result.is_repaired}
+        steps:
+          - { id: repaired, title: Somebody can look at it and merge it, kind: end, result: repaired, message: "${steps.repair.output.result.note}" }
+    otherwise:
+      steps:
+        - { id: not-repaired, title: The team goes on, kind: end, result: for-the-team, message: "${steps.repair.output.result.note}" }
+output:
+  summary: ${steps.sort.output.summary}
+  note: ${steps.repair.output.result.note}
+  repositories: ${steps.repair.output.repositories}
+deadline: 30d
+budget: { money: { amount: "3.50", currency: EUR } }

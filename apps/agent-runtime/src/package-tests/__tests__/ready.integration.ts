@@ -32,7 +32,8 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(() => void refused.splice(0))
 
-test.each([...OWN_READY_IDS])('%s passes each of its tests', async (id) => {
+// (the project that repairs mistakes in code needs workbenches: ready-repair.integration.ts)
+test.each(OWN_READY_IDS.filter((id) => id !== 'repair-mistake'))('%s passes each of its tests', async (id) => {
   const mistakes = mistakesOf(id)
   const read = readPackage(new Map([...(await filesOfReady(id)), ...mistakes.files]))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
