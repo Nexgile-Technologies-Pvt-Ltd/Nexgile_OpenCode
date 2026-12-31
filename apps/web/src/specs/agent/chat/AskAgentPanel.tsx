@@ -755,7 +755,7 @@ function ProposalCard({
 }) {
   const { t } = useTranslation()
   const applied = proposal.applied
-  const line = proposalLine(proposal, t)
+  const line = useMemo(() => proposalLine(proposal, t, withText), [proposal, t, withText])
   const href = createdHref(proposal, place)
   const readHref = withText && place && !applied && isWrittenPage(proposal) ? takeOverPath(place.orgSlug, place.projectKey, { chat: message.chatId, answer: message.id }, { messageId: message.id, proposalId: proposal.id }) : null
   const back = takenBackLine(proposal, t, locale)

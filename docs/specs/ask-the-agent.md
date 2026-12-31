@@ -738,7 +738,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
-  Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  Features page. Its card says how many requirements and criteria the page has, counted in the text that **Create** makes.
+  A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.

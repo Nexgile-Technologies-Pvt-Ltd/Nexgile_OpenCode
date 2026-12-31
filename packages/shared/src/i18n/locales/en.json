@@ -9758,6 +9758,8 @@
   "specs.agent.chat.proposal.createDocument": "Create",
   "specs.agent.chat.proposal.createDrafts": "Create drafts",
   "specs.agent.chat.proposal.created": "Created {{keys}}.",
+  "specs.agent.chat.proposal.criteria_one": "1 criterion",
+  "specs.agent.chat.proposal.criteria_other": "{{count}} criteria",
   "specs.agent.chat.proposal.delete": "Delete the {{type}} {{label}}",
   "specs.agent.chat.proposal.deleteButton": "Delete…",
   "specs.agent.chat.proposal.deleted": "Deleted.",
