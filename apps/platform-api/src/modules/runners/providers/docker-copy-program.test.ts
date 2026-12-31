@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { newCopyRef } from '../volume-copies.ts'
+import { DockerVolumeCopies } from './docker-copies.ts'
 
 const PROGRAM = readFileSync(join(import.meta.dir, 'docker-copy-program.ts'), 'utf8')
 const isLinux = process.platform === 'linux'
@@ -51,3 +53,20 @@ test.if(isLinux)('a file that a program writes without a pause does not stop the
   expect(readFileSync(join(copied, 'still.txt'), 'utf8')).toBe('as it was')
   expect(readFileSync(join(copied, 'busy.log')).equals(readFileSync(busy))).toBe(true)
 }, 60_000)
+
+test('the disk of a build carries Docker\'s images, a thread\'s copy does not; both carry the system packages (MCH-5)', async () => {
+  const keeps = async (isEnvironment?: boolean) => {
+    let order = { keeps: [] as string[], leaves: [] as string[] }
+    const copies = new DockerVolumeCopies({
+      image: 'runner', exec: async () => ({ code: 0, stdout: '', stderr: '' }),
+      talk: (args) => {
+        order = JSON.parse(args.find((arg) => arg.startsWith('NEXGILE_COPY='))!.slice('NEXGILE_COPY='.length))
+        return { say: () => {}, hear: async () => '{"event":"ready"}', ended: async () => ({ code: 0, stderr: '' }), kill: () => {} }
+      },
+    })
+    await copies.begin(newCopyRef(), { orgId: 'o', workspaceId: '0197a000-0000-7000-8000-000000000002', ...(isEnvironment === undefined ? {} : { isEnvironment }) })
+    expect(order.leaves).toContain('home/.local/config/docker/config.json')
+    return [order.keeps.includes('system'), order.keeps.includes('containers')]
+  }
+  expect([await keeps(true), await keeps(false), await keeps()]).toEqual([[true, true], [true, false], [true, false]])
+})

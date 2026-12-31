@@ -19,6 +19,7 @@ import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
 import { SANDBOX_DOCKER_PORTS_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
+import { systemTreeArgs, type SystemTree } from './system-tree.ts';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
 
@@ -107,6 +108,8 @@ export interface SandboxPlanInput {
   systems?: { overlays: { source: string; target: string }[]; bridge: string };
   /** MCH-5: the folder with the open ports of the workspace's containers, for the bridge; with the same network only. */
   dockerPorts?: string;
+  /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
+  system?: SystemTree;
 }
 
 export interface SandboxPlan {
@@ -189,6 +192,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     ...(input.interactive ? [] : ['--new-session']),
     '--unshare-pid',
     '--ro-bind', '/', '/',
+    ...(input.system ? systemTreeArgs(input.system) : []),
     '--dev', '/dev',
     '--proc', '/proc',
     '--bind', mapPath(input.tmpDir), '/tmp',

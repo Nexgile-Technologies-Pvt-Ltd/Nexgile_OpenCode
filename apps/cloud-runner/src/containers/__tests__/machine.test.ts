@@ -18,6 +18,7 @@ beforeEach(() => {
   machines = []
   for (const folder of ['config', 'data', 'workspace', 'home/client/cli-plugins']) mkdirSync(join(root, folder), { recursive: true })
   for (const program of ['docker', 'cli-plugins/docker-compose']) writeFileSync(join(root, 'home/client', program), '#!/bin/sh\necho real\n', { mode: 0o755 })
+  writeFileSync(join(root, 'system'), `#!/bin/bash\ncd ${root}/data/system && mkdir -p etc usr/{bin,lib,lib64} var/lib bin opt && touch etc/{hosts,hostname,resolv.conf,passwd} usr/bin/{bash,env,cat}\nfor name in $(ls -d /opt/*/ 2> /dev/null); do mkdir -p ".$name"; done\n`, { mode: 0o755 })
 })
 afterEach(async () => {
   for (const machine of machines) await machine.shutdown()
@@ -27,9 +28,11 @@ afterEach(async () => {
 const files = () => dockerFiles(join(root, 'docker'))
 function make(hasPlatform = true): WorkspaceMachine {
   const machine = new WorkspaceMachine({
-    launch: async ({ args = [], env }) => ({ file: process.execPath, args: [join(import.meta.dir, 'fake-engine.ts'), ...args.slice(args.indexOf('machine'))], env: { ...process.env, ...env } as Record<string, string> }),
-    dataDir: join(root, 'data'), configDir: join(root, 'config'), workspaceRoot: join(root, 'workspace'),
+    launch: async ({ command, args = [], env }) => !args.includes('machine') ? { file: command === '/bin/bash' ? 'true' : command, args, env } : ({ file: process.execPath, args: [join(import.meta.dir, 'fake-engine.ts'), ...args.slice(args.indexOf('machine'))], env: { ...process.env, ...env } as Record<string, string> }),
+    dataDir: join(root, 'data'), configDir: join(root, 'config'), homeDir: join(root, 'data/home'), workspaceRoot: join(root, 'workspace'),
     memoryMb: 8192, commandNproc: null, extraCertificates: undefined, hasPlatform, timeScale: 0.01,
+    // The image's program for packages; `system/__tests__` has its tests
+    packages: { program: join(root, 'system') },
     containers: { unsupported: null, folder: join(root, 'docker'), home: join(root, 'home'), program: '/engine' },
   })
   machines.push(machine)
@@ -44,20 +47,23 @@ const ask = (path: string) => new Promise<void>((resolve, reject) => {
 })
 
 describe('Docker as the runner has it', () => {
-  it('has none until the platform offers it, and tells each change', () => {
+  it('has none until the platform offers it, and tells each change', async () => {
     const machine = make()
+    await machine.prepare()
     const told: WorkspaceMachineState[] = []
     machine.onState(state => told.push(state))
     expect(machine.state().docker.status).toBe('off')
     machine.onHeartbeat(undefined)
     expect(told).toEqual([])
     machine.onHeartbeat(OFFER)
-    expect(machine.state()).toMatchObject({ docker: { status: 'ready', memoryMb: 3072, diskGb: 12 }, packages: { status: 'off' } })
+    expect(machine.state()).toMatchObject({ docker: { status: 'ready', memoryMb: 3072, diskGb: 12 }, packages: { status: 'working' } })
     expect(told.at(-1)).toEqual(machine.state())
+    // Packages are files of the workspace: they are there with the feature, whatever the organisation says about Docker
     machine.onHeartbeat({ ...OFFER, isOn: false })
     expect(machine.state().docker.status).toBe('not-allowed')
+    expect(machine.state().packages.status).not.toBe('off')
     machine.onHeartbeat(undefined)
-    expect(machine.state().docker.status).toBe('off')
+    expect(machine.state()).toMatchObject({ docker: { status: 'off' }, packages: { status: 'off' } })
   })
 
   it('keeps the offer for its next start, and writes it only when it changed', async () => {
@@ -70,14 +76,20 @@ describe('Docker as the runner has it', () => {
     expect(readFileSync(file, 'utf8')).toEndWith('   ')
     await first.shutdown()
     const second = make()
-    expect(second.state().docker.status).toBe('ready')
+    await second.prepare()
+    // The first command after the start has both, before any heartbeat
+    expect(second.state()).toMatchObject({ docker: { status: 'ready' }, packages: { status: 'ready' } })
     await second.shutdown()
     writeFileSync(file, 'half a fi')
-    expect(make().state().docker.status).toBe('off')
+    const third = make()
+    await third.prepare()
+    expect(third.state()).toMatchObject({ docker: { status: 'off' }, packages: { status: 'off' } })
   })
 
-  it('is there without a platform, as on a developer\'s machine', () => {
-    expect(make(false).state().docker.status).toBe('ready')
+  it('is there without a platform, as on a developer\'s machine', async () => {
+    const machine = make(false)
+    await machine.prepare()
+    expect(machine.state().docker.status).toBe('ready')
   })
 
   it('gives the port router one socket while the engine runs', async () => {

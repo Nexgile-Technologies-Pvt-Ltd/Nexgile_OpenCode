@@ -22,6 +22,7 @@ import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { SandboxSystems } from './systems.ts';
+import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
 
 export interface SandboxStatus {
   /** The user's setting. */
@@ -132,6 +133,12 @@ export interface SessionSandboxOptions {
    * have any folder of the workspace.
    */
   docker?: () => string | null;
+  /**
+   * The folder of the workspace's own system folders (MCH-5, `system-tree.ts`), or null for commands that get the image's. As
+   * with the screen: read on every command, default `NEXGILE_SANDBOX_SYSTEM`, and none for a session without
+   * `workspaceRootPath`, since every command of the workspace may install something there.
+   */
+  system?: () => string | null;
   /**
    * Whose Git access the commands get where sessions have one of their own (PRQ-6, `session-git.ts`). Read on every command; null:
    * the one that all share. Default: the session's.
@@ -411,6 +418,11 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The workspace's own system folders, once the runner has them ready. */
+  private systemTree(): SystemTree | null {
+    return systemTree(this.options.system ? this.options.system() : this.options.workspaceRootPath ? process.env[SANDBOX_SYSTEM_ENV] : null);
+  }
+
   /** Every path to hide that exists, except those kept visible. */
   private hiddenPaths(keep: readonly string[]): string[] {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
@@ -523,6 +535,7 @@ export class SessionSandbox {
     if (screen) readable.push(screen);
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const system = backend.kind === 'bwrap' ? this.systemTree() : null;
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
@@ -575,6 +588,7 @@ export class SessionSandbox {
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
       ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(system ? { system } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;

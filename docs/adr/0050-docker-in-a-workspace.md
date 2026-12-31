@@ -38,12 +38,15 @@ Accepted on 2026-12-31.
 - **The API is filtered.** `docker` talks to a socket of the runner. `--privileged`, more capabilities, devices, other namespaces of the machine and mounts outside the workspace's folders are refused with a sentence that says why. This is not the wall, it is the sign in front of it: it keeps an agent from settings that would not work or would confuse the containers of the others.
 - **Images, containers and volumes are one file on the workspace's volume**, with a limit. It is there after a stop, it is deleted with the workspace, and it is not in the copies that threads get.
 - **The memory comes out of the workspace's own.** 192 MB of the engine's part are out of reach for containers, so one that takes everything ends alone.
+- **`apt-get install` works, and `sudo` too, without root anywhere** (What to build, 5: of the two ways the first). The workspace has a `/usr`, `/etc`, `/var` and `/opt` of its own on its volume. A command sees them read-only, and `sudo` runs a command as user 0 of a user namespace inside the command's own sandbox, where only these four folders become writable. The kernel gives such a user no right on anything outside. An overlay over the image would have saved the copy of 700 MB; the runner's AppArmor profile refuses that mount, and it stays so. The runner and its own Git never use these folders, so a package that somebody installed cannot change what holds the credentials.
 - **A place that cannot do it says so.** The image for arm64 has no engine. A runner tells the platform what it can, and the switch says why it cannot be turned on.
 
 ## Consequences
 
 - Programs with many small system calls are 2 to 5 times slower in a container than outside of one. A program that needs its full speed can run in the workspace without a container.
 - Linux has to be kept up to date by us, like every other part of the image (`infra/runner/README.md`, "Docker"). A hole in it is a hole between a workspace's containers and the workspace's commands, not between workspaces.
+- `sudo` gives files of one owner. A package that needs a user of its own for a server is installed, and its server runs as the workspace's user. Services do not start by themselves: there is no init. A command starts them.
+- A newer image with other Debian packages installs the workspace's packages again at the first start, which took 30 s for 13 packages. Commands see the image's folders until then.
 - Images for other processors do not run. The answer says it.
 - `inotify` does not reach across the shared folder: a program in a container that waits for changes of the project's files has to look for them (`usePolling` and its like). The guide says so.
 

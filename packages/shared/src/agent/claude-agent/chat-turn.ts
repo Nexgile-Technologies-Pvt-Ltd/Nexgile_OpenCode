@@ -27,6 +27,7 @@ import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../s
 import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
+import { cliEnvOverrides } from './cli-env.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
@@ -402,7 +403,7 @@ export async function* chatTurn(
       };
 
     const options: Options = {
-      ...getDefaultOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
+      ...getDefaultOptions(cliEnvOverrides(sessionId, this.config.envOverrides), this.connectionEnv ?? undefined),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.

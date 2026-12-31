@@ -13,7 +13,7 @@
  * long as its last pass: 0.7 s for 300,000 files.
  */
 import { readFileSync } from 'node:fs'
-import { THREAD_COPY_KEEPS, THREAD_COPY_LEAVES } from '@nexgile/platform-client/internal'
+import { ENVIRONMENT_COPY_KEEPS, THREAD_COPY_KEEPS, THREAD_COPY_LEAVES } from '@nexgile/platform-client/internal'
 import { checkCopyRef, COPY_PREFIX, isCopyRef, VolumeCopyError, type CopyRef, type CopySource, type StartedCopy, type VolumeCopies } from '../volume-copies.ts'
 import { COPIED_FROM_LABEL, COPY_FILES_FOLDER, dockerCall, talkToDocker, volumeName, type DockerExec, type DockerTalk, type DockerTalker } from './docker.ts'
 
@@ -40,7 +40,7 @@ export class DockerVolumeCopies implements VolumeCopies {
     if ((await dockerCall(this.o.exec, ['volume', 'inspect', '--format', '{{.Name}}', from], { ok: ['not_found'] })).kind === 'not_found') throw new VolumeCopyError('no_source', 'docker: the workspace has no volume')
     await this.deleteCopy(copyRef)
     await dockerCall(this.o.exec, ['volume', 'create', '--label', 'nexgile.managed=1', '--label', `${COPY_LABEL}=1`, '--label', `nexgile.org=${source.orgId}`, '--label', `nexgile.workspace=${source.workspaceId}`, copyRef])
-    const order = { source: '/from', target: `/to/${COPY_FILES_FOLDER}`, keeps: THREAD_COPY_KEEPS, leaves: THREAD_COPY_LEAVES }
+    const order = { source: '/from', target: `/to/${COPY_FILES_FOLDER}`, keeps: source.isEnvironment ? ENVIRONMENT_COPY_KEEPS : THREAD_COPY_KEEPS, leaves: THREAD_COPY_LEAVES }
     const talk = (this.o.talk ?? talkToDocker)([
       'run', '--rm', '-i', '--pull', 'never', '--name', helperName(copyRef), '--label', `${COPY_LABEL}=1`, '--network', 'none', '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=512m', '--user', '0:0',
       '--cap-drop', 'ALL', ...CAPS.flatMap((cap) => ['--cap-add', cap]), '--security-opt', 'no-new-privileges',

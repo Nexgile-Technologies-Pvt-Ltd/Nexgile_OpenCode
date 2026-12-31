@@ -58,8 +58,8 @@ describe('what a copy keeps', () => {
   })
 
   it('the code, the packages, the caches and the programs stay; everything that is not on the list goes', () => {
-    const stays = ['workspace/org/project/repo/node_modules/left-pad/index.js', 'workspace/org/project/repo/.env', 'home/.cache/uv/a', 'home/.npm/_cacache/b', 'home/go/pkg/mod/c', 'home/.local/bin/d', 'home/.cargo/registry/e', 'home/.gradle/caches/f', '.kept-by-the-caller']
-    const goes = ['config/credentials.enc', 'config/projects/p/threads/t/worktree/a.ts', 'config/projects/p/chat.jsonl', 'home/.claude/.credentials.json', 'home/.claude.json', 'home/.bash_history', 'home/.ssh/id_ed25519', 'home/.config/gh/hosts.yml', 'home/.netrc', 'home/.npmrc', 'home/.git-credentials', 'tmp/x', 'a-new-folder-of-a-later-version/x']
+    const stays = ['workspace/org/project/repo/node_modules/left-pad/index.js', 'workspace/org/project/repo/.env', 'home/.cache/uv/a', 'home/.npm/_cacache/b', 'home/go/pkg/mod/c', 'home/.local/bin/d', 'home/.cargo/registry/e', 'home/.gradle/caches/f', 'system/usr/bin/jq', 'system/var/lib/dpkg/status', '.kept-by-the-caller']
+    const goes = ['config/credentials.enc', 'config/projects/p/threads/t/worktree/a.ts', 'config/projects/p/chat.jsonl', 'home/.claude/.credentials.json', 'home/.claude.json', 'home/.bash_history', 'home/.ssh/id_ed25519', 'home/.config/gh/hosts.yml', 'home/.netrc', 'home/.npmrc', 'home/.git-credentials', 'tmp/x', 'containers/docker.img', 'a-new-folder-of-a-later-version/x']
     for (const path of [...stays, ...goes, ...THREAD_COPY_LEAVES]) put(path)
     const { removed } = cleanCopy(data, ['.kept-by-the-caller'])
     for (const path of stays) expect({ path, there: existsSync(at(path)) }).toEqual({ path, there: true })

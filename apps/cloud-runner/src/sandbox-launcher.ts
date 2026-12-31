@@ -28,7 +28,7 @@ import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
-import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEMS_ENV, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 
 /** Not below `/run/nexgile`, which is small and lets nothing be started. */
@@ -55,6 +55,8 @@ export interface RunnerSandboxPaths {
   screenSocketDir?: string
   /** What the commands see of the workspace's Docker (MCH-5, containers/folder.ts); absent in an image without it. */
   dockerFolder?: string
+  /** The workspace's own system folders (MCH-5, system/packages.ts); absent in an image without their program. */
+  systemFolder?: string
 }
 
 export const sessionGitDirOf = (gitCredentialSocket: string): string => posix.join(posix.dirname(gitCredentialSocket), 'git')
@@ -102,6 +104,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
     ...(paths.screenSocketDir ? { [SANDBOX_SCREEN_ENV]: paths.screenSocketDir } : {}),
     ...(paths.systemsFolder ? { [SANDBOX_SYSTEMS_ENV]: paths.systemsFolder } : {}),
     ...(paths.dockerFolder ? { [SANDBOX_DOCKER_ENV]: paths.dockerFolder } : {}),
+    ...(paths.systemFolder ? { [SANDBOX_SYSTEM_ENV]: paths.systemFolder } : {}),
   }
 }
 
@@ -222,8 +225,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         extraBinds: () => req.purpose === 'script' ? [] : [...(req.purpose === 'engine' ? [] : [opts.paths.gitCredentialSocket]), ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
         // The screen is for programs that a person or an agent starts, not for the runner's own scripts and tool servers
         ...(WITHOUT_SECRETS.has(req.purpose) ? { screen: () => null } : {}),
-        // Nor is Docker, and the runner's own Git needs none
-        ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null } : {}),
+        // Nor is Docker, and the runner's own Git needs none. Neither of them runs what a command may have installed
+        ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, system: () => null } : {}),
         gitOf: () => gitOf(req),
         // The runner finds the person by this name (inner-systems/): a terminal's is whoever opened it, every other command's its session's
         systems: opts.systems === false || req.purpose === 'script' || req.purpose === 'engine' ? null : SandboxSystems.fromEnv(`${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`),

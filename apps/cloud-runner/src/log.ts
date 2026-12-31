@@ -182,6 +182,11 @@ export type RunnerLogEvent =
   | 'containers.socket'
   | 'containers.certificates'
   | 'containers.offer'
+  // MCH-5: the system packages of the workspace (system/packages.ts)
+  | 'system_packages.start'
+  | 'system_packages.changed'
+  | 'system_packages.again'
+  | 'system_packages.reset'
   | 'containers.host_refused'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page

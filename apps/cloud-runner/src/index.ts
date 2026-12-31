@@ -851,7 +851,7 @@ if (environment) setPlainCommandEnv(() => environment.variables)
 const environmentBuilds = building && github && workspaceSecrets
   ? new EnvironmentBuilds({
     newDisk: volume?.firstStart ?? false,
-    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio }),
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine }),
   })
   : null
 if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
@@ -887,6 +887,7 @@ if (sandboxForced) {
     { cgroupLimitMb },
     { WorkspaceMachine },
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
+    { systemFolder },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -902,6 +903,7 @@ if (sandboxForced) {
     import('@nexgile/shared/utils/cgroup-memory'),
     import('./containers/index.ts'),
     import('./containers/folder.ts'),
+    import('./system/packages.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -922,6 +924,7 @@ if (sandboxForced) {
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
     ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
+    systemFolder: systemFolder(cfg.dataDir),
   }
   if (platformApi && session && !building) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
@@ -929,6 +932,7 @@ if (sandboxForced) {
     innerSystems = new InnerSystems({
       folder: paths.systemsFolder,
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
+      system: paths.systemFolder,
       api: platformApi,
       token: session.token,
       runtime: bridgeRuntime.path ?? process.execPath,
@@ -957,7 +961,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -986,10 +990,11 @@ if (sandboxForced) {
     offer()
   }
   machine = new WorkspaceMachine({
-    launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot,
+    launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
     memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
     hasPlatform: platformApi !== null, timeScale: cfg.timeScale,
   })
+  await machine.prepare()
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread

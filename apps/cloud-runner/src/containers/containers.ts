@@ -164,6 +164,11 @@ export class WorkspaceContainers {
     }
   }
 
+  /** Null before Docker's first start. */
+  diskFile(): string | null {
+    return existsSync(this.disk) ? this.disk : null
+  }
+
   onState(listener: (state: ContainersState) => void): void {
     this.listeners.add(listener)
   }

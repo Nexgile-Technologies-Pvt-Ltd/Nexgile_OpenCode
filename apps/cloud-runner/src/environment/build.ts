@@ -15,7 +15,7 @@
  *   does not end in its time, fails the build.
  */
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import {
@@ -46,7 +46,7 @@ import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { BuildLog } from './build-log.ts'
 import { writeMarker } from './marker.ts'
 import { runCommand, type CommandRun, type RunningCommand } from './run-command.ts'
-import type { SearchRequest, SearchResult } from './secret-search.ts'
+import { searchDiskFile, type SearchRequest, type SearchResult } from './secret-search.ts'
 import { whyFailed } from './why-failed.ts'
 
 /** A repository of the machine, as the checkouts know it (github/checkouts.ts). */
@@ -77,6 +77,13 @@ export interface BuildHost {
   gitTokens(): string[]
   /** The share of the disk that is used, or null when it cannot be read. */
   diskUsed(): number | null
+  /** MCH-5; none in a runner whose commands have no sandbox. */
+  machine?: {
+    /** Null once the steps can install Debian packages, else why they cannot. */
+    whyNoPackages(): Promise<string | null>
+    /** Ends Docker. The file of its disk, or null when no step used it. */
+    endDocker(): Promise<string | null>
+  }
   search?(request: SearchRequest): Promise<SearchResult>
   run?: typeof runCommand
   log?(event: 'environment.build', fields: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void
@@ -88,6 +95,7 @@ export interface BuildHost {
 /** Above this share the disk counts as full, and the step that runs is stopped. */
 const DISK_FULL_AT = 0.97
 const SEARCH_MS = 15 * 60_000
+const PACKAGES_MINUTES = 20
 
 class BuildError extends Error {
   constructor(readonly code: EnvironmentBuildErrorCode, message: string, readonly step?: number) {
@@ -95,6 +103,8 @@ class BuildError extends Error {
   }
 }
 class Stopped extends Error {}
+
+const few = (names: string[]): string => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`
 
 interface Part {
   read: ReadEnvironment
@@ -125,6 +135,8 @@ export class EnvironmentBuild {
   private readonly running = new Set<RunningCommand>()
   private stopAsked = false
   private diskFull = false
+  /** Why this machine installs no packages, or null when it does. */
+  private noPackages: string | null = 'This runner has no system packages.'
   private commandEnv: Record<string, string> = {}
   private readonly ended: Promise<void>
 
@@ -237,6 +249,7 @@ export class EnvironmentBuild {
     this.check()
 
     this.enter('reading')
+    if (this.host.machine) this.noPackages = await this.host.machine.whyNoPackages()
     const parts = this.read(checkouts)
     try {
       this.plan(parts, checkouts)
@@ -325,10 +338,8 @@ export class EnvironmentBuild {
     for (const n of this.reading.notes) if (n.state !== 'used') this.log.say(`Not used: ${n.field}${n.file ? ` (${n.file})` : ''}`)
     const first = problems[0]
     if (first) throw new BuildError('description', `${first.file}${first.line ? `, line ${first.line}` : ''}${first.field ? `, ${first.field}` : ''}: ${first.message}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`)
-    if (all.packages.length > 0 || wanted.length > 0) {
-      const what = [...all.packages, ...wanted.map((f) => f.id)]
-      throw new BuildError('needs_admin', `Installing ${what.slice(0, 5).join(', ')}${what.length > 5 ? ` and ${what.length - 5} more` : ''} needs the rights of an administrator, which a build does not have yet.`)
-    }
+    if (wanted.length > 0) throw new BuildError('needs_admin', `Features of the open format that our image does not have are not installed yet: ${few(wanted.map((f) => f.id))}.`)
+    if (all.packages.length > 0 && this.noPackages) throw new BuildError('needs_admin', `${few(all.packages)} cannot be installed: ${this.noPackages}`)
     return parts
   }
 
@@ -385,6 +396,7 @@ export class EnvironmentBuild {
       this.plans.push({ step, checkout, cwd: join(checkout.path, folder) })
       this.steps.push({ kind, label: this.masked(step.label), repository: checkout.fullName, folder, minutes: step.minutes, state: 'waiting' })
     }
+    if (all.packages.length > 0) add('step', parts[0]!, { label: 'System packages', command: { argv: ['apt-get', 'install', '-y', ...all.packages] }, minutes: PACKAGES_MINUTES, folder: '' })
     for (const part of parts) for (const step of part.read.description.steps) add('step', part, step)
     for (const part of parts) if (part.read.description.check) add('check', part, part.read.description.check)
 
@@ -474,7 +486,7 @@ export class EnvironmentBuild {
     if (failed.exitCode !== null) shown.exitCode = failed.exitCode
     if (failed.problem) throw new BuildError('internal', `The step "${shown.label}" could not be started: ${this.masked(failed.problem).slice(0, 300)}`, index)
     if (failed.timedOut && left < minutesMs) throw new BuildError('build_timeout', `The build did not end within ${LIMITS.minutes} minutes and was stopped at "${shown.label}".`, index)
-    const why = whyFailed({ label: shown.label, command, kind: shown.kind, exitCode: failed.exitCode, timedOut: failed.timedOut, minutes: step.minutes, output: this.masked(output.text()), last: this.masked(last) })
+    const why = whyFailed({ label: shown.label, command, kind: shown.kind, exitCode: failed.exitCode, timedOut: failed.timedOut, minutes: step.minutes, output: this.masked(output.text()), last: this.masked(last), hasPackages: this.noPackages === null })
     throw new BuildError(why.code, why.message, index)
   }
 
@@ -558,6 +570,7 @@ export class EnvironmentBuild {
       // Put back from before the first step
       ...checkouts.flatMap((c) => ['objects', 'modules'].map((d) => join(c.path, '.git', d))),
     ]
+    const docker = await this.host.machine?.endDocker() ?? null
     const search = this.host.search ?? ((r: SearchRequest) => searchInSandbox(this.host, r))
     let result: SearchResult
     try {
@@ -566,7 +579,7 @@ export class EnvironmentBuild {
       this.host.log?.('environment.build', { result: 'search_error', build_id: this.request.buildId, reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'error')
       throw new BuildError('search_failed', 'The search for secrets on the disk did not end well, so this build is not used.')
     }
-    this.bytes = result.usedBytes
+    this.bytes = result.usedBytes + (docker ? statSync(docker).blocks * 512 : 0)
     if (result.unopened.length > 0) this.log.say(`Could not be opened, so not looked into: ${result.unopened.slice(0, 5).join(', ')}${result.unopened.length > 5 ? ' …' : ''}`)
     if (result.hits.length > 0) {
       for (const h of result.hits) this.log.say(`${h.secret} is in ${h.path} (${h.form})`)
@@ -574,7 +587,22 @@ export class EnvironmentBuild {
       throw new BuildError('secret_on_disk', `${h.secret === 'the Git token' ? 'The token for Git' : `The secret ${h.secret}`} stayed on the disk: ${h.path}${result.hits.length > 1 ? ` and ${result.hits.length - 1} more ${result.hits.length === 2 ? 'place' : 'places'}` : ''}. Everyone who opens a workspace would get it, so this build is not used. Let the step delete the file, or keep the secret in a variable.`)
     }
     if (!result.complete) throw new BuildError('search_failed', 'The disk is too large to search for secrets in the time that a build has, so this build is not used.')
+    if (docker) await this.searchDocker(docker, secrets)
     this.log.say(`No secret in ${result.files} files (${Math.round(result.bytes / 1024 / 1024)} MB looked at in ${(result.ms / 1000).toFixed(1)} s).`)
+  }
+
+  /** No command sees Docker's disk (sandbox-launcher.ts), so the process above cannot look into it. */
+  private async searchDocker(file: string, secrets: SearchRequest['secrets']): Promise<void> {
+    let hit
+    try {
+      hit = await searchDiskFile(file, secrets, SEARCH_MS * this.scale)
+    } catch (error) {
+      this.host.log?.('environment.build', { result: 'search_error', build_id: this.request.buildId, reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'error')
+      throw new BuildError('search_failed', 'The search for secrets on the disk of Docker did not end well, so this build is not used.')
+    }
+    if (!hit) return
+    this.log.say(`${hit.secret} is on the disk of Docker (${hit.form})`)
+    throw new BuildError('secret_on_disk', `${hit.secret === 'the Git token' ? 'The token for Git' : `The secret ${hit.secret}`} stayed on the disk of Docker, in an image, a container or a volume. Everyone who opens a workspace would get it, so this build is not used. Give it to "docker build" with --secret, not with --build-arg, and do not write it into a container.`)
   }
 }
 
