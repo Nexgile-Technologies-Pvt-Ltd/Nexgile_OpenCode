@@ -226,6 +226,21 @@ describe('exportArtifact', () => {
     expect(readFileSync(written.files[0]!.path!, 'utf8')).toBe(text)
   })
 
+  it('a deck whose pictures are too large for a download: said while they are drawn, and the rest is not drawn', async () => {
+    const config = await make('slides', 'Nine cakes', JSON.stringify({ slides: Array.from({ length: 9 }, (_, i) => ({ title: `Cake ${i}` })) }))
+    let drawn = 0
+    const nine: ArtifactExportBuilders['visual'] = async ({ onBytes }) => Array.from({ length: 9 }, (_, i) => {
+      onBytes?.(++drawn * 1000)
+      return { name: `${i}.png`, mime: 'image/png', bytes: new Uint8Array(1000) }
+    })
+    const refused = await exportArtifact({ id: config.id, format: 'png', destination: 'download', maxDownloadBytes: 2500 }, deps(undefined, { visual: nine })).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ code: 'TRANSFER_TOO_LARGE', data: { limit: 2500 } })
+    expect((refused as Error).message).toStartWith('This export is larger than one download from here can carry')
+    expect(drawn).toBe(3)
+    drawn = 0
+    expect((await exportArtifact({ id: config.id, format: 'png', destination: 'folder', folder: outside, maxDownloadBytes: 2500 }, deps(undefined, { visual: nine }))).files).toHaveLength(9)
+  })
+
   it('writes into a folder and never overwrites', async () => {
     const config = await make('doc', 'Team brief', '# Brief')
     writeFileSync(join(outside, 'Team brief.md'), 'mine')

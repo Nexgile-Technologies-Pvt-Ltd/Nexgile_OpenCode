@@ -130,12 +130,21 @@ describe('publishedPage', () => {
 
   it('80 slides with pictures, 12 MB as a page: drawn in a moment', async () => {
     const picture = Uint8Array.from({ length: 112_000 }, (_, i) => (i * 7919 + (i >> 7)) % 256)
-    const slides: ArtifactExportBuilders['visual'] = async ({ name }) => Array.from({ length: 80 }, (_, i) => ({ name: `${name} ${i + 1}.png`, mime: 'image/png', bytes: picture }))
+    let share = 0
+    const slides: ArtifactExportBuilders['visual'] = async ({ name, pictureBytes }) => {
+      share = (pictureBytes ?? 0) / 80
+      return Array.from({ length: 80 }, (_, i) => ({ name: `${name} ${i + 1}.png`, mime: 'image/webp', bytes: picture, words: `Cake ${i + 1} of "Eva"` }))
+    }
     const id = await make('slides', JSON.stringify({ slides: Array.from({ length: 80 }, (_, i) => ({ title: `Slide ${i}` })) }))
     const from = performance.now()
     const made = await publishedPage({ workspace, service, kit: builtKitReader(), builders: { visual: slides } }, id)
     expect(Buffer.byteLength(made.html)).toBeGreaterThan(11 * 1024 * 1024)
     expect(made.html).toContain('Slide 80 of 80')
+    // The host is told what they may have together, and a page of 20 MB holds them; who can not see a slide hears what is on it
+    expect(share).toBeGreaterThan(picture.length)
+    expect(share * 80 * 4 / 3).toBeLessThan(20 * 1024 * 1024 - 500_000)
+    expect(made.html).toContain('data:image/webp;base64,')
+    expect(made.html).toContain('alt="Cake 80 of &quot;Eva&quot;"')
     expect(performance.now() - from).toBeLessThan(5_000)
   }, 20_000)
 

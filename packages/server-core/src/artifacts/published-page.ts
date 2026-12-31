@@ -47,6 +47,9 @@ export interface PublishedPageDeps extends Pick<ExportArtifactDeps, 'workspace' 
 /** Pictures and fonts inside the text: they hold no words, and there can be megabytes of them. The lines stay as they are. */
 const withoutEmbedded = (text: string): string => text.replace(/data:[a-z0-9.+-]*\/?[a-z0-9.+-]*(?:;[a-z0-9.=_+-]+)*;base64,[A-Za-z0-9+/=]+/gi, 'data:')
 
+/** What the pictures of slides and frames may have together: as text in the page they are a third larger, and a page has 20 MB at most. */
+const PICTURE_BYTES = 14 * 1024 * 1024
+
 const LINES_NAMED = 5
 
 /** Every string in it, one on a line. */
@@ -93,7 +96,7 @@ async function drawnPage(config: ArtifactConfig, content: string, builders: Arti
     case 'design': {
       const frames = await buildArtifactExportFiles(source, 'png', builders)
       const names = frames.map((file) => file.name.replace(/\.png$/i, ''))
-      return standalonePage(config.name, frames.map((file, i) => `<figure>${asImage(file, names[i]!)}<figcaption>${escapeHtml(names[i]!)}</figcaption></figure>`).join('\n'), config.description)
+      return standalonePage(config.name, frames.map((file, i) => `<figure>${asImage(file, file.words || names[i]!)}<figcaption>${escapeHtml(names[i]!)}</figcaption></figure>`).join('\n'), config.description)
     }
     case 'whiteboard': {
       const [file] = await buildArtifactExportFiles(source, 'svg', builders)
@@ -125,8 +128,8 @@ export async function publishedPage(deps: PublishedPageDeps, id: string): Promis
   const { n } = read.version
   const base = { id: config.id, name: config.name, type: config.type, version: n }
   if (!isPageType(config.type)) {
-    const builders: ArtifactExportBuilders = { store: () => dataStore(workspace.rootPath, config.id), ...(deps.kit && { kit: deps.kit }), ...deps.builders }
-    const html = isClaudePublishableType(config.type) ? await artifactStandaloneHtml(deps, config, n, content) : await drawnPage(config, content, builders)
+    const builders: ArtifactExportBuilders = { pictureBytes: PICTURE_BYTES, store: () => dataStore(workspace.rootPath, config.id), ...(deps.kit && { kit: deps.kit }), ...deps.builders }
+    const html = isClaudePublishableType(config.type) ? await artifactStandaloneHtml({ ...deps, builders: { ...deps.builders, pictureBytes: PICTURE_BYTES } }, config, n, content) : await drawnPage(config, content, builders)
     const numbers = config.type === 'data' ? await dataStore(workspace.rootPath, config.id) : null
     return { ...base, html, collections: [], declares: [], needs: [], ...findingsIn(content, stringsIn([config.name, config.description, numbers])) }
   }

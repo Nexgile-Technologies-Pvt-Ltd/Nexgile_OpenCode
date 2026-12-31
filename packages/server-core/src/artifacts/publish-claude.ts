@@ -108,7 +108,7 @@ export async function artifactStandaloneHtml(deps: StandaloneHtmlDeps, config: A
     }
     case 'slides': {
       const files = await buildArtifactExportFiles(source, 'png', builders)
-      const slides = files.map((file, i) => `<figure>${asImage(file, `Slide ${i + 1}`)}<figcaption>Slide ${i + 1} of ${files.length}</figcaption></figure>`)
+      const slides = files.map((file, i) => `<figure>${asImage(file, file.words || `Slide ${i + 1}`)}<figcaption>Slide ${i + 1} of ${files.length}</figcaption></figure>`)
       return standalonePage(config.name, slides.join('\n'), config.description)
     }
     case 'data': {
