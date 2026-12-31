@@ -1,13 +1,13 @@
 /**
  * SOU-2: the `flags` of `note_only_on_paper`: what an answer of a long recovery run finds on pages that other answers of the run proposed. Each
- * is checked as a flag of `propose_document` is (named-flags.ts), against the text of its page. Those that hold are kept with the page
- * (specs/flags/add.ts), and the answer names what is wrong with each of the others: a list of forty is not written again for one of them.
+ * is read for itself and checked as a flag of `propose_document` is (named-flags.ts), against the text of its page. Those that hold are kept with
+ * the page (specs/flags/add.ts), and the answer names what is wrong with each of the others: a list of forty is not written again for one of them.
  *
  * TRC-9: Create on the page asks about the restricted files that this answer had read as well. A page that was created meanwhile has nobody
  * who would be asked, so nothing that rests on such a file is written there.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { readPageFlag } from '@nexgile/platform-client/mcp-tools'
 import type { DocumentProposal } from '../../specs/agent-chat/proposals.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { addFlags } from '../../specs/flags/add.ts'
@@ -20,8 +20,6 @@ import type { McpOrganisation } from '../store.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
 import { inOrg } from './lookup.ts'
 import { askedFlags, type AskedFlags, type NamedFlag } from './named-flags.ts'
-
-type PageFlag = NonNullable<SpecsMcpToolInput<'note_only_on_paper'>['flags']>[number]
 
 export interface KeptFlags {
   added: number
@@ -42,16 +40,26 @@ function pageNamed(documents: readonly DocumentRow[], name: string): DocumentRow
   return found.length > 1 ? (found.find((d) => d.kind === 'feature') ?? null) : (found[0] ?? null)
 }
 
+/** What a call named, in one short line: it can be anything. */
+const line = (v: unknown) => (typeof v === 'string' ? Array.from(v.replace(/\s+/g, ' ').trim()).slice(0, 80).join('') : '?')
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
-export async function pageFlags(deps: McpToolDeps, ctx: McpToolContext, at: { org: McpOrganisation; projectId: string; runId: string; messageId: string; isLast: boolean }, flags: readonly PageFlag[]): Promise<{ keep(tx: OrgTx, now: Date): Promise<KeptFlags> }> {
+export async function pageFlags(deps: McpToolDeps, ctx: McpToolContext, at: { org: McpOrganisation; projectId: string; runId: string; messageId: string; isLast: boolean }, flags: ReadonlyArray<Record<string, unknown>>): Promise<{ keep(tx: OrgTx, now: Date): Promise<KeptFlags> }> {
   if (!at.isLast) throw new McpToolFailure('invalid_input', 'flags: an area gives its flags with propose_document, at the page that it writes.')
   if (!fullDepthOn(deps.app.flags, at.org.id, ctx.principal.userId)) throw new McpToolFailure('feature_disabled', 'flags: they are turned off for now. Name the differences in your answer.')
   const { org } = at
   const documents = await inOrg(deps, ctx, org, 'note_only_on_paper.pages', (tx) => readDocuments(tx, at.runId))
   const refused: Array<{ index: number; problem: string }> = []
   const pages = new Map<DocumentRow, Array<{ index: number; flag: NamedFlag }>>()
-  for (const [index, { page, ...flag }] of flags.entries()) {
+  const unanswered: Array<{ index: number; why: string }> = []
+  for (const [index, input] of flags.entries()) {
+    const read = readPageFlag(input)
+    if ('problem' in read) {
+      refused.push({ index, problem: read.problem })
+      continue
+    }
+    if (read.without) unanswered.push({ index, why: read.without })
+    const { page, ...flag } = read.flag
     const doc = pageNamed(documents, page)
     if (doc) pages.set(doc, [...(pages.get(doc) ?? []), { index, flag }])
     else refused.push({ index, problem: `the run has no page "${page}": take the name of one of the pages in your instructions.` })
@@ -82,12 +90,15 @@ export async function pageFlags(deps: McpToolDeps, ctx: McpToolContext, at: { or
         await sourcesNamedInRun(tx, ctx, at.projectId, read.map((r) => ({ ...r, withCode: false })), now)
       }
       refused.sort((a, b) => a.index - b.index)
-      const names = refused.slice(0, NAMED).map((r) => `flags[${r.index}] (${flags[r.index]!.page}, ${flags[r.index]!.at}): ${r.problem}`)
+      const isRefused = new Set(refused.map((r) => r.index))
+      const without = unanswered.filter((u) => !isRefused.has(u.index))
+      const names = refused.slice(0, NAMED).map((r) => `flags[${r.index}] (${line(flags[r.index]!.page)}, ${line(flags[r.index]!.at)}): ${r.problem}`)
       const more = refused.length > NAMED ? `\nand ${refused.length - NAMED} more.` : ''
       return {
         added,
         text: [
           `${plural(added, 'flag')} ${added === 1 ? 'stands' : 'stand'} at ${added === 1 ? 'its line' : 'their lines'}${known > 0 ? `, and ${known} ${known === 1 ? 'was' : 'were'} there already` : ''}.`,
+          ...(without.length > 0 ? [`Kept without answers, so a person answers in their own words: ${without.slice(0, NAMED).map((u) => `flags[${u.index}] (${u.why})`).join(', ')}. Do not give ${without.length === 1 ? 'it' : 'them'} again.`] : []),
           ...(refused.length > 0 ? [`${plural(refused.length, 'flag')} ${refused.length === 1 ? 'was' : 'were'} not kept:\n${names.join('\n')}${more}\nCorrect ${refused.length === 1 ? 'it' : 'these'} and call again with ${refused.length === 1 ? 'it' : 'these'} alone.`] : []),
         ].join(' '),
       }

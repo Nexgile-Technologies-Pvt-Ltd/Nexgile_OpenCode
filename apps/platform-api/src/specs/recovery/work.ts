@@ -61,7 +61,7 @@ import { drawRunMap, type RunMapEnv } from './draw-map.ts'
 import { headingsOfPage, leftOfPage, suggestedBy } from './page-docs.ts'
 import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
 import { makePages } from './page-rows.ts'
-import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
+import { AREA_GOES_ON_TEXT, AREA_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
 import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
@@ -257,7 +257,8 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   // WHL-2: a person had only a part of the tree written first, to look at it
   const isPart = isWritten && run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))
   // what no area read is read first: it can say more of the features than their names do
-  const last = isWritten && !isPart && (await wantsSources(env, tx, run)) ? 'sources' : isWritten && (await wantsMerge(tx, run, areas)) ? 'merge' : null
+  const sources = isWritten && !isPart ? await wantsSources(env, tx, run) : null
+  const last = sources ? 'sources' : isWritten && (await wantsMerge(tx, run, areas)) ? 'merge' : null
   const areasOver = !map && !last && !isPart && waiting.length === 0 && running.every((j) => pages.some((p) => p.id === j.areaId))
   const nextPages = areasOver ? pagesNow(pages) : []
   const over = isWritten && !last && nextPages.length === 0
@@ -330,7 +331,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       projectId: run.projectId,
       userId: run.startedBy!,
       chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
-      ...(typeof work === 'string' ? OF_THE_RUN[work] : { title: work.name, text: textOf(work, jobs.some((j) => j.areaId === work.id)) }),
+      ...(typeof work === 'string' ? { ...OF_THE_RUN[work], ...(work === 'sources' && sources === 'compare' ? { text: COMPARE_TEXT } : {}) } : { title: work.name, text: textOf(work, jobs.some((j) => j.areaId === work.id)) }),
       maxCostUsd: cap,
       timeoutMs: work === 'map' ? MAP_TIMEOUT_MS : AREA_TIMEOUT_MS,
     })
@@ -482,19 +483,22 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
 const isTry = (job: JobRow): boolean => job.state === 'failed' && !isForLater(job.error) && job.error !== MODEL_AWAY
 
 /**
- * SOU-1: texts are left that no answer laid beside the pages of the run (compare.ts), or, before the first of these answers, something that no
- * area read, or a promise that an area found in no code of its own.
+ * SOU-1: `compare`: texts are left that no answer laid beside the pages of the run (compare.ts). `rest`: there is no such text, and no answer looked yet
+ * at something that no area read, or at a promise that an area found in no code of its own.
  */
-async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
+async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<'compare' | 'rest' | null> {
   // WHL-7: a product without code was read whole for its tree, and there is no code that a text could be laid beside
-  if (run.isNew || !run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
-  if (run.treeVersion > 0 && budgetLeft({ budgetUsd: run.budgetUsd!, spentUsd: run.spentUsd, reservedUsd: 0 }) < leastOf(null, Infinity)) return false
+  if (run.isNew || !run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return null
+  if (run.treeVersion > 0 && budgetLeft({ budgetUsd: run.budgetUsd!, spentUsd: run.spentUsd, reservedUsd: 0 }) < leastOf(null, Infinity)) return null
   const jobs = await readJobs(tx, run.id, { kind: 'sources' })
   const done = jobs.filter((j) => j.state === 'done').length
-  if (done >= COMPARISONS_MOST || jobs.filter(isTry).length >= MERGE_TRIES) return false
+  if (done >= COMPARISONS_MOST || jobs.filter(isTry).length >= MERGE_TRIES) return null
   const on = (key: FlagKey) => env.flagEnabled(key, { orgId: tx.orgId, userId: run.startedBy! })
   const who = { userId: run.startedBy, projectId: run.projectId, knowledge: on('specs.knowledge'), tickets: on('specs.agent_tracker_items') && on('specs.tracker_comments') }
-  return tx.readForModel(await modelOfJobs(tx), async () => (await textsToCompare(tx, who, run.id)).texts.length > 0 || (done === 0 && isAnythingLeft(await tx.readFilesAs({ userId: who.userId }, () => leftToRead(tx, who, run.id)))))
+  return tx.readForModel(await modelOfJobs(tx), async () => {
+    if ((await textsToCompare(tx, who, run.id)).texts.length > 0) return 'compare'
+    return done === 0 && isAnythingLeft(await tx.readFilesAs({ userId: who.userId }, () => leftToRead(tx, who, run.id))) ? 'rest' : null
+  })
 }
 
 /** The answers that are about the whole run and not about one area. */

@@ -35,7 +35,7 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
   if (!work?.withSources) throw new McpToolFailure('forbidden', NO_PAPER)
   const promises = input.promises ?? []
   // looked up before the transaction, and written after the promises held: a call that is refused for these leaves nothing
-  const flags = input.flags ? await pageFlags(deps, ctx, { org, projectId, runId: work.runId, messageId: turn.messageId, isLast: work.kind === 'sources' }, input.flags) : null
+  const flags = input.flags?.length ? await pageFlags(deps, ctx, { org, projectId, runId: work.runId, messageId: turn.messageId, isLast: work.kind === 'sources' }, input.flags) : null
   for (const p of promises) refuseSecrets(p.says)
   const by = { runId: work.runId, areaId: work.area?.id ?? null, messageId: turn.messageId }
   const at = new Date(deps.app.now())
@@ -77,8 +77,8 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
   const said = [
     ...(result.noted > 0 ? [`Noted ${result.noted === 1 ? 'one promise' : `${result.noted} promises`}.`] : []),
     ...(result.known > 0 ? [`${result.known === 1 ? 'One was' : `${result.known} were`} noted already.`] : []),
-    ...(input.inCode ? [result.inCode > 0 ? `${result.inCode === 1 ? 'One is' : `${result.inCode} are`} not only on paper any more.` : 'None of the ids in inCode is a promise of this run that is still open.'] : []),
+    ...(input.inCode?.length ? [result.inCode > 0 ? `${result.inCode === 1 ? 'One is' : `${result.inCode} are`} not only on paper any more.` : 'None of the ids in inCode is a promise of this run that is still open.'] : []),
   ]
   const list = `The run has ${result.onPaper} on its list "Only on paper".`
-  return { result, text: [...said, ...(promises.length > 0 || input.inCode ? [list] : []), ...(flagged ? [flagged.text] : [])].join(' ') }
+  return { result, text: [...said, ...(promises.length > 0 || input.inCode?.length ? [list] : []), ...(flagged ? [flagged.text] : [])].join(' ') }
 })

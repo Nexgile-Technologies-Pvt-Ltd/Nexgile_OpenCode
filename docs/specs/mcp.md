@@ -730,16 +730,20 @@ a run they are kept at once, for a person who may change the automation. Output:
 
 Write (SOU-1), the project agent's only, in the answers of a long recovery run that reads what people wrote beside the code
 ([recovery-runs.md](recovery-runs.md#what-a-run-reads)): what a knowledge file or a copied ticket promises and no code does. It changes
-no document: the promises stand on the page of the run under **Only on paper**, each for the people who may read its file.
+no document: the promises stand on the page of the run under **Only on paper**, each for the people who may read its file, and the flags at the lines
+of the proposed pages.
 
-Input: `promises`, `inCode` or both, and `requestId`.
+Input: `promises`, `inCode`, `flags` or several of them, and `requestId`.
 
 - `promises` (at most 20): `says` (one sentence, at most 500 characters), its place, which is `fileId` with `section` (the heading), or
   `ticket` (its key) with `comment` (the number of a comment), and `quote`, its words copied as they stand there.
 - `inCode` (at most 100): `promise`, the id of one that an area noted, and `where` the code does it after all. It leaves the list.
+- `flags` (at most 40; SOU-2), only in an answer that compares what people wrote with the pages of the run: as `flags` of `propose_document`, each with
+  `page`, the name of its page. Each is read for itself: those that hold are kept, and the answer names what is wrong with each of the others. One whose
+  `answers` do not fit is kept without them, so its question stands at the line and a person answers in their own words.
 
-All of a call is noted or none. The same words named twice, by two areas or again after an answer was started anew, stand there once.
-Output: `noted`, `known` (stood there already), `inCode` and `onPaper` (how many the run has on its list).
+Of the promises of a call all are noted or none, and with none no flag either. The same words named twice, by two areas or again after an answer was started anew, stand there once.
+Output: `noted`, `known` (stood there already), `inCode`, `onPaper` (how many the run has on its list) and `flagged` (flags that were kept).
 
 - `source_refused`: the words do not stand at that place, the person who started the run may not read it, or it promises nothing: a draft, an
   open ticket, and what was withdrawn, replaced, dropped or does not hold today. The message names each by its number.
