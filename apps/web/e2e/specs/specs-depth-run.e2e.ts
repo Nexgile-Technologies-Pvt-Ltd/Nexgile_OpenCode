@@ -224,7 +224,7 @@ async function onStage(team: SpecsTeam, scriptedModel: (respond: (body: Body) =>
 
 test('page: an answer without a page is asked for again and named; the page of the next one is exported as the browser shows it', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(600_000)
-  await onStage(await specsTeam(browser, []), scriptedModel, async ({ team, runsDir, twice }) => {
+  await onStage(await inFullDepth(await specsTeam(browser, [])), scriptedModel, async ({ team, runsDir, twice }) => {
     const page = team.owner.page
     const api = clientOf(team)
     const { last, value } = await twice('page', { content: 'I need more time for this page.' }, 'answered', null, 'No page was written')

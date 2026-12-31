@@ -64,7 +64,9 @@ function chatOf(script: { workOf: string | null; asked: string[] }) {
     const state = { workflow: 'get_started', project: KEY }
     if (!text.includes(`Answer: ${IN_ONE_GO}`)) {
       if (step === 0) return { toolCalls: [{ name: tool('set_workflow_state')!, arguments: { ...state, state: { step: 'features', product: 'new' } } }] }
-      if (step > 1) return { content: 'I read the brief and the minutes. The first release has five features.' }
+      // before its first question it looks in what it did not read
+      if (step === 1) return { toolCalls: ['who approves', 'above 5,000 euros', 'deputy'].map((query) => ({ name: tool('search_knowledge')!, arguments: { project: KEY, query } })) }
+      if (step > 2) return { content: 'I read the brief and the minutes. The first release has five features.' }
       const options = [{ answer: IN_ONE_GO, for: 'You approve one tree', against: 'It takes longer until you read the first page' }, { answer: 'One feature first: Receiving an invoice', for: 'You see one page soon', against: 'You begin again for each one' }]
       return { toolCalls: [{ name: tool('ask_questions')!, arguments: { questions: [{ question: 'Which features should I write first?', topic: 'How we begin', options, recommended: 0 }], more: 1 } }] }
     }

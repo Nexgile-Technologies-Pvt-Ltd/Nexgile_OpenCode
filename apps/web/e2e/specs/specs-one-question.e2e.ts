@@ -362,7 +362,8 @@ test('an answer that does not reach the server is said and not lost; a slow one 
   })
 
   await test.step('the other tab shows what was answered, and answers nothing twice', async () => {
-    if (await open(second).count()) await part(second, 'take').click()
+    // the question may go away in the moment of the press: the tab hears of the answer by itself
+    if (await open(second).count()) await part(second, 'take').click({ timeout: 5_000 }).catch(() => undefined)
     await expect(open(second)).toHaveCount(0, { timeout: 20_000 })
     await isSent(second, 'Three people')
     await expect(chatOn(second).locator('[data-chat-message="person"]')).toHaveCount(2)
