@@ -9,9 +9,9 @@
  */
 import { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type FocusEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TriangleAlert } from 'lucide-react'
+import { Eye, Split, TriangleAlert } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import { isOfNumbers, writeSheet, writeSheetHtml, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
+import { isOfNumbers, writeSheet, writeSheetHtml, type BesideBasis, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
 import { usePrinting } from '../../printing'
 import { eachRow, withRow } from '../../specs/views/model/grid-nav'
 import { chosen, completed, isOpen, newRowOf, otherwiseRowOf, textAt } from './edits'
@@ -26,7 +26,7 @@ const HEAD_WIDTH = 132
 /** On paper the columns share the width of the sheet, each with at least so many pixels, and a row is as high as its longest cell. */
 const PAPER_WIDTH = 82
 const PAPER_ROW = 'print:h-auto! print:grid-cols-(--paper-columns)!'
-const [NARROWEST, WIDEST] = [186, 320]
+const [NARROWEST, NARROWEST_GROUP, WIDEST] = [186, 136, 320]
 /** Rows that say how wide a column has to be. */
 const LOOKED_AT = 100
 
@@ -54,6 +54,8 @@ export interface GridProps {
   /** The row that decides what is tried. */
   decided: ReadonlySet<string>
   mayEdit: boolean
+  /** Of a variant: what the basis says where this one says something else, by the id of the row, or "otherwise". */
+  beside?: ReadonlyMap<string, BesideBasis>
   area: Area
   onArea(area: Area): void
   onWrite(place: Place, text: string): void
@@ -68,10 +70,16 @@ export interface GridProps {
 }
 
 /** So wide that most of what stands in a column can be read. The last width is the one of the notes. */
-export function widthsOf(columns: readonly TableColumn[], { rows }: TableDraft): number[] {
-  const wide = (texts: readonly string[]) => Math.round(Math.max(NARROWEST, Math.min(WIDEST, 28 + 7.5 * Math.max(...texts.map((text) => text.length)))))
+export function widthsOf(columns: readonly TableColumn[], { rows }: TableDraft, beside?: ReadonlyMap<string, BesideBasis>): number[] {
+  const wide = (texts: readonly string[], least = NARROWEST) => Math.round(Math.max(least, Math.min(WIDEST, 28 + 7.5 * Math.max(...texts.map((text) => text.length)))))
   const some = rows.slice(0, LOOKED_AT)
-  return [...columns.map(({ title }, index) => wide([title, ...some.map(({ cells }) => cells[index] ?? '')])), wide([' '.repeat(20), ...some.map(({ note }) => note)])]
+  // a cell of a variant says beside its own text what the basis has there
+  const withBasis = (id: string, text: string, index: number) => { const basis = beside?.get(id)?.basis[index]; return basis == null ? text : `${text} basis: ${basis}` }
+  return [
+    // whether a group of fields is there at all is seldom asked, so its column takes no more room than its name needs
+    ...columns.map(({ title, schema }, index) => wide([title, ...some.map(({ id, cells }) => withBasis(id, cells[index] ?? '', index))], schema.type === 'object' ? NARROWEST_GROUP : NARROWEST)),
+    wide([' '.repeat(20), ...some.map(({ note }) => note)]),
+  ]
 }
 
 const CELL = 'relative flex min-w-0 items-center overflow-hidden border-b border-e border-border px-2'
@@ -80,7 +88,7 @@ const TEXT = 'absolute start-0 top-0 z-[1] block w-full resize-none bg-backgroun
 
 export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handle) {
   const { t } = useTranslation()
-  const { columns, widths, draft, marks, flagged, decided, mayEdit, area, initialRect } = props
+  const { columns, widths, draft, marks, flagged, decided, mayEdit, beside, area, initialRect } = props
   const region = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const latest = useRef(props)
@@ -92,6 +100,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
   const text = textAt(table, active)
   const chosenArea = edges(area)
   const isActiveOpen = mayEdit && isOpen(table, active)
+  const isActiveOwn = (beside?.get(idAt(draft, active.row))?.basis[active.column] ?? null) !== null
 
   // --- Writing into the cell ---------------------------------------------------------------------------------------------------------------
 
@@ -293,7 +302,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
       ref={field} rows={1} defaultValue={text} readOnly={!isActiveOpen} dir="auto" spellCheck={false} autoComplete="off" autoCapitalize="off" autoCorrect="off" wrap={mode === 'ready' ? 'off' : 'soft'}
       aria-label={t('studio.tables.grid.cell', { column: columnName, row: nameOf(active.row) })} aria-describedby={props.describedBy} aria-invalid={isWrong || undefined}
       onInput={onInput}
-      className={`${TEXT} ${mode === 'ready' ? 'h-full cursor-cell overflow-hidden py-2 caret-transparent selection:bg-transparent selection:text-inherit' : 'max-h-48 overflow-y-auto py-2 shadow-elev-2'}`}
+      className={`${TEXT} ${isActiveOwn && mode === 'ready' ? 'font-semibold' : ''} ${mode === 'ready' ? 'h-full cursor-cell overflow-hidden py-2 caret-transparent selection:bg-transparent selection:text-inherit' : 'max-h-48 overflow-y-auto py-2 shadow-elev-2'}`}
       data-active-cell={`${active.row}:${active.column}`} data-mode={mode}
     />
   )
@@ -327,7 +336,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
             return (
               <Line
                 key={index} index={index} start={start} template={template} columns={columns} row={row ?? null} otherwise={index === otherwiseRow ? draft.otherwise : null} kind={row ? 'row' : index === newRow ? 'new' : 'otherwise'}
-                marks={marks.get(key)} isFlagged={flagged.has(key)} isDecided={decided.has(key)} mayEdit={mayEdit}
+                marks={marks.get(key)} isFlagged={flagged.has(key)} isDecided={decided.has(key)} mayEdit={mayEdit} beside={beside?.get(key)}
                 from={isInArea ? chosenArea.left : -1} to={isInArea ? chosenArea.right : -1} activeColumn={index === active.row ? active.column : -1} field={index === active.row ? cell : null}
               />
             )
@@ -352,6 +361,7 @@ interface LineProps {
   isFlagged: boolean
   isDecided: boolean
   mayEdit: boolean
+  beside: BesideBasis | undefined
   /** The chosen columns, or −1. */
   from: number
   to: number
@@ -359,7 +369,7 @@ interface LineProps {
   field: ReactNode
 }
 
-const Line = memo(function Line({ index, start, template, columns, row, otherwise, kind, marks, isFlagged, isDecided, mayEdit, from, to, activeColumn, field }: LineProps) {
+const Line = memo(function Line({ index, start, template, columns, row, otherwise, kind, marks, isFlagged, isDecided, mayEdit, beside, from, to, activeColumn, field }: LineProps) {
   const { t } = useTranslation()
   const texts = row ? [...row.cells, row.note] : kind === 'otherwise' ? [...(otherwise ?? columns.map(() => '')), ''] : [...columns.map(() => ''), '']
   const hasMark = marks !== undefined || isFlagged
@@ -373,21 +383,26 @@ const Line = memo(function Line({ index, start, template, columns, row, otherwis
             <span className={`min-w-0 flex-1 truncate ${isDecided ? '' : 'text-secondary'}`} title={row.id}>{row.id}</span>
           </>
         ) : <span className={`min-w-0 flex-1 truncate ${kind === 'new' ? 'text-secondary' : 'font-medium'}`}>{kind === 'otherwise' ? t('studio.tables.row.otherwise') : mayEdit ? t('studio.tables.row.new') : ''}</span>}
+        {beside?.isOwn && <Split role="img" aria-label={t('studio.tables.variants.onlyHere')} className={`size-3.5 shrink-0 ${isDecided ? '' : 'text-info'}`} data-row-own="" />}
         {hasMark && <TriangleAlert role="img" aria-label={t('studio.tables.row.hasFinding')} className={`size-3.5 shrink-0 ${isDecided ? '' : marks && Object.values(marks).includes('error') ? 'text-destructive' : 'text-info'}`} data-row-mark="" />}
       </div>
       {texts.map((text, column) => {
         const input = columns[column]?.kind === 'input'
         const mark = marks?.[column === columns.length ? 'note' : column]
         const isClosed = kind === 'otherwise' && columns[column]?.kind !== 'output'
+        const [basis, was] = [beside?.basis[column] ?? null, beside?.was[column] ?? null]
+        const isOwn = basis !== null || (beside?.isOwn === true && column < columns.length)
         return (
           <div
             key={column} role="gridcell" aria-colindex={column + 2} aria-selected={column >= from && column <= to} aria-readonly={!mayEdit || isClosed || undefined}
             className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-accent-tint' : mark === 'error' ? 'bg-destructive/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dashed' : mark === 'warning' ? 'bg-info/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dotted' : ''}`}
             data-cell={`${index}:${column}`} data-cell-mark={mark}
           >
-            <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''} ${column === activeColumn && field !== null ? 'print:hidden' : ''}`}>
+            <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 truncate ${isOwn ? `rounded font-semibold ${column === activeColumn && field !== null ? '' : 'bg-info-tint px-1'} ${basis === null ? '' : 'max-w-[65%] shrink-0'}` : 'flex-1'} ${input && text === 'any' ? 'text-secondary' : ''} ${column === activeColumn && field !== null ? 'print:hidden' : ''}`}>
               {text === '' && input && kind === 'row' ? <span className="italic text-destructive">{t('studio.tables.grid.empty')}</span> : text}
             </span>
+            {basis !== null && <span className="ms-1.5 min-w-0 flex-1 truncate text-secondary print:whitespace-normal" data-basis-cell="">{t('studio.tables.variants.basisCell', { value: basis.trim() === '' ? t('studio.tables.variants.nothing') : basis })}</span>}
+            {was !== null && <Eye role="img" aria-label={t('studio.tables.variants.basisChanged')} className="ms-1 size-3.5 shrink-0 text-info" data-basis-changed="" />}
             {column === activeColumn && field}
           </div>
         )

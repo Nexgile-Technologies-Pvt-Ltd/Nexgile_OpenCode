@@ -5,12 +5,12 @@
  * would change (`compareWith`), and take over one after the other (CNX-12).
  */
 import type { OrgTx } from '@nexgile/db'
-import { compareDrafts, diffContents, mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
+import { compareDrafts, diffContents, entryKey, keyOf, mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_LIMITS as L, type StudioMapCompared, type StudioMapDrafted, type StudioMapSourceEntries } from '@nexgile/platform-client'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, openProject, type StudioEnv } from '../projects/service.ts'
-import { currentMap, fileOf, holdMap } from './catch-up.ts'
+import { currentMap, holdMap } from './catch-up.ts'
 import { checkOwner, mapIsFull, record, type MapActor } from './service.ts'
 import { digestOf, entriesOfSource, readEntries, stateOf, writeEntries, type MapRow, type NewRow } from './store.ts'
 import { changesJson } from './view.ts'
@@ -73,7 +73,7 @@ async function readable(finds: readonly Find[]): Promise<{ finds: Find[]; /** Fo
 export async function compareWith(env: StudioEnv, tx: OrgTx, projectId: string, { from, finds }: Pick<Drafts, 'from' | 'finds'>): Promise<StudioMapCompared> {
   await currentMap(tx, await openProject(tx, projectId))
   const rows = await readEntries(tx, projectId)
-  const states = new Map(rows.map((row) => [fileOf(row.entry.kind, row.entry.content.id), stateOf(row)]))
+  const states = new Map(rows.map((row) => [keyOf(row.entry), stateOf(row)]))
   const taken = await readable(finds)
   const compared = await compareDrafts(mapOf(rows), taken.finds, { kind: 'program', name: from }, new Date(env.now()).toISOString())
   return {
@@ -83,7 +83,7 @@ export async function compareWith(env: StudioEnv, tx: OrgTx, projectId: string, 
       const { becomes, id, before } = one
       // where it was found is no part of what the entry says
       const changes = before && becomes !== 'unchanged' ? diffContents(before.content, one.content).filter(({ path }) => path[0] !== 'source') : []
-      return [{ kind, id, at: taken.places[index]!, title: before?.content.title || content.title, becomes, state: becomes === 'added' ? null : states.get(fileOf(kind, id))!, changes: changesJson(changes), brings: one.with.map((other) => taken.places[other]!) }]
+      return [{ kind, id, at: taken.places[index]!, title: before?.content.title || content.title, becomes, state: becomes === 'added' ? null : states.get(entryKey(kind, id))!, changes: changesJson(changes), brings: one.with.map((other) => taken.places[other]!) }]
     }),
   }
 }
@@ -108,10 +108,10 @@ export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
   // finds for entries that are there already need no room: a map that is full is checked and kept up to date as before
   if (report.added.length > 0 && map.entries.length > L.entries) throw mapIsFull()
 
-  const known = new Map(rows.map((row) => [fileOf(row.entry.kind, row.entry.content.id), row]))
+  const known = new Map(rows.map((row) => [keyOf(row.entry), row]))
   const written: NewRow[] = []
   for (const entry of map.entries) {
-    const row = known.get(fileOf(entry.kind, entry.content.id))
+    const row = known.get(keyOf(entry))
     const read = documentsOf(entry, row, documents)
     // the same find again changes nothing, so nobody who has this entry open is told that it changed
     if (row && (row.entry === entry || JSON.stringify(row.entry) === JSON.stringify(entry)) && Bun.deepEquals(read.documents, row.documents)) continue
@@ -120,7 +120,7 @@ export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
     written.push({ ...rest, ...read, entry, ...(await writersAfterFind(tx, projectId, row, entry, isNews, actor.userId)), ...(isNews && { restart: true as const }) })
   }
   for (const gone of map.removed) {
-    const row = known.get(fileOf(gone.kind, gone.id))!
+    const row = known.get(entryKey(gone.kind, gone.id))!
     if (gone.foundAgain === row.removed?.foundAgain && gone.lastFound === row.entry.lastFound) continue
     written.push({ ...row, entry: { ...row.entry, ...(gone.lastFound !== undefined && { lastFound: gone.lastFound }) }, removed: { ...row.removed!, ...(gone.foundAgain && { foundAgain: gone.foundAgain }) } })
   }

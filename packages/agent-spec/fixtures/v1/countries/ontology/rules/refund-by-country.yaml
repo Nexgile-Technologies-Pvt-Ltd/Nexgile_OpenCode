@@ -53,7 +53,7 @@ table:
         owner: role:austria-head
         source: { kind: document, ref: refunds-austria.xlsx, place: "sheet 1" }
         state: approved
-        approved: { by: person:anna@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: false }
+        approved: { by: person:anna@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:c08e823730cef48d3fa8e31aa311eb99c09e10d92a5701c5b98e3602622c3ef0, tested: false }
       - id: switzerland
         title: Switzerland and Liechtenstein
         values: [CH, LI]
