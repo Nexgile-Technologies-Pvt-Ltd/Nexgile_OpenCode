@@ -7,7 +7,7 @@ import {
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, SHAPES_BY_CHOICE, writtenSays,
 } from '@nexgile/agent-spec/content'
 import { type ClassRule, type ClassRules, INFORMATION_CLASSES, type InformationClass, rankOfClass } from '@nexgile/agent-spec/classes'
-import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, setsInUse, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 import type { FitChange, FitRules } from './fit-rules'
@@ -278,4 +278,15 @@ export const withAnswer = (id: LawSetId, rule: string, answer: Pick<SetAnswer, '
   const next = answer ? { ...others, [rule]: answer } : others
   return { ...set, ...(Object.keys(next).length > 0 && { answers: next }) }
 })
+export interface SameQuestion { set: LawSetId; answer: SetAnswer | undefined }
+const asksToo = (set: LawSetId, rule: string) => findLawSet(set).rules.find((one) => one.id === rule && one.isShared && one.held.by === 'person')
+/** The other sets in use that ask a person the same as this rule, in the words of all of them, with what was answered there. */
+export function sameQuestion(rules: Rules, id: LawSetId, rule: string): SameQuestion[] {
+  if (!asksToo(id, rule)) return []
+  return setsInUse(rules as WrittenRules).filter((set) => set !== id && asksToo(set, rule)).map((set) => ({ set, answer: rules.sets?.[set]?.answers?.[rule] }))
+}
+export const isSameAnswer = (a: SetAnswer | undefined, b: SetAnswer | undefined): boolean => a?.says === b?.says && a?.words === b?.words && a?.on === b?.on
+/** One answer for this set and for `others`, which ask the same. Where somebody has said something else meanwhile than `was`, their answer stays. */
+export const withAnswerIn = (id: LawSetId, rule: string, answer: Pick<SetAnswer, 'says' | 'words' | 'on'>, was: SetAnswer | undefined, others: readonly LawSetId[]): Change => (rules) =>
+  others.filter((set) => isSameAnswer(rules.sets?.[set]?.answers?.[rule], was)).reduce((all, set) => withAnswer(set, rule, answer)(all), withAnswer(id, rule, answer)(rules))
 export const withLawyer = (id: LawSetId, lawyer: Pick<SetLawyer, 'name' | 'on'> | null): Change => inSet(id, ({ lawyer: _, ...set }) => ({ ...set, ...(lawyer && { lawyer }) }))

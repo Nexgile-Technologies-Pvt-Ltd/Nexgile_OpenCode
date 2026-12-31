@@ -424,6 +424,48 @@ test('the report of a month: the day that broke a rule and who changed it, a day
   })
 })
 
+test('a question that several sets ask is answered once: it goes to each that says the same until now, and an answer that stands elsewhere is there to be taken', async ({ page, org, addMember, browser }) => {
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  const four = on('soc2', 'iso-27001', 'mas', 'irap')
+  const asked: WrittenRules = { ...four, sets: { ...four.sets, mas: { ...four.sets!.mas!, answers: { providers: { says: 'no', words: 'Two of them have not written to us yet.' } } } } }
+  await signedRules(page, org, asked)
+  const question = line(page, 'providers')
+  const goesToo = dialog(page).locator('[data-set-goes-too]')
+  await open(page, org, '?view=sets&set=soc2')
+  await expect(question).toHaveAttribute('data-state', 'needs_answer')
+  await question.locator('[data-rule-step="answer"]').click()
+  // what stands in MAS is in the fields, and says from where it is
+  await expect(dialog(page).locator('[data-set-given="mas"]')).toContainText('This answer stands in MAS already')
+  await expect(dialog(page).locator('[data-set-says="no"]')).toBeChecked()
+  await expect(dialog(page).locator('textarea')).toHaveValue('Two of them have not written to us yet.')
+  await expect(goesToo).toBeChecked()
+  await expect(goesToo).toHaveAttribute('data-set-goes-too', '2')
+  await expect(dialog(page)).toContainText('The same question stands in ISO 27001 and IRAP, papers for it. Save this answer there too.')
+  await expectNoSeriousViolations(page)
+  await dialog(page).locator('[data-set-says="yes"]').check()
+  await dialog(page).locator('textarea').fill('The register of suppliers, page 3.')
+  await saveDialog(page)
+  await expect(question).toHaveCount(0)
+  for (const [set, state] of [['iso-27001', 'kept'], ['irap', 'kept'], ['mas', 'not_kept']] as const) {
+    await open(page, org, `?view=sets&set=${set}`)
+    await tab(page, 'rules')
+    await expect(question, set).toHaveAttribute('data-state', state)
+    await expect(question, set).toContainText(state === 'kept' ? 'The register of suppliers, page 3.' : 'The answer is no.')
+  }
+  // for this set alone
+  await open(page, org, '?view=sets&set=iso-27001')
+  await line(page, 'incident-plan').locator('[data-rule-step="answer"]').click()
+  await expect(dialog(page).locator('[data-set-given]')).toHaveCount(0)
+  await expect(goesToo).toHaveAttribute('data-set-goes-too', '3')
+  await goesToo.uncheck()
+  await dialog(page).locator('[data-set-says="yes"]').check()
+  await saveDialog(page)
+  await expect(line(page, 'incident-plan')).toHaveCount(0)
+  await open(page, org, '?view=sets&set=soc2')
+  await expect(line(page, 'incident-plan')).toHaveAttribute('data-state', 'needs_answer')
+})
+
 test('all sets at once: what several ask for stands there once with all their names, and the page is there within a second', async ({ page, org, addMember }, testInfo) => {
   test.slow()
   await addMember(org, ADMIN, 'admin')

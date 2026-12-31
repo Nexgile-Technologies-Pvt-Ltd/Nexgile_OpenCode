@@ -14,7 +14,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { type Decision, DECISIONS, type Find, type LookedPlace } from '../words.ts'
+import { type Decision, DECISIONS, type Find, type LookedPlace, madeIn } from '../words.ts'
 import { CopyLink, LookAgain, NotDone, type PartProps, Refused, Step } from './RequestPage.tsx'
 
 const sum = ({ found }: LookedPlace): number => Object.values(found).reduce((all, count) => all + count, 0)
@@ -170,7 +170,7 @@ function Meta({ find: { what, why, tries, state } }: { find: Find }) {
   const { t, language } = useTexts()
   if (what === null) return null
   const words = [
-    what.package !== null && visible(what.of === null ? what.package : `${what.package} · ${what.of}`), what.package === null && what.of !== null && visible(what.of), what.at !== null && momentIn(language, Date.parse(what.at)),
+    ...madeIn(what).map(visible), what.at !== null && momentIn(language, Date.parse(what.at)),
     what.kind === 'memory' && t(what.isAbout ? 'requests.find.about' : 'requests.find.names'), what.isOpen && state !== 'gone' && t('requests.find.open'),
   ].filter((one) => one !== false)
   return (
