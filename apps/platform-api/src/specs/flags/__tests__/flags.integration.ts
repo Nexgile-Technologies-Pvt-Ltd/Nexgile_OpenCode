@@ -107,6 +107,34 @@ describe('what a proposal takes', () => {
     expect([code(whole), said(whole)]).toEqual([null, expect.stringContaining('Its flag stands at its line')])
   })
 
+  test('a piece that comes again with its questions: each stands there once, in its new words, and those of the other pieces stay (WHL-7)', async () => {
+    const { projectId, fileId } = await shop()
+    const turn = await s.turn(projectId)
+    const piece = (...criteria: string[]) => `## Requirements\n\n### REQ-ORD-001: Cancel an order\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`
+    const cancel = 'WHEN a customer cancels within 1 minute THEN THE shop SHALL give the money back.'
+    const told = 'WHEN an order is cancelled THEN THE shop SHALL tell the customer.'
+    const who = { at: 'AC-ORD-001.2', kind: 'missing', says: 'Nobody says how the customer is told.', question: 'How is the customer told?' }
+    const first = await s.propose(turn, 'Cancel an order', piece(cancel, told), [flagOf(fileId, { at: 'AC-ORD-001.1' }), who])
+    expect([code(first), said(first)]).toEqual([null, expect.stringContaining('Its 2 flags')])
+    const again = await s.propose(turn, 'Cancel an order', piece(cancel, told, 'IF the order is shipped THEN THE shop SHALL refuse.'), [
+      flagOf(fileId, { at: 'AC-ORD-001.1', question: 'How long may  a customer cancel?', says: 'The handbook has 15 minutes.' }),
+      { at: 'AC-ORD-001.3', kind: 'missing', says: 'Nobody says what is shipped.', question: 'When is an order shipped?' },
+    ], undefined, { goesOn: true })
+    expect(code(again)).toBe(null)
+    const items = ProposedFlags.parse((await proposed(turn)).body).items
+    expect(items.map((f) => [f.anchor, f.question, f.says])).toEqual([
+      ['AC-ORD-001.1', 'How long may  a customer cancel?', 'The handbook has 15 minutes.'],
+      ['AC-ORD-001.2', 'How is the customer told?', 'Nobody says how the customer is told.'],
+      ['AC-ORD-001.3', 'When is an order shipped?', 'Nobody says what is shipped.'],
+    ])
+    // what a person decided meanwhile stays decided, and is not asked anew
+    const settled = { as: 'nothing', text: null, why: null, by: s.people.editor.userId, at: new Date(s.w.clock.now).toISOString(), line: told, wrote: null, was: { quote: null, answers: [], recommended: null } }
+    await s.w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags,1,settled}', ${JSON.stringify(settled)}::text::jsonb) where id = ${turn.messageId}`
+    expect(code(await s.propose(turn, 'Cancel an order', piece(cancel, told, 'IF the order is shipped THEN THE shop SHALL refuse.'), [{ ...who, question: 'How is  the customer told?' }, who], undefined, { goesOn: true }))).toBe(null)
+    const [row] = await s.w.t.admin<Array<{ flags: Array<{ question: string; settled?: { as: string } }> }>>`select proposals -> 0 -> 'flags' as flags from spec_agent_chat_messages where id = ${turn.messageId}`
+    expect(row!.flags.filter((f) => f.question.startsWith('How is')).map((f) => [f.question, f.settled?.as])).toEqual([['How is the customer told?', 'nothing']])
+  })
+
   test('what does not hold refuses the page and names each; nothing is kept', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)

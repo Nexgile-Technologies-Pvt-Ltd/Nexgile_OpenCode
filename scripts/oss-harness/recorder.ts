@@ -96,6 +96,7 @@ export const WITHOUT_THINKING = [
   '# Specs agent job: what do these sources leave open?',
   '# Specs agent job: do these sources say the same?',
   '# Specs agent job: where does each note belong?',
+  '# Specs agent job: which page settles each note?',
   '# Specs agent job: close the gaps of a page of requirements',
   '# Specs agent job: which ticket is the reason of a rule?',
 ] as const

@@ -111,6 +111,10 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
   test('a product without code: documents alone, nothing of an old system', async () => {
     await open('/?of=new', async (page) => {
       expect(await page.locator('[data-start-purpose], [data-start-more]').count()).toBe(0)
+      expect(await page.locator('[data-start-does]').innerText()).not.toMatch(/code/i)
+      // WHL-7: the pages come in the project's language, whatever language the brief has, and here somebody can still change it
+      expect(await page.locator('[data-start-language="de"]').innerText()).toContain('Deutsch')
+      expect(await page.locator('[data-start-language] a').getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/settings/templates?tab=change')
       await page.getByRole('checkbox', { name: /Brief\.md/ }).click()
       await go(page)
       await said(page, 'started')
@@ -140,7 +144,12 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
   }, 60_000)
 
   test('an editor is not asked for an amount; who may start none reads what it does and who may', async () => {
-    await open('/?as=editor', async (page) => expect(await labels(page)).toEqual(['radio', 'radio']))
+    await open('/?as=editor', async (page) => {
+      expect(await labels(page)).toEqual(['radio', 'radio'])
+      // whoever may not change the language reads it only
+      expect(await page.locator('[data-start-language="en"]').count()).toBe(1)
+      expect(await page.locator('[data-start-language] a').count()).toBe(0)
+    })
     await open('/?as=viewer', async (page) => {
       expect(await page.locator('[data-start-does] li').count()).toBe(4)
       expect(await page.locator('[data-start-who]').innerText()).toContain('Eddie or Olivia')

@@ -19,7 +19,7 @@ import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, canJoin, isCheckRun, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
+import { amountOf, canJoin, isCheckRun, recoveryProblem, stopWords, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, Tick, useSend } from './parts'
 import { estimateWords, pricesOfRun, wordHint, type RunModel } from './work-model'
 import type { ModelWordsHere } from '../model-words/use-model-words'
@@ -289,7 +289,7 @@ export type RunStep = 'start' | 'continue' | 'stop'
 const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
 
 /** Start, continue for another person, and stop: what it means, before it happens. A start without a budget asks for one: whoever may say it needs no other dialog. */
-export function StepDialog({ client, params, step, run, onClose, onStale, onSaved, onFirstWeek }: DialogProps & { params: RunParams; step: RunStep; /** SWI-1: what came of the automations that were ticked. */ onFirstWeek?(answers: readonly FirstWeekAnswer[]): void; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved, onFirstWeek }: DialogProps & { params: RunParams; step: RunStep; /** SWI-1: what came of the automations that were ticked. */ onFirstWeek?(answers: readonly FirstWeekAnswer[]): void; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state' | 'startedAt' | 'treeVersion'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -307,16 +307,14 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   // SWI-1: with the run, what keeps its documents true from then on
   const firstWeek = useFirstWeek(client, params.orgId, params.projectId, step === 'start' && !isCheck)
   const [chosen, setChosen] = useState<ReadonlySet<AutomationOfferId>>(new Set())
+  const stop = stopWords(run)
   const budget = asksBudget ? t('specs.recovery.start.yourBudget') : usd(run.budgetUsd ?? 0)
   const words = {
     start: isCheck
       ? { title: t('specs.recovery.check.start.title'), text: t('specs.recovery.check.start.text', { count: open, number: formatNumber(open), budget }), save: t('specs.recovery.start.save') }
       : { title: t('specs.recovery.start.title'), text: t('specs.recovery.start.text', { count: run.areas.waiting, areas: formatNumber(run.areas.waiting), budget }), save: t('specs.recovery.start.save') },
     continue: { title: t('specs.recovery.continue.title'), text: t('specs.recovery.continue.text'), save: t('specs.recovery.continue.save') },
-    stop:
-      run.state === 'planned' || run.state === 'planning'
-        ? { title: t('specs.recovery.stop.titlePlanned'), text: t(isCheck ? 'specs.recovery.check.stop.planned' : 'specs.recovery.stop.textPlanned'), save: t('specs.recovery.stop.discard') }
-        : { title: t('specs.recovery.stop.title'), text: t(isCheck ? 'specs.recovery.check.stop.text' : 'specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
+    stop: { title: t(stop.title), text: t(stop.text), save: t(stop.save) },
   }[step]
   return (
     <SettingsDialog

@@ -675,6 +675,25 @@ describe('who writes and who reads (WHL-3)', () => {
     expect(read).toEqual([['Doing F1', 'draft with its text'], ['Doing F1-P1', 'coming'], ['Doing NOBODY', 'error']])
   })
 
+  test('WHL-7: a part is written first: of a feature that waits a branch hears that it comes later, not that there is none, and its name stays in plain words', async () => {
+    const read: string[] = []
+    b.agent.script = async (t) => {
+      for (const p of t.left) {
+        if (read.length === 0) for (const page of ['Doing F1-P1', 'Doing F2', 'Doing NOBODY']) read.push((await t.call('read_run_page', { page })).content![0]!.text!)
+        await t.propose({ title: p.title, type: p.kind, markdown: '## Overview\n\nIt goes to [[Doing F2]] and to [[Doing F1-P1]].\n' })
+      }
+      t.end()
+    }
+    const ids = await b.withTree(families(2, 1))
+    const { features } = await b.treeOf(ids)
+    b.ok(await b.approve(ids, { only: features.filter((f) => f.code.startsWith('F1')).map((f) => f.id) }))
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(read.map((text) => /comes later|another answer of this run|No page of this product/.exec(text)?.[0])).toEqual(['another answer of this run', 'comes later', 'No page of this product'])
+    const [page] = (await b.documents(ids)).filter((d) => d.title === 'Doing F1')
+    expect(page!.markdown).toMatch(/It goes to Doing F2 and to \[Doing F1-P1\]\(/)
+  })
+
   test('everybody of the project reads the drafts while they are written, and nobody else does', async () => {
     const ids = await started(families(2, 3))
     await b.go(ids, { minutes: 7 })

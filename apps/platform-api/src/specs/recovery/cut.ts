@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { RECOVERY_LIMITS, type RecoveryPath } from '@nexgile/platform-client'
-import type { ProductFeature } from '@nexgile/spec-model/product-tree'
+import { PAGES_OF_A_NEW_BRANCH, type ProductFeature } from '@nexgile/spec-model/product-tree'
 import { branchesOf, CUT_LIMITS, type FeatureToCut } from './branches.ts'
 import { PRODUCT_BRANCH, productPagesToWrite } from './product-pages.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
@@ -47,8 +47,6 @@ export function placesOfBranch(features: ReadonlyArray<Pick<ProductFeature, 'pla
     return [id, (all.length <= RECOVERY_LIMITS.filesPerAreaMax ? all : all.toSorted((a, b) => b.files - a.files).slice(0, RECOVERY_LIMITS.filesPerAreaMax)).sort((a, b) => (a.path < b.path ? -1 : 1))]
   }))
 }
-/** Pages of one branch of a product without code. */
-export const NEW_PRODUCT_PAGES = 3
 
 const sum = (paths: readonly RecoveryPath[]): number => paths.reduce((n, p) => n + p.files, 0)
 
@@ -76,7 +74,7 @@ export const cutTree: CutTree = async (tx, run, approved, at) => {
   // a page that the project has is written by nobody; nor is what was approved before, or is not approved yet
   const cut = branchesOf(
     rows.map((r): FeatureToCut => ({ id: r.id, parentId: r.parentId, code: r.code, name: r.name, files: r.files, isWritten: !now.has(r.id) || r.documentId !== null })),
-    { ...CUT_LIMITS, files: run.filesPerArea, ...(run.isNew ? { pages: NEW_PRODUCT_PAGES } : {}) },
+    { ...CUT_LIMITS, files: run.filesPerArea, ...(run.isNew ? { pages: PAGES_OF_A_NEW_BRANCH } : {}) },
   ).slice(0, Math.max(0, RECOVERY_LIMITS.areas - before.length - (first ? 1 : 0)))
   const areas = cut.map((b, i): NewArea => {
     const words = (): string[] => wordsOfBranch(b.features.map((id) => byId.get(id)!))

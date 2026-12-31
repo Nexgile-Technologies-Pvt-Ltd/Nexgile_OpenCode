@@ -66,9 +66,11 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'home'
     case 'tools':
     case 'results':
-    case 'recovery':
     case 'parity':
       return route.page
+    // the page says it once it knows whether there is an old system (`useMenuPlace`): the menu keeps a tool that was open
+    case 'recovery':
+      return null
     case 'differences':
     case 'difference':
       return 'differences'

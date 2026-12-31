@@ -24,6 +24,7 @@ import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
 import { AGENT_NOT_READY_REASONS } from './specs-agent-jobs.ts'
 import { RECOVERY_LIMITS, RECOVERY_RUN_STATES, RecoveryRun } from './specs-recovery.ts'
+import { SPEC_LANGUAGES } from './specs-templates.ts'
 
 export const RECOVERY_TREE_LIMITS = {
   /** Features of one tree, those that are left out included. */
@@ -40,7 +41,7 @@ export const RECOVERY_TREE_LIMITS = {
   answers: 4,
   answerSayChars: 120,
   answerTextChars: 1_000,
-  needs: 8,
+  needs: 16,
   /** Folders and files, sources and differences of one feature. */
   places: 300,
   sources: 50,
@@ -452,6 +453,8 @@ export const RecoveryStart = z.strictObject({
   read: z.array(RecoveryStartRead).max(L.read),
   /** False: there is no repository, and no text that a tree could be made of. */
   hasSource: z.boolean(),
+  /** That of the project's documents, in which all of it is written, whatever language the sources have. */
+  language: z.enum(SPEC_LANGUAGES),
   /** Why the project's agent cannot work now; null: it can. */
   agent: z.enum(AGENT_NOT_READY_REASONS).nullable(),
   /** Whether the installation has machines for workspaces, in which the agents read the code. */

@@ -570,6 +570,9 @@ export const TREE_MODEL_FACTORS: ProductTreeFactors = {
 /** What a page of a later feature takes, compared with one requirement, and a page of the product itself. */
 const LATER_PAGE = 0.5;
 export const PRODUCT_PAGE = 1;
+/** Pages that one helper writes at most: a larger family is divided. Fewer of a product without code, so that more of them write at the same time. */
+export const PAGES_OF_A_BRANCH = 6;
+export const PAGES_OF_A_NEW_BRANCH = 3;
 const LEAST_REQUIREMENTS = 3;
 const MOST_REQUIREMENTS = 40;
 
@@ -599,8 +602,6 @@ const cents = (usd: number) => Math.round(usd * 100) / 100;
 
 /** A helper writes the pages of so many features, as a rule: a large family is divided, and small ones go together. One without code writes fewer. */
 const OF_A_BRANCH = { built: 5, isNew: 2.5 } as const;
-/** Never more than so many. */
-const MOST_OF_A_BRANCH = 6;
 /** The page of the design that shows the whole of it. */
 const OVERVIEW = 1;
 /** How many branches these features become. */
@@ -626,20 +627,20 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
   const factor = o.factors[o.model];
   const open = features.filter(isToWrite);
   const byId = new Map(features.map((f) => [f.id, f]));
-  const families = new Map<string, { features: number; work: number }>();
+  const families = new Map<string, number[]>();
   let [requirements, work] = [0, 0];
   for (const f of open) {
     const own = requirementsOf(f);
     requirements += own;
     work += workOf(f);
     const top = aboveOf(byId, f.id).at(-1)?.id ?? f.id;
-    const family = families.get(top) ?? { features: 0, work: 0 };
-    families.set(top, { features: family.features + 1, work: family.work + workOf(f) });
+    families.set(top, [...(families.get(top) ?? []), workOf(f)]);
   }
   const product = open.length === 0 ? 0 : (o.isNew?.pages ?? 0);
   const first = product * PRODUCT_PAGE;
-  // the part of a family that one helper writes takes its time however many there are; before the pages of the product nobody begins
-  const parts = [...families.values()].map((f) => f.work * Math.min(1, MOST_OF_A_BRANCH / f.features));
+  const most = o.isNew ? PAGES_OF_A_NEW_BRANCH : PAGES_OF_A_BRANCH;
+  // the part of a family that one helper writes takes its time however many there are, at most its largest pages; before the pages of the product nobody begins
+  const parts = [...families.values()].map((all) => all.sort((a, b) => b - a).slice(0, most).reduce((n, x) => n + x, 0));
   const turns = first + Math.max(work / rates.helpers, ...parts, 0);
   const designs = open.length === 0 ? 0 : open.filter((f) => !f.later).length + (o.isNew ? 0 : o.shared);
   const isNew = o.isNew !== undefined;

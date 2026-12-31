@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, Lock, Play, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
+import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
@@ -20,7 +21,7 @@ import { useSendOf } from '../hooks/use-send'
 import { useModelWords } from '../model-words/use-model-words'
 import { oldSystemProblem } from '../old-system/model'
 import { describedBy, Field } from '../parity/parts'
-import { knowledgePath, oldSystemStepPath, projectSettingsPath } from '../paths'
+import { knowledgePath, oldSystemStepPath, projectSettingsPath, templatesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { AmountInput, useAmountFault, type ProjectParams } from './dialogs'
 import { recoveryProblem, usd } from './model'
@@ -40,13 +41,15 @@ interface StartPlace {
 }
 
 const DOES = ['specs.wholeProduct.does.read', 'specs.wholeProduct.does.tree', 'specs.wholeProduct.does.write', 'specs.wholeProduct.does.report'] as const
+/** The same for a product that nobody built: nothing about code. */
+const DOES_WITHOUT_CODE = ['specs.wholeProduct.does.readTexts', 'specs.wholeProduct.does.tree', 'specs.wholeProduct.does.write', 'specs.wholeProduct.does.reportTexts'] as const
 
 /** What happens, in four steps. */
-function WhatItDoes() {
+function WhatItDoes({ hasCode }: { hasCode: boolean }) {
   const { t } = useTranslation()
   return (
     <ol className="flex min-w-0 list-decimal flex-col gap-1.5 ps-5 text-label-sm marker:text-secondary" data-start-does="">
-      {DOES.map((key) => <li key={key} className="ps-1 wrap-anywhere">{t(key)}</li>)}
+      {(hasCode ? DOES : DOES_WITHOUT_CODE).map((key) => <li key={key} className="ps-1 wrap-anywhere">{t(key)}</li>)}
     </ol>
   )
 }
@@ -56,7 +59,7 @@ export function StartReader({ starters }: { starters: readonly string[] }) {
   const { t } = useTranslation()
   return (
     <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} aria-label={t('specs.wholeProduct.does.title')} data-start-reader="">
-      <WhatItDoes />
+      <WhatItDoes hasCode />
       <p className="text-label-sm text-secondary wrap-anywhere" data-start-who={starters.length}>
         {starters.length > 0 ? t('specs.wholeProduct.who', { names: formatList([...starters], { type: 'disjunction' }) }) : t('specs.wholeProduct.whoNobody')}
       </p>
@@ -190,7 +193,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       aria-label={t('specs.wholeProduct.title')}
       data-start-form={answers.purpose}
     >
-      <WhatItDoes />
+      <WhatItDoes hasCode={start.repositories.length > 0} />
       {!canStart && <Missing missing={missing} start={start} place={place} />}
       {canStart && asks.purpose && <Purpose id={`${id}-purpose`} answers={answers} busy={busy} start={start} place={place} onChange={set} />}
       {canStart && isOld && (
@@ -222,6 +225,11 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       )}
       {canStart && !isOld && (
         <>
+          {/* whoever wrote the brief in another language sees in time in which one the pages come */}
+          <p className="text-label-sm wrap-anywhere" data-start-language={start.language}>
+            {t('specs.wholeProduct.language', { language: EARS_LANGUAGES[start.language].name })}{' '}
+            {projectAllows(project, 'project.manage') && <ShellLink href={templatesPath(orgSlug, project.key, 'change')} className={LINK}>{t('specs.wholeProduct.toLanguage')}</ShellLink>}
+          </p>
           {asks.budget && (
             <Field
               id={`${id}-budget`}

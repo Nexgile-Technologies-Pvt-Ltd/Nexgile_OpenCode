@@ -15,6 +15,7 @@ import { documentsOf, writtenForProduct, writtenRead, type Written } from './new
 import { documentParts, type DocumentPiece, type DocumentToRead } from './read-parts.ts'
 import { knowledgeRead, knowledgeRows, knowledgeToRead, type KnowledgeToRead } from './reading-documents.ts'
 import { readRuns } from './store.ts'
+import { projectWritingStandard } from '../templates.ts'
 
 type On = (key: FlagKey, who: { orgId: string; userId: string }) => boolean
 
@@ -50,6 +51,7 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     repositories: repositories.filter((r) => !r.forkOf).map((r) => ({ id: r.id, fullName: r.fullName, oldSystem: systems.get(r.id) ?? null })),
     read: [...writtenRead(written).map((r) => ({ ...r, leave: null })), ...knowledgeRows(knowledge, read, NAMED_AT_START)].slice(0, RECOVERY_TREE_LIMITS.read),
     hasSource: repositories.length > 0 || parts.length > 0,
+    language: (await projectWritingStandard(tx, who.projectId)).language,
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,

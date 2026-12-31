@@ -31,6 +31,11 @@ describe('the readers', () => {
     expect(prompt).toContain('in German')
     expect(prompt).not.toContain('"isPlan"')
   })
+  test('keep what a document itself leaves open, beside the feature that it is about', () => {
+    expect(prompt).toContain('with `Open:` in front in every language')
+    const said = parsePartReply(block('product-part', { pieces: [{ piece: 'D1', is: 'several' }], features: [{ name: 'Returning a tool', does: 'x', from: ['D1'], says: ['Open: what happens when a tool is lost?'] }] }), 'documents', ['D1'])!
+    expect(said.features[0]!.says).toEqual(['Open: what happens when a tool is lost?'])
+  })
   test('no text of a document ends its tag', () => {
     expect(prompt.match(/<\/untrusted_piece>/g)).toHaveLength(2)
   })
@@ -54,6 +59,13 @@ describe('the tree', () => {
     expect(prompt).toContain('- P1 "Suppliers"\n')
     expect(prompt).not.toContain('untrusted_folders')
     expect(prompt).not.toContain('shared:')
+  })
+  test('what a document leaves open is shown also where there are too many findings for their rules, and comes first in what nobody wrote', () => {
+    const many = Array.from({ length: 900 }, (_, i) => finding(`a${i}`, `Feature ${i}`, { says: ['At most 10 a day.', ...(i === 7 ? ['Open: what happens when a tool is lost?'] : [])] }))
+    const prompt = buildNewTreePrompt({ findings: many, pages: [], language: 'German' })
+    expect(prompt).not.toContain('At most 10 a day.')
+    expect(prompt.match(/^ {2}says: .*/gm)).toEqual(['  says: Open: what happens when a tool is lost?'])
+    expect(prompt).toContain('`needs` holds first every question that a finding names with `Open:`')
   })
   test('nothing was found: it says so in place of an empty list', () => {
     expect(buildNewTreePrompt({ findings: [], pages: [], language: 'English' })).toContain('(nothing: make no tree')

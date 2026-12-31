@@ -229,7 +229,8 @@ than one feature, "All features in one go" is its first answer. The agent names 
 - **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
-- **What nobody wrote** and the pages would need is listed beside the tree, and nobody makes it up.
+- **What nobody wrote** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves open ("Open: what
+  happens when a tool is lost?"), then what the agent misses.
 - **Each criterion says who asks for it.** Where a page of a program that runs names lines of code, a page of a new product names the sentence that asks for
   the criterion: of a file in Knowledge, of a ticket, of the project's description, of a product page, or of what was answered in Get started
   ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
@@ -327,6 +328,8 @@ A run about [a product without code](#a-product-without-code) works with the sam
   builds it. A branch has at most three features, because each page is written from many texts and not from the code of one place.
 - **A feature for later** gets a page with its purpose, who asks for it and what is known already. A page of it with a requirement or a criterion is refused, so that nobody
   builds it by mistake. **An idea** that somebody left in the tree is written whole, and its page says that nobody asked for it.
+- **What holds for a whole page is a requirement of its own**: a heading for words or rules with nothing under it is left out, also where the project's
+  [template](templates.md) has it.
 - **What two texts say differently and what nobody wrote** is a flag at its line, with answers to choose from. It never stops the run.
 - **The check** holds each page against the project's list of cases and against all that people wrote, the description and the pages of the product too
   ([checks](checks.md#is-it-complete)). No rule is compared with code, for there is none.
@@ -335,8 +338,9 @@ A run about [a product without code](#a-product-without-code) works with the sam
 
 An agent writes the title of another page in double brackets, `[[Returns]]`, or `[[Returns|what comes back]]`, and never an address. The server makes a link of it, also to a page
 that another branch has not written yet. What is no page of the run or of the project stays as plain words. Before it says something about a feature of
-somebody else, an agent reads that page with the tool `read_run_page`: as far as it is written, or that it is still to come. The answers that write the
-pages of the design and the designs of features link and read in the same way.
+somebody else, an agent reads that page with the tool `read_run_page`: as far as it is written, or that it is still to come. A feature that is not approved yet, because only a
+part is written first, comes later: the tool says so, and its name stays plain words. The answers that write the pages of the design and the designs of features link and read in
+the same way.
 
 **No link leads nowhere.** When the run is over, a link to a page that never came is turned into plain words, in every page that nobody took over yet.
 
@@ -454,6 +458,10 @@ A run with [a word for its models](#which-model-does-what) is reckoned from its 
 These are tokens, measured in runs over a shop of 85 files with a strong and with a quick model. The page that shows the tree uses the same numbers, for as
 many branches as the tree will be divided into. The second agent is a large part of a run with Strong, and with the checks of the rules the reason why
 Recommended, which has both done by the quick model, costs less.
+
+[A product without code](#a-product-without-code) takes less, because its sources are a few documents: a branch 40,000, 500,000 and 32,000 tokens, a requirement
+1,500, 60,000 and 6,500, the look at one of them 18,000, 26,000 and 2,000, and no rule is held against code. A requirement takes half of the time. That was measured with
+the quick model over 30 features with 128 requirements, which cost $3.14.
 
 **The time** is the writing with the number of helpers that write beside each other, and then the checks of the rules that are still left: half of them go on
 while the helpers write. A rule takes about 14 seconds of an answer, and as many answers read beside each other as the organisation has places for. While

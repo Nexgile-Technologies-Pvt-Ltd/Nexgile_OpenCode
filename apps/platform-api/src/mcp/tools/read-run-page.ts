@@ -31,7 +31,10 @@ export const readRunPageTool = defineSpecsTool('read_run_page', async (deps, inp
   const { title, kind, state } = found
   const what = kind === 'system_design' ? 'design' : 'page'
   if (state === 'coming') {
-    const text = `The ${what} "${title}" is not written yet: another answer of this run writes it. Say only what ${work.isNew ? 'the documents of your own feature say' : 'the code of your own feature shows'} of it, and link to it as [[${title}]]: the link is right once the page is there.`
+    const says = `Say only what ${work.isNew ? 'the documents of your own feature say' : 'the code of your own feature shows'} of it`
+    const text = found.isAskedFor
+      ? `The ${what} "${title}" is not written yet: another answer of this run writes it. ${says}, and link to it as [[${title}]]: the link is right once the page is there.`
+      : `The ${what} "${title}" is not written now: the person had other features written first, and it comes later. ${says}, and name it as [[${title}]].`
     return { result: { title, kind, state, text: null, total: 0, next: null }, text }
   }
   const page = pageOf(found.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)

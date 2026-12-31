@@ -131,6 +131,34 @@ describe('with each branch that is finished', () => {
   })
 })
 
+describe('a product that nobody built yet (WHL-7)', () => {
+  const FLASH: ModelPrice = { fresh: 0.3, again: 0.006, written: 1.2 }
+  /** The run that the tokens come from: 14 branches with 30 features, taken to have 139 requirements, after the four pages of the product. */
+  const left = [{ requirements: 4, usd: 0 }, ...Array.from({ length: 14 }, () => ({ requirements: 139 / 14, usd: 0 }))]
+  const whole = (isNew: boolean) => runEstimate(ratesAfter(wordCosts(() => QUICK, () => FLASH, isNew), NOTHING), { spentUsd: 0.12, word: 'recommended', left, open: 0, branches: 0 })
+
+  test('the run that was measured cost $3.14, which is what is named before it', () => {
+    const { lowUsd, highUsd } = whole(true)
+    expect(Math.abs((lowUsd + highUsd) / 2 / 3.14 - 1)).toBeLessThan(0.1)
+    // with the numbers of a product that is there it would be nearly three times as much
+    expect((whole(false).lowUsd + whole(false).highUsd) / 2).toBeGreaterThan(2 * 3.14)
+  })
+
+  test('nobody holds a rule against code, and also without a price each part costs less', () => {
+    for (const priceOf of [() => FLASH, () => null]) {
+      const [built, planned] = [wordCosts(both, priceOf), wordCosts(both, priceOf, true)]
+      for (const word of MODEL_WORDS) {
+        for (const part of ['start', 'write', 'look'] as const) expect(planned.usd[word][part]).toBeLessThan(built.usd[word][part] * 0.85)
+        expect([planned.usd[word].check, planned.usd[word].page]).toEqual([0, built.usd[word].page])
+      }
+      const [ofBuilt, ofPlanned] = [treeRates(ratesAfter(built, NOTHING), AT_ONCE), treeRates(ratesAfter(planned, NOTHING), AT_ONCE)]
+      expect(ofPlanned.rates.minutes).toBe(ofBuilt.rates.minutes / 2)
+      expect(ofPlanned.factors.quick.minutes).toBeCloseTo(ofBuilt.factors.quick.minutes, 9)
+      expect([ofPlanned.rates.checkMinutes, ofBuilt.rates.checkMinutes > 0]).toEqual([0, true])
+    }
+  })
+})
+
 describe('the whole run', () => {
   const rates = ratesAfter(COSTS, NOTHING)
   const est = (o: Partial<Parameters<typeof runEstimate>[1]> = {}) => runEstimate(rates, { spentUsd: 1, word: 'recommended', left: [{ requirements: 100, usd: 0 }], open: 0, branches: 0, ...o })

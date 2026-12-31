@@ -20,6 +20,7 @@ import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
+import { unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
@@ -248,6 +249,7 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   }
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   add('rules', [], rules ? rules.open + rules.skipped : 0)
+  add('cases', await unlookedOfRun(tx, run.id))
   add('sections', pages.filter((p) => p.counts.unwritten > 0).map((p) => p.title))
   return out
 }

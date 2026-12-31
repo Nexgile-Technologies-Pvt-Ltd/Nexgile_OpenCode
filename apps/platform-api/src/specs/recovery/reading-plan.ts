@@ -56,7 +56,7 @@ interface Listed {
 
 export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunRow, project: ProjectLinks, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadingPlan> {
   const userId = run.startedBy ?? run.createdBy
-  const none = (error: RecoveryError): ReadingPlan => ({ repositories: [], readings: [], read: [], leftOut: [], isNew: false, error })
+  const none = (error: RecoveryError): ReadingPlan => ({ repositories: [], readings: [], read: [], leftOut: [], isNew: run.isNew, error })
   // the account of the person who started it is gone
   if (userId === null) return none('access_refused')
   const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)

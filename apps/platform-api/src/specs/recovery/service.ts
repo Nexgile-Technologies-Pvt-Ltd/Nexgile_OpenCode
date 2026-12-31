@@ -61,7 +61,7 @@ import { ENDED_TOLD_MS, tellEnded, tellPaused, type RecoveryNoticeEnv } from './
 import { designIdsOf, isOfSystem } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
-import { checkMinutes, COSTS_WITHOUT_WORDS, costsOfWords, pageCosts, ruleRange, treeRunEstimate, type WordCosts } from './run-estimate.ts'
+import { checkMinutes, costsOfWords, costsWithoutWords, pageCosts, ruleRange, treeRunEstimate, type WordCosts } from './run-estimate.ts'
 import { modelsOfAreas, runModelJson } from './run-models.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
@@ -224,7 +224,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     }
   }
   const estimateBefore = async (): Promise<RecoveryEstimate> => {
-    if (run.treeVersion > 0) return (await estimateByWord(COSTS_WITHOUT_WORDS))('strong')
+    if (run.treeVersion > 0) return (await estimateByWord(costsWithoutWords(run)))('strong')
     const estimate = withChecks(await estimateOfAreas(), run.spentUsd, checks)
     const more = pagesMore(estimate)
     return more > 0 ? withPages(estimate, { left: more, ended: (await readPageCosts(tx, run.id)).map((p) => p.usd) }) : estimate

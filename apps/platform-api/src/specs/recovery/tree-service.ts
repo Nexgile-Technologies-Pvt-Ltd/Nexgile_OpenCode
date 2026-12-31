@@ -49,7 +49,7 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
 import { productPagesLeft } from './product-pages.ts'
-import { COSTS_WITHOUT_WORDS, ratesOfRun, treeRates } from './run-estimate.ts'
+import { costsWithoutWords, ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
 import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
@@ -165,7 +165,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     closed,
     count: treeCount(features, beside),
     // without words the default model does all of it, whatever somebody chooses
-    ...treeRates((await ratesOfRun(tx, run, at, viewer.hasWords ? undefined : COSTS_WITHOUT_WORDS)).rates, atOnce),
+    ...treeRates((await ratesOfRun(tx, run, at, viewer.hasWords ? undefined : costsWithoutWords(run))).rates, atOnce),
     model: run.modelWord ?? 'recommended',
     mayBeWeaker: run.mayBeWeaker,
     budgetUsd: run.budgetUsd,

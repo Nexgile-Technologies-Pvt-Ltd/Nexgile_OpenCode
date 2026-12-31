@@ -1278,7 +1278,8 @@ describe('a product without code', () => {
   test('without a repository the tree is made of what people wrote: who asks for each feature, what is an idea, and what comes later', async () => {
     const s = await written({ description: 'A list of suppliers, and invoices that need an approval.', papers: BOTH })
     const first = ok(await create(s), RecoveryRun, 201)
-    expect(first).toMatchObject({ state: 'planning', way: 'tree' })
+    // its page says at once that this is a new product, not an old system to read
+    expect(first).toMatchObject({ state: 'planning', way: 'tree', isNew: true })
     await settleLater()
     const done = await get(s, first.id)
     expect([done.state, done.isNew, done.repositories, planned()]).toEqual(['planned', true, [], ['read', 'tree', 'compare']])
@@ -1360,7 +1361,7 @@ describe('a product without code', () => {
     const address = `${org()}/spec-projects/${s.projectId}/recovery-start`
     const asked = async (who = P.editor) => ok(await app.call(who, 'GET', address), RecoveryStartAnswer).start
     const before = await asked()
-    expect(before).toMatchObject({ repositories: [], hasSource: true, last: null })
+    expect(before).toMatchObject({ repositories: [], hasSource: true, last: null, language: 'en' })
     // a file that has no words cannot be left out, and what the project says of itself is always read
     expect(before!.read.map((r) => [r.kind, r.name, r.read, r.why, r.leave?.kind ?? null])).toEqual([['description', 'Description of the project', 1, null, null], ['knowledge', 'Brief.md', 1, null, 'file'], ['knowledge', 'Empty.pdf', 0, 'no_text', null], ['knowledge', 'Minutes.md', 1, null, 'file']])
     expect(requests).toHaveLength(0)

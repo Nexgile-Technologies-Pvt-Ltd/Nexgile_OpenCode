@@ -269,7 +269,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
       <span id={words} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5 @md/tree:flex-nowrap">
         <span className={`inline-flex w-fit min-w-12 shrink-0 justify-center rounded-md border border-transparent px-1.5 py-0.5 text-caption font-medium tabular-nums ${level === 1 ? 'bg-accent-tint text-accent' : 'bg-foreground/[0.06] text-secondary'}`} data-tree-code-chip="">{f.code}</span>
         {/* on one line: a sentence for which only a letter or two are left is not shown, and not said either; the name keeps its place, and the marks beside it get shorter */}
-        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex @md/tree:min-w-32">
+        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex @md/tree:min-w-[45%]">
           <span
             dir="auto"
             title={f.name}

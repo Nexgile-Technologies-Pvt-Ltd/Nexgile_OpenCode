@@ -465,16 +465,19 @@ In step 3 the agent can offer a shorter way for a new product with more than one
 product is approved once, and several agents write every page at the same time, each as deep as if it were the only one. *It is there where
 the depth of the specification (`specs.full_depth`) is on for your organisation.*
 
+![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
 
-1. **Choose it on the card.** The agent gives you the link to the page. Accept what it suggested in the product documents first: the tree is
+1. **Choose it on the card.** The agent gives you the link to the page. (Without the agent: while there is no feature yet, the page **Features** has the
+   button **Write the whole product in one go** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
    made of what stands there.
 2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
-   [Knowledge](knowledge.md). What cannot be read is named with the reason. Press **Start reading**.
+   [Knowledge](knowledge.md). What cannot be read is named with the reason. It also says in which language all of it is written, which is
+   [that of the project's documents](templates.md) and not that of the sources. Press **Start reading**.
 3. **Look at the tree.** Each feature says which document asks for it. An **idea** is one that nobody asked for and that people may expect: keep it,
    leave it out, or leave out all of them with one press. A feature marked **Later** comes after the first release. Move, rename, add and leave
    out what you like, or say in words what should change. Up to five questions stand above the tree, only such whose answer would change it. They have
    a recommended answer already, so you may leave them.
-4. **Say what it may cost, and approve once.** You can close the page. The pages of the product come first (the problem, the people, the measures, the
+4. **Say what it may cost, and approve once.** With **Write only a part first** you tick the features that come first; the rest is written with one more press. You can close the page. The pages of the product come first (the problem, the people, the measures, the
    limits), so that every agent uses the same words. Then the features are written, several at the same time. You can read each page as soon as it is there.
 5. **Take the pages over** when you have read them. A feature for later has a page that says what it is for, and no requirement, so
    that nobody builds it by mistake. What two documents say differently, and what nobody wrote, is marked at its place.

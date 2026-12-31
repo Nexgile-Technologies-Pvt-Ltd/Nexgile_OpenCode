@@ -6,9 +6,10 @@
  * - What a document plans is the product, and is never left out for it. What comes after the first release is marked `later`.
  * - A feature that no document asks for is an **idea** of the agent, with its reason. One without a source is an idea in any case.
  * - What the documents do not want is left out with that reason, so that it does not come back as an idea.
- * - The agent asks a few **questions** whose answer changes the tree, and says what no document says (`needs`).
+ * - The agent asks a few **questions** whose answer changes the tree, and says what no document says (`needs`): first what a document
+ *   itself leaves open ("Open: …"), which each reader keeps beside the feature that it is about.
  */
-import { data, findingLines, listOf, NAMES, NEW_LEFT_OUT, NOT_AN_ORDER, objects, pageLines, parseTreeReply, PRODUCT_PART_LANGUAGE, PRODUCT_TREE_LANGUAGE, PRODUCT_TREE_LIMITS, said, attr, type MoreOfTree, type PartItem, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage, type TreeQuestion } from './product-reading.ts';
+import { data, findingLines, LEFT_OPEN, listOf, NAMES, NEW_LEFT_OUT, NOT_AN_ORDER, objects, pageLines, parseTreeReply, PRODUCT_PART_LANGUAGE, PRODUCT_TREE_LANGUAGE, PRODUCT_TREE_LIMITS, said, attr, type MoreOfTree, type PartItem, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage, type TreeQuestion } from './product-reading.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
 const L = PRODUCT_TREE_LIMITS;
@@ -21,7 +22,9 @@ export const NEW_PRODUCT_LIMITS = {
   askChars: 200,
   answers: 4,
   answerChars: 120,
-  needs: 8,
+  /** What nobody wrote: all together, and how many of them no document names. */
+  needs: 16,
+  ownNeeds: 8,
   needChars: 200,
   /** Requirements that one page may need. */
   requirements: 40,
@@ -64,6 +67,7 @@ export function buildReadPlanPrompt(input: { items: readonly PartItem[]; part: n
     `- \`does\` is one sentence of at most ${L.sentenceChars} characters: who does what, and what they get from it.`,
     '- `under` is the larger thing that it belongs to, when there is one. Else null.',
     `- \`says\` holds up to ${L.says} rules with a value that somebody would check: limits, amounts, percentages, days, who may do it, which states there are. Write each as one short sentence with its value: "An invoice above 5,000 EUR needs a second approval." Take them from the documents only, and leave the list empty when there are none.`,
+    `- **What a document itself leaves open** ("Open: …", "to be decided", "we do not know yet", a question that nobody answered) stands in \`says\` too, as the question, with \`${LEFT_OPEN}\` in front in every language: "${LEFT_OPEN} what happens when a parcel gets lost?" It is never left out. When no feature is about it, it stands with the one that it would change.`,
     NO_OTHER_PRODUCT,
     NO_PERSON,
     `- Write names and sentences in ${language}, also when the documents are in another language.`,
@@ -106,7 +110,7 @@ export function buildNewTreePrompt(input: { findings: readonly TreeFinding[]; pa
     `6. **Add what is missing, as an idea.** At most ${N.ideas} features that no document asks for and that the people of such a product will miss from the first day (who may do what, seeing who did what, taking a mistake back). Each has \`idea\`: why they will expect it, in one sentence of this product, and an empty \`from\`. Not what is only nice, and nothing that a document does not want (\`not_wanted\`). When the documents have it all, there is no idea.`,
     '7. **Say what is left out:** `not_wanted`, with one sentence that names it, or `no_code` for a finding that says nothing about what people do.',
     `8. **Ask what changes the tree.** Up to ${N.questions} \`questions\` whose answer adds a feature, takes one away, or moves one between the first release and later. The one that changes most comes first. No question that a document answers, and none about a detail of one page: such a detail is asked at its page. Each has \`why\` (what it changes), two to ${N.answers} \`answers\` with what speaks for and against each, and \`recommended\`: the number of the answer that you would take, from 1. Make the tree as if that answer was given. When nothing is open, there are none.`,
-    `9. **Say what nobody wrote.** \`needs\`: up to ${N.needs} short questions that the documents leave open and that the pages will need ("Who approves when the head of the department is away?"). When two documents answer the same thing in two ways, this is no gap: another agent finds that.`,
+    `9. **Say what nobody wrote.** \`needs\` holds first every question that a finding names with \`${LEFT_OPEN}\`, each once and without that word: the people know of it and wait for an answer. After them up to ${N.ownNeeds} more short questions that the documents leave open and that the pages will need ("Who approves when the head of the department is away?"). When two documents answer the same thing in two ways, this is no gap: another agent finds that.`,
     '',
     '**When two documents want two different things, the newer one counts** for the tree; the day of a document stands behind its name.',
     '',

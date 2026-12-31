@@ -49,6 +49,19 @@ export const TOKENS = {
   page: { write: { fresh: 60_000, again: 600_000, written: 60_000 } },
 } as const satisfies Record<string, Partial<Record<LongWorkStep, Tokens>>>
 type Part = keyof typeof TOKENS
+/**
+ * WHL-7: the same for a product that nobody built, measured with the quick model over 30 features and 128 requirements: its sources are a few documents,
+ * and nobody holds a rule against code.
+ */
+export const TOKENS_NEW: Record<Part, Partial<Record<LongWorkStep, Tokens>>> = {
+  start: { write: { fresh: 40_000, again: 500_000, written: 32_000 } },
+  write: { write: { fresh: 1_500, again: 60_000, written: 6_500 } },
+  look: { complete: { fresh: 18_000, again: 26_000, written: 2_000 } },
+  check: {},
+  page: TOKENS.page,
+}
+/** And its time for a requirement: 26 seconds with the quick model, where one that is read from code takes about a minute. */
+const TIME_OF_NEW = 0.5
 const PARTS = Object.keys(TOKENS) as Part[]
 
 /** The same in US dollars with a large model, while nobody knows what the models cost. Together they are the middle of `ASSUMED_TREE_RATES`. */
@@ -67,15 +80,23 @@ const LEAST_LEFT = 0.1
 export interface WordCosts {
   /** US dollars for each part of the work. */
   usd: Record<ModelWord, Record<Part, number>>
-  /** How long a requirement takes, compared with Strong. */
+  /** How long a requirement takes, compared with Strong and a product that is there. */
   minutes: Record<ModelWord, number>
+  /** Rules that are thought to come with a requirement before a branch has ended: none where there is no code to hold them against. */
+  rules: number
 }
 
 const costOf = (price: ModelPrice, t: Tokens): number => (price.fresh * t.fresh + price.again * t.again + price.written * t.written) / 1e6
 
-/** `modelOf`: the model of a step with a word; null: the default one, whatever the word is. */
-export function wordCosts(modelOf: (word: ModelWord, step: LongWorkStep) => ModelBehindWord | null, priceOf: (model: ModelBehindWord) => ModelPrice | null): WordCosts {
-  const steps = PARTS.flatMap((part) => Object.entries(TOKENS[part]).map(([step, tokens]) => ({ part, step: step as LongWorkStep, tokens })))
+/** What a part of a new product takes of the same part of one that is there, with a model whose prices nobody knows: most of the money is for what is written. */
+const partOfNew = (part: Part): number => {
+  const written = (t: Partial<Record<LongWorkStep, Tokens>>) => Object.values(t).reduce((n, step) => n + step.written, 0)
+  return written(TOKENS_NEW[part]) / written(TOKENS[part])
+}
+
+/** `modelOf`: the model of a step with a word; null: the default one, whatever the word is. `isNew`: nobody built the product yet. */
+export function wordCosts(modelOf: (word: ModelWord, step: LongWorkStep) => ModelBehindWord | null, priceOf: (model: ModelBehindWord) => ModelPrice | null, isNew = false): WordCosts {
+  const steps = PARTS.flatMap((part) => Object.entries((isNew ? TOKENS_NEW : TOKENS)[part]).map(([step, tokens]) => ({ part, step: step as LongWorkStep, tokens })))
   const used = MODEL_WORDS.flatMap((word) => steps.map(({ step }) => modelOf(word, step)))
   // one model: a word changes nothing
   const isOne = used.every((m) => m === null || (used[0] !== null && isSame(m, used[0])))
@@ -83,15 +104,15 @@ export function wordCosts(modelOf: (word: ModelWord, step: LongWorkStep) => Mode
   const isKnown = prices.every((p) => p !== null && costOf(p, TOKENS.write.write) > 0)
   const usdOf = (word: ModelWord, part: Part): number => {
     // Recommended writes with the strong model, and has the rest done by the quick one
-    if (!isKnown) return ASSUMED_USD[part] * (isOne || word === 'strong' || (word === 'recommended' && part !== 'look' && part !== 'check') ? 1 : TREE_MODEL_FACTORS.quick.usd)
+    if (!isKnown) return ASSUMED_USD[part] * (isNew ? partOfNew(part) : 1) * (isOne || word === 'strong' || (word === 'recommended' && part !== 'look' && part !== 'check') ? 1 : TREE_MODEL_FACTORS.quick.usd)
     return steps.filter((s) => s.part === part).reduce((n, s) => n + costOf(priceOf(modelOf(word, s.step)!)!, s.tokens), 0)
   }
   const record = <T>(of: (word: ModelWord) => T) => Object.fromEntries(MODEL_WORDS.map((word) => [word, of(word)])) as Record<ModelWord, T>
-  return { usd: record((word) => Object.fromEntries(PARTS.map((part) => [part, usdOf(word, part)])) as Record<Part, number>), minutes: record((word) => (isOne ? 1 : TREE_MODEL_FACTORS[word].minutes)) }
+  return { usd: record((word) => Object.fromEntries(PARTS.map((part) => [part, usdOf(word, part)])) as Record<Part, number>), minutes: record((word) => (isNew ? TIME_OF_NEW : 1) * (isOne ? 1 : TREE_MODEL_FACTORS[word].minutes)), rules: isNew ? 0 : RULES_FIRST }
 }
 
 /** The default model does all of it, and nobody knows what it costs. */
-export const COSTS_WITHOUT_WORDS: WordCosts = wordCosts(() => null, () => null)
+export const costsWithoutWords = (run: Pick<RunRow, 'isNew'>): WordCosts => wordCosts(() => null, () => null, run.isNew)
 
 /** What a run did until now. */
 export interface WorkDone {
@@ -147,7 +168,7 @@ export function ratesAfter(costs: WordCosts, done: WorkDone): Rates {
       return { start: start * written, write: write * written, look: rateOf('look', costs, looked, word), check: rateOf('check', costs, rules.checked, word), page }
     }),
     minutes: record((word) => costs.minutes[word] * time * ASSUMED_TREE_RATES.minutes),
-    rules: n === 0 ? RULES_FIRST : between(rules.written / requirements, n, RULES_FIRST),
+    rules: n === 0 ? costs.rules : between(rules.written / requirements, n, costs.rules),
     looks: n === 0 ? WRITTEN_FIRST : between(looked.reduce((all, l) => all + l.count, 0) / requirements, n, WRITTEN_FIRST),
     width: Math.max(LEAST_WIDTH, WIDTH / Math.sqrt(1 + n)),
     basis: n === 0 ? 'assumed' : 'measured',
@@ -207,7 +228,7 @@ export function pageCosts(costs: WordCosts, ended: ReadonlyArray<{ usd: number; 
 // ---- the database ----
 
 /** The costs with the models that are behind the words now. */
-export async function costsOfWords(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'models' | 'modelWord'>): Promise<WordCosts> {
+export async function costsOfWords(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'models' | 'modelWord' | 'isNew'>): Promise<WordCosts> {
   const { words: chosen } = await chosenWords(tx)
   const offer = await offerOf(tx, await agentWorkspaceOf(tx, run.projectId))
   const modelOf = (word: ModelWord, step: LongWorkStep): ModelBehindWord | null => {
@@ -218,7 +239,7 @@ export async function costsOfWords(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'm
   const steps = PARTS.flatMap((part) => Object.keys(TOKENS[part]) as LongWorkStep[])
   const models = MODEL_WORDS.flatMap((word) => steps.flatMap((step) => modelOf(word, step) ?? [])).filter((m, i, all) => all.findIndex((other) => isSame(m, other)) === i)
   const prices = new Map(await Promise.all(models.map(async (m) => [`${m.connection}\n${m.model}`, await priceOf(tx, m)] as const)))
-  return wordCosts(modelOf, (m) => prices.get(`${m.connection}\n${m.model}`) ?? null)
+  return wordCosts(modelOf, (m) => prices.get(`${m.connection}\n${m.model}`) ?? null, run.isNew)
 }
 
 /** US dollars for one token that the model sorting code reads; null when nothing says it. With the switch off it is the default model, as before. */

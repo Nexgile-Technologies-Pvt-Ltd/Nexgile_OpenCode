@@ -102,7 +102,7 @@ import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { changedRuleId } from '@nexgile/spec-model/feature-rule-ids'
-import { fitToFeatureTemplate, fittedNote } from '@nexgile/spec-model/feature-template'
+import { fitToFeatureTemplate, fittedNote, withoutUnusedSections } from '@nexgile/spec-model/feature-template'
 import { isSpecFlow } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/project-docs'
@@ -476,19 +476,28 @@ async function askedDocument(
     if (kind === 'note') return {}
     // TIM-1: those of the pieces before stay, where their line does
     const places = sourceAnchorsOf(markdown, kind)
-    const before = so.joined && so.page ? allFlagsOf(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
-    if (!flagged) return before.length > 0 ? { flags: before } : {}
-    if (before.length + flags.length > FLAG_LIMITS.perPage) throw new McpToolFailure('invalid_input', `flags: the page has ${before.length} already and may have ${FLAG_LIMITS.perPage}. Give the ones that matter most.`)
+    const there = so.joined && so.page ? allFlagsOf(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
+    if (!flagged) return there.length > 0 ? { flags: there } : {}
     const checked = await flagged.check(tx, { projectId: place.projectId, markdown, kind, renumbered: ruleIds.renumbered })
+    // an agent that hands in a whole requirement again asks its questions again: each stands there once, in its new words, or as somebody decided it
+    const asks = (f: { anchor: string; question: string }) => `${f.anchor}\n${titleKey(f.question)}`
+    const decided = new Set(there.filter((f) => f.settled).map(asks))
+    const asked = checked.flags.filter((f) => !decided.has(asks(f)))
+    const again = new Set(asked.map(asks))
+    const before = there.filter((f) => !again.has(asks(f)))
+    if (before.length + asked.length > FLAG_LIMITS.perPage) throw new McpToolFailure('invalid_input', `flags: the page has ${before.length} already and may have ${FLAG_LIMITS.perPage}. Give the ones that matter most.`)
     if (place.turn.recovery?.withSources) await sourcesNamedInRun(tx, ctx, place.projectId, checked.read.map((r) => ({ ...r, withCode: false })), new Date(deps.app.now()))
     const at = new Map(places.map((place, index) => [place.id, index]))
-    return { flags: [...before, ...checked.flags].sort((a, b) => (at.get(a.anchor) ?? 0) - (at.get(b.anchor) ?? 0)) }
+    return { flags: [...before, ...asked].sort((a, b) => (at.get(a.anchor) ?? 0) - (at.get(b.anchor) ?? 0)) }
   }
 
   /** DPH-2: the page under the headings of the project's template and in their order, with the sections that the agent left out. */
   async function inFormOfTemplate(tx: OrgTx, title: string): Promise<string> {
     const template = await featureTemplateOf(tx, place.projectId)
-    const page = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
+    const fitted = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
+    // WHL-7: what holds for a whole page of a new product stands in its criteria, so a heading Rules with nothing under it would only ask people to look
+    const { recovery } = place.turn
+    const page = recovery?.isNew && recovery.area?.branch ? withoutUnusedSections(fitted) : fitted
     const tooMany = agentChatDocumentSections(page.markdown).length
     if (tooMany > SPECS_MCP_LIMITS.proposalSections) {
       throw new McpToolFailure('invalid_input', `markdown: the document has ${tooMany} top-level sections with those of the project's template for a feature; at most ${SPECS_MCP_LIMITS.proposalSections}. Put sections of your own together, or under the template's headings.`)
