@@ -261,6 +261,9 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   return out
 }
 
+/** The folders that say something: files at the top of a repository stand in "/", which is no name (WLK-2). */
+export const foldersToName = (folders: readonly string[]): string[] => folders.filter((folder) => folder !== '/')
+
 async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<RecoveryReportLeftOut[]> {
   const out: RecoveryReportLeftOut[] = []
   // the same reason is said once
@@ -270,7 +273,7 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
     if (there) Object.assign(there, { files: there.files + files, names: names([...there.names, ...paths]) })
     else out.push({ why, text, files, names: names(paths) })
   }
-  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, l.folders)
+  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, foldersToName(l.folders))
   if (run.treeVersion > 0) {
     for (const l of (await readBeside(tx, run.id)).leftOut) add(l.why, l.text, l.files, l.places.map((p) => p.path))
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: !isWrittenAlready(f) ? 'person' : f.reason === null && f.files === 0 ? 'no_code' : 'covered', text: f.reason, files: f.files, names: [f.name] })
