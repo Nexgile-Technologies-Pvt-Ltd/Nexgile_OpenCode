@@ -274,7 +274,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** an answer says more than it should: a version with a known hole, a name of a host, a customer.
 - **What holds it:** fixed answers without a name; the program is signed, and an older one is never taken.
 - **Tests:** [`readiness.integration.ts`](../../apps/platform-api/test/readiness.integration.ts), [`openapi.test.ts`](../../apps/platform-api/src/http/__tests__/openapi.test.ts), [`update.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/update.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: on the public listener, unauthenticated — `/healthz` and `/readyz` answer a fixed status (`ok`, `ready`, the check names) with no host or name; `/api/v1/openapi.json` names 767 routes but not one `/internal/*` path, carries no `servers` host, and holds only `.test` example addresses and the `ngp_` and Bearer schemes in descriptions, no real token, customer or key; `/api/v1/machines/release` and `/programs/:name` answer a fixed 404 where no program is served. `/internal/v1/jwks.json` is 404 on the public listener and 200 only on the inner one, with the public halves of the key alone (`kty`, `crv`, `kid`, `x`; no `d`). Any other route, such as `/api/v1/orgs` or `/api/v1/me`, answers 401. 0 leaks.
 - **Open:** nothing
 
 ### Pictures of a run in a pull request

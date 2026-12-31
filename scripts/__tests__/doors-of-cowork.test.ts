@@ -138,7 +138,6 @@ export const STILL_TO_TRY: ReadonlySet<string> = new Set([
   'Changes in tickets and designs',
   'Feedback of customers',
   'Payments, the waiting list and lists of emails',
-  'What everybody may read',
   'The Runtime of an agent at a customer',
 ])
 
