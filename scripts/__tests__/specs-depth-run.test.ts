@@ -326,6 +326,18 @@ describe('existing', () => {
     expect([it.switches, exportOf(on, 'existing').switches]).toEqual([['specs.full_depth'], ['specs.full_depth']])
   })
 
+  test('the overview is there since the map was drawn: suggestions in it are written, no new page and no suggestion is nothing', async () => {
+    const ended = async (suggested: number) => {
+      it.areas = AREAS.slice(0, 1)
+      it.firstArea = [{ state: 'done', tries: 1, lastError: null, documents: 0, page: { kind: 'overview', name: 'system-overview', documentId: null, suggested } }]
+      const said: string[] = []
+      const { run: value } = await run(['existing'], {}, { say: (line) => void said.push(line) })
+      return [value.parts.existing!.requests[0]!.ended, said.find((line) => line.includes('Write the pages of Orders'))]
+    }
+    expect(await ended(8)).toEqual(['written', expect.stringContaining('written, 0 pages and 8 suggestions, ')])
+    expect(await ended(0)).toEqual(['nothing', expect.stringContaining('nothing, 0 pages, ')])
+  })
+
   test('an area that is tried again: each try with its own time, without the wait between them', async () => {
     it.areas = AREAS.slice(0, 1)
     const first = { startedAt: null, finishedAt: null }
