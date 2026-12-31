@@ -13,7 +13,7 @@ import {
 } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { BookOpen, Code, FileText, FlaskConical, FolderOpen, ListTodo, MessageSquareText, MessagesSquare, Network, Sparkles, type LucideIcon } from 'lucide-react'
-import { dateTimeFormat, formatDate } from '../../../format'
+import { dateTimeFormat, dayBefore, formatDate } from '../../../format'
 import { serverNow } from '../../../server-clock'
 import { nameAndTell, tellTwins } from '../../by-name'
 import { SOURCE_KEYS } from '../../feedback/model'
@@ -172,13 +172,6 @@ export function dayOf(t: TFunction, item: SearchEverywhereItem, now = serverNow(
     return day === DAY(now) ? t('specs.search.all.saidToday', { source }) : day === DAY(dayBefore(now)) ? t('specs.search.all.saidYesterday', { source }) : t('specs.search.all.said', { source, ...values })
   }
   return day === DAY(now) ? t('specs.search.all.changedToday') : day === DAY(dayBefore(now)) ? t('specs.search.all.changedYesterday') : t('specs.search.all.changed', values)
-}
-
-/** The same time of the day before, also over the days on which the clocks change. */
-function dayBefore(now: number): number {
-  const at = new Date(now)
-  at.setDate(at.getDate() - 1)
-  return at.getTime()
 }
 
 /** The results of a tab among those of the answer before, while its own are on their way: they are the first of it, in its order. */
