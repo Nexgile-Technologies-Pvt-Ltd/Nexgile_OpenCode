@@ -3249,7 +3249,7 @@
   "cloud.published.move.button": "New address",
   "cloud.published.move.text": "The address of now opens nothing any more from this moment. Send the new one to those who should open the page.",
   "cloud.published.move.title": "Give it a new address?",
-  "cloud.published.needs.files": "It reads files of the project. That part does not work on a published page.",
+  "cloud.published.needs.files": "It reads files of its workspace. That part does not work on a published page.",
   "cloud.published.needs.model": "It asks an AI model while it runs. That part does not work on a published page: an administrator would have to allow it.",
   "cloud.published.needs.model_personalSpace": "It asks an AI model while it runs. That part does not work on a published page, unless you allow it in the settings.",
   "cloud.published.needs.savesItself": "It saves changes of itself. That part does not work on a published page.",

@@ -112,7 +112,7 @@ describe('make and piece', () => {
 
   it('why there is none', async () => {
     const problem = async () => ((await runner.make({ creationId: 'c1' })) as { problem?: string }).problem
-    page = () => { throw new ArtifactPageNotBuiltError('c1') }
+    page = () => { throw new ArtifactPageNotBuiltError(1) }
     expect(await problem()).toBe('not_built')
     page = () => { throw new ArtifactStoreError('not_found', 'no') }
     expect(await problem()).toBe('not_found')
