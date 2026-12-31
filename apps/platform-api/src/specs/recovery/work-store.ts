@@ -327,11 +327,25 @@ const PAGE_KEY = 'page:'
 
 /**
  * Puts a document in the list of its run. A name, and a title among the documents of one kind, belongs to the area that
- * proposed it first: another area gets the row that is there (`taken`). The same area may propose its own again.
+ * proposed it first: another area gets the row that is there (`taken`). The same area may propose its own again, and so may whichever
+ * branch has the feature of the tree now (WHL-3).
  */
 export async function claimDocument(
   tx: OrgTx,
-  doc: { runId: string; areaId: string; kind: RecoveryDocumentKind; name: string; title: string; parent: string | null; messageId: string; proposalId: string; /** DGN-2: a page of the system's design, which may be called like the design of a feature. */ isPage?: boolean },
+  doc: {
+    runId: string
+    areaId: string
+    /** The feature of the tree that it is of (WHL-3). */
+    featureId?: string
+    kind: RecoveryDocumentKind
+    name: string
+    title: string
+    parent: string | null
+    messageId: string
+    proposalId: string
+    /** DGN-2: a page of the system's design, which may be called like the design of a feature. */
+    isPage?: boolean
+  },
   at: Date,
 ): Promise<{ taken: null } | { taken: DocumentRow }> {
   // (a title in one line of another script can be longer once it is normalised)
@@ -340,7 +354,7 @@ export async function claimDocument(
     const rows = await tx.named('specs.recovery.document_taken')<DocumentRow>`
       select ${DOCUMENT(tx)} from recovery_documents
       where org_id = ${tx.orgId} and run_id = ${doc.runId} and (name = ${doc.name} or (kind = ${doc.kind} and title_key = ${key}))
-        and not (area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name})
+        and not (kind = ${doc.kind} and name = ${doc.name} and (area_id = ${doc.areaId} or coalesce(feature_id = ${doc.featureId ?? null}::uuid, false)))
       order by name = ${doc.name} desc limit 1`
     return rows[0]
   }
@@ -348,15 +362,15 @@ export async function claimDocument(
   if (other) return { taken: other }
   // two areas at the same moment: the second waits here for the first, and then finds its row
   const written = await tx.named('specs.recovery.document_claim')<{ id: string }>`
-    insert into recovery_documents as d (id, org_id, run_id, area_id, kind, name, title, title_key, parent, message_id, proposal_id, created_at, updated_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${doc.runId}, ${doc.areaId}, ${doc.kind}, ${doc.name}, ${doc.title}, ${key}, ${doc.parent}, ${doc.messageId}, ${doc.proposalId}, ${at}, ${at})
+    insert into recovery_documents as d (id, org_id, run_id, area_id, feature_id, kind, name, title, title_key, parent, message_id, proposal_id, created_at, updated_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${doc.runId}, ${doc.areaId}, ${doc.featureId ?? null}, ${doc.kind}, ${doc.name}, ${doc.title}, ${key}, ${doc.parent}, ${doc.messageId}, ${doc.proposalId}, ${at}, ${at})
     on conflict do nothing returning id`
   if (written.length > 0) return { taken: null }
   const now = await find()
   if (now) return { taken: now }
   await tx.named('specs.recovery.document_again')`
-    update recovery_documents set title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, document_id = null, updated_at = ${at}
-    where org_id = ${tx.orgId} and run_id = ${doc.runId} and area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name}`
+    update recovery_documents set area_id = ${doc.areaId}, feature_id = ${doc.featureId ?? null}, title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, document_id = null, updated_at = ${at}
+    where org_id = ${tx.orgId} and run_id = ${doc.runId} and kind = ${doc.kind} and name = ${doc.name} and (area_id = ${doc.areaId} or feature_id = ${doc.featureId ?? null}::uuid)`
   return { taken: null }
 }
 

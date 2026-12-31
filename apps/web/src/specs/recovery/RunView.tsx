@@ -37,7 +37,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -341,7 +341,7 @@ function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'p
   )
 }
 
-type Open = { dialog: RunStep | 'budget' | 'model' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
+type Open = { dialog: RunStep | 'budget' | 'model' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back' | 'stop'>; area: RecoveryArea }
 
 export function RunView({ org, project, client, runId, userId, seq, query, isStarting = false, onStarted, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; /** A button above the run asked for its start: the question stands open once the run is there, and `onStarted` says that it was asked. */ isStarting?: boolean; onStarted?(): void; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
   const { t } = useTranslation()
@@ -404,9 +404,9 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const onAsk = useCallback(
     (area: RecoveryArea, what: AreaAsk) => {
       pressed.current = area.id
-      if (what !== 'take_back') return setOpen({ dialog: 'area', what, area })
+      if (what !== 'take_back' && what !== 'stop') return setOpen({ dialog: 'area', what, area })
       void send(async () => {
-        await client.call('specs.recovery.updateArea', { params: { orgId, projectId, runId, areaId: area.id }, body: { version: area.version, leftOut: false } })
+        await client.call('specs.recovery.updateArea', { params: { orgId, projectId, runId, areaId: area.id }, body: { version: area.version, ...(what === 'stop' ? { stopped: true } : { leftOut: false }) } })
         await read()
       })
     },
@@ -466,6 +466,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         </div>
         {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
         <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
+        {run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>}
         {/* TIM-4: Pause stands above */}
         {run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />}
         {run.model && <ModelsAway model={run.model} state={run.state} />}

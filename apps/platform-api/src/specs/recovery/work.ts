@@ -12,6 +12,8 @@
  *   (`daily_limit`: it goes on the next day by itself), or when what a person approved first of its tree is written (`part`, WHL-2). What works then still ends, but for the first.
  * - **Each step has its model** (TIM-3, step-models.ts), by the word of the run. While the provider of one does not answer, what needs it waits, which counts
  *   as no failed try; one that is not offered any more, or was silent for some hours, pauses the run (`model_away`).
+ * - **The branches of a tree** (WHL-3; branch-work.ts, course.ts) start up to six at a time, also in one repository, each with its part of the budget that
+ *   is left, and go on in new answers until each of their features has its page and its design. The two points below are of a run without a tree.
  * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
  *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
@@ -62,6 +64,8 @@ import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
+import { branchesNow, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
+import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
@@ -72,7 +76,7 @@ import { hasOpenFeatures } from './tree-store.ts'
 import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
 import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 
-export interface RecoveryWorkEnv {
+export interface RecoveryWorkEnv extends BranchEnv {
   db: Db
   now: () => number
   logger: Logger
@@ -216,11 +220,15 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     await writeRun(tx, run, at)
     await said(tx, env, null, run, 'continued')
   }
+  const isTree = run.treeVersion > 0
+  // a person stopped the branch while its agent worked: the others go on
+  const stopped = isTree ? await stoppedBranches(tx, run, running) : []
   if (run.state !== 'running') {
     // paused: what works now ends by itself; stopped, or the agent was turned off: it ends at once
-    plan.stops = run.state !== 'paused' || run.pause === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
+    plan.stops = run.state !== 'paused' || run.pause === 'agent_unavailable' ? running.map((j) => j.messageId) : [...new Set([...stopped, ...(await answersInLine(tx, running))])]
     return plan
   }
+  plan.stops = stopped
 
   const map = await mapStep(env, tx, run, at)
   const isDeep = env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, ...(run.startedBy ? { userId: run.startedBy } : {}) })
@@ -237,7 +245,8 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const areas = all.filter((a) => a.page === null)
   // a run that began with the switch ends without them once it is off
   const pages = isDeep ? all.filter((a) => a.page !== null) : []
-  const waiting = areas.filter((a) => a.state === 'waiting')
+  const toDo = areas.filter((a) => a.state === 'waiting')
+  const { waiting, written } = isTree ? await readyBranches(tx, run, toDo, at) : { waiting: toDo, written: [] }
   const rules = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   // DPH-5: a second agent looks at what its answers wrote
   const depth = await checksOfRun(tx, run.id)
@@ -263,14 +272,14 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
 
   const pause = async (why: RecoveryPause): Promise<Plan> => {
     await pauseFor(env, tx, run, why, at)
-    plan.stops = why === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
+    plan.stops = why === 'agent_unavailable' ? running.map((j) => j.messageId) : [...new Set([...plan.stops, ...(await answersInLine(tx, running))])]
     return plan
   }
   const agent = await agentOf(env, tx, run)
   if (!agent) return pause('agent_unavailable')
   // what checks the last rules now may be all that is left: its end has the run looked at again
   const lastAtWork = checks.running > 0 && over
-  if (run.failures >= RECOVERY_LIMITS.failuresInARow) return lastAtWork ? plan : pause('failures')
+  if (run.failures >= (isTree ? RECOVERY_LIMITS.branchFailuresInARow : RECOVERY_LIMITS.failuresInARow)) return lastAtWork ? plan : pause('failures')
   if (run.spentUsd >= run.budgetUsd!) return lastAtWork ? plan : pause('budget')
 
   const choose = await modelsOfRun(tx, run, { switchOn: env.flagEnabled, hosted: agent.hostedModel, at })
@@ -280,22 +289,35 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const failedAt = Math.max(0, ...jobs.filter((j) => j.state === 'failed').map((j) => j.finishedAt!.getTime()))
   if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
   // one at a time asks whether a machine is free by now
-  const atOnce = without ? 1 : RECOVERY_LIMITS.areasAtOnce
+  const atOnce = without ? 1 : isTree ? (await branchesNow(env, tx)).now : RECOVERY_LIMITS.areasAtOnce
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const mapAtWork = running.some((j) => j.kind === 'map')
   const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? waiting : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
-  for (const work of next) {
+  const page = pageUsd(jobs.filter((j) => !pages.some((p) => p.id === j.areaId)), written)
+  for (const [i, work] of next.entries()) {
     const area = typeof work === 'string' ? null : work
     if (running.length + plan.starts.length >= atOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
-    // a page reads the code of the whole system and opens what it needs in a chat of its own, so nobody closes a repository under another
-    if (area && area.page === null && busy.has(area.repositoryId)) continue
-    const day = await dayHasRoom(env, tx, run, at)
-    // what works now holds money of the day that it may not need: it is looked at again when that ended
-    if (!day.room) return day.later ? plan : pause('daily_limit')
-    const limit = day.limitUsd
-    const cap = usd(Math.min(work === 'map' ? MAP_MAX_USD : Infinity, Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0))))
-    if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return pause('agent_unavailable')
+    // (a branch, and a page of the design that reads the code of the whole system, opens what it needs in a chat of its own, so nobody closes a repository under another)
+    if (area && (isTree ? running.some((j) => j.areaId === area.id) : area.page === null && busy.has(area.repositoryId))) continue
+    const atWork = running.length + plan.starts.length
+    let cap: number
+    if (isTree) {
+      const day = await dayLimitOf(env, tx, run, at)
+      const money = moneyOf(run, reserved, day, page)
+      const most = Math.min(work === 'map' ? MAP_MAX_USD : Infinity, mostOf(area, day.areaUsd))
+      const share = shareOf(money, Math.min(atOnce - atWork, next.length - i), most)
+      // what works now may leave some of its money: it is looked at again when that ended
+      if (share === null) return atWork > 0 || lastAtWork ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
+      cap = share
+    } else {
+      const day = await dayHasRoom(env, tx, run, at)
+      // what works now holds money of the day that it may not need: it is looked at again when that ended
+      if (!day.room) return day.later ? plan : pause('daily_limit')
+      const limit = day.limitUsd
+      cap = usd(Math.min(work === 'map' ? MAP_MAX_USD : Infinity, Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0))))
+    }
+    if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return isTree && atWork > 0 ? plan : pause('agent_unavailable')
     const model = choose(typeof work === 'string' ? STEPS[work] : 'write', run)
     if ('away' in model) {
       if (isAwayForGood(model.away, at)) {
@@ -328,6 +350,13 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
 }
 
 const textOf = (area: AreaRow, isAgain: boolean) => (area.page ? (isAgain ? PAGE_GOES_ON_TEXT : PAGE_TEXT) : isAgain ? AREA_GOES_ON_TEXT : AREA_TEXT)
+
+/** The answers of branches that a person stopped while they were written, and maybe took back since. */
+async function stoppedBranches(tx: OrgTx, run: RunRow, running: readonly JobRow[]): Promise<string[]> {
+  if (running.length === 0) return []
+  const areas = new Map((await readAreas(tx, run.id)).map((a) => [a.id, a]))
+  return running.filter((j) => j.areaId !== null && areas.get(j.areaId)?.state !== 'running').map((j) => j.messageId)
+}
 
 /** The pages that may be written now: the overview once no other one waits or works. */
 function pagesNow(pages: readonly AreaRow[]): AreaRow[] {
@@ -397,6 +426,13 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
       await writeRunMap(tx, run.id, { ...map, state: 'answered', said: answer }, at)
       next.mapState = 'answered'
     } else if (map?.state === 'found') error = 'no_answer'
+  } else if (area && area.page === null && run.treeVersion > 0) {
+    // the runner takes an answer also while the model refuses every call
+    const answered = message !== null && (costUsd > 0 || message.text !== '' || message.stepCount > 0 || (message.toolCalls ?? 0) > 0)
+    const end = await settleBranch(tx, run, area, job, { error, calledOff, answered, cannotSee: message?.toolsUnreachable ?? false, questions: message?.questions?.length ?? 0, costUsd }, at)
+    ;({ error, goesOn } = end)
+    next.failures = end.failures
+    await writeArea(tx, { ...end.area, costUsd: usd(end.area.costUsd) }, at)
   } else if (area) {
     const own = (await readDocuments(tx, run.id)).filter((d) => d.areaId === area.id)
     // the workspace says which commit an answer read: without one it never had the code, whatever the answer proposes
@@ -451,6 +487,7 @@ const isTry = (job: JobRow): boolean => job.state === 'failed' && job.error !== 
  */
 async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
   if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
+  if (run.treeVersion > 0 && budgetLeft({ budgetUsd: run.budgetUsd!, spentUsd: run.spentUsd, reservedUsd: 0 }) < leastOf(null, Infinity)) return false
   const jobs = await readJobs(tx, run.id, { kind: 'sources' })
   const done = jobs.filter((j) => j.state === 'done').length
   if (done >= COMPARISONS_MOST || jobs.filter(isTry).length >= MERGE_TRIES) return false
@@ -508,9 +545,11 @@ async function agentOf(env: Pick<RecoveryWorkEnv, 'chat' | 'flagEnabled'>, tx: O
 /**
  * Whether one more area fits into what the organisation's long runs may cost today. On Nexgile's own model the lower
  * limit of all of the organisation's agent work holds too. `later`: there is no room only because of what works now.
+ * An answer of a tree takes what is left, so there is room for it as long as it can bring something.
  */
 async function dayHasRoom(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ room: boolean; later: boolean; limitUsd: number }> {
-  const { leftUsd, areaUsd, reservedUsd } = await dayLimitOf(env, tx, run, at)
+  const { limitUsd, leftUsd, areaUsd, reservedUsd } = await dayLimitOf(env, tx, run, at)
+  if (run.treeVersion > 0) return { room: usd(leftUsd - keptBack(limitUsd) - reservedUsd) >= leastOf(null, areaUsd), later: leftUsd >= areaUsd, limitUsd: areaUsd }
   return { room: usd(leftUsd - reservedUsd) >= areaUsd, later: leftUsd >= areaUsd, limitUsd: areaUsd }
 }
 

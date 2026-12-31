@@ -47,6 +47,8 @@ export const RECOVERY_LIMITS = {
   /** US dollars that one run may cost. */
   budgetMinUsd: 1,
   budgetMaxUsd: 10_000,
+  /** WHL-3: the least that a person can let one branch of a tree cost. */
+  branchMinUsd: 0.1,
   /** What a run with a tree spends on its reading at most while nobody said what the run may cost: the least and the most, by its files (WHL-1). */
   readingLeastUsd: 2,
   readingMostUsd: 25,
@@ -63,10 +65,14 @@ export const RECOVERY_LIMITS = {
   areaDocuments: 500,
   /** Areas that are worked on at the same time, each in another repository. */
   areasAtOnce: 2,
+  /** WHL-3: branches of a tree that write at the same time, also in one repository. */
+  branchesAtOnce: 6,
   /** Tries of an area before it counts as failed. */
   tries: 3,
   /** Tries that fail one after another before the run pauses. */
   failuresInARow: 5,
+  /** WHL-3: the same of a run with a tree, whose branches fail together when the model does not answer: with the waits between them, about twenty minutes. */
+  branchFailuresInARow: 7,
   /** Features that the last job of a run may propose to put together. */
   merges: 60,
   mergeReasonChars: 200,
@@ -155,6 +161,8 @@ export const RECOVERY_REFUSALS = [
   'recovery_model_away',
   /** Somebody else changed how the run works meanwhile (`details.word`, `details.mayBeWeaker`). */
   'recovery_model_changed',
+  /** WHL-3: the branch has spent its own limit, or would have with this one (`details.spentUsd`). */
+  'recovery_branch_budget',
 ] as const
 export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
 
@@ -166,7 +174,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'no_source',
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_stopped', 'area_limit', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -274,6 +282,19 @@ export const RecoveryArea = z.strictObject({
    * its document, `documentId` the document once the project has it, and `suggested` how much was suggested there. Its `files` are 0.
    */
   page: z.strictObject({ kind: z.enum(RECOVERY_PAGE_KINDS), name: z.string().max(64), documentId: Id.nullable(), suggested: Count }).optional(),
+  /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. */
+  branch: z
+    .strictObject({
+      features: Count,
+      pages: z.strictObject({ all: Count, written: Count }),
+      /** The page that its agent writes now, or writes next. Null: none is left, or nobody goes on with it. */
+      now: z.strictObject({ title: z.string(), kind: z.enum(['feature', 'system_design']), /** Some of it is there. */ begun: z.boolean() }).nullable(),
+      /** How long its agents worked until now, tries that failed included. */
+      workedMs: Count,
+      /** What all of it may cost, when a person said so. */
+      maxCostUsd: Usd.nullable(),
+    })
+    .optional(),
 })
 export type RecoveryArea = z.infer<typeof RecoveryArea>
 
@@ -447,6 +468,11 @@ export const RecoveryRun = z.strictObject({
    * `tree`: every part is read, and one agent makes the tree.
    */
   reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count }).optional(),
+  /**
+   * WHL-3: how many branches of its tree write at the same time now, at most, and why they are fewer than that: as many workspaces as the plan of the
+   * organisation lets run, or what its admins set for the agents' work. Absent: it has no tree, or it has ended.
+   */
+  atOnce: z.strictObject({ now: z.number().int().min(1), most: z.number().int().min(1), why: z.enum(['plan', 'organisation']).nullable() }).optional(),
   /** Another value whenever one of its areas changed, so that a page reads them again only then. */
   areasMark: z.string(),
   /**
@@ -616,8 +642,13 @@ export const UpdateRecoveryAreaBody = z
     reason: oneLine(RECOVERY_LIMITS.reasonChars).optional(),
     /** The area it comes after; null: it is the first of those that have not started. */
     after: Id.nullable().optional(),
+    /** WHL-3: what a branch of a tree may cost in all, also while its agent works; null: as much as the run leaves it. */
+    maxCostUsd: z.number().min(RECOVERY_LIMITS.branchMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).nullable().optional(),
+    /** WHL-3: stops the agent of a branch that is being written. The other branches go on. */
+    stopped: z.literal(true).optional(),
   })
-  .refine((b) => b.name !== undefined || b.leftOut !== undefined || b.after !== undefined, { message: 'names nothing to change' })
+  .refine((b) => b.name !== undefined || b.leftOut !== undefined || b.after !== undefined || b.maxCostUsd !== undefined || b.stopped !== undefined, { message: 'names nothing to change' })
+  .refine((b) => b.stopped === undefined || (b.name === undefined && b.leftOut === undefined && b.after === undefined && b.maxCostUsd === undefined), { path: ['stopped'], message: 'goes with nothing else' })
   .refine((b) => b.reason === undefined || b.leftOut === true, { path: ['reason'], message: 'is only for an area that is left out' })
 export type UpdateRecoveryAreaBody = z.infer<typeof UpdateRecoveryAreaBody>
 

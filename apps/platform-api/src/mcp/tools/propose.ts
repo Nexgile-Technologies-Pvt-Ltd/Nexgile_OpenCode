@@ -151,6 +151,7 @@ import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { readFolders } from '../../specs/folders/store.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
+import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
@@ -162,6 +163,8 @@ import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
 import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
+import { findPages, settledPage } from '../../specs/recovery/branch-pages.ts'
+import { withPageLinks } from '../../specs/recovery/page-links.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
 import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
@@ -743,7 +746,7 @@ export function takenInRun(kind: 'feature' | 'system_design', name: string, whos
  * RPO-7.2: puts a document that an area of a long recovery run proposes in the run's common list, in the transaction of
  * the proposal: a name or a title that another area (or the project) has is refused, and nothing was proposed then.
  */
-async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef, made: AgentChatProposal): Promise<void> {
+async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef, made: AgentChatProposal, featureId: string | undefined): Promise<void> {
   const area = turn.recovery?.area
   if (!turn.recovery) {
     // a person goes on in the chat of an area: the run's page creates what was proposed last
@@ -755,7 +758,8 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
   if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design') || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
   const kind = made.documentType
   const taken = (name: string, whose: string) => new McpToolFailure('invalid_input', takenInRun(kind, name, whose))
-  if (kind === 'feature') {
+  // (the title of a branch's page is settled: `asBranchPage` looked at what the project has)
+  if (kind === 'feature' && !featureId) {
     const project = await tx.named('mcp.propose.features')<{ name: string; title: string }>`
       select name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${turn.recovery.projectId} and kind = 'feature' and spec_id is null and deleted_at is null`
     const same = project.find((d) => titleKey(d.title) === titleKey(made.title))
@@ -763,10 +767,29 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
   }
   const claim = await claimDocument(
     tx,
-    { runId: turn.recovery.runId, areaId: area.id, kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id, isPage: area.page !== null },
+    { runId: turn.recovery.runId, areaId: area.id, ...(featureId ? { featureId } : {}), kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id, isPage: area.page !== null },
     new Date(deps.app.now()),
   )
   if (claim.taken) throw taken(claim.taken.name, claim.taken.areaId === area.id ? 'this area has' : 'another area of this run has')
+}
+
+/**
+ * WHL-3: a page of a branch as it is settled before anybody writes: its name, its title and the page that it goes under are those of the tree,
+ * whatever the call says, and `[[Title]]` is a link to that page. Any other call stays as it is.
+ */
+async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, given: ProposeDocumentInput): Promise<{ input: ProposeDocumentInput; featureId?: string }> {
+  const { turn, org, projectId } = place
+  const branch = turn.recovery?.area
+  const kind = given.type
+  if (!turn.recovery || !branch?.branch || given.change || (kind !== 'feature' && kind !== 'system_design')) return { input: given }
+  const run = { id: turn.recovery.runId, projectId }
+  return inOrg(deps, ctx, org, 'propose_document', async (tx) => {
+    const page = await settledPage(tx, run, branch, { kind, title: given.title, name: given.name, messageId: turn.messageId })
+    if ('refused' in page) throw new McpToolFailure('invalid_input', page.refused)
+    const { parent: _, ...input } = given
+    const markdown = withPageLinks(given.markdown, await findPages(tx, run, issuerOf(deps.app.config.publicUrl)))
+    return { input: { ...input, name: page.name, title: page.title, markdown, ...(page.parent === null ? {} : { parent: page.parent }) }, featureId: page.featureId }
+  })
 }
 
 /** TIM-1: what the answer has written of the page is noted for its person and for its next part; the page leaves the earlier answer that began it. */
@@ -788,7 +811,7 @@ export const proposeDocumentTool = defineSpecsTool(
     const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
     // DGN-2: the page of the system's design that this answer writes
     const page = pageWorkOf(place.turn)
-    const input = page ? asPage({ ...given, markdown }, page) : { ...given, markdown }
+    const { input, featureId } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined } : await asBranchPage(deps, ctx, place, { ...given, markdown })
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input)
     let pageSaid = ''
@@ -799,7 +822,7 @@ export const proposeDocumentTool = defineSpecsTool(
       return made
     }
     const proposed = await propose(deps, ctx, 'propose_document', place, check, async (tx, made) => {
-      await keepInCommonList(deps, tx, place.turn, made)
+      await keepInCommonList(deps, tx, place.turn, made, featureId)
       const decided = place.turn.recovery?.kind === 'area' ? await decidedMeanwhile(tx, place.turn.recovery, { messageId: place.turn.messageId, proposalId: made.id, userId: ctx.principal.userId }) : ''
       return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline)) + decided
     }, undefined, () => {

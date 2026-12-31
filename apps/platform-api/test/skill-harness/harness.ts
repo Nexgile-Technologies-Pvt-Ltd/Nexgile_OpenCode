@@ -3923,6 +3923,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'note_for_next_run' &&
       // SOU-1: nor a long recovery run
       t !== 'note_only_on_paper' &&
+      // WHL-3: nor the branch of one
+      t !== 'read_run_page' &&
       !['read_learning_places', 'note_learning_patterns', 'propose_improvement'].includes(t) &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&

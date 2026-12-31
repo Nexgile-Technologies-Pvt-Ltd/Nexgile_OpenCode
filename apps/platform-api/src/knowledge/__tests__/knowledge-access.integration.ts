@@ -320,6 +320,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_difference_reasons: { none: 'reasons for differences between two runs' },
   note_for_next_run: { none: "a run's own words for the next run of its automation" },
   note_only_on_paper: { none: 'what a long recovery run found in no code; its page shows each to who may read the file (recovery/__tests__/run-sources.integration.ts)' },
+  read_run_page: { none: 'the draft of a page that the same run wrote for the same person; what its answer read of files counts as read by whoever reads it (recovery/__tests__/run-branches.integration.ts)' },
   read_learning_places: { none: 'where people corrected the agents: chats they shared, comments, suggestions and runs of the project; nothing of a knowledge page' },
   note_learning_patterns: { none: "a run's own words for its second answer" },
   propose_improvement: { none: 'a proposal for a skill of the project' },

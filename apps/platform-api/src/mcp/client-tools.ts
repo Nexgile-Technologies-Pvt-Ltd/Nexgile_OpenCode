@@ -103,6 +103,7 @@
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * LRN-4 adds `read_learning_places`, `note_learning_patterns` and `propose_improvement`, for the runs of **Improve our skills** alone.
  * SOU-1 adds `note_only_on_paper` (what people promised and no code does), for the answers of a long recovery run that reads what people wrote.
+ * WHL-3 adds `read_run_page` (a page that another branch of the run wrote), for the answers of a run that write a branch of its tree.
  * LRN-3 adds `note_for_next_run` (what an automation's next run has to know), for the runs of an automation that keeps notes and
  * for the chat of such a run a person goes on with; no other answer lists it (agent-turn.ts `turnHidesTool`), and no policy names it.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
@@ -161,6 +162,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_config_tables',
   'read_connected_system',
   'read_chat_attachment',
+  'read_run_page',
   'list_skills',
   'read_skill',
   'list_terms',
@@ -317,6 +319,9 @@ export const NOTE_FOR_NEXT_RUN = 'note_for_next_run' satisfies SpecsMcpToolName
 
 /** SOU-1: the tool that keeps what people promised and no code does (specs/recovery/source-store.ts). */
 export const NOTE_ONLY_ON_PAPER = 'note_only_on_paper' satisfies SpecsMcpToolName
+
+/** WHL-3: how a branch of a long run reads the page of another one (tools/read-run-page.ts). */
+export const READ_RUN_PAGE = 'read_run_page' satisfies SpecsMcpToolName
 
 /** LRN-4: the tools of a run of **Improve our skills**, which no other answer has (specs/skill-learning/). */
 export const LEARNING_TOOLS = ['read_learning_places', 'note_learning_patterns', 'propose_improvement'] as const satisfies readonly SpecsMcpToolName[]

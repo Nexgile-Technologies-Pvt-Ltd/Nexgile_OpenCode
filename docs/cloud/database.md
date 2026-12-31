@@ -2291,6 +2291,10 @@ The base tables:
   workspace, with a unique index on its name over all organisations, because a visitor names it before anybody knows the organisation, and one on the app, so that
   the same app has one address at a time; and `preview_passes`, the SHA-256 of the codes and passes that let a browser in. Both go with the workspace. Expand only.
 - `0623_depth_check_models.sql` (TIM-3) adds `depth_checks.model`: the model of a check that looks at the pages of a long run. Null is the project's quick model. Expand only, no new table.
+- `0637_recovery_branches.sql` (WHL-3, [branches of a long run](../specs/recovery-runs.md#branches)) adds three columns: `recovery_features.page_name`, what the page of a feature
+  is called, settled before any branch writes, so that no two of them write the same page; `recovery_documents.feature_id`, which feature a page or a design is of, empty for a run
+  without a tree; and `recovery_areas.max_cost_usd`, what a person let one branch cost. `0638_recovery_branches_index.sql` builds the two unique indexes while people
+  write: one name once in a run, and one page and one design for each feature. Expand only: columns that may be empty.
 - `0626_studio_runtime_use.sql` (SEE-4, [reports for any days](../agents/all-runtimes.md#reports-for-any-days)) adds `studio_runtime_use` on the tenant
   convention: what was used on a day in an area of a connected Runtime, in lines that add up, with the times of its runs as how often each was there.
   `studio_runtime_areas.tells_use` says how much of it the administrators of the area let Studio know. Kept for 400 days. Expand only.

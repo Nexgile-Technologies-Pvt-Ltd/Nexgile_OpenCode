@@ -187,7 +187,8 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
 - **Somebody was faster.** Two people, two tabs or two presses make one page. Whoever changed words on it that did not go in is told, and can copy them.
-- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may.
+- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may. The pages of a long run are read by
+  everybody who reads the project, also [while they grow](recovery-runs.md#read-the-pages-while-they-grow); the person whose run it is takes them over.
 - **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
   counted, and a rule that a long run corrected since has its new words.
 - **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat. **What happened** says the same.
@@ -197,8 +198,8 @@ suggestions; taking its text over accepts them all. A change of a page that exis
 between what was there. A new design that an [automation](automations.md) makes has its text as suggestions too, because nobody pressed **Create** for it.
 
 The routes are `GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages` (`?messageId=` for one answer), `GET …/spec-projects/:projectId/recovery-runs/:runId/pages`
-and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. A page in an answer to somebody else is in the
-list of a run by its title. They write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
+and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. In the list of a run a page of an answer to somebody else
+has the state `not_yours`, and `mayRead` says whether you may read it: `GET …/recovery-runs/:runId/pages/:messageId/:proposalId` gives its text, without a way to take it over. All of them write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
 [`specs-pages-to-take.ts`](../../packages/platform-client/src/schemas/specs-pages-to-take.ts).
 
 ## Your chat history

@@ -320,12 +320,13 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'run_id', 'position', 'repository_id', 'repository_name', 'name', 'paths', 'files', 'state', 'reason',
       'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions', 'branch', 'page', 'page_name', 'suggested',
+      'max_cost_usd',
     ],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_areas')<Row>`
         select t.id, t.org_id, t.project_id, t.run_id, t.position, t.repository_id, t.repository_name, t.name, t.paths, t.files, t.state, t.reason,
         t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions, t.branch, t.page, t.page_name,
-        t.suggested
+        t.suggested, t.max_cost_usd
         from recovery_areas t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
@@ -336,12 +337,12 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
   recovery_features: {
     columns: [
       'id', 'org_id', 'project_id', 'run_id', 'parent_id', 'position', 'code', 'name', 'sentence', 'places', 'sources', 'differences', 'files',
-      'requirements', 'state', 'reason', 'document_id', 'approved_at', 'created_at',
+      'requirements', 'state', 'reason', 'document_id', 'approved_at', 'created_at', 'page_name',
     ],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_features')<Row>`
         select t.id, t.org_id, t.project_id, t.run_id, t.parent_id, t.position, t.code, t.name, t.sentence, t.places, t.sources, t.differences, t.files,
-        t.requirements, t.state, t.reason, t.document_id, t.approved_at, t.created_at
+        t.requirements, t.state, t.reason, t.document_id, t.approved_at, t.created_at, t.page_name
         from recovery_features t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
@@ -373,9 +374,9 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
         order by t.id limit ${limit}`,
   },
   recovery_documents: {
-    columns: ['id', 'org_id', 'run_id', 'area_id', 'kind', 'name', 'title', 'parent', 'created_at', 'document_id', 'rules_from'],
+    columns: ['id', 'org_id', 'run_id', 'area_id', 'kind', 'name', 'title', 'parent', 'created_at', 'document_id', 'rules_from', 'feature_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_documents')<Row>`
-        select t.id, t.org_id, t.run_id, t.area_id, t.kind, t.name, t.title, t.parent, t.created_at, t.document_id, t.rules_from
+        select t.id, t.org_id, t.run_id, t.area_id, t.kind, t.name, t.title, t.parent, t.created_at, t.document_id, t.rules_from, t.feature_id
         from recovery_documents t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from recovery_runs r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.run_id)

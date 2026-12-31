@@ -7,6 +7,8 @@
  * - `flagsOf` is the one place that says why a page has a flag. A page without one is what BIG-3 takes over in one press, so whatever is to
  *   stop somebody belongs in there.
  * - `pageToRead` is the page as `applyProposal` would make it at this moment (`pageOfProposal`).
+ * - WHL-3: the pages of a run that made a tree are read by everybody who may read the run, not only by the person it works for
+ *   (`openAnswers`). They are taken over by that person, as before.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -34,6 +36,7 @@ import { parentsFirst } from '../recovery/service.ts'
 import type { RunRow } from '../recovery/store.ts'
 import { readMerges } from '../recovery/work-store.ts'
 import type { SourceOfText } from '../requirement-sources.ts'
+import { restrictedAmong } from '../restricted/files.ts'
 import type { SpecsContext } from '../store.ts'
 import { firstDocumentKind, pageOfProposal, sourcesOfProposals, type DocumentProposal, type ProposalSource } from './proposals.ts'
 import { sourceInUse, type AgentChatEnv } from './service.ts'
@@ -231,12 +234,13 @@ interface Looked {
 }
 
 /** How each of these pages stands, what is in it, and why it has a flag. */
-async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, pages: readonly Proposed[]): Promise<Looked[]> {
+async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, pages: readonly Proposed[], open: ReadonlySet<string> = NOBODY_ELSES): Promise<Looked[]> {
   const made = await madeOf(tx, pages)
   const states = pages.map((p) => stateOf(p, userId, made))
-  /** What it says is for the person of the chat, until it is a page of the project. */
-  const isShown = (i: number) => states[i] === 'waits' || states[i] === 'writing' || states[i] === 'text_waits' || states[i] === 'taken'
-  const waits = (i: number) => states[i] === 'waits' || states[i] === 'writing'
+  const mayRead = (i: number) => states[i] === 'not_yours' && open.has(pages[i]!.messageId)
+  /** What it says is for the person of the chat, until it is a page of the project; that of a run with a tree is for everybody who reads the run. */
+  const isShown = (i: number) => states[i] === 'waits' || states[i] === 'writing' || states[i] === 'text_waits' || states[i] === 'taken' || mayRead(i)
+  const waits = (i: number) => states[i] === 'waits' || states[i] === 'writing' || mayRead(i)
   const looked = pages.filter((_, i) => waits(i))
   const rests = await sourcesOfProposals(tx, userId, projectId, looked.map((p) => p.proposal), sourceInUse(env, { orgId: tx.orgId, userId }))
   const restsOf = new Map(looked.map((p, i) => [p, rests[i]!]))
@@ -267,6 +271,7 @@ async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string,
         summary: isShown(i) ? proposal.summary : '',
         under: underOf(proposal, titles),
         state: states[i]!,
+        ...(mayRead(i) ? { mayRead: true } : {}),
         of: p.userId !== null && p.userId !== userId ? { id: p.userId, name: people.get(p.userId) ?? '' } : null,
         created: states[i] === 'gone' ? null : created,
         suggestionIds: states[i] === 'text_waits' ? (proposal.applied?.suggestionIds ?? []).filter((id) => made.waiting.has(id)) : [],
@@ -295,10 +300,10 @@ async function takers(tx: OrgTx, userId: string, projectId: string): Promise<Pic
   return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || a.name!.localeCompare(b.name!)).slice(0, L.names).map((p) => p.name!) }
 }
 
-async function listed(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, title: string | null, all: readonly Proposed[]): Promise<PagesToTake> {
+async function listed(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, title: string | null, all: readonly Proposed[], open?: ReadonlySet<string>): Promise<PagesToTake> {
   const inOrder = parentsFirst(all.map((page) => ({ page, kind: page.proposal.documentType === 'feature' ? ('feature' as const) : ('system_design' as const), name: page.proposal.name ?? '', parent: page.proposal.parent ?? null }))).map((p) => p.page)
   const shown = inOrder.slice(0, L.pages)
-  const items = (await look(env, tx, userId, projectId, shown)).map((l) => l.page)
+  const items = (await look(env, tx, userId, projectId, shown, open)).map((l) => l.page)
   const kind = (p: PageToTake) => (p.flag ? FINDING_KINDS.indexOf(p.flag.kind) : FINDING_KINDS.length)
   const sorted = items.map((page, i) => ({ page, i })).sort((a, b) => placeOf(a.page) - placeOf(b.page) || (placeOf(a.page) === 0 ? kind(a.page) - kind(b.page) || b.page.flags - a.page.flags : 0) || a.i - b.i)
   return { projectId, title, items: sorted.map((s) => s.page), more: inOrder.length - shown.length, ...(await takers(tx, userId, projectId)) }
@@ -314,13 +319,34 @@ export async function pagesOfChat(env: PagesEnv, tx: OrgTx, userId: string, chat
   return listed(env, tx, userId, chat.projectId, chat.title, rows.flatMap((row) => pagesIn(env, tx, userId, row)))
 }
 
+/** Of every answer that is somebody else's nothing is read. */
+const NOBODY_ELSES: ReadonlySet<string> = new Set()
+
+type RunRef = Pick<RunRow, 'id' | 'projectId' | 'treeVersion'>
+
+/**
+ * WHL-3: the answers of a run whose pages this person reads although the run works for somebody else. Its pages belong to the run once it
+ * made a tree. But an agent reads what the person it works for may read: a branch that got words of a file which the reader may not open
+ * keeps its pages for that person, all of them, for what it read is in its conversation from then on (TRC-9).
+ */
+async function openAnswers(tx: OrgTx, userId: string, run: RunRef, rows: readonly Pick<AnswerRow, 'messageId' | 'chatId' | 'userId'>[]): Promise<ReadonlySet<string>> {
+  if (run.treeVersion === 0) return NOBODY_ELSES
+  const others = rows.filter((r) => r.userId !== userId)
+  const given = await tx.named('specs.pages_to_take.given')<{ chatId: string; fileId: string }>`
+    select distinct m.chat_id as "chatId", g.id as "fileId" from spec_agent_chat_messages m cross join lateral unnest(m.given_files) g(id)
+    where m.org_id = ${tx.orgId} and m.chat_id = any(${uuidArray([...new Set(others.map((r) => r.chatId))])}::uuid[])`
+  const closed = new Set((await restrictedAmong(tx, run.projectId, [userId], given.map((g) => g.fileId))).filter((f) => f.readers !== null && !f.readers.includes(userId)).map((f) => f.id))
+  const kept = new Set(given.filter((g) => closed.has(g.fileId)).map((g) => g.chatId))
+  return new Set(rows.filter((r) => r.userId === userId || !kept.has(r.chatId)).map((r) => r.messageId))
+}
+
 /** The pages that the areas of a long run wrote. */
-export async function pagesOfRun(env: PagesEnv, tx: OrgTx, userId: string, run: Pick<RunRow, 'id' | 'projectId'>): Promise<PagesToTake> {
+export async function pagesOfRun(env: PagesEnv, tx: OrgTx, userId: string, run: RunRef): Promise<PagesToTake> {
   const rows = await tx.named('specs.pages_to_take.of_run')<AnswerRow & { proposalId: string }>`
     select d.proposal_id as "proposalId", a.* from recovery_documents d
       join lateral (select ${ANSWERS(tx)} where m.org_id = d.org_id and m.id = d.message_id) a on true
     where d.org_id = ${tx.orgId} and d.run_id = ${run.id} order by d.created_at, d.id`
-  return listed(env, tx, userId, run.projectId, null, rows.flatMap(({ proposalId, ...row }) => pagesIn(env, tx, userId, row).filter((p) => p.proposal.id === proposalId)))
+  return listed(env, tx, userId, run.projectId, null, rows.flatMap(({ proposalId, ...row }) => pagesIn(env, tx, userId, row).filter((p) => p.proposal.id === proposalId)), await openAnswers(tx, userId, run, rows))
 }
 
 /** One of them as it will be when it is taken over now, with what it rests on. */
@@ -329,9 +355,23 @@ export async function pageToRead(env: PagesEnv, tx: OrgTx, userId: string, at: {
   const [row] = await tx.named('specs.pages_to_take.answer')<AnswerRow>`select ${ANSWERS(tx)} where m.org_id = ${tx.orgId} and m.chat_id = ${chat.id} and m.id = ${at.messageId} and m.role = 'agent'`
   const proposed = row && pagesIn(env, tx, userId, row).find((p) => p.proposal.id === at.proposalId)
   if (!proposed) throw new ApiError('not_found')
-  const [{ page, flags, sources, known }] = (await look(env, tx, userId, chat.projectId, [proposed])) as [Looked]
-  const isRead = page.state === 'waits' || page.state === 'writing' || page.state === 'text_waits'
-  const text = isRead ? await pageOfProposal(tx, env.specs, chat.projectId, proposed.proposal) : { kind: kindOf(proposed.proposal), markdown: '', leftOut: [] }
+  return textOf(env, tx, userId, chat.projectId, proposed)
+}
+
+/** WHL-3: the same of a page of a run, for everybody who may read the run. */
+export async function pageOfRunToRead(env: PagesEnv, tx: OrgTx, userId: string, run: RunRef, at: { messageId: string; proposalId: string }): Promise<PageToTakeText> {
+  const [row] = await tx.named('specs.pages_to_take.run_answer')<AnswerRow>`
+    select ${ANSWERS(tx)} where m.org_id = ${tx.orgId} and m.id = ${at.messageId} and m.role = 'agent'
+      and exists (select 1 from recovery_documents d where d.org_id = m.org_id and d.run_id = ${run.id} and d.message_id = m.id and d.proposal_id = ${at.proposalId})`
+  const proposed = row && pagesIn(env, tx, userId, row).find((p) => p.proposal.id === at.proposalId)
+  if (!proposed) throw new ApiError('not_found')
+  return textOf(env, tx, userId, run.projectId, proposed, await openAnswers(tx, userId, run, [row]))
+}
+
+async function textOf(env: PagesEnv, tx: OrgTx, userId: string, projectId: string, proposed: Proposed, open?: ReadonlySet<string>): Promise<PageToTakeText> {
+  const [{ page, flags, sources, known }] = (await look(env, tx, userId, projectId, [proposed], open)) as [Looked]
+  const isRead = page.state === 'waits' || page.state === 'writing' || page.state === 'text_waits' || page.mayRead === true
+  const text = isRead ? await pageOfProposal(tx, env.specs, projectId, proposed.proposal) : { kind: kindOf(proposed.proposal), markdown: '', leftOut: [] }
   return { page, kind: text.kind, markdown: text.markdown, leftOut: text.leftOut, flags: flags.slice(0, L.flags), sources: sources.map((s) => sourceJson(s, known)) }
 }
 

@@ -247,6 +247,7 @@ describe('the specs module sources', () => {
         'specs.activity.list specs.project.view spec_project',
         'specs.agentChats.apply specs.project.view spec_agent_chat',
         'specs.pagesToTake.get specs.project.view spec_agent_chat',
+        'specs.pagesToTake.getOfRun specs.project.view spec_project',
         'specs.pagesToTake.ofChat specs.project.view spec_agent_chat',
         'specs.pagesToTake.ofRun specs.project.view spec_project',
         'specs.agentChats.attachment specs.project.view spec_agent_chat',

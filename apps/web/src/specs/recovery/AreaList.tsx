@@ -18,12 +18,12 @@ import { isOwnedBy, NO_OWNER, ownerKey, type InRun } from '../code-owners/model'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
-import { AREA_FILTERS, areaErrorKey, canChange, canReview, commitKey, filterKey, isOver, PAGE_KIND_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
+import { AREA_FILTERS, areaErrorKey, BRANCH_NOW_KEYS, canChange, canReview, commitKey, filterKey, isOver, PAGE_KIND_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
 
 export const AREAS_SHOWN = 100
 
-export type AreaAsk = AreaChange | 'take_back' | 'create'
+export type AreaAsk = AreaChange | 'take_back' | 'stop' | 'create'
 
 interface RowProps {
   area: RecoveryArea
@@ -51,10 +51,12 @@ function useSummary() {
   return (a: RecoveryArea): string =>
     [
       ...(a.page ? [t(PAGE_KIND_KEYS[a.page.kind])] : [t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) })]),
-      ...(a.documents > 0 ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
+      ...(a.branch ? [t('specs.recovery.branch.pages', { count: a.branch.pages.all, pages: formatNumber(a.branch.pages.all), written: formatNumber(a.branch.pages.written) })] : []),
+      ...(a.documents > 0 && !a.branch ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
       ...(a.page && a.page.suggested > 0 ? [t('specs.recovery.pages.suggested', { count: a.page.suggested, number: formatNumber(a.page.suggested) })] : []),
       ...(a.questions > 0 ? [t('specs.recovery.area.questions', { count: a.questions, questions: formatNumber(a.questions) })] : []),
-      ...(a.costUsd > 0 ? [usd(a.costUsd)] : []),
+      ...(a.costUsd > 0 ? [a.branch?.maxCostUsd ? t('specs.recovery.facts.spentOf', { spent: usd(a.costUsd), budget: usd(a.branch.maxCostUsd) }) : usd(a.costUsd)] : a.branch?.maxCostUsd ? [t('specs.recovery.branch.limitIs', { limit: usd(a.branch.maxCostUsd) })] : []),
+      ...(a.branch && a.branch.workedMs >= 60_000 ? [t('specs.recovery.branch.worked', { count: Math.round(a.branch.workedMs / 60_000), minutes: formatNumber(Math.round(a.branch.workedMs / 60_000)) })] : []),
       ...(a.changedFiles ? [t('specs.recovery.area.changed', { count: a.changedFiles, files: formatNumber(a.changedFiles) })] : []),
     ].join(' · ')
 }
@@ -69,6 +71,9 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
   const summary = useSummary()
   const [open, setOpen] = useState(false)
   const review = waitsForReview({ state: runState }, area)
+  // what it writes now, and, of one that waits, only what it goes on with
+  const now = area.branch?.now && (area.state === 'running' || area.branch.now.begun || area.branch.pages.written > 0) ? area.branch.now : null
+  const isWritten = mayPlan && isBranch && area.state === 'running'
   const changes = mayPlan && canChange(area)
   // TIM-3: which model wrote it; one that stood in for another is said at once
   const [stoodIn, own] = [(area.models ?? []).filter((m) => m.insteadOf), (area.models ?? []).filter((m) => !m.insteadOf)]
@@ -86,8 +91,9 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
           <Heading className="min-w-0 text-label font-medium wrap-anywhere">{!page && `${formatNumber(area.position)}. `}<span {...nameProps(area.name, 200)} /></Heading>
           {withRepository && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
+          {now && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-now={now.kind}>{t(BRANCH_NOW_KEYS[area.state === 'running' ? 'running' : 'waiting'][now.kind], { title: now.title })}</p>}
           {peopleOf && !page && <AreaOwners area={area} peopleOf={peopleOf} />}
-          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page !== undefined))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
+          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page ? 'page' : isBranch ? 'branch' : 'area'))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
           {stoodIn.length > 0 && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-instead={stoodIn.length}>{stoodIn.map((m) => t('specs.recovery.models.areaInstead', { model: m.model, insteadOf: m.insteadOf })).join(' ')}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
@@ -115,12 +121,19 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
               </p>
             )}
             {own.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-recovery-area-models={own.length}>{own.map((m) => t('specs.recovery.models.areaBy', { model: m.model })).join(' ')}</p>}
+            {isWritten && (
+              <div className="flex min-w-0 flex-wrap gap-2">
+                {button('stop', t('specs.recovery.branch.stop'))}
+                {button('limit', t('specs.recovery.branch.limit.button'))}
+              </div>
+            )}
             {changes && (
               <div className="flex min-w-0 flex-wrap gap-2">
-                {area.state !== 'waiting' && button('take_back', t(area.state === 'failed' ? 'specs.recovery.area.tryAgain' : 'specs.recovery.area.takeBack'))}
+                {area.state !== 'waiting' && button(isBranch && area.lastError === 'branch_budget' ? 'limit' : 'take_back', t(area.state === 'failed' ? 'specs.recovery.area.tryAgain' : 'specs.recovery.area.takeBack'))}
                 {!page && button('change', t('specs.recovery.change.button'))}
                 {!page && !isBranch && area.paths.length > 1 && button('split', t('specs.recovery.split.button'))}
                 {!page && !isBranch && button('join', t('specs.recovery.join.button'))}
+                {isBranch && area.state === 'waiting' && button('limit', t('specs.recovery.branch.limit.button'))}
                 {area.state !== 'left_out' && button('leave_out', t('specs.recovery.leave.button'))}
               </div>
             )}
@@ -147,7 +160,7 @@ export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreat
   const mayPlan = run.allowed.includes('plan')
   const byOwner = [...owners.values()].sort((a, b) => b.areas - a.areas || (a.name < b.name ? -1 : 1))
   const ofNobody = areas.filter((a) => isOwnedBy(a, NO_OWNER)).length
-  const row = (a: RecoveryArea) => <AreaRow key={a.id} area={a} runState={run.state} withRepository={several && a.page?.kind !== 'overview'} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} designHref={designHref} isBranch={run.way === 'tree'} onAsk={onAsk} />
+  const row = (a: RecoveryArea) => <AreaRow key={a.id} area={a} runState={run.state} withRepository={several && a.page?.kind !== 'overview'} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} designHref={designHref} isBranch={run.way === 'tree' && !a.page} onAsk={onAsk} />
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} min-w-0`} data-recovery-areas={areas.length}>
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3 px-4 py-3">

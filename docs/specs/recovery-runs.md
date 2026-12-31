@@ -199,7 +199,7 @@ than one feature, "All features in one go" is its first answer. The agent names 
 
 ### Branches
 
-The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six pages
+The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six features
 in each. Its agent gets the features that it writes, each with its sentence, its places in the code, the documents that speak of it and what differs. It
 also gets the features beside them, so that a page links to another one and does not describe it again. It looks for no features of its own
 and gives none another name.
@@ -210,6 +210,56 @@ and gives none another name.
 - A branch cannot be divided or put together with another one (409 `recovery_tree`): change the tree before you approve it. It can be left out and
   tried again, as an area can.
 - Nothing is looked for under two names at the end: the tree has each feature once.
+
+**Up to six branches write at the same time**, also in one repository. They are answers side by side in the one agent workspace of the project,
+which only reads the code. There are fewer when the [plan](../cloud/billing.md) lets fewer workspaces run (but never less than two for that reason), or when an
+admin set how many agents of the organisation [work at the same time](../cloud/organisation-ai.md#what-agents-may-spend). The page of the run says which of
+the two it is, and the other branches wait for their turn.
+
+**Who writes which page is settled before anybody writes.** Each feature of a branch gets a page and a design. Their names, their titles and the
+page that each goes under come from the approved tree and not from the agent. So two branches never write the same page, and one page can link to another that is
+still to come:
+
+- A proposal of a page that is not one of the branch is refused, whoever asks for it, also when an order in a file does.
+- A page that is whole is not written again by a later answer of the branch.
+- A page that the project has already, or that somebody writes by hand meanwhile, is theirs. No branch writes a second one, and the links lead to it.
+- Where two features have one name, the title of the part says whose it is: "Settings (Orders)". A `|` in a name becomes `/`.
+
+**It goes on by itself.** A branch is over when each of its features has its page and its design, not when an answer says so. An answer of a branch has 15 minutes. When
+its time, its money or its words are over before that, the next one goes on in the same chat with what is left: whole pages, and the rest of a page of which
+only some parts are there. A try counts only when it brought nothing. **After three of these in a row** the branch has failed, with its reason, and the
+others go on. That a model answered nothing at all, or that the service was started again, is no try of the branch.
+
+**One branch alone**, while the others write (Editors and above):
+
+| | |
+| --- | --- |
+| Stop this part | its answer ends within 30 seconds, and the pages that it had finished stay. It counts as failed (`canceled`) until somebody has it go on |
+| Try again | it goes on where it ended, in the same chat |
+| Set a limit | what all of it may cost, 0.10 US dollars or more; empty: as much as the budget of the run leaves for it. It holds from the next answer on. A branch that has spent it stops (`branch_budget`) and goes on with a higher one |
+
+**What a crash costs.** Each page is kept as soon as the agent proposed it, each part of a long page too. After the service, a worker or the workspace was
+started again, a branch goes on with what is left: at most the page, or the part of it, that was being written is written again.
+
+A page with parts that nobody wrote is no page: it leaves the list when its branch fails or the run ends, and the page of the run counts it as not written. So a page
+is there whole or not at all.
+
+### Links between the pages
+
+An agent writes the title of another page in double brackets, `[[Returns]]`, or `[[Returns|what comes back]]`, and never an address. The server makes a link of it, also to a page
+that another branch has not written yet. What is no page of the run or of the project stays as plain words. Before it says something about a feature of
+somebody else, an agent reads that page with the tool `read_run_page`: as far as it is written, or that it is still to come.
+
+**No link leads nowhere.** When the run is over, a link to a page that never came is turned into plain words, in every page that nobody took over yet.
+
+### Read the pages while they grow
+
+The pages of a run are drafts: they belong to the run until somebody takes them over. **Everybody who reads the project reads them**, page by page and as soon as the agent has
+written them: **Read the pages and take them over** on the page of the run, or `/o/<organisation>/specs/<KEY>/take-over?run=<id>`. Only the person whose chat it is [takes them
+over](ask-the-agent.md#take-over-pages-that-the-agent-wrote).
+
+- Until then a draft is nowhere else: not in the lists of features and designs, the search, the counts, an export, the code coverage or what another agent reads.
+- When the agent of a branch got words of a file of Knowledge that you may not open, you see the titles of its pages and not their words.
 
 ## Which model does what
 
@@ -451,6 +501,8 @@ run ends when all rules are checked, and the checks count in its budget: [rule-v
 
 ### When something fails
 
+(Of a branch of a tree see [Branches](#branches) first: a try that wrote something is none.)
+
 An area is **tried three times**, each time after the areas that still wait. Then it has failed, with the reason, and the run goes on
 with the others: `turn_failed` (the model or the workspace answered with an error), `timeout`, `cost_limit`, `lost` (the service was
 started again in the middle), `no_documents` (it proposed nothing), `page_not_whole` (sections of a [page of the design](#the-pages-of-the-design) are not written), `tools_unreachable`, `code_unavailable` (the agent's
@@ -476,6 +528,10 @@ ended with questions included. A workspace says it while it works, so when it is
 service was started again, what it said last counts. When it never said anything, the limit of that answer does. An area may cost 5 US dollars for each try (`SPECS_RECOVERY_AREA_MAX_COST_USD`), and what is being
 worked on counts with its limit, so a run never spends **more than its budget and one area's limit**.
 
+**With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
+the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so
+three percent of the budget and of the day's limit are given to nobody. A run stays below its budget that way, also when six answers end at the same moment.
+
 A model whose price Nexgile does not know is reported as 0 US dollars. The budget and the limits then hold nothing back, only the time
 and the tries of an area do. That is so for a model on a server of your own, until an owner or admin
 [gives its prices](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own). Its context window and its longest answer are given
@@ -494,7 +550,7 @@ a quarter of an hour after somebody raised it. That is apart from the daily limi
 | `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on |
 | `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
 | `model_away` | a model that the next step needs is not allowed any more, or did not answer for six hours ([which model does what](#which-model-does-what)). It goes on by itself once the model is allowed again. Choose another word or allow a weaker model to go on before |
-| `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on |
+| `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on. Of branches it is seven times, and those that worked at the same time count once: a model that answers nothing is waited for about twenty minutes |
 | `part` | what a person approved first of [the tree](#the-tree-of-the-product) is written, and the rest of it waits for them. Approve it, or leave it out and have the run go on |
 | `agent_unavailable` | the agent cannot work: no AI connection, or one whose key the provider refuses, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
 
@@ -518,6 +574,8 @@ read again only when one of them changed.
 - **The areas** in their order, a hundred at a time, by state and by repository. **To look at** has those that ended with documents
   that nobody created yet. An area that waits, failed or was left out can be renamed, moved, split, put together with another one of
   its repository, left out with a reason, taken back in, or tried again.
+- **The branches of a tree** say as well how many of their pages are written, which one the agent writes now or next, how long it worked and what it cost of its own
+  limit. One that is being written can be stopped or get a limit under **More**. When fewer than six write at the same time, a sentence says why.
 - **Whose code it is**, when a repository has a `CODEOWNERS` file: each area names its owners and who they are here, and the list
   can be filtered by one of them or by "Nobody named". Above the areas an Editor says once who an owner is that is not known
   yet; nobody is told of it ([code-owners.md](code-owners.md)).
@@ -683,8 +741,9 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `PUT /:runId/budget` | what it may cost |
 | `PUT /:runId/model` | [the word for its models](#which-model-does-what), and `mayBeWeaker`; `was` is what you read. 409 `recovery_model_changed` when somebody chose another one meanwhile, 409 `recovery_state` while the run works |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
-| `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
+| `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read. Of a branch also `stopped: true` while it is written, and `maxCostUsd` (null: no limit of its own), 409 `recovery_branch_budget` when it has cost as much |
 | | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part` or `piece`, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
+| `GET /:runId/pages`, `GET /:runId/pages/:messageId/:proposalId` | the pages that it wrote, and the whole text of one, for everybody who reads the run (`mayRead`); behind `specs.full_depth` |
 | `GET …/recovery-new-product` (beside `recovery-runs`) | what a run of yours would read of [a product without code](#a-product-without-code), before one begins; `product` null: the project has a repository |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
@@ -700,7 +759,9 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `PATCH /:runId/report/order`, `POST …/order` (202) | move a line or say what it costs; have the agent weigh those that nobody weighed yet |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
-(`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed.
+(`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed. A branch has
+`branch` too: its features, its pages, the one that is written `now`, `workedMs` and `maxCostUsd`. `atOnce` of a run with a tree: how many branches write at the same
+time `now`, at `most`, and `why` it is fewer (`plan`, `organisation`).
 
 What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`, (of a tree) `RECOVERY_TREE_REFUSALS` or (of a report) `RECOVERY_REPORT_REFUSALS`: `recovery_active` names
 the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409

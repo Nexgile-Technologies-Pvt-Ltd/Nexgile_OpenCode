@@ -85,6 +85,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   read_knowledge_file: read('a knowledge file'),
   view_knowledge_image: tool('read', 'Looking at a picture in', 'Looked at a picture in', 'a knowledge file'),
   read_chat_attachment: read('an attached file'),
+  read_run_page: read('another page of the run'),
   list_skills: look('the skills'),
   read_skill: tool('read', 'Reading the skill', 'Read the skill', 'of the project'),
   list_terms: look('the terms'),

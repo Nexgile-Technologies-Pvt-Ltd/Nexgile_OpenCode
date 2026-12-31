@@ -298,6 +298,7 @@ import { JOBS_AT_ONCE as PAST_WORK_JOBS, TRIES as PAST_WORK_TRIES } from '../../
 import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
 import { BATCH_FILES, BATCH_RULES } from '../../apps/platform-api/src/specs/rule-verdicts/work.ts'
 import { CUT_LIMITS } from '../../apps/platform-api/src/specs/recovery/branches.ts'
+import { KEPT_BACK } from '../../apps/platform-api/src/specs/recovery/course.ts'
 import { READ_LIMITS } from '../../apps/platform-api/src/specs/recovery/read-parts.ts'
 import { READING_LIMITS } from '../../apps/platform-api/src/specs/recovery/reading.ts'
 import { PRODUCT_TREE_LIMITS } from '@nexgile/spec-model/product-reading'
@@ -306,6 +307,7 @@ import { RUN_MAP_LIMITS } from '../../apps/platform-api/src/specs/recovery/run-m
 import { AREA_TIMEOUT_MS, MAP_MAX_USD, MAP_TIMEOUT_MS, MAP_TRIES, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
+import type { RateLimitRule } from '../../apps/platform-api/src/http/middleware/rate-limit.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
@@ -931,6 +933,13 @@ export function duration(seconds: number): string {
   return `${num(seconds)} s`
 }
 
+/** Whose requests a rule counts, when not everybody's. */
+const CALLER_NAMES: Record<NonNullable<RateLimitRule['callers']>, string> = {
+  session: 'signed in (not a token)',
+  apps: "without the product's own agents",
+  agents: "only the product's own agents",
+}
+
 const KEY_NAMES: Record<CountedKey, string> = {
   ip: 'IP address',
   user: 'person',
@@ -971,7 +980,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     for (const rule of r.rules) {
       limits.push({
         what,
-        key: rule.callers === 'session' ? `${KEY_NAMES[rule.key]}, signed in (not a token)` : KEY_NAMES[rule.key],
+        key: rule.callers ? `${KEY_NAMES[rule.key]}, ${CALLER_NAMES[rule.callers]}` : KEY_NAMES[rule.key],
         limit: num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
@@ -1866,6 +1875,7 @@ function mcpRows(c: PlatformConfig): Limit[] {
   const row = (what: string, key: string, value: number, variable: string): Limit => ({ what, key, limit: withVariable(num(value), variable), window: '1 hour', over: RATE_LIMITED, owner: 'HND-01', variables: [variable] })
   return [
     row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
+    row("MCP requests of the product's own agents that work for one person (Ask the agent, the helpers of a run), all answers together", 'person', m.agentCallsPerHourPerUser, 'MCP_AGENT_CALLS_PER_HOUR_PER_USER'),
     row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
     row("MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3)", 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
     {
@@ -2880,6 +2890,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     // RPO-7.2: an answer that works on an area of a long recovery run
     { what: 'One try of an area of a long recovery run: its model cost, reserved while it is worked on', key: 'try', limit: withVariable(usd(c.specsRecovery.areaMaxCostUsd), 'SPECS_RECOVERY_AREA_MAX_COST_USD'), window: '—', over: 'the runner stops the answer; the area waits for its next try, `cost_limit`', owner: 'RPO-7', variables: ['SPECS_RECOVERY_AREA_MAX_COST_USD'] },
     { what: "Long recovery runs' cost, all together, apart from the day's agent cost", key: 'organisation', limit: withVariable(usd(c.specsRecovery.orgDailyCostUsd), 'SPECS_RECOVERY_ORG_DAILY_COST_USD'), window: '1 day (UTC)', over: 'the run pauses, `daily_limit`, and goes on the next day by itself', owner: 'RPO-7', variables: ['SPECS_RECOVERY_ORG_DAILY_COST_USD'] },
+    { what: 'Branches of a long recovery run with a tree that write (only with `specs.full_depth`)', key: 'run', limit: `${num(RECOVERY_LIMITS.branchesAtOnce)}, or what the plan lets run (but ${num(RECOVERY_LIMITS.areasAtOnce)} at least), or what an admin set for the agents' work`, window: 'at once', over: 'the others wait, and the page of the run says which of the two it is', owner: 'WHL-3' },
+    { what: 'Branches of a long recovery run that fail one after another, those that worked at the same time counted once', key: 'run', limit: num(RECOVERY_LIMITS.branchFailuresInARow), window: '—', over: 'the run pauses, `failures`', owner: 'WHL-3' },
+    { what: 'What a person can let one branch of a long recovery run cost, at least; the part of the budget of a run with branches that no answer gets', key: 'branch; run', limit: `${usd(RECOVERY_LIMITS.branchMinUsd)}; ${num(KEPT_BACK * 100)} %`, window: '—', over: '400 `validation_failed`, or 409 `conflict` (`details.reason`: `recovery_branch_budget`) when it cost as much; the run pauses, `budget`, before it costs more than its budget', owner: 'WHL-3' },
     { what: 'Areas of a long recovery run that are worked on, each in another repository', key: 'run', limit: num(RECOVERY_LIMITS.areasAtOnce), window: 'at once', over: 'the others wait', owner: 'RPO-7' },
     // WHL-1: the reading of a product, and the branches of its tree
     { what: 'Files of the code that the readers of a long recovery run open; characters of its documents that they read', key: 'run', limit: `${num(READ_LIMITS.files)}; ${num(READ_LIMITS.documentChars)}`, window: '—', over: 'the most telling files of each folder are opened, and the others go where the files beside them go; the tree says how many were read', owner: 'WHL-1' },

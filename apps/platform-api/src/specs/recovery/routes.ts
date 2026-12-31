@@ -36,6 +36,7 @@ import { codeCheckEnv } from '../rule-evidence/env.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
 import { readingEnv } from './reading.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
+import { branchesNow } from './branch-work.ts'
 import { wordsCount } from './step-models.ts'
 import { dayLimitOf, isModelBack, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
@@ -102,6 +103,7 @@ export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   config: deps.config.specsRecovery,
   flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
+  workspacesMost: (tx) => deps.usage.runnerQuota.runningMax(tx, { lock: false }),
   notifier: createSpecsNotifier(deps.notifier),
   verdicts: ruleVerdictsEnv(deps),
   map: runMapEnv(deps),
@@ -126,11 +128,11 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!row) throw new ApiError('not_found')
     const { tx } = orgScope(ctx)
     const at = new Date(deps.now())
-    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at))
+    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at), () => branchesNow(recoveryWorkEnv(deps), tx))
   }
   type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
   const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
-  const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
+  const changeArea = async (ctx: RequestContext, { runId, projectId }: { runId: string; projectId: string }, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, { id: runId, projectId }, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))], new Date(deps.now())))[0]!
   const tree = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryTree> => {
     if (!row) throw new ApiError('not_found')
     return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId), new Date(deps.now()))
@@ -179,7 +181,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const row = await readRun(tx, params.runId, { projectId: params.projectId })
         if (!row) throw new ApiError('not_found')
-        return areaPage(tx, row.id, query)
+        return areaPage(tx, row, query, new Date(deps.now()))
       },
     },
     'specs.recovery.sources': {
@@ -214,9 +216,9 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
     'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
     'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
-    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
-    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.tree.get': { ...read, handle: async (ctx, { params }) => tree(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },
     'specs.recovery.tree.change': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => changeRunTree(tx, sctx, actor, params.projectId, params.runId, body)) },
     'specs.recovery.tree.undo': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => undoTree(tx, sctx, actor, params.projectId, params.runId, body.version)) },

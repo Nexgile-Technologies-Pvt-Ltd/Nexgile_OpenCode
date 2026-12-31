@@ -103,9 +103,11 @@ export interface TimedArea {
  * DGN-2: the pages of the design come after the areas, two at a time whatever repository they are about (`pagesToCome`: those that have no row yet). They
  * take what one took until now, or as long as an area while none has ended.
  *
+ * `atOnce`: of a run with a tree (WHL-3), how many branches write at the same time, also in one repository, and then as many of its pages.
+ *
  * `money`: what the areas that are left will cost (as a range), what the limit of a day leaves today, and what a whole day has.
  */
-export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesToCome?: number; money: { lowUsd: number; highUsd: number; todayUsd: number; dayUsd: number; limitUsd: number } }): RecoveryTimeLeft | null {
+export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesToCome?: number; atOnce?: number; money: { lowUsd: number; highUsd: number; todayUsd: number; dayUsd: number; limitUsd: number } }): RecoveryTimeLeft | null {
   const { money, now } = o
   const isOpen = (a: TimedArea) => a.state === 'waiting' || a.state === 'running'
   const hasEnded = (a: TimedArea) => (a.state === 'done' || a.state === 'failed') && a.workedMs > 0
@@ -118,15 +120,17 @@ export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; pagesT
   const isMeasured = ended.length >= MEASURED_FROM && areas.filter((a) => a.state === 'done').length >= MEASURED_FROM
   if (left.length + pagesLeft.length === 0 || !(isMeasured || (left.length === 0 && pagesEnded.length >= MEASURED_FROM))) return null
   const { rate, low, high } = left.length > 0 ? measured(ended.map((a) => ({ files: a.files, took: a.workedMs })), left.length) : { rate: 0, low: 0, high: 0 }
-  const chains = new Map<string | null, number>()
-  for (const a of left) {
+  const atOnce = o.atOnce ?? RECOVERY_LIMITS.areasAtOnce
+  const chains = new Map<string | number | null, number>()
+  for (const [i, a] of left.entries()) {
+    const chain = o.atOnce === undefined ? a.repositoryId : i
     const whole = a.files * rate
     const ms = a.state === 'running' ? Math.max(whole * RUNNING_LEAST, whole - a.workedMs) : whole
-    chains.set(a.repositoryId, (chains.get(a.repositoryId) ?? 0) + ms)
+    chains.set(chain, (chains.get(chain) ?? 0) + ms)
   }
-  const middle = Math.max([...chains.values()].reduce((n, ms) => n + ms, 0) / RECOVERY_LIMITS.areasAtOnce, ...chains.values())
+  const middle = Math.max([...chains.values()].reduce((n, ms) => n + ms, 0) / atOnce, ...chains.values())
   const page = pagesLeft.length === 0 ? 0 : meanOf(pagesEnded.length > 0 ? pagesEnded : ended.map((a) => a.workedMs))
-  const ofPages = pagesLeft.reduce((n, worked) => n + Math.max(page * RUNNING_LEAST, page - worked), 0) / Math.min(RECOVERY_LIMITS.areasAtOnce, Math.max(1, pagesLeft.length))
+  const ofPages = pagesLeft.reduce((n, worked) => n + Math.max(page * RUNNING_LEAST, page - worked), 0) / Math.min(atOnce, Math.max(1, pagesLeft.length))
   const untilTomorrow = DAY_MS - (now % DAY_MS)
   const withNights = (ms: number, usd: number) => {
     const more = usd - money.todayUsd

@@ -345,8 +345,13 @@ export interface McpConfig {
   callsPerHourPerGrant: number
   /** MCP_WRITES_PER_HOUR_PER_GRANT: write tool calls of one OAuth grant in an hour (60). */
   writesPerHourPerGrant: number
-  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200). */
+  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200); without those of the product's own agents. */
   callsPerHourPerUser: number
+  /**
+   * MCP_AGENT_CALLS_PER_HOUR_PER_USER: requests of the product's own agents that work for one person, all answers together, in an hour (12000).
+   * Up to six helpers write at the same time (WHL-3); each answer has the limit of a grant besides.
+   */
+  agentCallsPerHourPerUser: number
   /**
    * MCP_CONCURRENT_REQUESTS_PER_GRANT: requests of one OAuth grant, personal API token or Ask the agent answer that one
    * instance runs at once (4); the others wait their turn (mcp/inflight.ts).
@@ -1685,6 +1690,7 @@ const EnvSchema = z.object({
   MCP_CALLS_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(600),
   MCP_WRITES_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(60),
   MCP_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(1200),
+  MCP_AGENT_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(12_000),
   MCP_CONCURRENT_REQUESTS_PER_GRANT: int(1, 100).default(4),
 })
 
@@ -2478,6 +2484,7 @@ function parseMcp(e: z.infer<typeof EnvSchema>, problems: string[]): McpConfig {
     callsPerHourPerGrant: e.MCP_CALLS_PER_HOUR_PER_GRANT,
     writesPerHourPerGrant: e.MCP_WRITES_PER_HOUR_PER_GRANT,
     callsPerHourPerUser: e.MCP_CALLS_PER_HOUR_PER_USER,
+    agentCallsPerHourPerUser: e.MCP_AGENT_CALLS_PER_HOUR_PER_USER,
     concurrentRequestsPerGrant: e.MCP_CONCURRENT_REQUESTS_PER_GRANT,
   }
 }

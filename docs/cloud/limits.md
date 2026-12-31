@@ -137,7 +137,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `machines.release` (GET /api/v1/machines/release) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.update` (PATCH /api/v1/orgs/:orgId/machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
-| `mcp.post` (POST /mcp) | person | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| `mcp.post` (POST /mcp) | person, without the product's own agents | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| `mcp.post` (POST /mcp) | person, only the product's own agents | 12,000 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
@@ -1135,6 +1136,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ownTopics.list` (GET /api/v1/orgs/:orgId/spec-topics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.ownTopics.put` (PUT /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.pagesToTake.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
+| `specs.pagesToTake.getOfRun` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages/:messageId/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
 | `specs.pagesToTake.ofChat` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
 | `specs.pagesToTake.ofRun` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
 | `specs.parity.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
@@ -3065,6 +3067,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How long such a request goes on, all parts of its answer together | answer | 1 hour (`SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS`) | — | the work ends with what is written and says what is left, with **Go on** | TIM-1 |
 | One try of an area of a long recovery run: its model cost, reserved while it is worked on | try | 5.00 USD (`SPECS_RECOVERY_AREA_MAX_COST_USD`) | — | the runner stops the answer; the area waits for its next try, `cost_limit` | RPO-7 |
 | Long recovery runs' cost, all together, apart from the day's agent cost | organisation | 25.00 USD (`SPECS_RECOVERY_ORG_DAILY_COST_USD`) | 1 day (UTC) | the run pauses, `daily_limit`, and goes on the next day by itself | RPO-7 |
+| Branches of a long recovery run with a tree that write (only with `specs.full_depth`) | run | 6, or what the plan lets run (but 2 at least), or what an admin set for the agents' work | at once | the others wait, and the page of the run says which of the two it is | WHL-3 |
+| Branches of a long recovery run that fail one after another, those that worked at the same time counted once | run | 7 | — | the run pauses, `failures` | WHL-3 |
+| What a person can let one branch of a long recovery run cost, at least; the part of the budget of a run with branches that no answer gets | branch; run | 0.10 USD; 3 % | — | 400 `validation_failed`, or 409 `conflict` (`details.reason`: `recovery_branch_budget`) when it cost as much; the run pauses, `budget`, before it costs more than its budget | WHL-3 |
 | Areas of a long recovery run that are worked on, each in another repository | run | 2 | at once | the others wait | RPO-7 |
 | Files of the code that the readers of a long recovery run open; characters of its documents that they read | run | 3,000; 1,200,000 | — | the most telling files of each folder are opened, and the others go where the files beside them go; the tree says how many were read | WHL-1 |
 | What one reader of a product gets: characters; files | job | 120,000; 160 | — | another reader gets the next ones | WHL-1 |
@@ -3152,6 +3157,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Characters of a change that a review reads, and of one file | review | 180,000; 60,000 | — | the parts where a mistake costs most are read first; the summary names the files that were not read | PRQ-1 |
 | Findings | review | 25 | — | the agent is asked for the most important ones; the rest is left out | PRQ-1 |
 | MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| MCP requests of the product's own agents that work for one person (Ask the agent, the helpers of a run), all answers together | person | 12,000 (`MCP_AGENT_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3) | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP requests of one app (or one Ask the agent answer) running at once on a platform-api instance; the others wait their turn | OAuth grant, personal API token or answer | 4 (`MCP_CONCURRENT_REQUESTS_PER_GRANT`) | at once | a request that waits 30 s, or finds 256 waiting, answers 429 `rate_limited` with `Retry-After` | HND-01 |

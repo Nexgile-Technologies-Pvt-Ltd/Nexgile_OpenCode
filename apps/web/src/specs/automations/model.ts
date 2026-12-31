@@ -308,6 +308,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   propose_test_cases: 'specs.automations.tool.proposeTestCases',
   note_for_next_run: 'specs.automations.tool.noteForNextRun',
   note_only_on_paper: 'specs.automations.tool.noteOnlyOnPaper',
+  read_run_page: 'specs.automations.tool.readRunPage',
   note_learning_patterns: 'specs.automations.tool.noteLearningPatterns',
   propose_improvement: 'specs.automations.tool.proposeImprovement',
 }
