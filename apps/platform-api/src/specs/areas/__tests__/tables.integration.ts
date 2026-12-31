@@ -123,7 +123,9 @@ const AS_OWNER: Record<string, string> = {
   knowledge_search: 'an older form of the search, called by no code',
   knowledge_search_languages: 'asks `hidden_knowledge_files()`',
   knowledge_search_meaning: 'asks `hidden_knowledge_files()`',
+  knowledge_search_places: 'the same with a tab for each kind (EAS-5): asks `hidden_knowledge_files()`',
   spec_search: 'an older form of the search, called by no code',
+  spec_search_everywhere: 'the same with a tab for each kind (EAS-5): asks the functions above for each hit',
   spec_search_languages: 'asks the functions above for each hit',
   // called only from routes and jobs that are not for people with a part
   demand_list_heads: 'lists of demands: no route of them is in AREA_ROUTES',
@@ -237,10 +239,10 @@ describe('the filter for people with a role on a part of a project', () => {
   test('the newest form of each search asks what the person may see', async () => {
     const rows = (await w.t.admin`
       select p.proname as name, p.pronargs as args, pg_get_functiondef(p.oid) as text from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
+      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'knowledge_search_places', 'spec_search_everywhere', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
     const newest = (name: string) => rows.filter((r) => r.name === name).sort((a, b) => b.args - a.args)[0]!.text
-    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
-    expect(newest('spec_search_languages')).toContain('area_')
+    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning', 'knowledge_search_places']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
+    for (const name of ['spec_search_languages', 'spec_search_everywhere']) expect({ name, asks: newest(name).includes('area_') }).toEqual({ name, asks: true })
     expect(((await w.t.admin`select pg_get_functiondef('hidden_knowledge_files()'::regprocedure) as text`) as [{ text: string }])[0].text).toContain('area_hidden_files_of(')
   })
 })
