@@ -1,8 +1,9 @@
 /** Does a rule give an answer for what has really happened, is it the one that a person gave, and does another rule say something else? */
 import { RuleSchema, type DataSchema, type Rule } from '@nexgile/agent-spec/schema'
-import { checkRule, evaluateRule, type CheckedRule, type RuleResult } from '@nexgile/agent-spec/tables'
+import { checkRule, evaluateRule, partOfId, variantFor, type CheckedRule, type RuleResult } from '@nexgile/agent-spec/tables'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { keyOf, type EntryContent, type MapEntry } from '../entry/entry.ts'
+import { withWholeRules } from '../entry/variants.ts'
 import { HOLDS } from './links.ts'
 import { failed, notRun, passed, whatIsWrong, withoutPapers, type Checked, type Finding } from './look.ts'
 import type { CaseOfRule, PastCases, RuleShape, Values } from './past.ts'
@@ -26,10 +27,10 @@ export interface RuleLook {
 }
 const NONE: RuleNumbers = { cases: null, answered: 0, answers: {} }
 
-/** A rule of the map that can be evaluated, with its cases. */
+/** A rule of the map that can be evaluated, with its cases and with what the map has for each variant of its table. */
 interface ReadyRule {
   entry: MapEntry
-  rule: RuleShape
+  rule: Rule
   checked: CheckedRule
   past(): PastCases
   /** What it says to the case in this row, or null when that is no case for it. */
@@ -50,14 +51,16 @@ function readRule({ content }: MapEntry): Reading {
  * The checks of rules, for one after the other. `today` is the day of a case that has none.
  *
  * Every rule is read at the start, because another one may say something else than the one that is asked for. Its cases are read when somebody
- * needs them. Without `examples`, a result names the rows and not what was decided in them.
+ * needs them. Without `examples`, a result names the rows and not what was decided in them. A variant is tried on the cases that it decides.
  */
 export function ruleChecks(entries: readonly MapEntry[], casesOf: (rule: RuleShape) => PastCases, today: string, examples = true): (entry: MapEntry) => RuleLook {
   const [ready, broken]: [Map<MapEntry, ReadyRule>, Map<MapEntry, string>] = [new Map(), new Map()]
+  const whole = withWholeRules(entries)
+  const byId = new Map([...whole.keys()].map((entry) => [entry.content.id, entry]))
   /** By the fields that they decide. */
   const deciding = new Map<string, ReadyRule[]>()
-  for (const entry of entries) {
-    const read = readRule(entry)
+  for (const [entry, all] of whole) {
+    const read = readRule(all)
     if (read.rule === null) { broken.set(entry, read.why); continue }
     const { rule, checked } = read
     let past: PastCases | undefined
@@ -74,6 +77,13 @@ export function ruleChecks(entries: readonly MapEntry[], casesOf: (rule: RuleSha
     for (const name of Object.keys(rule.output.properties)) deciding.set(name, [...(deciding.get(name) ?? []), one])
   }
   return (entry) => {
+    if (entry.kind === 'variant') {
+      const { rule = '', variant = '' } = partOfId(entry.content.id) ?? {}
+      const of = byId.get(rule)
+      const its = of && ready.get(of)
+      if (its?.checked.way.by !== 'table' || !its.checked.way.variants?.byId.has(variant)) return { results: [failed('rule', [], of ? (broken.get(of) ?? 'Its rule has no such variant.') : 'Its rule is not in the map.')], numbers: NONE }
+      return checkVariantEntry(its, variant, examples)
+    }
     const mine = ready.get(entry)
     if (!mine) return { results: [failed('rule', [], broken.get(entry))], numbers: NONE }
     return checkRuleEntry(mine, new Set(Object.keys(mine.rule.output.properties).flatMap((name) => deciding.get(name)!)), examples)
@@ -93,15 +103,27 @@ function checkRuleEntry(mine: ReadyRule, others: Iterable<ReadyRule>, examples: 
     return { results: [passed('rule'), notRun('cases', why)], numbers: NONE }
   }
 
-  const answers = cases.map((one) => ({ ...one, result: says(one.row)! }))
+  const { results, numbers } = tryOn(mine, cases, checked, leftOut, examples)
+  return { results: [...results, checkOthers(mine, others, examples)], numbers }
+}
+
+/** `checked`: the rows that could decide these cases. */
+function tryOn(mine: ReadyRule, cases: readonly CaseOfRule[], checked: CheckedRule, leftOut: string, examples: boolean): RuleLook {
+  const answers = cases.map((one) => ({ ...one, result: mine.says(one.row)! }))
   const good = answers.flatMap(({ result, ...one }) => (result.ok ? [{ ...one, output: result.output as Values, by: result.row, variant: result.variant }] : []))
-  const counts = countAnswers(rule, good.map(({ output }) => output))
-  const numbers: RuleNumbers = { cases: cases.length, answered: good.length, answers: counts }
-  const results = [passed('rule'), checkCases(mine, answers, good, counts, leftOut)]
-  const decisions = checkDecisions(rule, good, examples)
-  if (decisions) results.push(decisions)
-  results.push(checkOthers(mine, others, examples))
-  return { results, numbers }
+  const counts = countAnswers(mine.rule, good.map(({ output }) => output))
+  const decisions = checkDecisions(mine.rule, good, examples)
+  return { results: [passed('rule'), checkCases({ rule: mine.rule, checked }, answers, good, counts, leftOut), ...(decisions ? [decisions] : [])], numbers: { cases: cases.length, answered: good.length, answers: counts } }
+}
+
+/** The cases that this variant decides, and nothing about the others: they are looked at with the rule. */
+function checkVariantEntry(mine: ReadyRule, id: string, examples: boolean): RuleLook {
+  const { variants } = mine.rule.table!
+  const cases = mine.past().cases.filter(({ input }) => variantFor(variants!, input)?.id === id)
+  if (cases.length === 0) return { results: [passed('rule'), notRun('cases', 'This variant decides none of the past cases.')], numbers: NONE }
+  const { way } = mine.checked
+  const own = way.by === 'table' ? way.variants?.byId.get(id) : undefined
+  return tryOn(mine, cases, own ? { ...mine.checked, way: { ...(way as Extract<CheckedRule['way'], { by: 'table' }>), table: own.table, variants: undefined } } : mine.checked, '', examples)
 }
 
 // ── What it says to the cases ───────────────────────────────────────────────
@@ -121,7 +143,7 @@ const WHY: Record<Exclude<RuleResult, { ok: true }>['code'], string> = {
   needs_person: 'a person decides',
 }
 
-function checkCases({ rule, checked }: ReadyRule, answers: readonly { row: number; result: RuleResult }[], good: readonly Good[], counts: RuleNumbers['answers'], leftOut: string): Checked {
+function checkCases({ rule, checked }: Pick<ReadyRule, 'rule' | 'checked'>, answers: readonly { row: number; result: RuleResult }[], good: readonly Good[], counts: RuleNumbers['answers'], leftOut: string): Checked {
   const all = answers.length
   const without = Map.groupBy(answers.filter(({ result }) => !result.ok), ({ result }) => (result.ok ? 'input' : result.code))
   const findings: Finding[] = []
