@@ -330,7 +330,8 @@ async function decidedBy(tx: OrgTx, look: LookRow, swap: WhatChanged): Promise<D
     const [before, texts] = [r.before ?? '', [r.after ?? '', r.decided ?? '']]
     if (facts.kind === 'value') return texts.some((text) => valuesIn(text).some((v) => valueKey(v) === valueKey(facts.now)))
     if (facts.kind === 'name') return texts.some((text) => text.toLowerCase().includes(facts.now.toLowerCase()))
-    if (facts.now !== undefined) return texts.some((text) => text.includes(facts.now!.replace(/…$/, '')))
+    // of what is not part of the product the name of its section stands in front
+    if (facts.now !== undefined) return texts.some((text) => text.includes((facts.now === facts.text ? facts.now!.slice(facts.now!.indexOf(': ') + 2) : facts.now!).replace(/…$/, '')))
     return likeness(stemsIn(facts.text), stemsIn(before)) >= 0.5 || (facts.ref !== null && before.includes(facts.ref))
   }
   const s = rows.find(saysThere) ?? rows.find(says)

@@ -27,6 +27,8 @@ const COMMON = new Set(
     .split(/\s+/)
     .map(stemOf),
 );
+/** A note is a thing, and its stem is the one of "not". */
+const NOTE = /^note[ns]?$/;
 /** Without them a sentence says the opposite. */
 const NEGATION = /(?<!\p{L})(?:not|no|never|none|without|cannot|n['’]t|nicht|nie|niemals|kein\p{L}*|ohne|pas|jamais|aucune?|sans)(?!\p{L})/giu;
 
@@ -43,7 +45,7 @@ export function wordsOfRule(text: string): string[] {
       continue;
     }
     const stem = stemOf(run);
-    if (run.length > 2 && !COMMON.has(stem)) out.add(stem);
+    if (run.length > 2 && (!COMMON.has(stem) || NOTE.test(run))) out.add(stem);
   }
   return [...out];
 }
@@ -125,7 +127,7 @@ export function decidedRules(markdown: string, kind: string, decided: readonly D
 // ── the sentences that speak of the same ────────────────────────────────────
 
 export interface NearRule {
-  /** Every sentence, heading and cell that shares two words with the rule, or one that few others have so far; and the sentence that goes on after one that says the rule itself. */
+  /** Every sentence, heading, cell and line of a diagram that shares two words with the rule, or one that few others have so far; and the sentence that goes on after one that says the rule itself. */
   find(pieces: readonly TextPiece[]): Place[];
   /** Whether a text shares enough with the rule: two words, or one that few sentences have. To be asked once everything was read. */
   isNear(text: string): boolean;
@@ -135,8 +137,12 @@ export interface NearRule {
   weigh(text: string): number;
   /** Whether a text says already what was decided. */
   saysNew(text: string): boolean;
-  /** The words of a near text that only the rule of before has, as they stand there: it may still tell it. To be asked once everything was read. */
-  oldWords(text: string): string[];
+  /**
+   * The words of a near text that only the rule of before has, as they stand there: it may still tell it. Of what is not part of the product, the
+   * words that name it. `before`: what the text said before the same meeting wrote it, null when it is new; a word that the meeting put there is no
+   * old one. To be asked once everything was read.
+   */
+  oldWords(text: string, before?: string | null): string[];
 }
 
 /** A word of the rule tells enough by itself while at most so many sentences have it, or one of so many. */
@@ -157,6 +163,22 @@ function isOpenQuote(text: string): boolean {
   return count('"') % 2 === 1 || opens > closes || count('«') > count('»');
 }
 
+/**
+ * What a decision about the outside of the product names, by its words: "Not part of this: Credit notes, not in the first version" is about credit
+ * notes. The first words that stand side by side; what comes after a comma or a small word says when, why or where.
+ */
+function namedOutside(text: string): string[] {
+  const said = text.slice(text.indexOf(': ') + 1).replace(NEGATION, ' ');
+  const out: string[] = [];
+  for (const part of said.normalize('NFKC').match(/\p{L}[\p{L}\p{M}]*|[^\p{L}\p{M}\s]+|\s+/gu) ?? []) {
+    if (/^\s+$/.test(part)) continue;
+    const words = /^\p{L}/u.test(part) ? wordsOfRule(part) : [];
+    if (words.length > 0) out.push(...words);
+    else if (out.length > 0) break;
+  }
+  return out;
+}
+
 /** `also`: what else was decided. A word that it brings is no old one. */
 export function nearRule(rule: { text: string; now?: string | undefined }, { also = [] }: { also?: readonly string[] } = {}): NearRule {
   const words = wordsOfRule(rule.text);
@@ -166,6 +188,7 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
   const alsoSaid = wordsOfRule(also.join('\n'));
   // of a rule that is gone every word would be an old one
   const isOld = words.map((w) => rule.now !== undefined && !has(kept, w) && !has(alsoSaid, w));
+  const outside = rule.now === rule.text ? namedOutside(rule.text) : [];
   let sentences = 0;
   const sharedBy = (text: string): number[] => {
     const own = wordsOfRule(text);
@@ -191,9 +214,10 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
         out.push(piece.kind === 'cell' ? { ...placeIn(piece, from, to), mark: markOf(piece, from, to) } : { piece, from, to, written, sentence: written, at: 0, mark: markOf(piece, from, to), ...(before === undefined ? {} : { before }) });
       };
       for (const piece of pieces) {
-        if (piece.kind === 'code' || piece.kind === 'drawing') continue;
+        if (piece.kind === 'code') continue;
         if (piece.kind !== 'text') {
-          read(piece, 0, piece.text.length);
+          // of a diagram each line, without the space before it: what stands on its boxes and arrows
+          read(piece, piece.kind === 'drawing' ? piece.text.search(/\S|$/) : 0, piece.text.trimEnd().length);
           continue;
         }
         let before: string | undefined;
@@ -213,9 +237,16 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
     },
     weigh: (text) => sharedBy(text).reduce((sum, i) => sum + Math.log((sentences + 1) / (count[i]! + 0.5) + 1) * (has(kept, words[i]!) ? 1 : 2), 0),
     saysNew,
-    oldWords(text) {
+    oldWords(text, before) {
       if (!isEnough(sharedBy(text))) return [];
-      const old = words.filter((_, i) => isOld[i] && count[i]! <= Math.max(OLD_SENTENCES, sentences / OLD_OF));
+      const isTelling = (i: number) => i >= 0 && count[i]! <= Math.max(OLD_SENTENCES, sentences / OLD_OF);
+      const had = before === undefined ? null : wordsOfRule(before ?? '');
+      const wasThere = (w: string) => had === null || has(had, w);
+      if (outside.length > 0) {
+        const own = wordsOfRule(text);
+        return outside.every((w) => has(own, w) && wasThere(w)) && outside.some((w) => isTelling(words.indexOf(w))) ? saidIn(text, outside) : [];
+      }
+      const old = words.filter((w, i) => isOld[i] && isTelling(i) && wasThere(w));
       return old.length === 0 ? [] : saidIn(text, old);
     },
   };
@@ -224,7 +255,7 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
 /** The words of a text that are one of these stems, as they stand there, each once. */
 function saidIn(text: string, stems: readonly string[]): string[] {
   const out = new Set<string>();
-  for (const [run] of text.normalize('NFKC').toLowerCase().matchAll(/\p{L}[\p{L}\p{M}]*/gu)) for (const word of CJK.test(run) ? wordsOfRule(run) : [run]) if (has(stems, CJK.test(run) ? word : stemOf(run))) out.add(word);
+  for (const [run] of text.normalize('NFKC').toLowerCase().matchAll(/\p{L}[\p{L}\p{M}]*/gu)) for (const word of wordsOfRule(run)) if (has(stems, word)) out.add(CJK.test(run) ? word : run);
   return [...out];
 }
 

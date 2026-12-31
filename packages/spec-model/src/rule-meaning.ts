@@ -45,7 +45,9 @@ export interface RulePlaceText {
   after?: string | null;
   /** A name is never empty. */
   isName: boolean;
-  /** The words of it that only an old rule has (`NearRule.oldWords`): then the answer has to say something of it. */
+  /** A line of a diagram that is written down (`F -->|one nightly file| S[Sender]`). */
+  isDiagram?: boolean;
+  /** The words of it that only an old rule has, or that name what is not part of the product (`NearRule.oldWords`): then the answer has to say something of it. */
   oldWords?: readonly string[];
 }
 export interface RuleMeaningInput {
@@ -78,6 +80,8 @@ const cut = (s: string, max: number): string => {
 const data = (s: string): string => escapeUntrustedData(cut(oneLine(s), L.sentenceChars));
 const attr = (s: string, max = 200): string => untrustedAttr(cut(oneLine(s), max));
 
+/** What is not part of the product: it has no words from before. */
+const isOutside = (rule: DecidedRule): boolean => rule.now === rule.was;
 const hasOldWords = (p: RulePlaceText): boolean => (p.oldWords?.length ?? 0) > 0;
 
 /** The prompt of a `same_value` job about rules that were decided. */
@@ -103,7 +107,13 @@ export function buildRuleMeaningPrompt({ rules, also = [], places, language }: R
           '- A place with `old-words` has words that only an old rule has. Give **every one of those** its answer, from the first to the last, however many they are. It goes into `places` when the word comes from the old rule there: in a rule, a heading, a story, the meaning of a word, a plan, a question that is still open, or in the name of a thing ("the desk renewal", when a loan is no longer renewed at the desk). That the rest of it still holds is no reason to leave it. It goes into `fits` only when the word is about another thing, or about another occasion than the decision ("a returned book" when only the renewal was decided).',
         ]
       : []),
+    ...(rules.some(isOutside)
+      ? [
+          '- "New: Not part of this: …", in any language, says what the product does not have, or not yet; its `old-words` are the words that name it. A place that has the product show, take, count, send or check it no longer fits, also when it only names it in a list, as a tab, a column or a term: `now` is the place without it, and "" when it is about nothing else. It fits when it says itself that this is left out or comes later, when it is about how people do it without the product, and when the decision only says that another page of the product has it.',
+        ]
+      : []),
     '- `now` is the whole text of the place as it has to read then: in its own language and its own form, with every word that is still right, and changed only where the decision makes it wrong. Nothing that the decisions do not say: no number, name, condition or reason of your own. A number at its start ("REQ-APR-004:") stays.',
+    ...(places.some((p) => p.isDiagram) ? ['- A line of a diagram says something with the words on its boxes and arrows. Only those become others; its signs and the short names of its boxes stay.'] : []),
     '- A place that told an old rule says what holds instead, wherever one of the decisions says it, also when the old rule itself was only taken back. When only the name of a thing or the moment comes from the old rule and the rest still has to hold, say the rest without it: "when the desk renewal is refused, the reader is told why" is then "when a renewal is refused, the reader is told why".',
     '- `now` is "" only when nothing of the place is left to say: it tells or asks for nothing but the old rule, or its new words would be a second criterion or rule of the same page with the words of a decision. When you cannot tell from these words what it has to say, `now` is null, never "".',
     '',

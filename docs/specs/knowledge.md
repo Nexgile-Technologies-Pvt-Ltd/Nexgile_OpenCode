@@ -1166,6 +1166,8 @@ line stands below its text. For every other file the button is in its menu.
 - **A page that is not there** becomes a draft with its title in the folder that the card names, and what it says is a suggestion in it.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
+- **Something new** stands below the requirement that the card names. When it names none, it is a further criterion of the requirement that says
+  what happens on the same occasion ("when an invoice is changed after the first approval"), and else a requirement of its own. On a page whose rules are lines, it is one more line.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
   which one holds ([comments.md](comments.md)). With `specs.full_depth` on, a decision whose people named the old rule, or said that it changes
   ("so far it gets one file each night"), is a change and no contradiction.

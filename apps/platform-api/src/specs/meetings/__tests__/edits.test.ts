@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { decideSuggestion, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
-import { asStatement, pageEdit, rangeOfStatement, standing, statementsOf, type PageChange, type PageStyle } from '../edits.ts'
+import { asStatement, pageEdit, placeOfNew, rangeOfStatement, standing, statementsOf, type PageChange, type PageStyle } from '../edits.ts'
 
 const ID = '0195c1d2-0000-7000-8000-000000000001'
 const STYLE: PageStyle = { requirementIds: 'numbered', language: 'en', ruleId: null }
@@ -257,6 +257,63 @@ describe('a feature', () => {
     const gone = feature({ kind: 'remove', at: 'REQ-RET-002', was: 'Only whole items can be sent back' })
     expect(typeof gone === 'object' && gone.after).not.toContain('Only whole items')
     expect(typeof gone === 'object' && gone.after).toContain('Removed: decided in a meeting.')
+  })
+})
+
+describe('something new in a feature in full depth', () => {
+  const DEEP = `# Changing an invoice
+
+## Overview
+
+A clerk corrects an invoice.
+
+## Requirements
+
+### REQ-CHG-001: Start the approval again
+
+**User Story:** As a clerk, I want to correct an invoice, so that it is right.
+
+#### Acceptance Criteria
+
+1. AC-CHG-001.1: WHEN a clerk saves a change after the first approval THEN THE system SHALL start all approvals again.
+2. AC-CHG-001.2: WHEN a clerk saves a change THEN THE system SHALL record the value before and the new one.
+
+### REQ-CHG-002: Refuse a late change
+
+#### Acceptance Criteria
+
+1. AC-CHG-002.1: WHEN the ledger has the invoice THEN THE system SHALL refuse a change.
+
+## Not part of this
+
+- Deleting an invoice.
+`
+  const KEEP = 'WHEN a clerk saves a change after the first approval THEN THE system SHALL keep the name of who approved.'
+  const add = (given: Partial<PageChange>, markdown = DEEP, style: Partial<PageStyle> = {}) => change(markdown, { kind: 'add', ...given }, { requirementIds: 'stable', ...style }, 'feature')
+
+  test('goes below the requirement that speaks of the same, when no place is named or only the heading above them all', () => {
+    const after = DEEP.replace('the new one.\n', `the new one.\n\n3. AC-CHG-001.3: ${KEEP}\n`)
+    for (const at of [null, '#requirements', 'REQ-CHG-001', 'AC-CHG-001.1', '#gone']) expect(add({ at, text: KEEP })).toEqual({ after, source: KEEP })
+    // the same heading stands below each requirement: its number says which one
+    expect(add({ at: '#acceptance-criteria', text: KEEP })).toEqual({ after, source: KEEP })
+    expect(placeOfNew(DEEP, null, KEEP)).toBe('criterion')
+  })
+
+  test('is a requirement of its own when none speaks of it, with the number that the project gave, or the next one', () => {
+    const text = 'WHEN the supplier writes an e-mail THEN THE system SHALL show it beside the picture.'
+    const own = (id: string) => DEEP.replace('refuse a change.\n', `refuse a change.\n\n### ${id}: Letters of the supplier\n\n#### Acceptance Criteria\n\n1. ${text}\n`)
+    for (const at of [null, '#requirements', '#overview']) expect(add({ at, text, title: 'letters of the supplier' })).toEqual({ after: own('REQ-CHG-003'), source: text })
+    expect(add({ at: null, text, title: 'letters of the supplier' }, DEEP, { ruleId: 'REQ-CHG-007' })).toEqual({ after: own('REQ-CHG-007'), source: text })
+    expect(placeOfNew(DEEP, null, text)).toBe('requirement')
+  })
+
+  test('where the rules are lines it is one more line, also beside a requirement in full depth', () => {
+    const lines = '# Export\n\n## Behaviour and rules\n\n- REQ-EXP-001: The file has all orders.\n'
+    expect(placeOfNew(lines, null, KEEP)).toBe('line')
+    const both = `${lines}\n${DEEP.slice(DEEP.indexOf('## Requirements'))}`
+    for (const at of ['REQ-EXP-001', '#behaviour-and-rules']) expect(placeOfNew(both, at, 'The file has a name.')).toBe('line')
+    expect(add({ at: 'REQ-EXP-001', text: 'The file has a name.' }, both, { ruleId: 'REQ-EXP-002' })).toEqual({ after: both.replace('all orders.\n', 'all orders.\n\n* REQ-EXP-002: The file has a name.\n'), source: 'The file has a name.' })
+    expect(placeOfNew(both, null, 'The file has a name.')).toBe('requirement')
   })
 })
 
