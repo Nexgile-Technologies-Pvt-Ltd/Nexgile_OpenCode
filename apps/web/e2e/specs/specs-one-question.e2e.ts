@@ -54,6 +54,12 @@ const row = (page: Page, text: string) => decided(page).locator('[data-decided-r
 const lastSaid = (page: Page) => chatOn(page).locator('[data-chat-message="person"]').last()
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const isFocused = (target: Locator) => expect(target).toBeFocused()
+/** It stands between the upper edge of the panel's text and the question box at its lower end. */
+const isUncovered = (target: Locator, message: string) =>
+  expect.poll(() => target.evaluate((el) => {
+    const [box, seat, dock] = [el.getBoundingClientRect(), el.closest('[data-agent-drawer-body]')!.getBoundingClientRect(), document.querySelector('[data-agent-drawer] [data-chat-dock]')!.getBoundingClientRect()]
+    return box.top >= seat.top - 1 && box.bottom <= dock.top + 1
+  }), { message }).toBe(true)
 
 /** A model that never answers: with runner containers nothing but the test ends an answer. */
 const silent = () => ({ content: 'ok', holdUntil: new Promise<void>(() => undefined) })
@@ -297,6 +303,23 @@ test('several questions on one card come one after the other, by keyboard alone,
   const card: AgentChatQuestion[] = [{ ...APPROVES, more: 0 }, { id: 'q2', kind: 'text', text: 'What is the app called?', topic: 'The name', more: 0 }, choice('Is it for one country?', { id: 'q3', more: 0 })]
   const { page, chatId } = await askedIn(team, target, EDDIE, card)
   await expect(open(page).locator('[data-course-stand]')).toHaveText(/Question 1, about 2 more/)
+  await part(page, 'question').focus()
+  // WLK-1: on a screen too low for the answers and their button together, the one that the keys are on is read whole
+  const before = page.viewportSize()!
+  await page.setViewportSize({ width: before.width, height: 640 })
+  await page.keyboard.press('1')
+  for (const [key, n] of [['ArrowDown', 2], ['ArrowUp', 1], ['ArrowUp', card[0]!.kind === 'choice' ? card[0]!.options.length : 0], ['ArrowDown', 1]] as const) {
+    await page.keyboard.press(key)
+    await isFocused(option(page, n).getByRole('radio'))
+    await isUncovered(option(page, n), `answer ${n} after ${key}`)
+  }
+  await page.keyboard.press('Tab')
+  await isFocused(part(page, 'own'))
+  await isUncovered(part(page, 'own'), 'the field for own words after Tab')
+  await page.keyboard.type('One. ')
+  for (let line = 0; line < 4; line++) await page.keyboard.press('Shift+Enter')
+  await isUncovered(part(page, 'own'), 'the field for own words while it grows')
+  await page.setViewportSize(before)
   await part(page, 'question').focus()
   await page.keyboard.press('2')
   await enterTo(page, card[1]!)

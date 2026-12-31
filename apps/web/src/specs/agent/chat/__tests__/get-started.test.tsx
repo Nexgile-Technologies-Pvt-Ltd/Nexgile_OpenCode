@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { AgentChatMessageContext, SpecWorkflowView } from '@nexgile/platform-client'
 import { GET_STARTED_STEPS, type GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { GET_STARTED_SOURCE as CATALOGUE_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
-import { en, render, textOf } from '../../../__tests__/fixtures'
+import { ALLOWED, en, render, textOf } from '../../../__tests__/fixtures'
 import type { DrawerCloseWatch } from '../../../tests/draft-with-agent'
 import {
   GET_STARTED_SOURCE,
@@ -26,6 +26,7 @@ import {
   stripOf,
   type GetStartedChat,
 } from '../get-started'
+import { WritesIn } from '../WritesIn'
 import { createWorkflowViewStore, GetStartedBlock, GetStartedStrip, goesOn, GoOnWithPlan, resetWorkflowViews, workflowViewStoreFor } from '../GetStarted'
 import { chatSkillOf, type ChatSkill } from '../skill-menu'
 
@@ -93,6 +94,19 @@ describe('the strip', () => {
 })
 
 describe('the button', () => {
+  test('WLK-1: when what was added is in another language than the pages will be, it says so; whoever runs the project changes it with one press', () => {
+    const writes = (allowed: readonly string[], language: { sources: 'de' | 'fr' | 'en'; documents: 'de' | 'fr' | 'en' } | undefined) =>
+      render(<WritesIn client={{} as never} orgId={ORG} project={{ id: aProject(), allowed } as never} language={language} onChanged={async () => undefined} />)
+    const german = { sources: 'de', documents: 'en' } as const
+    const [mayChange, mayNot] = [writes(ALLOWED.admin, german), writes(ALLOWED.editor, german)]
+    expect(textOf(mayChange)).toContain('What you added is in German, but the agent will write in English, the language of this project.')
+    expect(mayChange).toMatch(/data-writes-in-change="">Write in German</)
+    expect(textOf(mayNot)).toContain('Whoever runs the project can change it in the settings.')
+    expect(mayNot).not.toContain('data-writes-in-change')
+    expect(textOf(writes(ALLOWED.admin, undefined))).toBe('')
+    expect(render(<GetStartedBlock view={{ run: null, offer: true }} onStart={() => Promise.resolve()} note={<b>note</b>} />)).toContain('<b>note</b>')
+  })
+
   test("shows only when the route offers it; says so when a run is under way", () => {
     const noop = async () => {}
     expect(render(<GetStartedBlock view={null} onStart={noop} />)).toBe('')
@@ -213,6 +227,18 @@ describe('a press', () => {
     expect(log).toEqual(['open:null', `draft:${WORDS}`, 'skill:get-started', 'send'])
     expect(opened).toEqual(['drawer'])
     expect(sent()).toEqual(CONTEXT)
+  })
+
+  test('WLK-1: the agent of the plan waits for an answer in a chat: that one opens, and nothing is sent or written into the box', async () => {
+    const { chat, log } = fakeChat({ draft: 'mine' })
+    const opened: string[] = []
+    const press = (watch: DrawerCloseWatch) => startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills: fakeSkills([GET_STARTED]).source, watch, openDrawer: () => opened.push('drawer'), asks: 'chat-1' })
+    expect(await press(watchOpen())).toBe('opened')
+    expect([log, opened]).toEqual([['open:chat-1'], ['drawer']])
+    const closed = watchOpen()
+    const going = press(closed)
+    closed.close()
+    expect([await going, opened]).toEqual(['closed', ['drawer']])
   })
 
   test('no copy of the skill, or the skills could not be read: the words wait in the box, nothing is sent', async () => {

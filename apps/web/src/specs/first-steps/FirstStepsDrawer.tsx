@@ -87,7 +87,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
   const { t } = useTranslation()
   const id = useId()
   const { now, isFailed } = steps
-  const said = useSaid(now, takesRecordings)
+  const said = useSaid(now, takesRecordings, steps.isNew)
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -106,7 +106,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
             <button type="button" onClick={steps.retry}>{t('specs.firstSteps.retry')}</button>
           </p>
         )}
-        {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
+        {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} isNew={steps.isNew} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
         {wholeHref && now !== null && !isAllDone(now.steps) && (
           <ShellLink href={wholeHref} className="first-steps-old" data-first-steps-whole="">
             <strong>{t(START_TITLE)}</strong>
@@ -127,7 +127,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
 }
 
 /** What a screen reader hears: the steps that were open when the drawer read them before and are done now. */
-function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean): string {
+function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean, isNew: boolean): string {
   const { t } = useTranslation()
   const [said, setSaid] = useState('')
   const before = useRef<ProjectFirstSteps | null>(null)
@@ -137,16 +137,16 @@ function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean): strin
     before.current = now
     if (done.length === 0) return
     const names = formatList(done.map((step) => t(firstStepTitle(step, takesRecordings))))
-    const next = nextOf(now.steps)
+    const next = nextOf(now.steps, isNew)
     setSaid(next ? t('specs.firstSteps.saidDone', { steps: names, next: t(firstStepTitle(next, takesRecordings)) }) : t('specs.firstSteps.saidAll', { steps: names }))
-  }, [now, takesRecordings, t])
+  }, [now, takesRecordings, isNew, t])
   return said
 }
 
-function Steps({ now, mayConnect, takesRecordings, code, onGo }: { now: ProjectFirstSteps; mayConnect: boolean; takesRecordings: boolean; code: ReactNode; onGo: FirstSteps['goOn'] }) {
+function Steps({ now, isNew, mayConnect, takesRecordings, code, onGo }: { now: ProjectFirstSteps; isNew: boolean; mayConnect: boolean; takesRecordings: boolean; code: ReactNode; onGo: FirstSteps['goOn'] }) {
   const { t } = useTranslation()
   const id = useId()
-  const [done, total, next] = [doneOf(now.steps), now.steps.length, nextOf(now.steps)]
+  const [done, total, next] = [doneOf(now.steps), now.steps.length, nextOf(now.steps, isNew)]
   const count = t('specs.firstSteps.count', { done, total })
   const isDone = (step: ProjectFirstStep) => now.steps.some((one) => one.step === step && one.done)
   return (

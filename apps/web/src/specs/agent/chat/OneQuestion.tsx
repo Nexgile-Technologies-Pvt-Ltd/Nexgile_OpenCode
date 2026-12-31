@@ -82,10 +82,17 @@ export function OneQuestion(props: OneQuestionProps) {
     setIsAsking(false)
     requestAnimationFrame(() => title.current?.focus())
   }
-  /** A choice is only half of an answer: on a low screen the button that sends it stands below the edge, so it comes into view. */
+  /**
+   * A choice is only half of an answer: on a low screen the button that sends it stands below the edge, so it comes into view. Whoever goes through the
+   * answers with the keys reads the one they are on first: where there is no room for both it stays, and Tab leads to the button (WLK-1).
+   */
   const choose = (next: CoursePick) => {
     change({ ...draft, at, picks: { ...draft.picks, [q.id]: next } })
-    if (next.choice !== pick.choice && next.choice !== OWN) requestAnimationFrame(() => root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' }))
+    if (next.choice === pick.choice || next.choice === OWN) return
+    requestAnimationFrame(() => {
+      root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' })
+      root.current?.querySelector('[data-course-choices] input:focus-visible')?.scrollIntoView({ block: 'nearest' })
+    })
   }
   const isTooSoon = () => performance.now() - shownAt.current < TWICE_MS
   const send = (what: string, answers: CardAnswers) => {

@@ -38,6 +38,15 @@ describe('the steps', () => {
     expect(nextOf(with_('code', 'requirement', 'design', 'work_items', 'build'))).toBe('documents')
   })
 
+  test('WLK-1: of a product that is new the code comes when it is built, not before anything is specified', () => {
+    expect(nextOf(with_(), true)).toBe('documents')
+    expect(nextOf(with_('documents'), true)).toBe('requirement')
+    expect(nextOf(with_('documents', 'requirement', 'design'), true)).toBe('work_items')
+    expect(nextOf(with_('documents', 'requirement', 'design', 'work_items'), true)).toBe('code')
+    expect(nextOf(with_('documents', 'code', 'requirement', 'design', 'work_items'), true)).toBe('build')
+    expect(nextOf(with_(...PROJECT_FIRST_STEPS), true)).toBeNull()
+  })
+
   test('all six are done, not five and not an empty list', () => {
     expect(isAllDone(with_(...PROJECT_FIRST_STEPS))).toBe(true)
     expect(isAllDone(with_('documents', 'code', 'requirement', 'design', 'work_items'))).toBe(false)
@@ -68,6 +77,13 @@ describe('where a step leads', () => {
     expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design', controls: ['[data-map-empty] [data-piece-action="main"]', '[data-map-add-button]'] })
     expect(to('work_items')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-place-empty] [data-piece-action="main"]'] })
     expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-next-item]', '[data-next-way]', '[data-place-empty] [data-piece-action="main"]'] })
+  })
+
+  test('WLK-1: the first requirement of a product that the agent can plan comes from the plan; one that is begun goes on where it is', () => {
+    const place = { orgSlug: 'acme', projectKey: 'SHOP', mayConnect: true, plansProduct: true }
+    expect(stepPlace('requirement', NOTHING, place)).toEqual({ href: '/o/acme/specs/SHOP', controls: ['[data-get-started]'] })
+    expect(stepPlace('requirement', { ...NOTHING, requirement: { slug: 'saved-basket', title: 'Saved basket', begins: 'requirements' } }, place)?.href).toStartWith('/o/acme/specs/SHOP/s/saved-basket')
+    expect(stepPlace('code', NOTHING, place)?.href).toBe('/o/acme/specs/SHOP/settings/repositories')
   })
 
   test('without an agent: to the text itself, for there is nobody to ask', () => {
@@ -116,7 +132,7 @@ describe('where a step leads', () => {
 })
 
 describe('the drawer', () => {
-  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, leave() {}, goOn() {}, ...over })
+  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, isNew: false, retry() {}, open() {}, close() {}, leave() {}, goOn() {}, ...over })
   const view = (over: Partial<FirstSteps>, props: Partial<FirstStepsViewProps> = {}) =>
     render(<FirstStepsView steps={steps(over)} mayConnect takesRecordings={false} ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/recovery" code={null} {...props} />)
   const count = (html: string, what: string) => html.split(what).length - 1

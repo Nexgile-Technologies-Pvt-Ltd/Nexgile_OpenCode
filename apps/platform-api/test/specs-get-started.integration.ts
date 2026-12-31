@@ -14,6 +14,7 @@ import { SpecWorkflowView } from '@nexgile/platform-client'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { createProjectDoc, createStarterSet } from '../src/specs/project-docs.ts'
 import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { putWritingStandard } from '../src/specs/templates.ts'
 import { saveWorkflowRun } from '../src/specs/workflow-runs.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -138,6 +139,75 @@ describe('specs.workflows.get', () => {
       await inA((tx) => saveWorkflowRun(tx, projectId, 'get_started', { step: 'features', product: 'new' }, P.editor.userId))
       await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name: 'borrow', title: 'Borrow a tool' }))
       expect(await offers(projectId)).toEqual(NONE)
+    } finally {
+      await setFlag('specs.full_depth', null)
+    }
+  })
+
+  test('WLK-1: a plan whose agent waits for an answer names that chat, to its person alone, until they answered, put it away or the plan is over', async () => {
+    const projectId = await aProject()
+    const [skill] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = 'builtin/get-started'`) as Array<{ id: string }>
+    expect(skill).toBeDefined()
+    let at = w.clock.now
+    const chat = async (last: { role: string; questions: unknown[] }, withSkill = true) => {
+      const id = Bun.randomUUIDv7()
+      at += 1_000
+      await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${id}, ${A}, ${projectId}, ${P.editor.userId}, 'Get started', ${new Date(at)}, ${new Date(at)})`
+      for (const [i, m] of [{ role: 'person', questions: [] as unknown[] }, last].entries()) {
+        await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, seq, skill_ids, questions, created_at)
+          values (${Bun.randomUUIDv7()}, ${A}, ${id}, ${m.role}, 'Get started', 'done', ${i + 1}, ${m.role === 'person' && withSkill ? `{${skill!.id}}` : '{}'}::uuid[], ${m.questions.length > 0 ? m.questions : null}::jsonb, ${new Date(at + i)})`
+      }
+      return id
+    }
+    const question = { id: 'q1', kind: 'text', text: 'Which features first?' }
+    const asks = async (who: Person = P.editor) => (await view(who, projectId)).body.asks ?? null
+    const waits = await chat({ role: 'agent', questions: [question] })
+    // nothing is under way yet
+    expect(await asks()).toBeNull()
+    await inA((tx) => saveWorkflowRun(tx, projectId, 'get_started', { step: 'features', product: 'new' }, P.editor.userId))
+    expect([await asks(), await asks(P.admin)]).toEqual([waits, null])
+    // a newer chat about something else, and one of the plan that asks nothing, change nothing
+    await chat({ role: 'agent', questions: [question] }, false)
+    await chat({ role: 'agent', questions: [] })
+    expect(await asks()).toBe(waits)
+    const newer = await chat({ role: 'agent', questions: [question] })
+    expect(await asks()).toBe(newer)
+    await w.t.admin`update spec_agent_chats set archived_at = now() where id = ${newer}`
+    expect(await asks()).toBe(waits)
+    // answered
+    await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, seq, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${waits}, 'person', 'All of them', 'done', 3, ${new Date(at + 9_000)})`
+    expect(await asks()).toBeNull()
+  })
+
+  test('WLK-1: before a plan begins it says that most files are in another language than the documents will be, and no more once that is changed or the plan runs', async () => {
+    const projectId = await aProject()
+    const file = (languages: string[], over: { status?: string; chosen?: string } = {}) => w.t.admin`
+      insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by, languages, language)
+      values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${`f${nextKey()}.md`}, 'file', ${over.status ?? 'ready'}, ${P.owner.userId}, ${`{${languages.join(',')}}`}::text[], ${over.chosen ?? null})`
+    const said = async (who: Person = P.editor) => (await view(who, projectId)).body.language ?? null
+    const german = { sources: 'de', documents: 'en' }
+    await file(['de', 'en'])
+    expect(await said(), 'the switch is off').toBeNull()
+    await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
+    try {
+      expect([await said(), await said(P.owner), await said(P.viewer)]).toEqual([german, german, null])
+      // one that is still being read says nothing yet; what a person chose for a file counts before what was found
+      await file(['en'], { status: 'processing' })
+      await file(['en'], { chosen: 'fr' })
+      await file(['fr'])
+      expect(await said()).toEqual({ sources: 'fr', documents: 'en' })
+      await inA((tx) => putWritingStandard(tx, sctx, owner(), projectId, { requirementIds: 'stable', terminology: true, behaviourRules: false, language: 'fr' }))
+      expect(await said()).toBeNull()
+      // the languages in which nothing can be written, and files without one
+      await w.t.admin`update knowledge_files set languages = '{es}', language = null where project_id = ${projectId}`
+      expect(await said()).toBeNull()
+      await w.t.admin`update knowledge_files set languages = '{}' where project_id = ${projectId}`
+      expect(await said()).toBeNull()
+      // the plan is under way: its pages have a language already
+      await w.t.admin`update knowledge_files set languages = '{de}' where project_id = ${projectId}`
+      expect(await said()).toEqual({ sources: 'de', documents: 'fr' })
+      await inA((tx) => saveWorkflowRun(tx, projectId, 'get_started', { step: 'product', product: 'new' }, P.editor.userId))
+      expect(await said()).toBeNull()
     } finally {
       await setFlag('specs.full_depth', null)
     }

@@ -197,7 +197,11 @@ export function keepPlace(list: HTMLElement): () => void {
   }
 }
 
-/** Tells what scrolls around the question box how much of its lower end the box covers, until the returned function is called. */
+/**
+ * Tells what scrolls around the question box how much of its lower end the box covers, until the returned function is called. Of a field of text the
+ * browser shows the place where one writes, and does not ask what covers it: whoever came with Tab to "Or say it in your own words" wrote behind the box
+ * (WLK-1). So such a field is brought into view here, and again while it grows.
+ */
 export function keepDockSpace(dock: HTMLElement): () => void {
   if (typeof ResizeObserver === 'undefined') return () => undefined
   const scroller = scrollerOf(dock)
@@ -207,8 +211,19 @@ export function keepDockSpace(dock: HTMLElement): () => void {
   })
   sizes.observe(dock)
   sizes.observe(scroller)
+  const uncover = (event: Event) => {
+    const field = event.target
+    if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) || field.type === 'radio' || dock.contains(field) || !scroller.contains(field)) return
+    requestAnimationFrame(() => {
+      if (document.activeElement === field) field.scrollIntoView({ block: 'nearest' })
+    })
+  }
+  scroller.addEventListener('focusin', uncover)
+  scroller.addEventListener('input', uncover)
   return () => {
     sizes.disconnect()
+    scroller.removeEventListener('focusin', uncover)
+    scroller.removeEventListener('input', uncover)
     scroller.style.removeProperty('--chat-dock-space')
   }
 }
