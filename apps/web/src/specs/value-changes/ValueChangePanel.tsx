@@ -93,8 +93,10 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
   /** What the person ticked or cleared stays so; what an agent says meanwhile ticks the others. */
   const [own, setOwn] = useState<{ ticked: ReadonlySet<string>; touched: ReadonlySet<string> }>({ ticked: NOTHING, touched: NOTHING })
   const ticked = useMemo(() => ticksAfter(places, own.ticked, own.touched), [places, own])
-  const tick = (id: string, isOn: boolean) =>
+  const tick = (id: string, isOn: boolean) => {
+    onUse()
     setOwn((was) => ({ ticked: new Set(isOn ? [...was.ticked, id] : [...was.ticked].filter((one) => one !== id)), touched: new Set([...was.touched, id]) }))
+  }
   const { allowed } = change
   const isWriting = isBusy(change)
   const isLocked = isWriting || open.busy !== null
@@ -137,7 +139,10 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
       {change.meaning === 'silent' && allowed.includes('change') && untold.length > 1 && (
         <SecondaryButton
           className="value-change-tick-all" disabled={isLocked} data-value-tick-all
-          onClick={() => setOwn((was) => ({ ticked: new Set([...was.ticked, ...untold]), touched: new Set([...was.touched, ...untold]) }))}
+          onClick={() => {
+            onUse()
+            setOwn((was) => ({ ticked: new Set([...was.ticked, ...untold]), touched: new Set([...was.touched, ...untold]) }))
+          }}
         >
           {t('specs.valueChange.act.tickAll', { count: tickable.length, number: formatNumber(tickable.length) })}
         </SecondaryButton>

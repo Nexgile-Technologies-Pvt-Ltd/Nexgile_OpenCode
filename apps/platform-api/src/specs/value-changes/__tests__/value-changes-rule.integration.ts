@@ -164,6 +164,15 @@ describe('a rule that a meeting decided anew', () => {
     expect([await x.list(other.s), x.agent.requests.length]).toEqual([[], 2])
   })
 
+  test('decided in almost the same words: the page that was changed is no place, and the old words elsewhere still are', async () => {
+    const e = await set()
+    x.agent.script = () => 'I cannot say.'
+    const now = 'Each night all approved invoices go to the ledger one by one.'
+    await changeRule(e, WAS, now)
+    await x.until(async () => (await x.list(e.s)).length === 1)
+    expect(told(await ruleOf(e.s))).toEqual([['Goals', WAS, now, 'waiting', 'suggest']])
+  })
+
   test('only the value is another one: the program finds it, and no agent looks for other words', async () => {
     const e = await set()
     const rule = 'Over 5,000 euros a second person approves an invoice.'
@@ -265,7 +274,9 @@ describe('several rules of one meeting', () => {
     await x.settle()
     const last = x.agent.requests.at(-1)!.prompt
     expect(x.agent.requests).toHaveLength(2)
-    expect(asksOf(last).map((p) => p.sentence)).toEqual([`REQ-LED-001: ${NOW}`])
+    const asked = asksOf(last).map((p) => p.sentence)
+    expect(asked).toContain(`REQ-LED-001: ${NOW}`)
+    expect(Object.keys(SAYS).filter((sentence) => asked.includes(sentence))).toEqual([])
     expect(last).toContain(`<untrusted_decision>${NOW}</untrusted_decision>`)
     expect((await x.list(e.s)).map((c) => c.was)).toEqual([WAS])
   })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { decidedRules, inTurn, nearRule, tellingWords, wordsOfRule, type DecidedText } from '../decided-rules.ts';
+import { decidedRules, goneWords, inTurn, nearRule, tellingWords, wordsOfRule, type DecidedText } from '../decided-rules.ts';
 import { textPieces } from '../value-places.ts';
 import { changeKeyOf, turnedFacts } from '../what-changed.ts';
 
@@ -83,6 +83,19 @@ describe('the sentences that speak of the same', () => {
     expect(found.find((p) => p.piece.kind === 'cell')!.sentence).toBe('Step: Invoices to the ledger');
   });
 
+  test('one word is enough when few sentences have it, and not when many do', () => {
+    const rule = { text: 'When a return is registered the system sends a label by post.', now: 'When a return is registered the system sends a label by email at once.' };
+    const LETTER = 'The letter with the label reaches the customer after about three days.';
+    const near = nearRule(rule);
+    const found = near.find(textPieces(`${LETTER}\n\n${Array.from({ length: 60 }, (_, i) => `Return number ${i} has a shelf of its own.`).join('\n\n')}`));
+    // so many sentences have the other word that it says nothing; the first of them were not to be told apart
+    expect(found.length).toBeLessThan(20);
+    expect(found.filter((p) => near.isNear(p.written)).map((p) => p.written)).toEqual([LETTER]);
+    expect(near.isNear('A return is registered at the desk.')).toBe(true);
+    expect(goneWords(rule)).toEqual(['post']);
+    expect(goneWords({ text: rule.text })).toEqual([]);
+  });
+
   test('what says the new rule already is told apart', () => {
     const near = nearRule({ text: LEDGER.was, now: LEDGER.now });
     expect(near.saysNew(`REQ-LED-001: ${LEDGER.now}`)).toBe(true);
@@ -91,7 +104,9 @@ describe('the sentences that speak of the same', () => {
   });
 
   test('words with another ending are the same, short ones and those of every rule say nothing', () => {
-    expect(wordsOfRule('The system shall pay each approved invoice, and it pays the invoices.')).toEqual(['system', 'pay', 'approved', 'invoic']);
+    expect(wordsOfRule('The system shall pay each approved invoice, and it pays the invoices.')).toEqual(['pay', 'approved', 'invoic']);
+    expect(wordsOfRule('WENN jemand bezahlt, SOLL DAS SYSTEM die Rechnung ablegen')).toEqual(wordsOfRule('jemand bezahlt, die Rechnung ablegen'));
+    expect(wordsOfRule('The other system answers.')).toContain('system');
     expect(wordsOfRule('Die Rechnung soll nachts gehen')).not.toContain('soll');
     const near = nearRule({ text: 'Die Rechnung geht jede Nacht an die Buchhaltung.' });
     expect(near.find(textPieces('Die nächtliche Übergabe der Rechnungen an die Buchhaltung.'))).toHaveLength(1);

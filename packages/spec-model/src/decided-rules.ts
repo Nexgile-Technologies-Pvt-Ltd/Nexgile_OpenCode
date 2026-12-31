@@ -30,10 +30,13 @@ const COMMON = new Set(
 /** Without them a sentence says the opposite. */
 const NEGATION = /(?<!\p{L})(?:not|no|never|none|without|cannot|n['’]t|nicht|nie|niemals|kein\p{L}*|ohne|pas|jamais|aucune?|sans)(?!\p{L})/giu;
 
+/** The frame of a criterion: every one has it. */
+const FRAME = /(?<!\p{L})(?:the system (?:shall|must|should|will)|das system (?:soll|muss|wird)|(?:soll|muss|wird) das system|le syst[eè]me doit)(?!\p{L})/giu;
+
 /** What a text speaks of, each word once: its stems, and of a language without spaces every two signs. */
 export function wordsOfRule(text: string): string[] {
   const out = new Set<string>();
-  for (const [run] of text.normalize('NFKC').toLowerCase().matchAll(/\p{L}[\p{L}\p{M}]*/gu)) {
+  for (const [run] of text.normalize('NFKC').replace(FRAME, ' ').toLowerCase().matchAll(/\p{L}[\p{L}\p{M}]*/gu)) {
     if (CJK.test(run)) {
       const signs = [...run];
       for (let i = 0; i + 1 < signs.length; i++) out.add(signs[i]! + signs[i + 1]!);
@@ -122,13 +125,19 @@ export function decidedRules(markdown: string, kind: string, decided: readonly D
 // ── the sentences that speak of the same ────────────────────────────────────
 
 export interface NearRule {
-  /** Every sentence, heading and cell that shares two words with the rule. */
+  /** Every sentence, heading and cell that shares two words with the rule, or one that few others have so far. */
   find(pieces: readonly TextPiece[]): Place[];
+  /** Whether a text shares enough with the rule: two words, or one that few sentences have. To be asked once everything was read. */
+  isNear(text: string): boolean;
   /** How much a text has of the rule: a word that few sentences have counts more, and so does one that the rule has no longer. To be asked once everything was read. */
   weigh(text: string): number;
   /** Whether a text says already what was decided. */
   saysNew(text: string): boolean;
 }
+
+/** A word of the rule tells enough by itself while at most so many sentences have it, or one of so many. */
+const FEW_SENTENCES = 12;
+const FEW_OF = 200;
 
 /** Whether a quotation begins in it and does not end. */
 function isOpenQuote(text: string): boolean {
@@ -149,7 +158,10 @@ export function nearRule(rule: { text: string; now?: string | undefined }): Near
     const own = wordsOfRule(text);
     return words.flatMap((w, i) => (has(own, w) ? [i] : []));
   };
+  const isFew = (i: number) => count[i]! <= Math.max(FEW_SENTENCES, sentences / FEW_OF);
+  const isEnough = (shared: readonly number[]) => shared.length >= Math.min(2, words.length) || shared.some(isFew);
   return {
+    isNear: (text) => isEnough(sharedBy(text)),
     find(pieces) {
       const markOf = marker();
       const out: Place[] = [];
@@ -157,7 +169,7 @@ export function nearRule(rule: { text: string; now?: string | undefined }): Near
         const shared = sharedBy(piece.text.slice(from, to));
         sentences++;
         for (const i of shared) count[i]!++;
-        if (shared.length < Math.min(2, words.length)) return;
+        if (!isEnough(shared)) return;
         out.push(piece.kind === 'cell' ? { ...placeIn(piece, from, to), mark: markOf(piece, from, to) } : { piece, from, to, written: piece.text.slice(from, to), sentence: piece.text.slice(from, to), at: 0, mark: markOf(piece, from, to) });
       };
       for (const piece of pieces) {
@@ -203,5 +215,12 @@ export function tellingWords(rule: { text: string; now?: string | undefined }, m
     .map((word, i) => ({ word, i, isGone: !has(kept, word) }))
     .sort((a, b) => Number(b.isGone) - Number(a.isGone) || b.word.length - a.word.length || a.i - b.i)
     .slice(0, max)
-    .map((w) => (CJK.test(w.word) ? w.word : w.word.slice(0, 6)));
+    .map((w) => startOf(w.word));
 }
+/** The words that only the old rule has: a text with one of them may still tell it. */
+export function goneWords(rule: { text: string; now?: string | undefined }, max = 4): string[] {
+  if (rule.now === undefined) return [];
+  const kept = wordsOfRule(rule.now);
+  return wordsOfRule(rule.text).filter((word) => !has(kept, word)).sort((a, b) => b.length - a.length).slice(0, max).map(startOf);
+}
+const startOf = (word: string): string => (CJK.test(word) ? word : word.slice(0, 6));
