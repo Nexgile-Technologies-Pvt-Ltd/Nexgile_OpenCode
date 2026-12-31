@@ -87,6 +87,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'parity/dialogs.tsx specs.testCases.list': SEARCH,
   'parity/runs/dialogs.tsx specs.parity.items': SEARCH,
   'programmes/ProgrammeWeeksPage.tsx specs.programmeWeeks.list': ASKS_MORE,
+  'recovery/WholeProductLink.tsx specs.repositories.list': ONE,
   'releases/ReleaseForm.tsx repositories.branches.list': SEARCH,
   'requests/RequestSettings.tsx specs.projectRequests.list': ONE,
   'requests/SpecRequestsField.tsx specs.projectRequests.list': 'the newest 20, and says so when there are more',
