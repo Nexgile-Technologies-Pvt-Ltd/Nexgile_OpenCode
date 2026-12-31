@@ -298,6 +298,8 @@ export const PACKAGE_LIMITS = {
   formFields: 30,
   /** Bytes of a file that a person gives as an answer. */
   answerFileBytes: 50 * 1024 * 1024,
+  /** Bytes of a file that a run begins with, or that comes from a system. What an area takes is a setting of its own, and less without one. */
+  fieldFileBytes: 100 * 1024 * 1024,
 } as const
 
 /**

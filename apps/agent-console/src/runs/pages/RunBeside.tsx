@@ -31,7 +31,7 @@ const EVERY_MS = 5_000
 /** An event never changes. */
 const NEVER_MS = 86_400_000
 /** What stands below each other, when the run has it. */
-const FACTS = ['state', 'error', 'worked', 'waited', 'first_word', 'tokens', 'tokens_thinking', 'cost', 'tools', 'models', 'begun', 'started_by', 'person', 'mark', 'tags', 'cost_centre', 'channel', 'language', 'files'] as const satisfies readonly ColumnId[]
+const FACTS = ['state', 'error', 'worked', 'waited', 'first_word', 'tokens', 'tokens_thinking', 'cost', 'tools', 'models', 'begun', 'started_by', 'person', 'mark', 'tags', 'cost_centre', 'choices', 'channel', 'language', 'files'] as const satisfies readonly ColumnId[]
 const OF_ALL_ROLES: ReadonlySet<ColumnId> = new Set(['cost', 'person', 'mark', 'tags', 'cost_centre'])
 /** Here an arrow key does something of its own. */
 const OWN_KEYS = 'input, select, textarea, dialog:not([data-run-beside]), [role="separator"], [data-scrolls], [contenteditable]'
@@ -47,6 +47,8 @@ export interface RunBesideProps {
   timeZone: string
   /** Null: none any more. `isOther`: another one in its place, so "back" does not go through all of them. */
   onOpen(run: string | null, isOther?: boolean): void
+  /** The row of the list that it stands for adds up so many runs: a conversation, or a case. */
+  ofMany: number
   /** The list of the runs that this filter finds. */
   pathOf(filter: Filter): string
 }
@@ -134,7 +136,7 @@ interface InsideProps extends RunBesideProps {
   onClose(): void
 }
 
-function Inside({ area, run, seesAll, hasScores, timeZone, id, around, onGo, onClose, pathOf }: InsideProps) {
+function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, onGo, onClose, pathOf }: InsideProps) {
   const texts = useTexts()
   const { t, language } = texts
   const params = { area: area.id }
@@ -162,6 +164,7 @@ function Inside({ area, run, seesAll, hasScores, timeZone, id, around, onGo, onC
         </Button>
       </div>
       <div data-scrolls tabIndex={0} role="group" aria-labelledby={id} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 text-label">
+        {ofMany > 1 && <p className="text-secondary">{t('runs.panel.newest', { count: ofMany })}</p>}
         <KnownPart known={known} isSecond>
           {known.data && <Values area={area.id} run={known.data} times={times} conversation={row?.conversation ?? null} />}
         </KnownPart>
@@ -211,6 +214,7 @@ function isTold({ run, numbers, ...row }: Row, fact: (typeof FACTS)[number]): bo
     case 'mark': return row.marks !== null && row.marks.good + row.marks.bad > 0
     case 'tags': return row.tags.length > 0
     case 'cost_centre': return row.costCentres.length > 0
+    case 'choices': return row.choices.length > 0
     case 'channel': return row.channels.some((one) => one !== '-')
     case 'language': return row.languages.some((one) => one !== '-')
     case 'files': return row.files > 0

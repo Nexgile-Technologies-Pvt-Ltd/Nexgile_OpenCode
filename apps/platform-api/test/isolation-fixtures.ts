@@ -4176,6 +4176,31 @@ async function aBudget(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** CTL-2: a budget that a group of A shares, whose owner is A's owner, a person of it who is in a second group too, and what they used. */
+async function aGroupBudget(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const [org, userId] = [A(ctx), ctx.members.A.viewer.userId]
+  await admin`delete from spend_group_budgets where org_id = ${org}`
+  const [groupId, otherId, budgetId, name, other] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret group ${++n}`, `Another secret group ${++n}`]
+  await admin`insert into org_groups (id, org_id, name, description, created_by) values (${groupId}, ${org}, ${name}, '', ${userId}), (${otherId}, ${org}, ${other}, '', ${userId})`
+  await admin`insert into org_group_members (org_id, group_id, user_id, added_by) values (${org}, ${groupId}, ${userId}, ${userId}), (${org}, ${otherId}, ${userId}, ${userId})`
+  await admin`insert into spend_group_budgets (org_id, id, group_id, share, work, period, amount_microusd, owner_user_id) values (${org}, ${budgetId}, ${groupId}, 'shared', 'all', 'month', 5000000, ${ctx.members.A.owner.userId})`
+  await admin`insert into spend_groups (org_id, id, name, from_directory) values (${org}, ${groupId}, ${name}, false) on conflict do nothing`
+  await admin`insert into spend_entries (org_id, key, at, user_id, group_id, work, model, connection_kind, microusd)
+    values (${org}, ${budgetId}, ${new Date(ctx.world.clock.now)}, ${userId}, ${groupId}, 'chat', 'a-model', 'byok', 1000000)`
+  return { budgetId, groupId, otherId, userId, ids: [budgetId, groupId, otherId, name, other] }
+}
+
+/** CTL-2: A's viewer asks for more of what their group shares, and says why. */
+async function aBudgetRequest(ctx: TwoOrgContext) {
+  const { groupId, budgetId, userId, ids } = await aGroupBudget(ctx)
+  const [requestId, reason, now] = [Bun.randomUUIDv7(), `a secret reason ${++n}`, new Date(ctx.world.clock.now)]
+  const end = new Date(now.getTime() + 3_600_000)
+  await ctx.world.t.admin`insert into spend_requests (org_id, id, user_id, scope, group_id, budget_id, work, period, period_start, period_end, amount_microusd, until_at, reason, created_at)
+    values (${A(ctx)}, ${requestId}, ${userId}, 'group', ${groupId}, ${budgetId}, 'all', 'month', ${now}, ${end}, 1000000, ${end}, ${reason}, ${now})`
+  return { requestId, ids: [...ids, requestId, reason] }
+}
+
 /** What A's owner used in a chat of a workspace of A, with the name of the chat (CTL-12). */
 async function anOwnUse(ctx: TwoOrgContext) {
   const ws = await aWorkspace(ctx)
@@ -6588,6 +6613,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'environments.proposals.get': { setup: proposalCase('failed') },
   'environments.proposals.stop': { setup: proposalCase('writing') },
   'environments.proposals.delete': { setup: proposalCase('failed') },
+  'environments.choice': {
+    setup: async (ctx) => {
+      const e = await anEnvironment(ctx)
+      const query = { repositoryIds: e.repositoryId }
+      return { input: { params: { orgId: A(ctx) }, query }, ids: [e.id, e.name], mixed: { params: { orgId: B(ctx) }, query } }
+    },
+  },
+  'environments.workspaces.list': { setup: environmentCase({}) },
+  'environments.ofWorkspace': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'environments.startFresh': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { name: 'started fresh' }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
   // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
   'machines.list': {
     setup: async (ctx) => {
@@ -8178,6 +8224,61 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), userId } }, ids: [...ids, userId], mixed: { params: { orgId: B(ctx), userId } } }
     },
   },
+  // CTL-2: budgets of groups, the report, and asking for more. Nobody of another organisation learns of a group, a request or what was said to it
+  'budgets.groups': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.groups.find': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { q: 'secret' } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.groups.create': {
+    setup: async (ctx) => {
+      const { otherId, ids } = await aGroupBudget(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { groupId: otherId, share: 'shared', work: 'all', period: 'month', amountUsd: 0 } }, ids }
+    },
+  },
+  'budgets.groups.update': {
+    setup: async (ctx) => {
+      const { budgetId, ids } = await aGroupBudget(ctx)
+      const body = { expectedVersion: 1, amountUsd: 0 }
+      return { input: { params: { orgId: A(ctx), budgetId }, body }, ids, mixed: { params: { orgId: B(ctx), budgetId }, body } }
+    },
+  },
+  'budgets.groups.delete': {
+    setup: async (ctx) => {
+      const { budgetId, ids } = await aGroupBudget(ctx)
+      return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids, mixed: { params: { orgId: B(ctx), budgetId }, query: { expectedVersion: '1' } } }
+    },
+  },
+  'budgets.several': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.several.choose': {
+    setup: async (ctx) => {
+      const { userId, groupId, ids } = await aGroupBudget(ctx)
+      return { input: { params: { orgId: A(ctx), userId }, body: { groupId } }, ids, mixed: { params: { orgId: B(ctx), userId }, body: { groupId } } }
+    },
+  },
+  'budgets.lookedAfter': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.report': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'group' } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.report.csv': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'group' } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.asks': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aBudgetRequest(ctx)).ids }) },
+  'budgets.ask': {
+    setup: async (ctx) => {
+      const { groupId, ids } = await aGroupBudget(ctx)
+      const body = { scope: 'group', groupId, work: 'all', period: 'month', amountUsd: 1, untilDay: usageDay(ctx, 0) }
+      return { input: { params: { orgId: A(ctx) }, body }, ids }
+    },
+  },
+  'budgets.ask.back': {
+    setup: async (ctx) => {
+      const { requestId, ids } = await aBudgetRequest(ctx)
+      return { input: { params: { orgId: A(ctx), requestId } }, ids, mixed: { params: { orgId: B(ctx), requestId } } }
+    },
+  },
+  'budgets.requests': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aBudgetRequest(ctx)).ids }) },
+  'budgets.answer': {
+    setup: async (ctx) => {
+      const { requestId, ids } = await aBudgetRequest(ctx)
+      return { input: { params: { orgId: A(ctx), requestId }, body: { answer: 'yes', amountUsd: 1 } }, ids, mixed: { params: { orgId: B(ctx), requestId }, body: { answer: 'yes', amountUsd: 1 } } }
+    },
+  },
+  'budgets.rule': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'budgets.rule.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { on: true, amountUsd: 5 } }, ids: [] }) },
   'usage.threads': {
     setup: async (ctx) => {
       const m = await aThreadMachine(ctx)

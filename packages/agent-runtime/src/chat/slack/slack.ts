@@ -261,7 +261,10 @@ export class SlackChannel implements Channel {
   /** The bot reads and writes only where it is: whoever chooses a message elsewhere hears how to change that. */
   private async completeChosen(event: ChannelEvent, about: NonNullable<Rest['about']>, respond: string): Promise<ChannelEvent | { nobody: string }> {
     const { place, person } = event
-    if (place.room && (await this.roomOf(place.room.id)) !== null) return { ...event, text: `Work on this message: “${oneLine(saidOf(about.text, this.bot.works!.user, await this.namesIn(about.text, this.bot.works!.user)), 120) || 'the last one above'}”` }
+    if (place.room && (await this.roomOf(place.room.id)) !== null) {
+      const words = oneLine(saidOf(about.text, this.bot.works!.user, await this.namesIn(about.text, this.bot.works!.user)), 120)
+      return { ...event, ...(words && { title: words }), text: `Work on this message: “${words || 'the last one above'}”` }
+    }
     if (place.isPrivate && place.id === (await this.openPrivate(person!.id))) {
       const names = await this.namesIn(about.text, this.bot.works!.user)
       return { ...event, text: saidOf(about.text, this.bot.works!.user, names) }

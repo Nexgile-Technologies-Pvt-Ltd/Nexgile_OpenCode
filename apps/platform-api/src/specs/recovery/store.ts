@@ -322,10 +322,10 @@ export async function countDesignsToCome(tx: OrgTx, runIds: readonly string[]): 
   return new Map(rows.map((r) => [r.runId, r.n]))
 }
 
-/** What the areas of a run asked in all, and a mark that is another whenever one of them changed. */
+/** What the areas of a run asked in all, and a mark that is another whenever one of them changed: also when a push after the run is counted, which gives an area no new version. */
 export async function sumAreas(tx: OrgTx, runId: string): Promise<{ questions: number; mark: string }> {
   const [row] = await tx.named('specs.recovery.sums')<{ questions: number; mark: string }>`
-    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), count(changed_files)) as mark
+    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), sum(hashtextextended(concat(id, ':', changed_files), 0))) as mark
     from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId}`
   return row!
 }

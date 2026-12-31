@@ -1,8 +1,8 @@
-/** What is used and what is left now (CTL-1, CTL-12): the person's budgets, and what it went to in the time that the first of them counts. */
+/** What is used and what is left now (CTL-1, CTL-12): the person's budgets, with asking for more of them (CTL-2), and what it went to in the time that the first of them counts. */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Gauge } from 'lucide-react'
-import { USE_SIGN_LATE_PERCENT, type BudgetPeriod, type OwnBudgets, type OwnUsePlace } from '@nexgile/platform-client'
+import { USE_SIGN_LATE_PERCENT, type BudgetPeriod, type OwnAsks as Asks, type OwnBudgets, type OwnUsePlace } from '@nexgile/platform-client'
 import { budgetAmount } from '@nexgile/shared/budgets'
 import { Bar, StateChip } from '../../budgets/parts'
 import { PERIOD_KEYS, renewWords, usd, WORK_KEYS } from '../../budgets/model'
@@ -19,6 +19,7 @@ import { platform } from '../../shell/platform'
 import { sessionStore, useSession, type Membership } from '../../shell/session'
 import { spaceName } from '../../shell/spaces'
 import { NOW_KEYS, placeHref, placeName } from './model'
+import { AskButton, OwnAsks } from './OwnAsks'
 import { AsOf, Line } from './parts'
 
 export const REFRESH_MS = 30_000
@@ -28,12 +29,12 @@ const TOP = 5
 export const limitedOf = (own: Pick<OwnBudgets, 'budgets'>) => own.budgets.filter(b => b.scope !== 'organization' && b.amountUsd !== null)
 export const spanOfNow = (own: Pick<OwnBudgets, 'budgets'>): BudgetPeriod => limitedOf(own)[0]?.period ?? 'day'
 
-interface Now { own: OwnBudgets; places: OwnUsePlace[] }
+interface Now { own: OwnBudgets; places: OwnUsePlace[]; /** Null: it could not be read, and the numbers stand without it. */ asks: Asks | null }
 
 async function readNow(orgId: string): Promise<Now> {
-  const own = await platform.call('budgets.mine', { params: { orgId } })
+  const [own, asks] = await Promise.all([platform.call('budgets.mine', { params: { orgId } }), platform.call('budgets.asks', { params: { orgId } }).catch(() => null)])
   const { items } = await platform.call('budgets.places', { params: { orgId }, query: { period: spanOfNow(own) } })
-  return { own, places: items }
+  return { own, places: items, asks }
 }
 
 export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It is the only one with these numbers. */ isAlone: boolean; onShow(period: BudgetPeriod): void }) {
@@ -53,7 +54,7 @@ export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It i
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="account-usage" />}
       {now && (
         <>
-          <OwnUse {...now} orgSlug={space.slug} onShow={onShow} />
+          <OwnUse {...now} orgId={space.orgId} orgSlug={space.slug} onShow={onShow} onChanged={refresh} />
           <AsOf time={clockTime(now.own.asOf ?? null, i18n.language || 'en')} isLate={isLate} onRetry={refresh} />
         </>
       )}
@@ -64,7 +65,7 @@ export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It i
 /** "9:40", by the clock of the person. */
 export const clockTime = (at: string | null, locale: string): string => dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(at ? new Date(at) : serverNow())
 
-export function OwnUse({ own, places, orgSlug, onShow }: Now & { orgSlug: string; onShow(period: BudgetPeriod): void }) {
+export function OwnUse({ own, places, asks, orgId, orgSlug, onShow, onChanged }: Now & { orgId: string; orgSlug: string; onShow(period: BudgetPeriod): void; onChanged(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const now = serverNow()
@@ -75,14 +76,15 @@ export function OwnUse({ own, places, orgSlug, onShow }: Now & { orgSlug: string
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {shared.map(b => (
-        <p key={b.id} role="status" className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-own-shared-end={b.period}>
-          {t(`chat.budgetEnd.organization.${b.period}`)} {b.work !== 'all' && `${t('chat.budgetEnd.onlyFor', { work: t(`chat.budgetEnd.works.${b.work}`) })} `}{t('web.account.usage.sharedEnd', { renew: renewWords(b.resetsAt, own.timeZone, locale, t, now) })}
-        </p>
+        <div key={b.id} className="flex flex-col gap-2 rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-own-shared-end={b.period}>
+          <p role="status">{t(`chat.budgetEnd.organization.${b.period}`)} {b.work !== 'all' && `${t('chat.budgetEnd.onlyFor', { work: t(`chat.budgetEnd.works.${b.work}`) })} `}{t('web.account.usage.sharedEnd', { renew: renewWords(b.resetsAt, own.timeZone, locale, t, now) })}</p>
+          {asks && <AskButton orgId={orgId} own={asks} budgetId={b.id} onChanged={onChanged} />}
+        </div>
       ))}
       {limited.length > 0 && (
         <ul className="flex flex-col gap-4" aria-label={t('web.account.usage.budgets')}>
           {limited.map(b => (
-            <li key={b.id} className="flex flex-col gap-1.5" data-own-budget={b.work} data-own-period={b.period} data-own-state={b.state}>
+            <li key={b.id} className="flex flex-col gap-1.5" data-own-budget={b.work} data-own-scope={b.scope} data-own-period={b.period} data-own-state={b.state}>
               <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-label-sm">
                 <span className="font-medium">{t(b.work === 'all' ? 'web.account.usage.everything' : WORK_KEYS[b.work])}</span>
                 <span className="flex items-center gap-2 text-secondary"><StateChip state={b.state} />{t(PERIOD_KEYS[b.period].name)}</span>
@@ -94,6 +96,8 @@ export function OwnUse({ own, places, orgSlug, onShow }: Now & { orgSlug: string
                 </span>
               </span>
               <Bar used={b.usedUsd ?? 0} amount={b.amountUsd} state={b.state} />
+              {b.group && <span className="text-label-sm text-secondary wrap-anywhere" data-own-group={b.group.id}>{t(b.scope === 'group' ? 'web.account.usage.sharedBy' : 'web.account.usage.eachOf', { group: apart(b.group.name) })}</span>}
+              {asks && <AskButton orgId={orgId} own={asks} budgetId={b.id} onChanged={onChanged} />}
             </li>
           ))}
         </ul>
@@ -104,6 +108,7 @@ export function OwnUse({ own, places, orgSlug, onShow }: Now & { orgSlug: string
           <span className="text-label-sm text-secondary">{t('web.account.usage.noLimit')}</span>
         </p>
       )}
+      {asks && <OwnAsks orgId={orgId} own={asks} onChanged={onChanged} />}
       <section aria-labelledby="account-usage-places" className="flex min-w-0 flex-col text-label-sm" data-own-places={period}>
         <h3 id="account-usage-places" className="border-b border-border pb-1.5 font-semibold">{t(NOW_KEYS[period])}</h3>
         {places.length === 0 && onTheWay === 0 ? <p className="py-2 text-secondary" data-own-nothing="">{t('web.account.usage.nothing')}</p> : (

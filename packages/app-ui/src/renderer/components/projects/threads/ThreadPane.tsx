@@ -129,7 +129,7 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind, state: stepsState(steps, failed), load }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, changes, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
@@ -143,6 +143,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   runningElsewhere?: boolean
   /** Opened from What went wrong? in the project chat: it runs as the pane opens. */
   runInsights?: boolean
+  /** Opens at "Review changes". */
+  changes?: boolean
   /** Closes the panel: the project chat alone again. */
   onClose: () => void
   /** "Threads" in the header: back to the project's threads list. */
@@ -162,8 +164,9 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const looksOnly = useLooksOnly(thread)
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
-  const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
-  useEffect(() => { setView(runInsights ? 'insights' : 'chat') }, [thread.id, runInsights])
+  const first: PaneView = runInsights ? 'insights' : changes ? 'review' : 'chat'
+  const [view, setView] = useState<PaneView>(first)
+  useEffect(() => { setView(first) }, [thread.id, first])
   /** What Review changes lists: "#1 · 2 files, +61 −1". */
   const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))

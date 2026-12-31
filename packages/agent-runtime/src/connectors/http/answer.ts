@@ -115,7 +115,7 @@ export interface Answer {
 }
 
 /** For an answer that is a file: what it is called when the system does not say it, and who takes it when it is large. */
-export interface ForFile extends Pick<ToolCall, 'takeFile'> {
+export interface ForFile extends Pick<ToolCall, 'takeFile' | 'mostOfAFile'> {
   name: string | null
 }
 
@@ -135,8 +135,8 @@ export async function answerIn(response: Response, operation: Operation, schema:
 }
 
 /** The answer is a file as it is. A page in its place is one to sign in, or the words of a proxy, unless the package wants pages. */
-async function fileIn({ headers, body }: Response, schema: DataSchema | null, system: string, { name, takeFile }: ForFile): Promise<Answer> {
-  const place = placeOfOneFile(schema)
+async function fileIn({ headers, body }: Response, schema: DataSchema | null, system: string, { name, takeFile, mostOfAFile }: ForFile): Promise<Answer> {
+  const place = placeOfOneFile(schema, mostOfAFile)
   if (place === null) {
     await body?.cancel()
     return { value: undefined, notes: [] }

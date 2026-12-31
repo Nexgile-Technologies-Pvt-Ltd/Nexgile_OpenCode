@@ -93,7 +93,7 @@ import { isSnoozed, isWaiting } from '@nexgile/shared/threads/overview'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
-import { addressWithoutThread, useThreadOfAddress } from './thread-in-address'
+import { addressWithoutThread, asksForChanges, useThreadOfAddress } from './thread-in-address'
 import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
@@ -182,16 +182,16 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const setPanel = useCallback((next: ProjectPanel | undefined) => {
     setPanels(prev => (prev[slug] === next ? prev : { ...prev, [slug]: next }))
   }, [setPanels, slug])
-  const setPane = useCallback((next: { threadId: string; runInsights?: boolean } | undefined) => {
+  const setPane = useCallback((next: { threadId: string; runInsights?: boolean; changes?: boolean } | undefined) => {
     setPanes(prev => ({ ...prev, [slug]: next }))
   }, [setPanes, slug])
 
   // The threads and the open one as they are when an address is clicked, for `openThreadUrl`
   const threadsNow = useRef<ReadonlyMap<string, ThreadRecord>>(new Map())
   const openPane = useRef(pane)
-  const openThread = useCallback((threadId: string, runInsights?: boolean) => {
+  const openThread = useCallback((threadId: string, runInsights?: boolean, changes?: boolean) => {
     setCompared(null)
-    setPane({ threadId, ...(runInsights ? { runInsights } : {}) })
+    setPane({ threadId, ...(runInsights && { runInsights }), ...(changes && { changes }) })
     void window.electronAPI.threads.markRead(workspaceId, slug, [threadId]).catch(() => {})
   }, [setPane, workspaceId, slug])
   const closePanel = useCallback(() => {
@@ -396,8 +396,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   useEffect(() => {
     // Not one of these: the address may lead to another project, whose page is not here yet
     if (!threadAsked || !threadsById.has(threadAsked)) return
+    const changes = asksForChanges(window.location.search)
     window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
-    openThread(threadAsked)
+    openThread(threadAsked, false, changes)
   }, [threadAsked, threadsById, openThread])
   const panelOpen = !!compared || !!paneThread || !!panel
   const projectBrowserOpen = !panelOpen && browserSessions.has(browserDockId)
@@ -471,6 +472,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         // A thread without its own profile runs on the project's threads one, else its New sessions one
         threadsConnection={projectThreadSettings(project.config).threads.connection ?? project.config.sessionDefaults?.llmConnection}
         runInsights={pane?.runInsights}
+        changes={pane?.changes}
         pausedAt={state.pausedAt}
         runningElsewhere={state.runningElsewhere}
         onClose={closePanel}

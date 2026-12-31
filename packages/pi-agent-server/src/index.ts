@@ -144,12 +144,14 @@ import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/a
 import type { PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { createSandboxedBashOperations } from './sandboxed-bash.ts';
+import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { answersWithFileText, createSecretMask, maskTexts, namedSecrets, SECRET_ENV_NAMES_ENV } from '../../shared/src/agent/secret-output.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
+import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
 import { createMistakeLimitGate } from './mistake-limit-gate.ts';
@@ -243,6 +245,8 @@ type InboundMessage =
   | { type: 'set_thinking_level'; level: string }
   /** Multi-root (E2-10): the session's extra folders changed */
   | { type: 'set_additional_directories'; dirs: string[] }
+  /** CTL-6: what this process holds itself of the sets of rules of its chat */
+  | { type: 'set_rules'; rules: ProcessRules }
   | { type: 'compact'; id: string; customInstructions?: string }
   | { type: 'set_auto_compaction'; id: string; enabled: boolean }
   | RuntimeConfigUpdateMessage
@@ -716,6 +720,7 @@ function getSessionSandbox(): SessionSandbox {
     // Multi-root (E2-10): file tools take absolute paths anywhere (the main process's
     // pre-tool-use checks confine them); bash in the sandbox may write in these folders too.
     additionalDirectories: () => initConfig?.additionalDirectories ?? [],
+    rulesOf: chatRules,
     log: debugLog,
   });
   return sessionSandbox;
@@ -768,11 +773,12 @@ async function createMainSession(): Promise<AgentSession> {
     send({ type: 'side_usage', model: use.model, tokens: use.tokens, costUsd: searchCostUsd(use, prices) });
   }));
   const webFetchTool = createWebFetchTool(() =>
-    initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null
+    initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null,
+    refusedAddress,
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(operations, () =>
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(operations), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,
@@ -2390,6 +2396,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'set_additional_directories':
       if (initConfig) initConfig.additionalDirectories = Array.isArray(msg.dirs) ? msg.dirs.filter(d => typeof d === 'string') : [];
+      break;
+
+    case 'set_rules':
+      setChatRules(msg.rules);
       break;
 
     case 'compact':

@@ -11,6 +11,7 @@ import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { RunSeries } from '@nexgile/agent-runtime/series'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ConnectionsNow, headersPassedOn, whyNoCallIn } from './connectors-part.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
@@ -85,6 +86,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     clock,
     files,
     passesOn: headersPassedOn(connectionsNow),
+    choices: choicesNow(settings, areaSettings),
     ...line,
     budgets,
     room: whole ?? undefined,
@@ -97,10 +99,10 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
   const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: triesAgain, log })
   const noCall = whyNoCallIn(connectionsNow)
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), whyNoCall: noCall, log })
-  const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops, series, whyNoCall: noCall })
+  const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops, series, whyNoCall: noCall, choices: choicesNow(settings, areaSettings) })
   const namedSecret = (area: string, trigger: string, secret: string): Promise<string[]> => secrets.readBoth(area, `eventAddresses.${trigger}`, { source: 'named', reference: secret }, 'its events are refused')
   const addressDoor = new AddressDoor({ store, clock, starts, keys: settings.encryptionKeys, hidesInName, holdsNotKept, secretsOf, namedSecret, mostOf: (area) => mostOfAnEvent(files.isOn(area)) })
-  const eventAddresses = new AddressDesk({ store, clock, releases, door: addressDoor, content, keys: settings.encryptionKeys, hasSecretInFile: (area, trigger) => secretsOf(area, trigger).length > 0, namedSecret })
+  const eventAddresses = new AddressDesk({ store, clock, releases, door: addressDoor, content, keys: settings.encryptionKeys, hasSecretInFile: (area, trigger) => secretsOf(area, trigger).length > 0, namedSecret, choices: choicesNow(settings, areaSettings) })
   /** The settings file can say something else about a schedule or an address than when the program ran last, and a page of another copy at this moment. */
   const followSettings = async (area: string, isBack = false): Promise<void> => {
     for (let tries = 1; tries <= 10; tries++) {

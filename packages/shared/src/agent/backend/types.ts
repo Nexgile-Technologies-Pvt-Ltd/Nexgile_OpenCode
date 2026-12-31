@@ -770,6 +770,9 @@ export interface AgentBackend {
   /** Multi-root (E2-10): the session's extra folders besides its working directory */
   updateAdditionalDirectories(dirs: string[]): void;
 
+  /** The sets of rules that hold for the session say something else now (CTL-6). */
+  rulesChanged?(): void;
+
   /** Update the SDK cwd (transcript storage location) */
   updateSdkCwd(path: string): void;
 

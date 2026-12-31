@@ -85,6 +85,15 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld, re
     runsOf: ({ key }) => world.runsOf(key),
     /** A small one: the agent books 2,000 euros a day at most. */
     invoice: ({ total = '2.00' }) => world.newInvoice(total),
+    /** A program with the same key has begun to hand a file in, and ended after so many bytes. */
+    async begun({ name, size, sent }) {
+      const bytes = Uint8Array.from({ length: size }, (_, index) => (index * 31 + (index >> 8)) % 251)
+      const headers = { authorization: `Bearer ${world.keys.caller}`, 'content-type': 'application/octet-stream' }
+      const digest = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+      const answer = await fetch(`${world.address}/api/v1/areas/finance/files?${new URLSearchParams({ name, size: String(size), digest })}`, { method: 'POST', headers, body: bytes.slice(0, sent) })
+      if (!answer.ok) throw new Error(`It answers ${answer.status} ${await answer.text()}`)
+      return await answer.json()
+    },
     /** What a made-up CRM knows, two entries about each customer. `wrong`: this one has no text. `changed`: this one says something else than before. */
     crm: ({ count, wrong, changed }) => Array.from({ length: count }, (_, at) => ({
       owner: { customer: `cus-${unique}-${at >> 1}` }, kind: at % 2 === 0 ? 'agreement' : 'contact', key: `crm-${at}`, source: `CRM ${unique}`,

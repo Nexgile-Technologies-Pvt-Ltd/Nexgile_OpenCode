@@ -7,8 +7,8 @@ import { type Difference, listChanges, readableValue, shortValue } from '../word
 
 const MOST_IN_A_LIST = 30
 /** With its words, which most pages that show a setting have no use for. */
-const ADDRESS = { path: 'event-addresses/value', load: async () => (await withLateTexts(import('../../event-addresses/pages/AddressValue.tsx'), 'addresses')).AddressValue }
-const SCHEDULE = { path: 'schedules/value', load: async () => (await withLateTexts(import('../../schedules/pages/ScheduleValue.tsx'), 'schedules')).ScheduleValue }
+const ADDRESS = { path: 'event-addresses/value', load: async () => (await withLateTexts(import('../../event-addresses/pages/AddressValue.tsx'), 'addresses', 'chosen', 'starts', 'starts.form')).AddressValue }
+const SCHEDULE = { path: 'schedules/value', load: async () => (await withLateTexts(import('../../schedules/pages/ScheduleValue.tsx'), 'chosen', 'schedules', 'starts.form')).ScheduleValue }
 
 /** `name`: of the setting, so that all of its value stands there in words where nothing was before. `isCut`: the Runtime left some out. `isAhead`: nothing is behind it yet, so it says what would be. */
 export function Differences({ name, differences, isCut, isAhead = false }: { name: string; differences: readonly Difference[]; isCut: boolean; isAhead?: boolean }) {

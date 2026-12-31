@@ -46,7 +46,7 @@ export function TryHere({ area, me, facts, found, wish, own }: ReadyProps & { wi
     setProblem(null)
     setWent(null)
     const asked: ToTry = {
-      area: area.id, of: facts, way,
+      area: area.id, of: facts, way, connections: { ...facts.connections, ...wish.connections },
       ...(isAgent
         ? { say: { ...saidTo(facts, wish), file: way === 'file' ? { field: null, ...madeUpFile(undefined, 1) } : null } }
         : { start: { trigger: found.may.startWith!, files, input: (numberOf) => jsonOf(tree!, numberOf) as Record<string, unknown>, hook: way === 'told' ? wish.hook?.trim() || hookFor(facts) : null, answer: answer && answer.files.length === 0 ? (jsonOf(answer.tree, () => '') as Record<string, unknown>) : null } }),

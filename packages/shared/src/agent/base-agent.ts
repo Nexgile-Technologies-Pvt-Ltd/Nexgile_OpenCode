@@ -17,6 +17,7 @@ import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
 import { saidBySets } from '../rule-sets/in-force.ts';
+import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
@@ -1620,6 +1621,17 @@ export abstract class BaseAgent implements AgentBackend {
     }
     this.debug(`Extra folders updated: ${dirs.length === 0 ? '(none)' : dirs.join(', ')}`);
   }
+
+  /** CTL-6: the names of the secrets that this agent's process started with. */
+  secretsGiven: readonly string[] = [];
+
+  /** Those that a set of rules took away since: a command that starts now begins without them. */
+  secretsTakenAway(): string[] {
+    return ruledOutSecrets(this.secretsGiven, this.config.session?.id);
+  }
+
+  /** The sets of rules say something else now (CTL-6). The checks before each call read them anew; an agent whose process holds a part of them itself tells it. */
+  rulesChanged(): void {}
 
   /** The session's extra folders (multi-root, E2-10). */
   getAdditionalDirectories(): string[] {

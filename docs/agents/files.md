@@ -20,7 +20,7 @@ input:
 | In the field | Meaning |
 | --- | --- |
 | `types` | The kinds that are taken, as media types; `image/*` takes every picture. Without it, every file that holds no program is taken |
-| `max_bytes` | The largest file. Without it 25 MB, and never more than 50 MB |
+| `max_bytes` | The largest file, up to 104857600 (100 MB). Without it 25 MB, or as much as the area takes when that is more than 50 MB. [The area](#how-large-files-can-be) has the last word: a field never gets a larger file than the area takes, which is 50 MB until somebody changes it |
 
 What a file is, the Runtime finds in its content. Neither its name nor what the sender says about it counts: a program that is called `invoice.pdf` is refused as a program, and a PDF without an ending is a PDF. A drawing (SVG) and a web page can hold a program, so `image/*` does not take a drawing; name `image/svg+xml` when you want one. A file that is two kinds at once, such as a PDF that is a ZIP too, is always refused, because two programs would read two different things in it.
 
@@ -60,7 +60,7 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `error.reason` | Status | What to do |
 | --- | --- | --- |
 | `file_empty`, `file_name` | 400 | Send a file with something in it, under a name that is one |
-| `file_too_large` | 413 | It has more than 50 MB. Send less |
+| `file_too_large` | 413 | It has more than [the area takes](#how-large-files-can-be), which is 50 MB until somebody changes it. Send less |
 | `more_than_said` | 400 | More bytes came than `size` said. Begin with a new file |
 | `other_place` | 409 | Go on at `received` |
 | `area_full` | 409 | The files of the area take [all the room](#how-much-room-they-take) that its settings give them |
@@ -68,6 +68,47 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `file_used` | 409 | A run has begun with it, so it belongs to its case now |
 | `file_not_ready` | 409 | Nobody has looked into it yet, or it was refused |
 | `file_lost` | 404 | Its bytes are not in the object store any more. Whoever runs the Runtime can look in the backup |
+
+## How large files can be
+
+An area takes files of up to 50 MB. An administrator changes that on the page **Files**, in the card **How much this area takes**, or you write it into the settings file:
+
+```yaml
+areas:
+  engineering:
+    features: [files]
+    fileSizes: { file: 100, start: 500 }   # in MB
+```
+
+| | Without it | The most | Meaning |
+| --- | --- | --- | --- |
+| `file` | 50 | 100 | One file, wherever it comes from: a form, a program, an event, a system, an agent of another company |
+| `start` | Nobody counts; 500 where `file` is more than 50 | 500 | All files of one start together. It is at least `file` |
+
+What stands in the settings file is the most that a person can choose on the page. A change holds within five seconds for every file that comes from then on, needs no second administrator, and stands in the record of the area. Files that are here stay. A field of a form asks for less with [`max_bytes`](#a-field-for-a-file), and never gets more. An area that says nothing refuses 51 MB as it always did.
+
+**What stays at 50 MB:** a file in an [answer to a question](approvals.md), and a file that the Runtime [makes itself](written-files.md). **What stays at 25 MB:** what comes in by a [chat program](conversations.md).
+
+### What it takes to read one
+
+The Runtime never has a large file in its memory. It lies in the object store in parts of 1 MB, and the process that reads it asks for the places that it needs. Measured on one machine with 4 processors, each file made for this test:
+
+| Kind | Size | What is in it | Memory of the process that reads | Time |
+| --- | --- | --- | --- | --- |
+| PDF | 100 MB | 2,000 pages of text | 264 MB | 2 s |
+| Scan (PDF) | 100 MB | 500 pages of pictures | 228 MB, and what [reads the pictures](#scans-and-photos) | 1 s, and the reading of its pages |
+| Excel | 33 MB | 1 million rows | 186 MB | 10 s |
+| CSV | 100 MB | 1.3 million rows | 159 MB | 5 s |
+| Word | 100 MB | 400 pages with pictures | 197 MB | 1 s |
+| PowerPoint | 100 MB | 300 slides with pictures | 129 MB | 1 s |
+| ZIP | 100 MB | 40 PDFs | 277 MB | 8 s |
+| Email | 100 MB | a PDF as its attachment | 280 MB | 3 s |
+
+The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of it: for a table of a million rows it [asks for rows](#files-that-an-agent-opens).
+
+**What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason: ask for rows by their numbers, or split the file.
+
+**In front of the Runtime.** The Console and the [four libraries](program-libraries.md#files) send a file in pieces of 1 MB, which every proxy lets through. Only a program that sends a whole file in one request, or [a start with its files](#a-start-with-its-files-in-one-request), needs [a proxy that takes that much](runtime.md#behind-a-proxy).
 
 ## In the Console
 
@@ -166,7 +207,7 @@ areas:
 
 | Setting | Meaning |
 | --- | --- |
-| `clamd` | [ClamAV](https://docs.clamav.net), over its own protocol. Its `StreamMaxLength` has to be at least 50 MB, or it does not take large files |
+| `clamd` | [ClamAV](https://docs.clamav.net), over its own protocol. Its `StreamMaxLength` and `MaxFileSize` have to be at least as large as the [largest file of the area](#how-large-files-can-be): both are 100 MB in ClamAV 1.x, less in older ones. Set `AlertExceedsMax yes` too. Without it ClamAV calls a file clean of which it has not looked at everything, such as an archive with more in it than `MaxScanSize`; with it, that file is refused as `not_taken` |
 | `icap` | Any other program that speaks ICAP (RFC 3507), as most products for companies do. The address has the name of its service, `icaps://` for a line with a certificate |
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
@@ -403,6 +444,8 @@ It takes a second administrator to let a model or a service read the pages in pl
 **The small models** come with the image, in `/app/models/page-reader-1`. Whoever runs the Runtime names the folder in the settings file, as `readerFolder` under `pictures`. In a checkout of the repository, `bun run models:fetch pages` loads them into `infra/.data/models/page-reader-1`. A page takes 4 to 10 seconds on four processors.
 
 **When a reader is away**, or the money of the day is used up, the run goes on with the words alone. The page waits, and is read as soon as that is possible: after a minute first, then later and later. A document of a knowledge base waits in the same way, and is searched with its words until then. A page is read once. What a person has put right stays when it is read again.
+
+**When somebody stops the area**, the pages that are being read come to their end, and no other page is sent to anybody. The page of the file says so. The others are read first once the stop is lifted. The printed words of a page are read by this machine alone, so they are read all the same.
 
 The record of the run has `file.page_read` for each page: who has read it, how many parts were found and how many of them are not sure, what it has cost, and why nothing was read. The parts themselves lie encrypted in the database and go with the personal data of the case. They pass the same [checks of texts](content-checks.md) as every other text of a file: an order to the model in a note by hand is marked like one in an email.
 

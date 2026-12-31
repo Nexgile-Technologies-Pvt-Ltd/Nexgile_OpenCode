@@ -59,6 +59,44 @@ hears of it, and with what happens when a product is missing, when the card is r
 of it is so in the code but one step: it said that the desk sends an order on its way, and no page of the desk does. That is one of the
 planted differences, and it stands in the report. It also named what it did not find: how an email leaves the shop.
 
+## The same shop once more, and everything a little wrong
+
+On 31 December 2026, in a new Project, with the code of that day. This time the person at the screen did not behave: amounts that are no
+amounts, a double click on every button that costs something, the tree with the keyboard only, no name and a name twice, somebody who
+pushes another limit for the basket while the run writes, and a budget that is far too small.
+
+| | |
+| --- | --- |
+| What it wrote | 9 features, 31 requirements, 351 criteria. The other 5 of the 14 features of the tree were left out before the approval, with the keyboard |
+| Criteria for each requirement | 11.3 (the first walk had 2.6, the target is 8). 22 percent of them say what happens when something goes wrong or at a limit |
+| Differences that we planted | 20 of 20 stand in the report of these nine features. None of the five traps |
+| Someone pushed in the middle | The basket now takes 25 pieces and its test still expects 20. The report asks which one is right |
+| The budget | It ran out twice. The run said the smallest amount with which it goes on, refused less than what was spent, and went on where it stood |
+| Cost and time | 3.11 US dollars and 40 minutes of work, of which 1.59 dollars went to a second agent that looks for what is missing on a page |
+| Not good | One page describes points for good customers, which no code calls. Its first sentences say so and the report asks whether they are wanted, but an owner would rather have had the question at the tree |
+
+## A public system that we did not write
+
+On 31 December 2026, with `deepseek-flash`, over a public open-source shop of a dozen languages: 664 files in 27 parts that run or are
+shared. Nothing of it stands here, neither its name nor its words. Only a part was written, to see code that nobody made for this test.
+
+| | |
+| --- | --- |
+| The tree | 5 features with 21 parts below them after 2 and a half minutes, for 9 cents. All have names of what people do, no folder and no service |
+| What it wrote | 4 features with 15 requirements and 137 criteria (9.1 for each), in 20 minutes of work, for 1.05 US dollars with the check against the code |
+| Read by hand against the code | 134 criteria: 133 are right, 1 is wrong. It says how an amount of money is read, as the code means it. The code reads one with a zero behind the point wrongly (1.05 as 1.50), and neither the page nor the report saw that |
+| Good finds | The number beside the basket counts products on the web and pieces on the phone. The note of one service promises something that its code does not do |
+| Not good | 2 of the 4 differences were none, see below; repaired |
+
+## The same start with other papers
+
+Both runs went as far as the tree, with `deepseek-flash`, and were stopped there. They cost 5 cents together.
+
+| Start | What stood on the page of the tree |
+| --- | --- |
+| The code and the interview, without the handbook | 8 features with 36 parts, all named by what people do. Under **What I read**: the code, the interview and the guide in the repository. No document was missed or made up |
+| The code and the five papers of another product (`invoice`) | 6 features with 23 parts, none about invoices. Four of the five papers stand there as **Not read, about another product**. The fifth is a table of limits without the name of a product; it was read, and nothing of it is in the tree |
+
 ## What it found, and what was done
 
 | Found | Done |
@@ -72,3 +110,8 @@ planted differences, and it stands in the report. It also named what it did not 
 | **Take over** said "Nothing waits here any more" while three changes waited on the overview, which was there before the run | It names these pages, each with its button **Review** |
 | **Take over** said that a page "does not agree with" the code when the agent only could not tell | It says that the agent could not tell |
 | A system of others was on the map twice, once with a name of the code, and its page was a part that runs | It is one box, outside |
+| A sentence beside a part of the map named the files that it was read in | The sentence stands without them. The page of the part has the places |
+| The report named the top of the repository as a folder: "1 file (/)" | It says "1 file" |
+| A second run in the same organisation stood still for minutes at "One agent now makes one tree", because each step of the first run took the place that got free before the second one looked again | A new job lets those that waited longer go first |
+| Each page of a run over code had a heading Rules with only its line of guidance under it, and the report said "9 pages have a heading with nothing below it" | A page of a run has no heading Rules or Words when nothing stands there, as in a run for a new product |
+| Two of four differences of the public system were none: the note of one service was held against the code of another, and the report said that "the code has no such flag" | What stands beside the code of a service is held against the code of that service only |

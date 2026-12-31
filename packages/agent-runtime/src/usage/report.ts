@@ -108,6 +108,10 @@ const KEYS: { readonly [By in UseBy]: ReadonlyArray<KeyField<Extract<UseKey, { b
     key('email', 'Email', 'E-Mail', ({ email }) => email ?? ''),
   ],
   cost_centre: [key('cost_centre', 'Cost centre', 'Kostenstelle', ({ costCentre }) => costCentre), key('cost_centre_title', 'Name of the cost centre', 'Name der Kostenstelle', ({ costCentre }, titles) => (costCentre === '' ? '' : (titles.centre(costCentre) ?? '')))],
+  choice: [
+    key('choice_package', 'Package of the choice', 'Paket der Auswahl', (line) => line.package), key('choice', 'Choice', 'Auswahl', ({ choices }) => choices.map(({ name, key: chosen }) => `${name}=${chosen}`).join(' ')),
+    key('choice_title', 'Name of the choice', 'Name der Auswahl', ({ package: from, choices }, titles) => choices.map(({ name, key: chosen }) => ({ name, chosen, ...titles.choice(from, name, chosen) })).map(({ name, chosen, nameTitle, title }) => `${nameTitle ?? name}: ${title ?? chosen}`).join(' · ')),
+  ],
   day: time('day', 'Day', 'Tag') as never,
   week: time('week', 'Week from Monday', 'Woche ab Montag') as never,
   month: time('month', 'Month', 'Monat') as never,

@@ -456,8 +456,9 @@ on for an organisation, Settings has the page **Roles**, and the rights of an ow
 
 ### cloud.person_budgets
 
-Not a kill switch: the rollout of budgets in money (CTL-1, [the guide](../cloud/budgets.md)), off by default. While it is on for an organisation, its
-Owners and Admins say what the organisation and each person may spend, and work that costs money stops at the end of a budget.
+Not a kill switch: the rollout of budgets in money (CTL-1 and CTL-2, [the guide](../cloud/budgets.md)), off by default. While it is on for an
+organisation, its Owners and Admins say what the organisation, each group and each person may spend, work that costs money stops at the end of a
+budget, and whoever is at the end asks for more.
 
 - **To offer it**: to one organisation, `bun run admin flags set cloud.person_budgets --enabled true --allow-org <slug> …`. The first use of a model, or
   the first look at the page, copies what the organisation used in the two months before.
@@ -467,7 +468,10 @@ Owners and Admins say what the organisation and each person may spend, and work 
 - **What people see**: the card "Budgets" is not on Settings, Usage and plan, nor a person's own budget under Account, Usage; the routes answer 403
   `feature_disabled`. Work that waited at the end of a budget goes on: a workspace hears of it with its next heartbeat, within 30 s.
 - **What keeps working**: the limits of the plan and the day limits of agents, and the page of the use.
-- **Back on**: the same command as for the offer. What was used while it was off is not counted for a person; the page of the use has it.
+- **Back on**: the same command as for the offer. What was used while it was off is not counted for a person or a group; the page of the use has it.
+  A request that nobody answered waits still, unless its last day is over, and what was given on top holds until its day.
+- **A yes does not help**: the answer says whose other budget is at its end. `budgets.raise_granted` in the audit log has the amount and until when; the
+  person's workspace hears of it with its next heartbeat, within 30 s.
 
 ### cloud.private_network
 

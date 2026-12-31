@@ -315,7 +315,7 @@ export class Gateway implements ActionGateway {
       const tool = release.tool({ kind: 'action', id: actionId })
       if (tool?.kind !== 'action') throw new Refused('not_valid', 'The release of this run does not have this action.')
       const by = { kind: 'workflow', id: run.workflowId } as const
-      const { own, others } = await this.accountsOf(areaId, release, by)
+      const { own, others } = await this.accountsOf(areaId, release, by, run)
       const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds, ...(seenBy && { seenBy }) }
       const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]), isLook: true }
       await this.stop(passage, tool)
@@ -480,7 +480,7 @@ export class Gateway implements ActionGateway {
     const active = this.parts.packages.active.bind(this.parts.packages, areaId, p.release.name)
     const [closed, bad] = await Promise.all([
       Promise.all(entries.map(async (entry) => !entry.isApproved || (await p.release.whyNotToday(entry, day, active)) !== null)),
-      this.parts.facts.notUsable(areaId, p.release.name, entries),
+      this.parts.facts.notUsable(areaId, p.release.name, entries, p.run.connections),
     ])
     return new Set([...entries.filter((_, at) => closed[at]), ...bad].map(({ entry }) => entry))
   }
@@ -680,12 +680,12 @@ export class Gateway implements ActionGateway {
     // Who takes something back uses the access of whoever did it: the same account, also when it has none any more
     const before = p.first && noteOf(p.first)
     const actor = before?.by ?? p.by
-    const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor) : { own: new Map(), others: new Map() }
+    const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor, p.run) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
     if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
     const isPrompt = actor.kind === 'agent' && p.release.agent(actor.id)?.prompts?.has(`${tool.kind}:${tool.id}`)
     for (const calledBy of before === null && !isPrompt ? callersOf(p.request) : []) {
-      const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy })
+      const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy }, p.run)
       if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked ${calledBy === p.request.calledBy ? 'you' : 'for this'} may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
@@ -699,9 +699,12 @@ export class Gateway implements ActionGateway {
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
   }
 
-  /** Whoever may use a read of what the package itself holds needs no access for it: it came with the release. A knowledge base says itself which packages may search in it. */
-  private async accountsOf(areaId: string, release: PreparedRelease, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
-    const { own, others } = await this.parts.facts.accounts(areaId, release.name, who)
+  /**
+   * Whoever may use a read of what the package itself holds needs no access for it: it came with the release. A knowledge base says itself which packages may search in it.
+   * Where the area has several connections under one name, the run says which one it works with, from its beginning to its end.
+   */
+  private async accountsOf(areaId: string, release: PreparedRelease, who: { kind: 'agent' | 'workflow'; id: string }, { connections }: Pick<RunFacts, 'connections'>): Promise<{ own: Accounts; others: Accounts }> {
+    const { own, others } = await this.parts.facts.accounts(areaId, release.name, who, connections)
     const itself = [...[...release.ownConnections, ...release.callConnections].map((name) => [name, name] as const), ...release.baseConnections]
     return itself.length === 0 ? { own, others } : { own: new Map([...own, ...itself]), others }
   }
@@ -868,7 +871,7 @@ export class Gateway implements ActionGateway {
       const why = await p.release.whyNotToday(entry, day, () => this.parts.packages.active(areaId, p.release.name))
       if (why !== null) throw new Refused('outdated', `"${entry.entry}" does not hold today. ${why}`, { from: entry.valid.from, until: entry.valid.until, day })
     }
-    const [bad] = await this.parts.facts.notUsable(areaId, p.release.name, entries)
+    const [bad] = await this.parts.facts.notUsable(areaId, p.release.name, entries, p.run.connections)
     if (bad?.state === 'outdated') throw new Refused('outdated', `"${bad.entry}" is outdated. Its owner has to confirm it first.`, { reason: bad.reason })
     if (bad) throw new Refused('not_approved', `Nobody approved "${bad.entry}", so it cannot be used.`, { state: bad.state, reason: bad.reason })
   }

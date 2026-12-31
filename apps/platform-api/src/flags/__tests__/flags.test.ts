@@ -79,12 +79,13 @@ describe('the stable percentage', () => {
     }
   })
 
-  test('10,000 random organisations at 10 percent: between 9 and 11 percent are on', () => {
+  // with 10,000 of them, chance alone left these bounds once in about 1,200 runs
+  test('100,000 random organisations at 10 percent: between 9 and 11 percent are on', () => {
     const rules: FlagRules = { enabled: true, percent: 10 }
     let on = 0
-    for (let i = 0; i < 10_000; i++) if (evaluate(ROLLOUT, rules, 'production', { orgId: crypto.randomUUID() })) on++
-    expect(on).toBeGreaterThanOrEqual(900)
-    expect(on).toBeLessThanOrEqual(1100)
+    for (let i = 0; i < 100_000; i++) if (evaluate(ROLLOUT, rules, 'production', { orgId: crypto.randomUUID() })) on++
+    expect(on).toBeGreaterThanOrEqual(9_000)
+    expect(on).toBeLessThanOrEqual(11_000)
   })
 
   test('the bucket is sha256(key:orgId) mod 100, so another key shuffles the organisations', () => {

@@ -21,7 +21,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
 import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -78,6 +78,8 @@ const TABS_OF: Record<string, Tab[]> = {
 }
 /** What had no tab, and stands on All tools. */
 const NEW_TOOLS = ['differences', 'recovery', 'parity', 'results']
+/** The tools that hung below the features before, and are tools of their own with the depth of Specs (EAS-1). */
+const TOOLS_IN_DEPTH = ['wholeProduct', 'cutover', 'measurements', 'lostPrograms', 'upgrades', 'whatChanged', 'ruleChecks', 'ruleCheckProgress', 'ruleReasons', 'sharedRequirements', 'places', 'forks', 'merge', 'compareSystems']
 
 const home = (team: SpecsTeam, key = 'SHOP') => specsPaths.project(team.orgSlug, key)
 const at = (path: string) => (url: URL) => url.pathname === path
@@ -172,13 +174,17 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
   for (const id of [...EIGHT.map((p) => p.id), ...(await openTools(page, base))]) {
     // the check of the code against the documents is a part of the settings until it has a page of its own (DFT-2)
     if (id === 'differences') continue
+    // a page of the whole organisation has no menu of one project
+    if (id === 'compareSystems') continue
     await openShown(page, team, base, menu(page))
     if (EIGHT.some((p) => p.id === id)) await place(page, id).click()
     else await goToProjectTab(page, id)
-    await expect(active(page)).toHaveAttribute('data-place', id)
+    // WHL-6: the one start of the whole product writes requirements, and is marked there
+    const isWhole = id === 'wholeProduct'
+    await expect(active(page)).toHaveAttribute('data-place', isWhole ? 'specs' : id)
     await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
     const own = EIGHT.find((p) => p.id === id)
-    await expect(heading(page), id).toHaveText(own && 'heading' in own ? en(own.heading) : await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
+    await expect(heading(page), id).toHaveText(isWhole ? en('specs.wholeProduct.title') : own && 'heading' in own ? en(own.heading) : await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
   }
 })
 
@@ -238,11 +244,14 @@ test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a 
     { who: 'part', page: team.people[MEMBER]!.page }, { who: 'guest', page: guest.page },
   ]
   const seesFew = (who: string) => who === 'part' || who === 'guest'
+  const isDeep = await isInDepth(team)
+  const isNew = (id: string) => NEW_TOOLS.includes(id) || (isDeep && TOOLS_IN_DEPTH.includes(id))
   const walk = async ({ who, page: own }: (typeof people)[number]) => {
     await openShown(own, team, base, menu(own))
     const now = await projectTabs(own)
     const sorted = (places: { id: string }[]) => places.map(({ id }) => id).sort()
-    expect(sorted(now.filter(({ id }) => !NEW_TOOLS.includes(id))), `the places of the ${who}`).toEqual([...TABS_OF[who]!].sort())
+    // DGN-4: with the depth of Specs somebody with a part of the project sees where its features live
+    expect(sorted(now.filter(({ id }) => !isNew(id))), `the places of the ${who}`).toEqual([...TABS_OF[who]!, ...(isDeep && who === 'part' ? ['design'] : [])].sort())
     // Settings opens the first of its pages that the person sees
     const settings = who === 'owner' || who === 'admin' ? TABS.settings : '/settings/members'
     for (const { id, path } of now) if (id in TABS) expect(path, `${id} for the ${who}`).toBe(base + (id === 'settings' ? settings : TABS[id as Tab]))
@@ -254,7 +263,7 @@ test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a 
       await openShown(own, team, path, menu(own))
       await expect(own.locator('[data-specs-skeleton]')).toHaveCount(0)
       await expect(notFound(own), `${path} for the ${who}`).toHaveCount(0)
-      await expect(active(own)).toHaveAttribute('data-place', id === 'features' || id === 'product' ? 'specs' : id)
+      await expect(active(own)).toHaveAttribute('data-place', id === 'features' || id === 'product' || id === 'wholeProduct' ? 'specs' : id)
     }
     await expectNoSeriousViolations(own)
     if (who === 'guest') expect(guest.refused, 'nothing that the guest\'s pages asked for was refused').toEqual([])
@@ -318,7 +327,7 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   await expect(active(own)).toHaveAttribute('data-place', 'tools')
   const all = await idsOf(own.locator('[data-tool]'), 'data-tool')
   await expect(place(own, 'tools').locator('[data-count]')).toHaveText(new RegExp(`^${all.length}`))
-  expect(await idsOf(own.locator('[data-tool-group]'), 'data-tool-group')).toEqual(['quality', 'planning', 'oldSystems', 'history'])
+  expect(await idsOf(own.locator('[data-tool-group]'), 'data-tool-group')).toEqual(['quality', 'planning', 'oldSystems', ...((await isInDepth(team)) ? ['products'] : []), 'history'])
   // each says what it is for
   for (const id of all) await expect(tool(own, id!).locator('p').first()).toHaveText(/\S{3}/)
 
@@ -871,6 +880,12 @@ const ADDRESSES: Record<string, string> = {
   '/items/SHOP-1': 'items', '/s/pay-by-card': 'specs', '/s/pay-by-card/requirements': 'specs', '/s/pay-by-card/design': 'design', '/s/pay-by-card/tasks': 'specs', '/s/pay-by-card/impact': 'specs', '/s/pay-by-card/plan': 'specs',
 }
 
+/** With the depth of Specs the tools that hung below the features are tools of their own. */
+const OWN_IN_DEPTH: Record<string, string> = {
+  '/checks': 'ruleChecks', '/checks/progress': 'ruleCheckProgress', '/places': 'places', '/shared-requirements': 'sharedRequirements', '/upgrades': 'upgrades', '/measurements': 'measurements',
+  '/recovery': 'specs', '/lost-programs': 'lostPrograms', '/what-changed': 'whatChanged', '/forks': 'forks', '/merge': 'merge', '/switch-over': 'cutover',
+}
+
 /** Loads in one tab: Firefox, while Playwright steers it, never gives back the memory of a page that was left, and after about fifty it stands still for seconds. */
 const LOADS_IN_A_TAB = 20
 for (let from = 0; from < Object.keys(ADDRESSES).length; from += LOADS_IN_A_TAB) {
@@ -883,7 +898,9 @@ for (let from = 0; from < Object.keys(ADDRESSES).length; from += LOADS_IN_A_TAB)
     await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Print the label' } })
     const url = home(team)
     const wrong: string[] = []
-    for (const [path, id] of some) {
+    const isDeep = await isInDepth(team)
+    for (const [path, before] of some) {
+      const id = (isDeep && OWN_IN_DEPTH[path]) || before
       await openShown(page, team, `${url}${path}?from=mail#there`, menu(page))
       await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
       const marked = await idsOf(active(page), 'data-place')

@@ -145,7 +145,7 @@ test('WI-1: Ana answers Create on the card; the list names the design; a double 
   // the numbered list (Markdown, so the answer shows it as a list)
   await expect(lastAnswer(ana).locator('ol').first().locator('li')).toHaveCount(6)
   await expect(lastAnswer(ana).locator('ol').first().locator('li').nth(5)).toHaveText('List past orders: Buyers find what they bought.')
-  await expect(card(ana).locator('[data-question-option="q1:a"]')).toContainText(`Create ${en('specs.agent.chat.questions.recommended')}`)
+  await expect(card(ana).locator('[data-question-option="q1:a"]')).toContainText(new RegExp(`Create\\s*${en('specs.agent.chat.questions.recommended')}`))
   // by keyboard: Create, then Submit
   await card(ana).locator('[data-question-option="q1:a"] input').focus()
   await ana.keyboard.press('Space')

@@ -7,7 +7,7 @@
  *
  * The workspace and the organisation come from the runner's credential, never from the request. A no has `details.reason`
  * (`SIGN_REFUSALS`): 404 for a repository of another workspace, 400 for a text that is no commit, 409 for another committer and for a key that is gone. What a
- * workspace asked that it may not is in the audit log, once in ten minutes for each workspace and reason.
+ * workspace asked that it may not is in the audit log, about once in ten minutes for each workspace and reason.
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { SIGNED_COMMIT_MAX, type SignRefusal } from '@nexgile/platform-client/internal'

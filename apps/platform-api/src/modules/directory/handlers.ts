@@ -38,6 +38,7 @@ import { roleOfGroups } from '../sso/group-roles.ts'
 import { READS, SSO_RECENT_AUTH_SECONDS, ssoCounters, userIdOf, WRITES } from '../sso/handlers.ts'
 import { activeProvider } from '../sso/providers-store.ts'
 import { requireSsoFeature } from '../sso/service.ts'
+import { budgetsGoWith } from '../usage/group-budgets.ts'
 import { groupBody, listBody, readFilter, readGroup, readGroupPatch, readPage, readPerson, readPersonPatch, resourceTypes, schemas, SCIM_CONTENT_TYPE, serviceProviderConfig, taken, userBody, wantsMembers, type DirectoryPerson, type StoredGroup } from './scim.ts'
 import { accountOf, followDirectory, isLastOwner, removePerson, settlePerson, signOutOf, type Account, type Caller, type DirectoryEnv, type Settled } from './service.ts'
 import {
@@ -337,6 +338,7 @@ export function directoryHandlers(deps: AppDeps): { [K in ScimRoute | Extract<ke
       async handle(ctx, { params }) {
         await changeGroup(ctx, params.orgId, params.id, async (tx) => {
           const left = await removeMembers(tx, params.id, { except: [] })
+          for (const details of await budgetsGoWith(tx, [params.id])) await record(tx, callerOf(ctx), { action: 'budgets.group_deleted', target: { type: 'organization', id: tx.orgId }, outcome: 'success', details })
           await deleteGroup(tx, params.id)
           return { after: null, joined: [], left }
         })
@@ -416,13 +418,12 @@ export function directoryHandlers(deps: AppDeps): { [K in ScimRoute | Extract<ke
             await audit(ctx, tx, 'api_token.revoked', row, { kind: row.kind, reason: 'revoked' })
           }
         }
+        const by = { orgId: tx.orgId, actor: { type: 'user', id: userId }, target: { type: 'organization', id: tx.orgId }, outcome: 'success', requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) } as const
+        for (const details of await budgetsGoWith(tx, null)) await deps.auditSink.record({ ...by, action: 'budgets.group_deleted', details }, tx)
         const gone = await forgetAll(tx)
         // nothing was left to forget, or somebody else did it at the same moment
         if (revoked + gone.people + gone.groups === 0) return undefined
-        await deps.auditSink.record(
-          { action: 'directory.forgotten', orgId: tx.orgId, actor: { type: 'user', id: userId }, target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { ...gone, connections: revoked }, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
-          tx,
-        )
+        await deps.auditSink.record({ ...by, action: 'directory.forgotten', details: { ...gone, connections: revoked } }, tx)
         return undefined
       },
     },

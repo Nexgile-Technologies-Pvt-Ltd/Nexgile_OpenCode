@@ -71,6 +71,8 @@ export interface PagePiecesOptions {
   record: Pick<StoredRunRecord, 'appendIn'>
   /** Null: only the words are read, because nobody wants more, or because nobody is there who could. */
   planOf(areaId: string, wished: ReadingLevel | null): Promise<PiecesPlan | null>
+  /** Somebody has stopped the area: no page is begun, whoever wants it, and those that are left wait until the area goes on. */
+  isStopped(areaId: string): Promise<boolean>
   /** For a test. */
   leaseMs?: number
 }
@@ -148,6 +150,10 @@ export class PagePieces {
     return [...Map.groupBy(rows, ({ fileId }) => fileId)].map(([fileId, of]) => ({ fileId, runId: of[0]!.runId, pages: of.map(({ page }) => page) }))
   }
 
+  isStopped(areaId: string): Promise<boolean> {
+    return this.options.isStopped(areaId)
+  }
+
   /** Nobody reads these pages now, although their time has come. */
   postpone(areaId: string, fileId: string, pages: readonly number[]): Promise<void> {
     const now = this.options.clock.now()
@@ -161,6 +167,7 @@ export class PagePieces {
     const runId = 'file' in owner ? null : owner.runId
     const place = { fileId: file.id, page: page.page }
     signal.throwIfAborted()
+    const isStopped = await this.options.isStopped(areaId)
     const now = clock.now()
     const until = new Date(now.getTime() + this.leaseMs)
     const taken = await store.inArea(areaId, async (tx) => {
@@ -170,6 +177,10 @@ export class PagePieces {
       if (tries === null) return null
       if (isOver) {
         await putPieces(tx, { ...place, was: until }, { state: 'failed', why: 'too_many', costUsd: '0' })
+        return null
+      }
+      if (isStopped) {
+        await putPieces(tx, { ...place, was: until }, { state: 'waiting', why: 'stopped', dueAt: now, counts: false, costUsd: '0' })
         return null
       }
       if (plan.money === null) return { tries, held: null }

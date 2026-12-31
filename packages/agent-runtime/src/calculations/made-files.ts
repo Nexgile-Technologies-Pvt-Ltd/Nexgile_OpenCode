@@ -4,7 +4,7 @@
  */
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { BoxFile, Clock, RunScope } from '../contracts/index.ts'
-import { fileName, type Files, FileParts, MOST_OF_A_FILE } from '../files/index.ts'
+import { fileName, type Files, FileParts, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
@@ -48,7 +48,7 @@ export class MadeFiles {
     const made = async (is: Pick<Extract<Made, { kind: 'made' }>, 'type' | 'lookedBy'>): Promise<Made> =>
       ({ kind: 'made', id, name, type: is.type, size: bytes.length, digest, lookedBy: is.lookedBy, replaces: await store.inArea(areaId, (tx) => replacedBy(tx, { id, runId }), 'files.made') })
     if (known) return made(known)
-    if (bytes.length > MOST_OF_A_FILE) return { kind: 'not_made', why: `is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB` }
+    if (bytes.length > MOST_OF_A_MADE_FILE) return { kind: 'not_made', why: `is larger than ${MOST_OF_A_MADE_FILE / 1024 / 1024} MB` }
     let found: FileFound
     try {
       found = await files.lookAt(areaId, { id, name, bytes, by })

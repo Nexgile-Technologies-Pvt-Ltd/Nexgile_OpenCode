@@ -1276,6 +1276,92 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The names of packages behind which the area has several connections: which ones, where each leads, who may choose it, and the one that a start without a choice gets. With what a form for a new choice offers. An administrator changes them with `settings.set`. */
+  'connection_choices.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      names: Array<{
+        package: string
+        packageTitle: string | null
+        connection: string
+        setting: {
+          name: string
+          value: unknown
+          from: "file" | "console" | "both" | "program" | "nothing"
+          file: unknown
+          may: "free" | "stricter" | "locked" | "unknown"
+          second: "never" | "looser" | "always"
+          forRuns: "kept" | "at_once"
+          change: {
+            number: number
+            name: string
+            by: {
+              id: string
+              name: string | null
+            }
+            approvedBy: {
+              id: string
+              name: string | null
+            } | null
+            at: string
+            reason: string
+            replaces: number | null
+            backTo: number | null
+          } | null
+          problem: {
+            code: "off" | "locked" | "not_usable"
+            fields: Array<{
+              field: string
+              message: string
+            }>
+          } | null
+        }
+        title: string | null
+        usual: string | null
+        starts: Record<string, string>
+        choices: Array<{
+          key: string
+          title: string
+          leadsTo: {
+            connection: string
+            kind: string | null
+            host: string | null
+            state: "works" | "away" | "paused" | "not_tested" | "gone"
+          }
+          for: {
+            roles: Array<string>
+            keys: Array<{
+              id: string
+              name: string | null
+            }>
+          } | null
+        }>
+        kind: string | null
+        isUnused: boolean
+      }>
+      possible: Array<{
+        package: string
+        packageTitle: string
+        connection: string
+        kind: string
+      }>
+      connections: Array<{
+        connection: string
+        kind: string | null
+        host: string | null
+        state: "works" | "away" | "paused" | "not_tested" | "gone"
+      }>
+      keys: Array<{
+        id: string
+        name: string
+      }>
+      mayChange: boolean
+    }
+  }
   /** The secrets of the area with a name of their own: what each is for, who looks after it, where it lies, who uses it and by when it should be renewed. No value is in the answer. */
   'secrets.list': {
     params: {
@@ -1333,7 +1419,7 @@ export interface ApiRoutes {
         usedAt: string | null
         uses: Array<{
           id: string
-          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service" | "outside_place"
           title: string
           page: string | null
           part: string | null
@@ -1499,7 +1585,7 @@ export interface ApiRoutes {
       usedAt: string | null
       uses: Array<{
         id: string
-        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service" | "outside_place"
         title: string
         page: string | null
         part: string | null
@@ -3568,7 +3654,7 @@ export interface ApiRoutes {
       staysThroughSettings: boolean
     }
   }
-  /** The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for. */
+  /** The roles of the area: the five that every area has, and those that its active packages ask for, that alone may choose a connection or that somebody has, with what each one is asked for. */
   'people.roles': {
     params: {
       area: string
@@ -4654,8 +4740,8 @@ export interface ApiRoutes {
       from?: string
       to?: string
       beside?: "none" | "before" | "year_ago"
-      by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
-      then?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
+      by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month"
+      then?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month"
       columns?: string
       format?: "json" | "csv" | "xlsx"
       language?: "en" | "de"
@@ -4675,8 +4761,8 @@ export interface ApiRoutes {
         }
         isKnown: boolean
       } | null
-      by: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
-      then: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month" | null
+      by: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month"
+      then: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month" | null
       columns: Array<"runs" | "all_runs" | "talks" | "people" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "cost" | "cost_per_run" | "cost_share" | "middle_time" | "average_time" | "p95_time" | "first_word" | "failed" | "waited" | "score" | "time_saved">
       timeZone: string
       today: string
@@ -4799,6 +4885,16 @@ export interface ApiRoutes {
           costCentre: string
           title: string | null
         } | {
+          by: "choice"
+          package: string
+          title: string | null
+          choices: Array<{
+            name: string
+            nameTitle: string | null
+            key: string
+            title: string | null
+          }>
+        } | {
           by: "day" | "week" | "month"
           at: string
         }
@@ -4873,6 +4969,16 @@ export interface ApiRoutes {
             by: "cost_centre"
             costCentre: string
             title: string | null
+          } | {
+            by: "choice"
+            package: string
+            title: string | null
+            choices: Array<{
+              name: string
+              nameTitle: string | null
+              key: string
+              title: string | null
+            }>
           } | {
             by: "day" | "week" | "month"
             at: string
@@ -9687,6 +9793,12 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        outside: {
+          places: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
@@ -9741,6 +9853,12 @@ export interface ApiRoutes {
         } | null
         memory: {
           services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
+        outside: {
+          places: Array<{
             id: string
             title: string
           }>
@@ -9802,6 +9920,12 @@ export interface ApiRoutes {
         } | null
         memory: {
           services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
+        outside: {
+          places: Array<{
             id: string
             title: string
           }>
@@ -11473,6 +11597,7 @@ export interface ApiRoutes {
       changedAt: string
       seen: string
       timeZone: string
+      mostOfAFile: number
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -12979,7 +13104,7 @@ export interface ApiRoutes {
         }>>>
         everything: {
           state: "open" | "reading" | "waiting" | "read" | "failed"
-          why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+          why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
           dueAt: string | null
           readAt: string | null
           isWanted: boolean
@@ -19700,7 +19825,7 @@ export interface ApiRoutes {
       } | null
       service: "there" | "none" | "silent"
       state: {
-        way: "gvisor" | "container" | null
+        way: "gvisor" | "container" | "e2b" | null
         why: string | null
         limits: {
           seconds: number
@@ -19749,7 +19874,7 @@ export interface ApiRoutes {
       } | null
       service: "there" | "none" | "silent"
       state: {
-        way: "gvisor" | "container" | null
+        way: "gvisor" | "container" | "e2b" | null
         why: string | null
         limits: {
           seconds: number
@@ -21883,6 +22008,13 @@ export interface ApiRoutes {
         owner: string
         seenAt: string
         mayConfirm: boolean
+        choice: {
+          account: string
+          keys: Array<{
+            key: string
+            title: string | null
+          }>
+        } | null
       }>
       more: boolean
     }
@@ -21895,7 +22027,9 @@ export interface ApiRoutes {
       kind: "read" | "action"
       entry: string
     }
-    query: undefined
+    query: {
+      account?: string
+    }
     body: undefined
     answer: {
       package: string
@@ -21910,6 +22044,13 @@ export interface ApiRoutes {
       owner: string
       seenAt: string
       mayConfirm: boolean
+      choice: {
+        account: string
+        keys: Array<{
+          key: string
+          title: string | null
+        }>
+      } | null
       before: {
         title: string | null
         description: string | null
@@ -21938,6 +22079,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       digest: string
+      account?: string
     }
     answer: null
   }
@@ -22047,12 +22189,37 @@ export interface ApiRoutes {
       isInYourName: boolean
       files: {
         most: number
+        ofArea: number
+        together: number | null
         lookedBy: string | null
       } | null
       examples: Array<{
         id: string
         title: string
         input: Record<string, unknown>
+      }>
+      connections: Array<{
+        name: string
+        title: string | null
+        usual: string | null
+        choices: Array<{
+          key: string
+          title: string
+          isForYou: boolean
+          leadsTo: {
+            connection: string
+            kind: string | null
+            host: string | null
+            state: "works" | "away" | "paused" | "not_tested" | "gone"
+          } | null
+          for: {
+            roles: Array<string>
+            keys: Array<{
+              id: string
+              name: string | null
+            }>
+          } | null
+        }>
       }>
     }
   }
@@ -22065,6 +22232,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       input: Record<string, unknown>
+      connections?: Record<string, string>
       package?: string
       trigger?: string
       inMyName?: boolean
@@ -22309,6 +22477,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -22323,7 +22492,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -22374,6 +22543,29 @@ export interface ApiRoutes {
         description: string | null
         timeZone: string
         input: Record<string, unknown>
+        connections: Array<{
+          name: string
+          title: string | null
+          usual: string | null
+          choices: Array<{
+            key: string
+            title: string
+            isForYou: boolean
+            leadsTo: {
+              connection: string
+              kind: string | null
+              host: string | null
+              state: "works" | "away" | "paused" | "not_tested" | "gone"
+            } | null
+            for: {
+              roles: Array<string>
+              keys: Array<{
+                id: string
+                name: string | null
+              }>
+            } | null
+          }>
+        }>
         safeAgain: "from_start" | "from_failed_step" | null
         whyNot: "only_by_events" | "needs_person" | null
       }>
@@ -22495,6 +22687,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -22509,7 +22702,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -22789,6 +22982,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -22803,7 +22997,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -22894,6 +23088,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -22908,7 +23103,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -23195,7 +23390,7 @@ export interface ApiRoutes {
       hasPictures: boolean
     }
   }
-  /** How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
+  /** How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
   'files.space': {
     params: {
       area: string
@@ -23225,6 +23420,10 @@ export interface ApiRoutes {
           from: string
         } | null
         recordDays: number | null
+      }
+      sizes: {
+        file: number
+        start: number | null
       }
       timeZone: string
     }
@@ -23327,6 +23526,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -23374,6 +23574,29 @@ export interface ApiRoutes {
         title: string
         description: string | null
         input: Record<string, unknown>
+        connections: Array<{
+          name: string
+          title: string | null
+          usual: string | null
+          choices: Array<{
+            key: string
+            title: string
+            isForYou: boolean
+            leadsTo: {
+              connection: string
+              kind: string | null
+              host: string | null
+              state: "works" | "away" | "paused" | "not_tested" | "gone"
+            } | null
+            for: {
+              roles: Array<string>
+              keys: Array<{
+                id: string
+                name: string | null
+              }>
+            } | null
+          }>
+        }>
         whyNot: "needs_person" | null
       }>
       forms: Array<{
@@ -23414,6 +23637,7 @@ export interface ApiRoutes {
         isHello: boolean
         isTaken: boolean
         input: unknown
+        connections: Record<string, string> | null
         problems: Array<{
           field: string
           place: string | null
@@ -23451,6 +23675,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -23555,6 +23780,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -23605,6 +23831,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -24127,7 +24354,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -24323,7 +24550,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -24563,7 +24790,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -24707,6 +24934,95 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       pages: number
+    }
+  }
+  /** Where the code and the browsers of the area run now: how the own boxes are, which places outside could take over with an account of the company, which ones do and why, and what leaves the network with them. */
+  'outside_places.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      code: {
+        is: "works" | "off" | "silent" | "none"
+        why: string | null
+        atWork: number
+        most: number
+      } | null
+      browsers: {
+        is: "works" | "off" | "silent" | "none"
+        why: string | null
+        atWork: number
+        most: number
+      } | null
+      places: Array<{
+        id: "e2b" | "browserbase"
+        title: string
+        runs: "code" | "browsers"
+        leaves: "code_and_files" | "pages_and_pictures"
+        address: string
+        keyAt: string
+        pricesAt: string
+        regions: Array<string>
+        forbiddenBy: "organization" | "settings_file" | null
+        whyNot: string | null
+        now: {
+          address: string
+          key: {
+            in: "named" | "vault" | "aws" | "azure" | "google"
+            at: string
+          }
+          uses: "first" | "steps_in"
+          atOnce: number
+          template: string | null
+          project: string | null
+          region: string | null
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          reason: string
+          open: number
+          state: {
+            works: boolean
+            why: string | null
+            triedAt: string | null
+          } | null
+        } | null
+        change: number | null
+        waits: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+      }>
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds. */
+  'outside_places.try': {
+    params: {
+      area: string
+      place: string
+    }
+    query: undefined
+    body: {
+      settings?: Record<string, unknown>
+    }
+    answer: {
+      works: boolean
+      why: string | null
+      trials: Array<{
+        about: "network" | "files" | "secrets" | "rights"
+        what: string
+        refused: boolean
+      }>
+      ms: number
     }
   }
   /** How much is read on the pages of the area that are pictures, who reads it and where that is, what it costs and may cost, who else could read them, and how well it went with made-up pages. */
@@ -25007,9 +25323,34 @@ export interface ApiRoutes {
         description: string | null
         examples: Array<string>
         keepMs: number | null
+        connections?: Array<{
+          name: string
+          title: string | null
+          usual: string | null
+          choices: Array<{
+            key: string
+            title: string
+            isForYou: boolean
+            leadsTo: {
+              connection: string
+              kind: string | null
+              host: string | null
+              state: "works" | "away" | "paused" | "not_tested" | "gone"
+            } | null
+            for: {
+              roles: Array<string>
+              keys: Array<{
+                id: string
+                name: string | null
+              }>
+            } | null
+          }>
+        }>
       }>
       files: {
         most: number
+        ofArea: number
+        together: number | null
         lookedBy: string | null
       } | null
     }
@@ -25025,6 +25366,7 @@ export interface ApiRoutes {
       agent: string
       text?: string
       files?: Array<string>
+      connections?: Record<string, string>
     }
     answer: {
       conversation: string
@@ -25109,6 +25451,12 @@ export interface ApiRoutes {
         address: string
         person: string
       } | null
+      connections?: Array<{
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }>
     }
   }
   /** Gives a conversation another title. The first one comes from the first message. */
@@ -27304,6 +27652,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -27369,6 +27718,12 @@ export interface ApiRoutes {
           agent: string
           namedCase: boolean
         } | null
+        connections?: Array<{
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }>
         workflowTitle: string | null
         facts?: {
           version: string
@@ -27427,6 +27782,12 @@ export interface ApiRoutes {
         agent: string
         namedCase: boolean
       } | null
+      connections?: Array<{
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }>
       release: {
         version: string
         digest: string
@@ -27695,6 +28056,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -27854,6 +28216,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -27940,6 +28303,13 @@ export interface ApiRoutes {
       startedBy: Array<"person" | "api" | "schedule" | "event" | "workflow">
       models: Array<string>
       errors: Array<string>
+      choices: Array<{
+        package: string
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }>
       costCentres: Array<{
         id: string
         title: string | null
@@ -27988,7 +28358,7 @@ export interface ApiRoutes {
           sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
           order: "desc" | "asc"
           columns: Array<{
-            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
             width: number | null
           }> | null
           hidden: number
@@ -28014,7 +28384,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       } | null
@@ -28034,7 +28404,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }> | null
         hidden: number
@@ -28061,7 +28431,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       } | null
@@ -28081,7 +28451,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }> | null
         hidden: number
@@ -28114,23 +28484,23 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns: {
         run: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         conversation: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         case: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
       }
       chosen: Array<"run" | "conversation" | "case">
       offered: {
-        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
       }
     }
   }
@@ -28144,15 +28514,15 @@ export interface ApiRoutes {
       cards?: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns?: {
         run?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
         conversation?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
         case?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       }
@@ -28161,23 +28531,23 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns: {
         run: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         conversation: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         case: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
       }
       chosen: Array<"run" | "conversation" | "case">
       offered: {
-        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
       }
     }
   }
@@ -28195,6 +28565,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -28263,7 +28634,14 @@ export interface ApiRoutes {
             agent: string
             namedCase: boolean
           } | null
+          connections?: Array<{
+            name: string
+            nameTitle: string | null
+            key: string
+            title: string | null
+          }>
         }
+        isAgain: boolean
         conversation: {
           id: string
           package: string
@@ -28338,6 +28716,13 @@ export interface ApiRoutes {
           id: string
           title: string | null
         }>
+        choices: Array<{
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+          package: string
+        }>
         channels: Array<string>
         languages: Array<string>
         files: number
@@ -28385,7 +28770,7 @@ export interface ApiRoutes {
       rows?: "run" | "conversation" | "case"
       sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
       order?: "desc" | "asc"
-      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
       format?: "csv" | "jsonl"
       language?: "en" | "de" | null
       separator?: "comma" | "semicolon" | "semicolon_point" | null
@@ -29062,6 +29447,12 @@ export interface ApiRoutes {
       trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
       title: string
       action: string
+      account?: {
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }
       takesBack: boolean
       effect: "reversible" | "compensated" | "final"
       amount: {
@@ -29628,6 +30019,12 @@ export interface ApiRoutes {
         trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         action: string
+        account?: {
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -30102,6 +30499,12 @@ export interface ApiRoutes {
         trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         action: string
+        account?: {
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -30574,6 +30977,12 @@ export interface ApiRoutes {
         trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         action: string
+        account?: {
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -33311,6 +33720,30 @@ export interface ApiRoutes {
       hasFiles: boolean
       hasChat: boolean
       examples: Array<string>
+      connections: Record<string, string>
+      choices: Array<{
+        name: string
+        title: string | null
+        usual: string | null
+        choices: Array<{
+          key: string
+          title: string
+          isForYou: boolean
+          leadsTo: {
+            connection: string
+            kind: string | null
+            host: string | null
+            state: "works" | "away" | "paused" | "not_tested" | "gone"
+          } | null
+          for: {
+            roles: Array<string>
+            keys: Array<{
+              id: string
+              name: string | null
+            }>
+          } | null
+        }>
+      }>
       may: {
         start: boolean
         startWith: string | null
@@ -33369,6 +33802,7 @@ connections.list ~/connections boua
 .remove_secret !~/connections/{connection}/secret a
 .set_secret_end =~/connections/{connection}/secret/end a
 .end_old_secret !~/connections/{connection}/secret/old a
+connection_choices.list ~/connection-choices boua
 secrets.list ~/secrets boua
 .make +~/secrets a
 .choices ~/secret-choices a
@@ -33860,6 +34294,8 @@ files.pages ~/files/{file}/pages
 .correct_piece +~/files/{file}/pages/{page}/pieces/{piece}
 .set_reading =~/files/{file}/reading
 .read_page +~/files/{file}/pages/{page}/read
+outside_places.get ~/outside-places boua
+.try +~/outside-places/{place}/try a
 page_reading.get ~/page-reading boua
 .try +~/page-reading/try a
 .begin_test +~/page-reading/tests a

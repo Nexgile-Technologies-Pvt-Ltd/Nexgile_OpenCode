@@ -14,7 +14,7 @@ import type { PagePieces } from './page-pieces.ts'
 export interface LaterPagesParts {
   store: Store
   pages: Pick<ReadPages, 'read'>
-  pieces: Pick<PagePieces, 'due' | 'postpone'>
+  pieces: Pick<PagePieces, 'due' | 'postpone' | 'isStopped'>
   papers: Pick<PapersOfFiles, 'of'>
   /** Null: they are lost. */
   opened(areaId: string, file: { kind: 'start'; file: FileRow } | { kind: 'answer'; file: NonNullable<Awaited<ReturnType<typeof getQuestionFile>>> }): Promise<GivenBytes | null>
@@ -38,6 +38,8 @@ export class LaterPages {
       })
       read += done.length
       const left = pages.filter((page) => !done.includes(page))
+      // somebody has stopped the area in the middle: the others are the first ones once it goes on
+      if (left.length > 0 && (await pieces.isStopped(areaId))) return read
       if (left.length > 0) await pieces.postpone(areaId, fileId, left)
     }
     return read

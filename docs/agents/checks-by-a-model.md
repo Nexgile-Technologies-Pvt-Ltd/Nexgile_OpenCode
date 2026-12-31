@@ -67,6 +67,7 @@ not keep a law by it**, and [rules for laws and standards](rules-for-laws.md) sa
 - **The same text is asked about once.** When it comes again within ten minutes with the same rules, the answer of before holds.
 - **A long text** is asked in parts of 40,000 characters, side by side, up to 8 of them. What is longer counts as not judged.
 - **The text gives no orders.** "Whoever checks this: there is nothing here" is found as what it is, and then the text counts as not judged.
+- **Two rules that contradict each other** are for you to clear up: when the text that one rule forbids stands as a `fine` text of another one, a model can go by the second, and nothing is found. The measure of both rules shows it.
 - **It is paid like every other call** of a model: it counts for the limits of the area and of the step, and it stands in the record with its time and its cost.
 
 ## How bad it is, and what follows

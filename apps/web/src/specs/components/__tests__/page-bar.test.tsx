@@ -53,7 +53,7 @@ describe('what stands in the line', () => {
     expect(at(200, { chip: 110 }, false).menu).toBe(true)
   })
 
-  test('marks (DPH-6) say less after the fact went, the ones in front first; the people and the second button leave before a mark does', () => {
+  test('marks (DPH-6) say less after the fact went, the ones in front first; the second button leaves before a mark does, and the people stay beside the last one', () => {
     const marks = [{ whole: 220, short: 90 }, { whole: 180, short: 80 }]
     const order: string[] = []
     for (let room = 1500; room >= 200; room -= 1) {
@@ -66,10 +66,10 @@ describe('what stands in the line', () => {
       'fact whole whole',
       'fact short whole',
       'fact short short',
-      'fact people short short',
-      // the second button leaves, and what it had is room for all the words of the last mark
-      'fact people second short whole',
-      'fact people second short short',
+      // the second button leaves, and what it had is room for all the words of the last mark; whoever is here is still seen
+      'fact second short whole',
+      'fact second short short',
+      'fact second hidden short',
       'fact people second hidden short',
       'fact people second hidden hidden',
       'fact people second first hidden hidden',

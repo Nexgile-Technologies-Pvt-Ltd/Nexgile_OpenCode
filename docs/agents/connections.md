@@ -9,6 +9,8 @@ A connection comes from one of two places:
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
 
+When the same agent works for several companies or departments with an account each, the area has [several connections under one name](connection-choices.md), and each start says which one.
+
 ## Which kinds there are
 
 | Kind | For | Its page | What a change of these needs: a second administrator |

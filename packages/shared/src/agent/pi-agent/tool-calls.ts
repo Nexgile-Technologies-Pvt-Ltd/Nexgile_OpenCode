@@ -70,6 +70,7 @@ export async function handlePreToolUseRequest(
   const turnSignal = this.turnAbort.signal;
   const debugSessionId = this.config.session?.id || this._sessionId;
   this.debug(`PreToolUse request from subprocess: ${toolName} (${requestId}, sessionId=${debugSessionId})`);
+  this.rulesChanged();
 
   // A call that comes after the app took the turn over (made beside the plan or the sign-in, in the same reply):
   // nothing runs that nobody sees any more, and the turn ends in the subprocess too

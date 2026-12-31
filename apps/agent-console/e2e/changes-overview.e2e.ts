@@ -255,6 +255,9 @@ test('on a phone, in German and in the dark, everything is there and has room', 
   await expect(number(page, 'notDone')).toContainText('abgelehnt oder überholt')
   await expect(main(page).getByRole('region', { name: 'Einen Blick wert' })).toContainText('Omar Pahl hat jetzt die Rolle Freigabe')
   await expect(main(page).getByRole('region', { name: 'Das Siegel' })).toContainText(/Unversehrt bis heute, \d\d:\d\d/)
+  // thirty days have no room: today is there first, and not the oldest day
+  const days = main(page).getByRole('group', { name: 'Nach Tag' })
+  expect(await days.evaluate(({ scrollLeft, clientWidth, scrollWidth }) => [scrollWidth > clientWidth, scrollWidth - clientWidth - scrollLeft < 2])).toEqual([true, true])
   await fits(page)
   await expectAccessible(page)
   await picture(page, 'phone')

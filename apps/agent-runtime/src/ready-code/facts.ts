@@ -1,8 +1,10 @@
 /** What an example for one workflow or one agent has to know (TLK-3): its fields, its starts, what it asks, and what this area allows. Never a value of a case. docs/agents/ready-code.md */
+import { choicesOfStart, choicesToSee, type ChoicesToSee } from '@nexgile/agent-runtime/connection-choices'
 import { getOffer, getServed, listActiveReleases, listAreaPeople, listOfferCallers, listWebhooks } from '@nexgile/agent-runtime/store'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { type PackageFacts, packageFacts } from '@nexgile/agent-spec/program-facts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { choicesNow } from '../area-settings/connection-choices.ts'
 import { cardUrlOf, urlOf } from '../asked/offers.ts'
 import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
@@ -31,6 +33,10 @@ export interface ReadyFacts extends ReadyName, Omit<PackageFacts, 'talks'> {
   webhookHosts: string[] | null
   hasFiles: boolean
   hasChat: boolean
+  /** Where the area has several connections under one name: for each name the choice that an example names, `{ supplier: "south" }`. Only what the caller may choose. */
+  connections: Record<string, string>
+  /** What there is to choose, for whoever wants another one in the example. */
+  choices: ChoicesToSee[]
   /** What the caller themselves may do here. */
   may: { start: boolean; /** The start by hand that is for them. Null: there is none. */ startWith: string | null; talk: boolean; makeKey: boolean }
   /** Who can make a key or give a role: the names of administrators, for whoever is none. */
@@ -67,17 +73,26 @@ export async function factsFor(runtime: Runtime, area: string, of: ReadyName, ca
   let isNameTwice = false
   if (!isAgent) for (const other of others) if (Object.hasOwn((await releases.active(area, other.package))?.workflows ?? {}, id)) isNameTwice = true
   const { origin, path } = settings.address
+  const choices = choicesToSee(choicesOfStart(choicesNow(settings, runtime.areaSettings)(area), pkg, { part: isAgent ? 'agents' : 'workflows', id }), { roles, keys: caller.kind === 'access_key' ? [caller.id] : [] })
   return {
     ...of, ...known, address: `${origin}${path}`, isNameTwice, needsPerson: !isAgent && (await needsPerson(runtime, area, pkg, id, [...known.starts.api, ...known.starts.manual][0])),
     a2a: {
       isPartOn: has('a2a'), isOpen: has('a2a') && served.isOn && row?.isOn === true, address: row && urlOf(settings, area, row.address), card: row && cardUrlOf(settings, area, row.address), version: row?.version ?? 0,
       areaVersion: served.version, isAreaOpen: served.isOn, callers: callers.filter((one) => one.address === row?.address).map((one) => one.key),
     },
-    tool: toolUrlOf(settings, area, of), webhookHosts: seesAllRuns(caller, area) ? hosts.sort() : null, hasFiles: has('files'), hasChat: has('chat') && talks,
+    tool: toolUrlOf(settings, area, of), webhookHosts: seesAllRuns(caller, area) ? hosts.sort() : null, hasFiles: has('files'), hasChat: has('chat') && talks, choices, connections: exampleChoices(choices),
     may: { start: caller.kind === 'person' ? !isAgent && mayStart(roles, pkg, id) : MAY_START.some((role) => roles.has(role)), startWith: (caller.kind === 'person' && !isAgent && startByHand(roles, pkg, id)) || null, talk: isAgent && mayTalk(roles, pkg, id), makeKey: isAdministrator },
     administrators: people.map((one) => one.name),
   }
 }
+
+/** The usual one, or else one that a key may choose as well: a role does not come with a key. */
+const exampleChoices = (all: readonly ChoicesToSee[]): Record<string, string> =>
+  Object.fromEntries(all.flatMap(({ name: connection, usual, choices }) => {
+    const open = choices.filter((one) => one.isForYou)
+    const key = usual ?? (open.find((one) => one.for === null) ?? open[0])?.key
+    return key === undefined ? [] : [[connection, key] as const]
+  }))
 
 /** Also what the workflows of other packages need that it uses. */
 async function needsPerson(runtime: Runtime, area: string, pkg: AgentPackage, id: string, start: string | undefined): Promise<boolean> {

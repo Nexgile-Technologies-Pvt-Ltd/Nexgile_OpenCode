@@ -5,6 +5,7 @@
  */
 import { isBusy, type ToolOutcome } from '../contracts/index.ts'
 import { overProxy } from '../http/addresses.ts'
+import { type Broken, noWay, whyBroken, whyProxyRefused } from '../http/broken.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { isAway } from '../store/errors.ts'
 
@@ -68,20 +69,13 @@ export function outcomeOf({ kind, code, message, waitMs }: CallFailure, call: 'r
   return { kind: call === 'read' ? 'refused' : 'not_known', code, message }
 }
 
-/** No connection came about: no address for the name, nobody who listens, no way through the network, or this program may open no more files. */
-const NOT_REACHED = /^(EMFILE|ENFILE|ENOBUFS|ECONNREFUSED|ConnectionRefused|ENOTFOUND|EAI_\w+|EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL|FailedToOpenSocket)$/
-/** The certificate is looked at before anything of the call is sent. */
-const NOT_TRUSTED = /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)|HOSTNAME_MISMATCH/
+/** What a `fetch` that rejected says about the call. */
+export const networkFailure = (error: unknown, system: string): CallFailure => failureOf(whyBroken(error, system))
 
-/** What a `fetch` that rejected says about the call. Whatever is not proven to have stayed here may have arrived. */
-export function networkFailure(error: unknown, system: string): CallFailure {
-  const code = codeOf(error)
-  if (NOT_REACHED.test(code)) return new CallFailure('not_sent', 'not_reachable', `${system} cannot be reached (${code}).`, true)
-  if (NOT_TRUSTED.test(code)) return new CallFailure('not_sent', 'not_trusted', `The certificate of ${system} is not trusted (${code}). For a company's own certificate authority, add its certificate to the settings of the network.`)
-  // the way through a proxy is opened before anything of the call is sent
-  if (code === 'ERR_PROXY_TUNNEL') return noTunnel(error, system)
-  return new CallFailure('not_known', 'connection_lost', `The connection to ${system} broke before the answer was there.`, true)
-}
+/** What the proxy of the Runtime says when it does not take its login. */
+export const proxyRefused = (headers: unknown, system: string): CallFailure => failureOf(whyProxyRefused(headers, system))
+
+const failureOf = ({ kind, code, message, mayPass }: Broken): CallFailure => new CallFailure(kind, code, message, mayPass)
 
 /** Each service takes a small difference between two clocks. Above this, a signature may be too old or not valid yet. */
 const CLOCKS_DIFFER_S = 45
@@ -94,16 +88,6 @@ export function clockWords(headers: Headers, at: Date): string {
   return ` The clock of the Runtime is about ${minutes <= 1 ? 'a minute' : minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`} ${seconds > 0 ? 'ahead' : 'behind'}, and this sign-in holds only for a moment. Set the clock of the machine right.`
 }
 
-function noTunnel(error: unknown, system: string): CallFailure {
-  const status = /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
-  if (status === '407') return proxyRefused((error as { headers?: unknown }).headers, system)
-  return noWay(status, system)
-}
-
-/** Whoever adds an address does it while the call waits, so it is worth another attempt. */
-const noWay = (status: string | undefined, system: string): CallFailure =>
-  new CallFailure('not_sent', 'not_reachable', `The proxy opens no way to ${system}${status === undefined ? '' : ` (HTTP ${status})`}.${status === '403' ? ' Its address has to stand on the list of what this Runtime may reach.' : ''}`, true)
-
 /**
  * The gateway in front of a Runtime that Nexgile runs answers a call without encryption in the place of the system, and says so in a header. Without this, a person would look for
  * a right of the account in the system, which never heard of the call. Null: the system itself answered.
@@ -112,23 +96,5 @@ export function notLetOut({ status, headers, url }: Pick<Response, 'status' | 'h
   if (status !== 403 || !headers.has('x-nexgile-egress-reason')) return null
   const at = URL.parse(url)
   // through a tunnel it can only be the system that writes this
-  return at?.protocol === 'http:' && overProxy(at) ? noWay('403', system) : null
-}
-
-/** Many proxies of companies take only the sign-in of a Windows machine, which no other login makes good. */
-export function proxyRefused(headers: unknown, system: string): CallFailure {
-  const ways = (headers instanceof Headers && headers.get('proxy-authenticate')) || 'Basic'
-  const others = ['Negotiate', 'Kerberos', 'NTLM', 'Digest'].filter((way) => new RegExp(`\\b${way}\\b`, 'i').test(ways))
-  const why = others.length === 0 || /\bbasic\b/i.test(ways)
-    ? 'does not accept the login of the Runtime.'
-    : `takes only a login with ${others.join(' or ')}. The Runtime has a name with a password (Basic). Ask for that way, or for a rule that lets this machine through without a login.`
-  return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} ${why}`)
-}
-
-function codeOf(error: unknown): string {
-  for (let at = error; typeof at === 'object' && at !== null; at = (at as { cause?: unknown }).cause) {
-    const { code } = at as { code?: unknown }
-    if (typeof code === 'string' && /^\w{1,60}$/.test(code)) return code
-  }
-  return ''
+  return at?.protocol === 'http:' && overProxy(at) ? failureOf(noWay('403', system)) : null
 }

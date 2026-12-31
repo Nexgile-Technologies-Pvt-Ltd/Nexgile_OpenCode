@@ -26,6 +26,13 @@ export interface PartOfPackage {
   id: string
 }
 
+/** `supplier` is `south`. Two packages can call different things by the same name. */
+export interface RunChoice {
+  package?: string
+  connection: string
+  key: string
+}
+
 /** One thing that is asked of a run. `any`: one of these holds. */
 export type RunAsk = {
   /** Those of which it does not hold, also when nobody knows whether it does. */
@@ -33,6 +40,8 @@ export type RunAsk = {
 } & (
   | { by: 'package' | 'release' | 'error' | 'tag' | 'model' | 'case' | 'conversation'; any: readonly string[] }
   | { by: 'workflow' | 'agent' | 'tool'; any: readonly PartOfPackage[] }
+  /** A choice of a connection that its start has made (TOL-2). */
+  | { by: 'choice'; any: readonly RunChoice[] }
   | { by: 'state'; any: readonly RunState[] }
   | { by: 'startedBy'; any: readonly StarterKind[] }
   /** Null: it has none. */
@@ -140,6 +149,8 @@ function meantBy(tx: AreaTx, ask: RunAsk): SqlFragment {
     case 'tool': return partsOf(tx, ask.any, (ids) => usesOne(tx, 'tool', ids))
     case 'model': return ask.any.includes(ANY_MODEL) ? part`exists (select 1 from unnest(f.uses) use where use ^@ 'model:')` : usesOne(tx, 'model', ask.any)
     case 'who': return part`exists (select 1 from (${orOfRuns(tx, ask.any.map((who) => ownRuns(tx, who, true)))}) x where x.id = f.run_id)`
+    case 'choice': return orOf(tx, ask.any.map(({ package: name, connection, key }) =>
+      part`(${name === undefined ? part`` : part`f.package = ${name} and`} f.run_id in (select x.id from runs x where x.area_id = ${tx.area} and x.connections is not null and x.connections -> ${connection}::text ->> 'key' = ${key}))`))
     case 'tag': return isIn(tx, part`run_tags x`, oneOf(tx, part`x.tag`, ask.any))
     case 'has': return orOf(tx, ask.any.map((one) => part`(${RUNS_WITH[one](tx)})`))
     case 'severity': return isIn(tx, part`rule_finds x`, oneOf(tx, part`x.severity`, ask.any))

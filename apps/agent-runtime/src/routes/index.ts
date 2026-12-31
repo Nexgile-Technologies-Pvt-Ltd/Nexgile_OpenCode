@@ -21,6 +21,7 @@ import { connectionCheckRoutes } from './connection-checks.ts'
 import { connectionProofRoutes } from './connection-proofs.ts'
 import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
+import { connectionChoiceRoutes } from './connection-choices.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -30,6 +31,7 @@ import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { readyCodeRoutes } from './ready-code.ts'
 import { filePageRoutes } from './file-pages.ts'
+import { outsidePlaceRoutes } from './outside-places.ts'
 import { pageReadingRoutes } from './page-reading.ts'
 import { fileVersionRoutes } from './file-versions.ts'
 import { areaFileRoutes } from './area-files.ts'
@@ -121,6 +123,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,
   ...connectionCheckRoutes,
@@ -202,6 +205,7 @@ export const ROUTES: readonly Route[] = [
   ...fileRoutes,
   ...fileLinkRoutes,
   ...filePageRoutes,
+  ...outsidePlaceRoutes,
   ...pageReadingRoutes,
   ...fileVersionRoutes,
   ...conversationRoutes,

@@ -19,6 +19,7 @@ import {
   SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_RECOVERY_REPORT_ROUTES,
   SPECS_RECOVERY_ROUTES,
+  SPECS_RECOVERY_TREE_ROUTES,
   type AgentChatQuestion,
   type AskReportLinesBody,
   type DecideReportLineBody,
@@ -135,7 +136,7 @@ beforeEach(async () => {
 
 // ---- helpers ----
 
-const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
 type Ids = { projectId: string; runId: string }
 async function call(who: Person | null, name: keyof typeof ROUTES, params: Partial<Ids> & { projectId: string; orgId?: string; number?: string }, body?: unknown, via: WorldApp = on): Promise<Answer> {
   const r = ROUTES[name]
@@ -330,6 +331,30 @@ describe('what the report says (WHL-5)', () => {
   test('WLK-1: the pages about the product are counted beside the features and the designs, so all of them together are the pages that wait and those that were taken over', async () => {
     const { written } = await get(await aRun({ ...FULL, pages: [...FULL.pages!, { title: 'Goals', markdown: '## Overview\n\nWhy we build it.\n', kind: 'product' }] }))
     expect(written).toMatchObject({ features: 3, designs: 1, products: 1, requirements: 3, taken: 1, waiting: 4, gone: 0 })
+  })
+
+  test('the start of the next run names the pages that nobody took over: it would write them once more', async () => {
+    const waiting = async (ids: Ids, who = P.editor) => (await ok<{ start: { waiting: unknown } | null }>(await call(who, 'specs.recovery.known', ids))).start?.waiting
+    const first = await aRun(FULL)
+    expect(await waiting(first)).toEqual({ runId: first.runId, pages: (await get(first)).written.waiting })
+    // somebody made one of them by hand meanwhile, under the same name
+    await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), first.projectId, { kind: 'feature', name: 'cart', title: 'Cart', markdown: '## Overview\n\nThe same.\n' } as never))
+    expect(await waiting(first)).toEqual({ runId: first.runId, pages: 2 })
+    // the newest run that left some; one that is not over, or whose pages were all taken, has none
+    const second = await aRun({ pages: [{ title: 'Search', markdown: `## Overview\n\nFinds.\n\n${CRITERIA}` }] }, first)
+    expect(await waiting(first)).toEqual({ runId: second.runId, pages: 1 })
+    const third = await aRun({ pages: [{ title: 'Stock', markdown: `## Overview\n\nCounts.\n\n${CRITERIA}`, taken: true }] }, first)
+    const paused = await aRun({ state: 'paused', pages: [{ title: 'Orders', markdown: `## Overview\n\nSends.\n\n${CRITERIA}` }] }, first)
+    expect([third.runId, paused.runId]).not.toContain(second.runId)
+    expect(await waiting(first)).toEqual({ runId: second.runId, pages: 1 })
+    // the pages of a system that is replaced are written by runs of their own
+    const system = Bun.randomUUIDv7()
+    const [code] = await w.t.admin<Array<{ id: string }>>`select id from spec_project_repositories where project_id = ${first.projectId}`
+    await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${first.projectId}, 'Order desk', ${P.owner.userId})`
+    await w.t.admin`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${first.projectId}, ${system}, ${code!.id})`
+    await w.t.admin`update recovery_runs set repository_ids = array[${code!.id}::uuid] where project_id = ${first.projectId}`
+    expect(await waiting(first)).toBeNull()
+    expect(await waiting(await aRun({}))).toBeNull()
   })
 
   test('its lines from everything the run left, its numbers from the pages, with the names of their sources', async () => {

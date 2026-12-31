@@ -41,6 +41,9 @@ const LOOK_AT_BUILD_MS = 60_000
 /** After an answer that did not come: how long until the next question. */
 const WAITS_MS = [15_000, 60_000, 180_000, 600_000, 1_200_000] as const
 const ANSWER_TOKENS = 6_000
+/** An address on the internet did not answer: the same text is tried once more after this pause, and the model is asked only when that is no better. */
+const SAME_AGAIN_MS = 30_000
+const SAME_AGAIN = 'The same text once more, because an address on the internet did not answer.'
 /** Lines of the log that the model may see, before they are cut to its limit. */
 const LOG_LINES = 1_200
 const MINUTE = 60_000
@@ -155,6 +158,10 @@ async function write(held: Held): Promise<Next> {
   const { env, orgId, proposal: p } = held
   const { repository, offer, last } = await inOrg(held, async (tx) => ({ repository: await repositoryById(tx, p.repositoryId), offer: await env.offerOf(tx), last: await lastTry(tx, p) }))
   if (!repository) return inOrg(held, (tx, at) => failed(held, tx, at, 'repository', 'The repository is not connected any more.'))
+  const tried = p.tries.at(-1)
+  if (tried?.failure === 'network' && p.tries.at(-2)?.text !== tried.text) {
+    return settle(held, repository, { text: tried.text, reasons: p.reasons, hosts: [] }, false, null, { waits: 0 }, SAME_AGAIN)
+  }
   const model = await env.models.of(orgId, null, { userId: p.askedBy, repositoryIds: [p.repositoryId] })
   if (!model) return inOrg(held, (tx, at) => failed(held, tx, at, 'no_model', 'The organisation has no AI connection that this service can ask.'))
   const at = connected(env.sources, orgId, repository)
@@ -173,7 +180,7 @@ async function write(held: Held): Promise<Next> {
   // An answer that cannot be used is said back, in the same step: it costs no machine
   for (let left = LIMITS.questions - p.questions; ; left--) {
     const so = { ...p, ...asked }
-    if (left <= 0) return inOrg(held, (tx, now) => failed(held, tx, now, p.tries.length > 0 ? 'tries' : 'answer', 'The answers of the model could not be used.', asked))
+    if (left <= 0) return inOrg(held, (tx, now) => failed(held, tx, now, tried ? 'tries' : 'answer', tried ? `The model found no other way. The last try said: ${tried.message ?? 'The build failed.'}` : 'The answers of the model could not be used.', asked))
     if (so.usd + model.mostUsd(question, ANSWER_TOKENS) > LIMITS.usd) return inOrg(held, (tx, now) => failed(held, tx, now, 'cost', `The next question could cost more than the US$${LIMITS.usd} that one proposal may cost.`, asked))
     const answer = await ask(held, model, question, so)
     asked = { ...asked, waits: 0, questions: so.questions + 1, usd: so.usd + answer.usd, tokensIn: so.tokensIn + answer.tokensIn, tokensOut: so.tokensOut + answer.tokensOut }
@@ -195,7 +202,7 @@ async function ask(held: Held, model: WikiModel, question: Question, so: Proposa
   }
 }
 
-async function settle(held: Held, repository: RepositoryRow, proposed: Proposed, isNothing: boolean, before: string | null, asked: ProposalChanges): Promise<Next> {
+async function settle(held: Held, repository: RepositoryRow, proposed: Proposed, isNothing: boolean, before: string | null, asked: ProposalChanges, changed = proposed.reasons[0] ?? null): Promise<Next> {
   const p = held.proposal
   const said: ProposalChanges = { ...asked, text: proposed.text, reasons: proposed.reasons, hosts: proposed.hosts }
   return inOrg(held, async (tx, at) => {
@@ -209,7 +216,7 @@ async function settle(held: Held, repository: RepositoryRow, proposed: Proposed,
     }
     const build = await startBuild(held.env, tx, environmentId, { cause: 'person', askedBy: p.askedBy, at })
     if (!build) throw new Error('the hidden environment has a build already')
-    const tried: StoredTry = { number: build.number, text: proposed.text, changed: p.tries.length > 0 ? (proposed.reasons[0] ?? null) : null, result: 'building', failure: null, message: null, seconds: null }
+    const tried: StoredTry = { number: build.number, text: proposed.text, changed: p.tries.length > 0 ? changed : null, result: 'building', failure: null, message: null, seconds: null }
     await saveProposal(tx, p, held.claim, { ...said, state: 'building', environmentId, tries: [...p.tries, tried] }, later(at, LOOK_AT_BUILD_MS))
     return false
   })
@@ -241,8 +248,9 @@ async function heard(held: Held, tx: OrgTx, at: Date): Promise<Next> {
   const message = build.errorMessage ?? 'The build failed.'
   if (!FIXABLE.has(build.errorCode!)) return failed(held, tx, at, 'build', message, { tries })
   if (tries.length >= LIMITS.tries) return failed(held, tx, at, 'tries', message, { tries })
-  await saveProposal(tx, p, held.claim, { tries, state: 'writing', waits: 0 }, at)
-  return true
+  const isNetwork = build.errorCode === 'network'
+  await saveProposal(tx, p, held.claim, { tries, state: 'writing', waits: isNetwork ? 1 : 0 }, isNetwork ? later(at, SAME_AGAIN_MS) : at)
+  return !isNetwork
 }
 
 const endedTry = (tries: readonly StoredTry[], build: BuildRow): StoredTry[] => [
@@ -313,13 +321,14 @@ async function lookAtPullRequest(held: Held): Promise<Next> {
   const { env, orgId, proposal: p, claim } = held
   const repository = await inOrg(held, (tx) => repositoryById(tx, p.repositoryId))
   const done = (changes: ProposalChanges, lookAt: Date | null) => inOrg(held, async (tx) => (await saveProposal(tx, p, claim, changes, lookAt), false))
-  if (!repository || p.prState !== 'open' || !p.prNumber) return done({}, null)
+  // One that was closed is looked at again only when the host tells of it: somebody opened it again
+  if (!repository || !p.prState || p.prState === 'merged' || !p.prNumber) return done({}, null)
   const { host, ref } = connected(env.sources, orgId, repository)
   const found = host.readPullRequest ? await host.readPullRequest(ref, p.prNumber) : null
   if (!host.readPullRequest || found?.state === 'closed') return done(found ? { prState: 'closed' } : {}, null)
   if (found?.state !== 'merged') {
     const age = env.now() - p.endedAt!.getTime()
-    return done({}, age > FOLLOWED_DAYS * DAY ? null : new Date(env.now() + Math.min(6 * 60 * MINUTE, Math.max(10 * MINUTE, age / 4))))
+    return done(p.prState === 'closed' ? { prState: 'open' } : {}, age > FOLLOWED_DAYS * DAY ? null : new Date(env.now() + Math.min(6 * 60 * MINUTE, Math.max(10 * MINUTE, age / 4))))
   }
   return inOrg(held, async (tx) => {
     const { askedBy } = p

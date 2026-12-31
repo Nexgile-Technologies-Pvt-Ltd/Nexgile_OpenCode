@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { BrowserContextOptions, Page } from '@playwright/test'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
-import { APP_CODE, DOCUMENTS, OLD_CODE, SHOP_CODE } from './start-fixtures'
+import { APP_CODE, DOCUMENTS, OLD_CODE, SHOP_CODE, STARTS } from './start-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/start-entry.tsx'))
 interface Made {
@@ -156,6 +156,17 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       expect(await page.locator('button, input').count()).toBe(0)
     })
     await open('/?as=viewer&nobody', async (page) => expect(await page.locator('[data-start-who]').getAttribute('data-start-who')).toBe('0'))
+  }, 60_000)
+
+  test('pages of an earlier run that wait: how many, that they would be written once more, and the way to them; not for a system that is replaced', async () => {
+    await open('/?of=waiting', async (page) => {
+      const note = page.locator('[data-start-waiting]')
+      expect((await note.innerText()).replace(/\s+/g, ' ')).toBe('1,037 pages of an earlier run are not in the project yet A new run knows only the pages of the project, so it writes these once more, and that costs the same again. Take over first what you want to keep. Read them')
+      expect(await note.getByRole('link').getAttribute('href')).toBe(`/o/acme-dev/specs/SHOP/take-over?run=${STARTS.waiting.waiting.runId}`)
+      await page.locator('input[type="radio"]').nth(1).check()
+      expect(await note.count()).toBe(0)
+    })
+    await open('/', async (page) => expect(await page.locator('[data-start-waiting]').count()).toBe(0))
   }, 60_000)
 
   test('tickets are read too: one sentence for each tracker, with no choice, and none where there is none', async () => {

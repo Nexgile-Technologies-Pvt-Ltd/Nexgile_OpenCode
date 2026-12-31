@@ -14,6 +14,7 @@ const { url, folder, owner, file, pages, log, most, leaseMs } = JSON.parse(proce
 const store = await openStore({ url, objects: new FolderObjects(folder), allowOwner: true, connections: 8 })
 const pieces = new PagePieces({
   store, clock: systemClock, keys: KEYS, leaseMs, record: new StoredRunRecord({ store, clock: systemClock, keys: KEYS }),
+  isStopped: async () => false,
   planOf: async () => ({
     level: 'everything', name: 'main', model: 'eu-model sees-2', atOnce: 3, mostPages: pages, money: { ofPage: '0.03', aDay: '1000', aFile: '1000' },
     reader: {

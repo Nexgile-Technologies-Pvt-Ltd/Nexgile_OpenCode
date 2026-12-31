@@ -429,6 +429,7 @@ import { startCollab } from './specs/collab/index.ts'
 import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
+import { handleTheUnhandled } from './observability/unhandled.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { egressHostsOf, registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
@@ -1813,6 +1814,7 @@ export async function main(env: Record<string, string | undefined> = process.env
   // Signals are handled from the start: one that arrives while the database is checked stops the service as soon as
   // startup finishes (nothing serves before that).
   let platform: StartedPlatform | null = null
+  handleTheUnhandled(logger, () => platform?.deps.metrics.unhandledRejections.inc())
   let pending: string | null = null
   let signals = 0
   const onSignal = (signal: string) => {

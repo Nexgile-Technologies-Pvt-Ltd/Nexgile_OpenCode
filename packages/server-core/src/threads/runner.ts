@@ -42,7 +42,7 @@
  * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
-import type { BudgetEndNotice } from '@nexgile/core/types'
+import type { BudgetEndNotice, MessageAuthor } from '@nexgile/core/types'
 import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
@@ -3806,9 +3806,9 @@ export class ThreadRunner {
    * The person's click on one of a thread's PR buttons. A button the thread does not show now (a
    * stale card) is refused. **Review PR** gives the address to open; **Create PR** opens the PR
    * from the thread's pushed branch with its last report as the body; the others send the thread
-   * that instruction as the person's message.
+   * that instruction as the message of the person who pressed (`author`), whose rights hold for it.
    */
-  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string): Promise<ThreadPrActionResult> {
+  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string, author?: MessageAuthor): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const withButton = () => {
       const th = this.threadOf(project, threadId)
@@ -3873,7 +3873,7 @@ export class ThreadRunner {
     }
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
-    if (this.wake(workspaceId, project, thread, instruction, logs ? { turnNote: logs } : undefined)) await this.turnStarted(threadId)
+    if (this.wake(workspaceId, project, thread, instruction, author || logs ? { ...(author ? { author } : {}), ...(logs ? { turnNote: logs } : {}) } : undefined)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return { asked: true }
   }

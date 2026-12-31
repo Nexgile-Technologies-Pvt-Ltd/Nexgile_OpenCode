@@ -104,7 +104,7 @@ describe('the form of a start', () => {
     expect(form).toEqual({
       id: 'orders.returns.by-hand', kind: 'manual', title: 'Taken back at the desk', package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
       input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
-      needsPerson: null, examples: [{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }],
+      needsPerson: null, connections: [], examples: [{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }],
     })
     expect(await area.program.starts.form(area.id, 'orders.returns.from-shop')).toMatchObject({ kind: 'api', title: null })
     await area.activate(workflow({ more: '    color: { type: string }\n' }))

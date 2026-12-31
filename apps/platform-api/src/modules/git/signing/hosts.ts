@@ -4,9 +4,9 @@
  * | Server | Says it | Where |
  * | --- | --- | --- |
  * | GitHub | `verification` of a commit, with a reason | https://docs.github.com/en/rest/commits/commits |
- * | GitLab | `GET …/repository/commits/:sha/signature`, 404 for one without | https://docs.gitlab.com/api/commits/#get-signature-of-a-commit |
+ * | GitLab | `GET …/repository/commits/:sha/signature`, 404 for one without | https://docs.gitlab.com/api/commits/ |
  * | Bitbucket Cloud | shows it on its pages only (https://jira.atlassian.com/browse/BCLOUD-23692) | |
- * | Bitbucket Data Center | checks it when somebody pushes, where that hook is on | https://confluence.atlassian.com/bitbucketserver/verify-commit-signatures-1279066195.html |
+ * | Bitbucket Data Center | checks it when somebody pushes, where that hook is on | https://confluence.atlassian.com/bitbucketserver/verify-commit-signatures-1279066267.html |
  * | Azure DevOps | nothing in its documents about signatures (read 2026-12-31) | |
  *
  * The organisation's own access asks, never a person's.
@@ -16,7 +16,7 @@ import type { AppDeps } from '../../../http/deps.ts'
 import type { GitRemote } from '../../../specs/repo-sync/git-fetch.ts'
 import { productOf } from '../bitbucket/place.ts'
 import { rulesOf } from '../connections.ts'
-import { GitHubRequestError, isGitHubUnavailable } from '../github/client.ts'
+import { GitHubError, isGitHubUnavailable } from '../github/client.ts'
 import { GitHubTokenRefusedError } from '../github/tokens.ts'
 import { HostUnavailableError, sendGitLab, type FetchRules } from '../gitlab.ts'
 import { ownAccess } from '../person/at-server.ts'
@@ -47,7 +47,7 @@ export function keyPageOf(provider: SigningPlace['provider'], baseUrl: string): 
 const AT_GITHUB: Readonly<Record<string, SignatureDoubt>> = {
   unknown_key: 'unknown_key', not_signing_key: 'unknown_key', no_user: 'no_account', unverified_email: 'address', bad_email: 'address', expired_key: 'ended',
 }
-/** `CommitSignature` of GitLab: https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/models/concerns/enums/commit_signature.rb */
+/** `verification_status`: https://docs.gitlab.com/user/project/repository/signed_commits/ has the words; other ones mean `other`. */
 const AT_GITLAB: Readonly<Record<string, SignatureDoubt>> = { unknown_key: 'unknown_key', unverified_key: 'unknown_key', same_user_different_email: 'address', other_user: 'address', revoked_key: 'ended' }
 
 const objectOf = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {})
@@ -91,13 +91,13 @@ async function atGitHub(deps: AppDeps, orgId: string, repository: SignedReposito
         if (!said.has(tip)) said.set(tip, null)
       } catch (err) {
         // a branch that somebody rewrote: the commit is gone there
-        if (!(err instanceof GitHubRequestError) || (err.status !== 404 && err.status !== 409 && err.status !== 422)) throw err
+        if (!(err instanceof GitHubError) || (err.status !== 404 && err.status !== 409 && err.status !== 422)) throw err
         said.set(tip, null)
       }
     }
   } catch (err) {
     if (isGitHubUnavailable(err)) throw new HostAway('GitHub did not answer.')
-    if (err instanceof GitHubRequestError || err instanceof GitHubTokenRefusedError) throw new PersonRefusal(403, 'GitHub does not let the organisation\'s App read this repository.')
+    if (err instanceof GitHubError || err instanceof GitHubTokenRefusedError) throw new PersonRefusal(403, 'GitHub does not let the organisation\'s App read this repository.')
     throw err
   }
   return said

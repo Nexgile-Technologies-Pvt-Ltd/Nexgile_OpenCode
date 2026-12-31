@@ -1,6 +1,7 @@
 /** The message with which the form is tried: one that has arrived, or one that somebody has pasted. Out of it come the places to choose from, and what the run would get. */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { saidWords } from '../../choices/later.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
@@ -126,7 +127,8 @@ function Became({ look: { events, noMessage }, isOnly }: { look: Look; isOnly: b
   if (events === null) return null
   const [event] = events
   if (!event) return <p>{t('addresses.answer.nothing')}</p>
-  const { isHello, isTaken, problems: [problem], caseKey } = event
+  const { isHello, isTaken, problems: [problem], caseKey, connections } = event
+  const chosen = problem ? null : saidWords(texts, connections)
   const name = event.event === null ? null : visible(event.event)
   const words = isHello
     ? t('addresses.try.hello')
@@ -138,6 +140,7 @@ function Became({ look: { events, noMessage }, isOnly }: { look: Look; isOnly: b
   return (
     <p className={problem ? 'font-medium' : 'text-secondary'}>
       {words}
+      {chosen !== null && ` ${t('addresses.try.choice', { chosen })}`}
       {event.event === null && isTaken && isOnly && ` ${t('addresses.try.inHeader')}`}
       {events.length > 1 && ` ${t('addresses.try.several', { count: events.length })}`}
     </p>

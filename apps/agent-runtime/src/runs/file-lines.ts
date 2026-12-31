@@ -91,6 +91,10 @@ const CELLS: Record<Column, { programs: readonly ForPrograms[]; people: readonly
   person: { programs: [{ id: 'person', of: ({ people }) => ids(people) }, { id: 'person_name', of: ({ people }) => people.map(({ id, name }) => name ?? id) }], people: [{ en: 'In the name of', de: 'Im Namen von', of: ({ people }) => people.map(({ id, name }) => name ?? id) }] },
   tags: same('tags', 'Tags', 'Stichwörter', ({ tags }) => tags),
   cost_centre: several('cost_centre', 'Cost centre', 'Kostenstelle', ({ costCentres }) => costCentres),
+  choices: {
+    programs: [{ id: 'choices', of: ({ choices }) => choices.map(({ name, key }) => `${name}=${key}`) }, { id: 'choices_title', of: ({ choices }) => choices.map(({ key, title }) => title ?? key) }],
+    people: [{ en: 'Choice of a connection', de: 'Auswahl einer Verbindung', of: ({ choices }) => choices.map(({ name, nameTitle, key, title }) => `${nameTitle ?? name}: ${title ?? key}`) }],
+  },
   channel: same('channel', 'Chat program', 'Chatprogramm', ({ channels }) => channels),
   language: same('language', 'Language', 'Sprache', ({ languages }) => languages),
   files: same('files', 'Files', 'Dateien', ({ files }) => files),

@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, type ReceivedFile, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, sendMessage, startThread, stopThread } from '../threads/service.ts'
@@ -21,7 +20,7 @@ import { showHome } from './home.ts'
 import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
-  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
+  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
   resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
 import { privateName, threadLink } from './threads.ts'
@@ -142,7 +141,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     await offerLink(tx, d, account, { waits })
     return endIn(tx, d, waits ? 'waits_link' : 'not_linked', { keeps: waits }).then(() => null)
   }
-  const who = await standingIn(tx, account.userId)
+  const who = await memberNow(tx, account.userId)
   if (!who) {
     await sayHourly(tx, d, 'no_member', WORDS.no_member)
     return endIn(tx, d, 'no_member').then(() => null)
@@ -342,10 +341,17 @@ function chosenOf(all: readonly WorkRepository[], { conversation, room }: Linked
   return all.length === 0 ? 'none' : all.length === 1 ? { repository: all[0]!, isDefault: false } : 'ask'
 }
 
-/** What was written before in the same thread of the chat: the agent reads it as information. The newest words are worth most. */
-async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; keys: string[]; files: ReceivedFile[] }> {
+/** "fix this" says little in a list of threads. The message below which it stands says what it is about. */
+const SHORT = { characters: 24, words: 4 }
+function titleOf({ title, text }: ChannelEvent, above: string | null): string | undefined {
+  if (title !== undefined || above === null || text.trim().length > SHORT.characters || text.trim().split(/\s+/).length > SHORT.words) return title
+  return above.split('\n').find((line) => /[\p{L}\p{N}]/u.test(line) && !line.startsWith('[File: '))
+}
+
+/** What was written before in the same thread of the chat: the agent reads it as information. The newest words are worth most. `first`: how the thread there begins. */
+async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; first: string | null; keys: string[]; files: ReceivedFile[] }> {
   const { event, channel } = d
-  if (event.place.isPrivate || !channel.before) return { context: [], keys: [], files: [] }
+  if (event.place.isPrivate || !channel.before) return { context: [], first: null, keys: [], files: [] }
   try {
     const before = await channel.before(event.place.id, event.key, { since: null, without: new Set() })
     const lines: string[] = []
@@ -356,13 +362,13 @@ async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; tex
       if (chars > L.context / 2) break
       lines.unshift(line)
     }
-    return { context: lines.length > 0 ? [{ title: CONTEXT_TITLE, text: lines.join('\n\n') }] : [], keys: before.flatMap(({ key }) => key ?? []), files: before.flatMap(({ files }) => files ?? []).slice(-L.files) }
+    return { context: lines.length > 0 ? [{ title: CONTEXT_TITLE, text: lines.join('\n\n') }] : [], first: before[0]?.text ?? null, keys: before.flatMap(({ key }) => key ?? []), files: before.flatMap(({ files }) => files ?? []).slice(-L.files) }
   } catch (error) {
     // the task alone is worth more than no thread
     const problem = problemOf(error)
     d.env.logger.info('What was written before was not read', { event: 'cowork_chat.no_context', program_id: d.program.id, code: problem.code, word: wordOf(problem) })
     if (problem.right) await inOrg(d, 'right', (tx) => noteRights(tx, d.program.id, { one: problem.right! }))
-    return { context: [], keys: [], files: [] }
+    return { context: [], first: null, keys: [], files: [] }
   }
 }
 
@@ -389,7 +395,7 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     return null
   })
   if (!chosen) return
-  const [{ context, keys, files: above }, url] = await Promise.all([contextOf(d), linkOfMessage(d)])
+  const [{ context, first, keys, files: above }, url] = await Promise.all([contextOf(d), linkOfMessage(d)])
   // a picture of what is wrong often stands in the message above the one that calls the bot. Those of the call itself come first
   const { files, left } = await filesOf(d, [...event.files, ...above.filter(({ ref, type }) => isTaken(type.toLowerCase()) && !event.files.some((one) => one.ref === ref))])
   if (!text && files.length === 0) {
@@ -399,7 +405,7 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     })
   }
   try {
-    const { created } = await startThread(callerOf(d, account.userId, room, url), { key: keyOf(d), task: text || withoutWords(files), repository: chosen.repository.id, context, files }, async (tx, thread) => {
+    const { created } = await startThread(callerOf(d, account.userId, room, url), { key: keyOf(d), task: text || withoutWords(files), title: titleOf({ ...event, text }, first), repository: chosen.repository.id, context, files }, async (tx, thread) => {
       const at = nowOf(d)
       const c = await openConversation(tx, { programId: program.id, place: event.place.id, roomId: room?.id ?? null, accountId: account.id }, at)
       await saveConversation(tx, c, { accountId: account.id, threadId: thread.id, round: c.round + 1, lastAt: row.writtenAt, told: [...c.told, ...keys, event.key], appSeen: null }, at)

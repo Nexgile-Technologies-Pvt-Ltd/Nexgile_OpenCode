@@ -139,3 +139,5 @@ export const testIcap = (): Promise<TestScanner> =>
     const [head, page] = ['HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\n\r\n', '<h1>Blocked</h1>']
     return `ICAP/1.0 200 OK\r\nISTag: "test"\r\nX-Infection-Found: Type=0; Resolution=2; Threat=Eicar-Test-Signature;\r\nEncapsulated: res-hdr=0, res-body=${head.length}\r\n\r\n${head}${page.length.toString(16)}\r\n${page}\r\n0\r\n\r\n`
   }, (port) => `icap://127.0.0.1:${port}/avscan`)
+
+export { largeArchive, largeCsv, largeDocument, largeEmail, largePdf, largeSlides, largeWorkbook, MB, noise, writeLarge } from './large-files.ts'

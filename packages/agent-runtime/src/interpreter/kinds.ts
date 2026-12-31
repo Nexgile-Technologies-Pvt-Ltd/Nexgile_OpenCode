@@ -511,7 +511,7 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     const parent = { ...start, budgets }
     // Its failure has an answer here, which must not come hours later
     if (run.checked.answersFailureOf(step)) delete parent.waitsForModels
-    const asked = { key: name.key, workflow: step.workflow, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } }
+    const asked = { key: name.key, workflow: step.workflow, ...(step.connections && { connections: step.connections }), rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } }
     let runId: string
     if (isOther(step)) {
       const { pkg, ...other } = await otherFor(run, { ...step, kind: 'workflow', id: step.workflow })

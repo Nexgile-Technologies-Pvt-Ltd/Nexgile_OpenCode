@@ -634,10 +634,39 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from spend_budgets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // CTL-2 (#2382): the budgets of groups, which group counts for somebody, the names of the groups, and who asked for more
+  spend_group_budgets: {
+    columns: ['org_id', 'id', 'group_id', 'directory_group_id', 'share', 'work', 'period', 'amount_microusd', 'warn_percent', 'owner_user_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_group_budgets')<Row>`
+      select org_id, id, group_id, directory_group_id, share, work, period, amount_microusd, warn_percent, owner_user_id, version, created_by, created_at, updated_by, updated_at
+      from spend_group_budgets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  spend_group_choices: {
+    columns: ['org_id', 'user_id', 'group_id', 'directory_group_id', 'chosen_by', 'chosen_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_group_choices')<Row>`
+      select org_id, user_id, group_id, directory_group_id, chosen_by, chosen_at
+      from spend_group_choices where org_id = ${tx.orgId} and (${afterId(after, 'user_id')}::uuid is null or user_id > ${afterId(after, 'user_id')}::uuid)
+      order by user_id limit ${limit}`,
+  },
+  spend_groups: {
+    columns: ['org_id', 'id', 'name', 'from_directory'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_groups')<Row>`
+      select org_id, id, name, from_directory
+      from spend_groups where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  spend_requests: {
+    columns: ['org_id', 'id', 'user_id', 'scope', 'group_id', 'budget_id', 'work', 'period', 'period_start', 'period_end', 'amount_microusd', 'until_at', 'reason', 'state', 'granted_microusd', 'by_rule', 'first_user_id', 'told_all_at', 'decided_by', 'decided_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_requests')<Row>`
+      select org_id, id, user_id, scope, group_id, budget_id, work, period, period_start, period_end, amount_microusd, until_at, reason, state, granted_microusd, by_rule, first_user_id, told_all_at, decided_by, decided_at, created_at
+      from spend_requests where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   spend_entries: {
-    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at', 'work_ms'],
+    columns: ['org_id', 'key', 'at', 'user_id', 'group_id', 'workspace_id', 'repositories', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at', 'work_ms'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spend_entries')<Row>`
-      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at, work_ms
+      select org_id, key, at, user_id, group_id, workspace_id, repositories, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at, work_ms
       from spend_entries where org_id = ${tx.orgId} and (${afterId(after, 'key')}::text is null or key > ${afterId(after, 'key')}::text)
       order by key limit ${limit}`,
   },
@@ -1021,6 +1050,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // what-i-used.json (CTL-12's part, modules/usage/privacy.ts): what the person used, by day, chat and model
     spend_entries: ['org_id', 'at', 'user_id', 'work', 'model', 'workspace_id', 'session_id', 'thread_id', 'microusd', 'work_ms'],
     spend_places: ['org_id', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'runner_project_id', 'title', 'at'],
+    // asked-for-more.json (CTL-2, the same part): what the person asked for more of, with their reasons, and what was said
+    spend_requests: ['org_id', 'user_id', 'scope', 'work', 'period', 'amount_microusd', 'until_at', 'reason', 'state', 'granted_microusd', 'by_rule', 'decided_at', 'created_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

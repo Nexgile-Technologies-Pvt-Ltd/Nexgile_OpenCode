@@ -9,9 +9,10 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, teamWorld } from './support/chat-programs.ts'
-import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, teamWorld } from './support/chat-programs.ts'
+import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
@@ -148,6 +149,22 @@ test('over the page of Slack: the file of the app, what it may do, told no there
   await page.reload()
   await expect(program(page, 'slack')).toBeVisible()
   await expect(page.locator('[data-chat-installed]')).toHaveCount(0)
+})
+
+test('the sign-in ends while the form is filled in: afterwards the text is there again, and a secret is nowhere', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
+  await setChatProgramsWhole(page.request, org)
+  await page.goto(pathOf(org))
+  await page.locator('[data-chat-connect]').click()
+  const form = dialog(page, 'chat-connect')
+  await form.locator('[data-chat-field="clientId"]').fill('1000200030004.1000200030005')
+  await form.locator('[data-chat-field="clientSecret"]').fill('nobody-keeps-this')
+  await form.locator('[data-chat-field="signingSecret"]').fill('nobody-keeps-that')
+  await signInEnds(page, form.locator('[data-chat-connect-now]'))
+  expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))).not.toContain('nobody-keeps')
+  await signInAs(page, org.owner.email, pathOf(org))
+  await expect(page.locator('[data-kept-typing] [data-kept-words]').filter({ hasText: '1000200030004.1000200030005' })).toBeVisible()
+  await expect(page.locator('[data-kept-typing]')).not.toContainText('nobody-keeps')
 })
 
 test('what the app lacks stands there by its name; an app that somebody took out is told without a reload, and is connected again', async ({ page, org }) => {
@@ -381,6 +398,41 @@ for (const width of [390, 360]) {
     await shot(page, `phone-${width}-connect`)
   })
 }
+
+test('a personal space: nobody else is there to choose, and no word is about an organisation', async ({ org, browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const email = 'member@acme.test'
+  await signInAs(page, email)
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
+  await setChatProgramsWhole(page.request, space)
+  try {
+    const speaksOfNoOrganisation = async (where: string) => expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n').replaceAll(/Adam Admin|olivia\.owner/g, '')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|administrator|colleague/i)
+    await open(page, space)
+    await expect(page.getByText(words('empty'))).toBeVisible()
+    await speaksOfNoOrganisation('nothing there yet')
+    const all = teamWorld()
+    await answerChat(page, space, all)
+    await page.reload()
+    await expect(program(page, 'slack')).toBeVisible()
+    await expect(room(page, all.rooms[0]!.name!)).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: words('column.who') })).toHaveCount(0)
+    await expect(table(page, words('people.title'))).toHaveCount(0)
+    await speaksOfNoOrganisation('a program with its channels')
+    for (const [opens, name] of [['[data-chat-change]', 'chat-room'], ['[data-chat-login]', 'chat-connect'], ['[data-chat-remove]', 'chat-remove']] as const) {
+      await page.locator(opens).first().click()
+      await expect(dialog(page, name)).toBeVisible()
+      await expect(dialog(page, name).locator('[data-choice^="who:"]')).toHaveCount(0)
+      await speaksOfNoOrganisation(name)
+      await page.keyboard.press('Escape')
+      await expect(dialog(page, name)).toBeHidden()
+    }
+  } finally {
+    await setChatPrograms(page.request, space, false)
+    await context.close()
+  }
+})
 
 test('with the switch off nothing of it is there: not in the menu, and its addresses say that it is off', async ({ page, org }) => {
   await setChatPrograms(page.request, org, false)

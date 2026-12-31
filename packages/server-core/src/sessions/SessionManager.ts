@@ -564,8 +564,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Goes on with one session that waits for money. */
-  goOnWith(sessionId: string): Promise<WentOn> {
-    return goOnWith.call(this, sessionId)
+  goOnWith(sessionId: string, isAsked?: boolean): Promise<WentOn> {
+    return goOnWith.call(this, sessionId, isAsked)
   }
 
   /** It does not go on by itself any more. */
@@ -589,10 +589,14 @@ export class SessionManager implements ISessionManager {
     return managed ? comesFrom(managed) : []
   }
 
-  /** The sets of rules say something else now (CTL-6): the permission levels are held at once, and what runs with a model that is not allowed any more stops. */
+  /**
+   * The sets of rules say something else now (CTL-6): the permission levels are held at once, the processes of the agents hear which addresses their commands reach
+   * from now on, and what runs with a model that is not allowed any more stops.
+   */
   async rulesChanged(): Promise<void> {
     announceManagedSettings()
     permissions.applyPermissionPolicy.call(this)
+    for (const { agent } of this.sessions.values()) agent?.rulesChanged?.()
     await turnLifecycle.stopTurnsNotAllowed.call(this)
   }
 

@@ -22,7 +22,12 @@ const drafts = {
     model.seen.push(...texts)
     model.most = Math.max(model.most, ++model.now)
     await Bun.sleep(1)
-    const written = await Promise.race([model.writes(texts), new Promise<NoDraft>((resolve) => stop?.addEventListener('abort', () => resolve(new NoDraft('away', '')), { once: true }))])
+    const written = await Promise.race([model.writes(texts), new Promise<NoDraft>((resolve) => {
+      const end = () => resolve(new NoDraft('away', ''))
+      // it can be over before anybody listens
+      if (stop?.aborted) end()
+      stop?.addEventListener('abort', end, { once: true })
+    })])
     model.now--
     await money.settle({ held: '0.002', spent: '0.001', calls: 1, inputTokens: 100, outputTokens: 10 })
     return written instanceof NoDraft ? written : { text: written, isCut: false, model: 'made-up/one' }

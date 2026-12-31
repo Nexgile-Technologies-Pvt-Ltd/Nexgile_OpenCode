@@ -113,7 +113,7 @@ steps:
   - { id: there, title: There, kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", look: true }
   - { id: out, title: Out, kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", take_out: true }
   - { id: bench, title: Bench, description: Then., after: [out], when: "true", kind: workbench, agent: helper, goal: Repair the file., with: { orderId: a }, workbench: { image: node, network: { connection: pages, sites: [files.shop.example.test], packages: { npm: [prettier, "@shop/*"], pypi: [pandas], maven: ["org.shop:*"] } }, commands: 50, command_seconds: 60, processors: 1, memory_mb: 512, disk_mb: 256, keep: 7d, ask: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h } }, budget: { money: { amount: "0.50", currency: EUR }, tokens: 100000 }, timeout: 10m, on_failure: stop }
-  - { id: more, title: More, description: Then., after: [bench], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
+  - { id: more, title: More, description: Then., after: [bench], when: "true", kind: workflow, workflow: everything, connections: { finance: second }, with: { orderId: b }, on_failure: stop }
   - { id: over, title: Over, description: Last., after: [more], when: "true", kind: end, result: closed, state: done, message: "Closed ${input.orderId}." }
 output: { text: "${steps.think.output.text}" }
 deadline: 30d

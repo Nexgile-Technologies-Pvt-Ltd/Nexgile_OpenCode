@@ -7,16 +7,12 @@
  * - `tasks`, `automations`, `doors`: for the runs of a scheduled task or an automation, and for what comes in from outside.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { MODEL_WORDS, type ModelWord, type RulePlace } from '@nexgile/platform-client'
+import { MODEL_WORDS, type ModelWord, PACKAGE_HOSTS, type RulePlace } from '@nexgile/platform-client'
 import { type HeldRules, heldRules, joinRules, whoSaysSo } from '@nexgile/shared/rule-sets'
 import type { RuleKind } from '@nexgile/platform-client'
 import { uuidArray } from '../../notifications/preferences.ts'
 import { chosenWords, offerOf, wordsOf } from '../ai-settings/model-words.ts'
-import { STARTING_EGRESS_HOSTS } from '../runners/env.ts'
 import { rulesIn } from './store.ts'
-
-/** The registries of packages, of the hosts that every workspace starts with. */
-export const PACKAGE_HOSTS: readonly string[] = STARTING_EGRESS_HOSTS.filter((host) => !/github|anthropic/.test(host))
 
 export interface Through {
   kind: RulePlace

@@ -33,8 +33,13 @@ const numberOf = ({ change }: Setting): number | null => change?.number ?? null
 const isNumeric = ({ value, file }: Setting): boolean => typeof (value ?? file) === 'number'
 const draftOf = ({ value, file }: Setting): string => (value === null && file === null ? '' : writtenValue(value ?? file))
 
-/** What both ways share: the change that the person has before them, what came of it, and what to do when somebody else was faster. */
-export function useSending({ me, setting, proposals }: SettingButtonProps) {
+/**
+ * What both ways share: the change that the person has before them, what came of it, and what to do when somebody else was faster.
+ *
+ * `isUntouched`: for a dialog that changes one part of a value and sends the rest as the page knows it now. True: that part is in the newer setting as it was, so
+ * nothing gets lost, and nobody has to be told. So somebody who adds one entry after the other is not told that they were faster than themselves.
+ */
+export function useSending({ me, setting, proposals }: SettingButtonProps, isUntouched?: (before: Setting, now: Setting) => boolean) {
   const { t } = useTexts()
   /** From when the dialog opened: a newer change does not take its place while somebody writes. */
   const [seen, setSeen] = useState(setting)
@@ -58,7 +63,7 @@ export function useSending({ me, setting, proposals }: SettingButtonProps) {
     },
     /** `send` is given the number of the change that this one replaces: the one that the dialog shows now. */
     async send(send: (replaces: number | null) => Promise<Done>): Promise<void> {
-      before.current = numberOf(isBehind ? setting : seen)
+      before.current = numberOf(isBehind || isUntouched?.(seen, setting) ? setting : seen)
       done.current = null
       try {
         done.current = await send(before.current)

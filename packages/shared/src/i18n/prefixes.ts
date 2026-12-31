@@ -821,6 +821,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.marks.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.memory.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.runs.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Models.tsx',
   'studio.contentRules.where.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',

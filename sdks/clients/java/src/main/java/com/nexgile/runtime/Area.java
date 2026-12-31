@@ -1,10 +1,12 @@
 package com.nexgile.runtime;
 
-import java.io.IOException;
+import java.io.*;
+import java.nio.ByteBuffer;
 import java.nio.file.*;
 import java.security.*;
 import java.time.Duration;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.*;
 
@@ -23,8 +25,13 @@ public final class Area {
         this.name = name;
     }
 
-    /** How a run is started, when the workflow and its input do not say it all. What is null is left out. */
-    public record Start(String key, String packageName, String trigger, Api.StartRequestWebhook webhook, Map<String, String> headers) {}
+    /**
+     * How a run is started, when the workflow and its input do not say it all. What is null is left out. {@code connections}: which one to work with, where an
+     * administrator has set up several under one name, as {@code Map.of("supplier", "south")} (docs/agents/connection-choices.md).
+     */
+    public record Start(String key, String packageName, String trigger, Api.StartRequestWebhook webhook, Map<String, String> headers, Map<String, String> connections) {
+        public Start(String key, String packageName, String trigger, Api.StartRequestWebhook webhook, Map<String, String> headers) { this(key, packageName, trigger, webhook, headers, null); }
+    }
 
     /** What {@link #follow} gives: these names, or all with an empty list, behind this event, of one workflow or of everybody. */
     public record Follow(List<String> events, String after, String workflow, String packageName, boolean everybody, Duration limit) {
@@ -69,6 +76,7 @@ public final class Area {
         var body = new LinkedHashMap<String, Object>(Map.of("input", input));
         if (how.packageName() != null) body.put("package", how.packageName());
         if (how.trigger() != null) body.put("trigger", how.trigger());
+        if (how.connections() != null) body.put("connections", how.connections());
         if (how.webhook() != null) body.put("webhook", how.webhook().events() == null ? Map.of("address", how.webhook().address()) : Map.of("address", how.webhook().address(), "events", how.webhook().events()));
         var headers = new LinkedHashMap<>(how.headers());
         headers.put("Idempotency-Key", how.key() == null ? UUID.randomUUID().toString() : how.key());
@@ -112,22 +120,69 @@ public final class Area {
 
     // ── files ──
 
-    public SentFile sendFile(Path file) throws IOException { return sendFile(file.getFileName().toString(), Files.readAllBytes(file), Duration.ofMinutes(10)); }
+    /** How a file is handed in: {@code new Sending().onPiece(far -> …)} for a bar, called as soon as the Runtime knows the file and after each piece, and {@link #goesOnWith} the number of one that an
+     * earlier program has begun to hand in. */
+    public record Sending(Duration limit, Consumer<FileOnItsWay> onPiece, String goesOnWith) {
+        public Sending() { this(Duration.ofMinutes(10), far -> {}, null); }
+        public Sending limit(Duration limit) { return new Sending(limit, onPiece, goesOnWith); }
+        public Sending onPiece(Consumer<FileOnItsWay> onPiece) { return new Sending(limit, onPiece, goesOnWith); }
+        /** It goes on behind what is there. After a day the Runtime has deleted it. */
+        public Sending goesOnWith(String file) { return new Sending(limit, onPiece, file); }
+    }
+
+    /** Bytes of a file, from one place on. */
+    private interface Source { byte[] read(long from, int count) throws IOException; }
+
+    public SentFile sendFile(Path file) throws IOException { return sendFile(file, new Sending()); }
+
+    /** Only one piece of the file is in memory at a time. */
+    public SentFile sendFile(Path file, Sending how) throws IOException {
+        try (var channel = Files.newByteChannel(file)) {
+            return send(file.getFileName().toString(), channel.size(), (from, count) -> {
+                var piece = ByteBuffer.allocate(count);
+                channel.position(from);
+                while (piece.hasRemaining()) if (channel.read(piece) < 0) throw new EOFException(file + " has become shorter while it was handed in.");
+                return piece.array();
+            }, how);
+        }
+    }
 
     /** Hands in a file in pieces, goes on after a break, and waits until somebody has looked into it. {@link NexgileException.FileRefused} when nobody gets it. */
-    public SentFile sendFile(String name, byte[] bytes, Duration limit) {
-        var time = new Line.Time(limit);
-        var info = Api.FileInfo.of(call("files.begin", Map.of("name", name, "size", bytes.length, "digest", digest(bytes)), new byte[0], Map.of("Idempotency-Key", UUID.randomUUID().toString()), time));
+    public SentFile sendFile(String name, byte[] bytes, Duration limit) { return sendFile(name, bytes, new Sending().limit(limit)); }
+
+    /** As {@link #sendFile(String, byte[], Duration)}, with a bar, or from where an earlier program has stopped. */
+    public SentFile sendFile(String name, byte[] bytes, Sending how) {
+        try {
+            return send(name, bytes.length, (from, count) -> Arrays.copyOfRange(bytes, (int) from, (int) from + count), how);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    private SentFile send(String name, long size, Source source, Sending how) throws IOException {
+        var time = new Line.Time(how.limit());
+        Api.FileInfo info;
+        if (how.goesOnWith() == null) {
+            var digest = sha256();
+            for (long from = 0; from < size; from += PIECE) digest.update(source.read(from, (int) Math.min(PIECE, size - from)));
+            info = Api.FileInfo.of(call("files.begin", Map.of("name", name, "size", size, "digest", HexFormat.of().formatHex(digest.digest())), new byte[0], Map.of("Idempotency-Key", UUID.randomUUID().toString()), time));
+        } else {
+            info = Api.FileInfo.of(call("files.get", Map.of("file", how.goesOnWith()), null, Map.of(), time));
+            if (info.size().longValue() != size) throw new IllegalArgumentException("The file " + info.id() + " has " + info.size() + " bytes, and this one " + size + ": it is another one.");
+        }
         var file = Map.of("file", info.id());
-        while (info.state().equals("coming") && info.received() < bytes.length) {
-            var from = info.received().intValue();
+        how.onPiece().accept(new FileOnItsWay(info.id(), info.received().longValue(), size));
+        while (info.state().equals("coming") && info.received().longValue() < size) {
+            var from = info.received().longValue();
+            var piece = source.read(from, (int) Math.min(PIECE, size - from));
             try {
-                info = Api.FileInfo.of(call("files.go_on", Map.of("file", info.id(), "from", from), Arrays.copyOfRange(bytes, from, Math.min(bytes.length, from + PIECE)), Map.of(), time));
+                info = Api.FileInfo.of(call("files.go_on", Map.of("file", info.id(), "from", from), piece, Map.of(), time));
             } catch (NexgileException.Refused error) {
                 // more of it is there than we have heard
                 if (!"other_place".equals(error.reason())) throw error;
                 info = Api.FileInfo.of(call("files.get", file, null, Map.of(), time));
             }
+            how.onPiece().accept(new FileOnItsWay(info.id(), info.received().longValue(), size));
         }
         while (info.state().equals("coming") || info.state().equals("waiting")) {
             time.sleep(Duration.ofSeconds(1));
@@ -149,9 +204,11 @@ public final class Area {
         });
     }
 
-    private static String digest(byte[] bytes) {
+    private static String digest(byte[] bytes) { return HexFormat.of().formatHex(sha256().digest(bytes)); }
+
+    private static MessageDigest sha256() {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException(error);
         }
@@ -159,6 +216,9 @@ public final class Area {
 
     /** A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations. */
     public Agent agent(String name) { return new Agent(this, name); }
+
+    /** The same, and everything that is begun with it works with these connections, as {@code Map.of("supplier", "south")} (docs/agents/connection-choices.md). */
+    public Agent agent(String name, Map<String, String> connections) { return new Agent(this, name, connections); }
 
     /** What agents remember about a customer, a person, a case or the area. */
     public Memory memory() { return new Memory(this); }

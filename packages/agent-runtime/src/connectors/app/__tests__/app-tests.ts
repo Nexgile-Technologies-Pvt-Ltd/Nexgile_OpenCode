@@ -22,6 +22,7 @@ import { NOBODY } from '../connector.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { paused } from '../../deadline.ts'
 import { givenToUndo } from '../../../gateway/undo-input.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 import { NO_PAUSES } from '../../http/__tests__/paces-world.ts'
@@ -39,6 +40,10 @@ const RUN = { key: KEY, uuid: uuidOf(KEY), uuid4: uuidOf(KEY, 4), attempt: attem
 /** A second after the end of the time that a start asks for. A function that counts back from now asks for the same each time. */
 const NOW = new Date('2027-03-30T11:00:01Z')
 const SHORT_MS = 300
+/** The pauses before a request goes again, a fiftieth as long: 42 systems fail here thousands of times, and `way.test.ts` holds the pauses themselves. */
+const shortly: typeof paused = (ms, signal) => paused(ms / 50, signal)
+/** Calls within a second: more than any example has, so that nobody waits here for the next second. `gate.test.ts` holds the pace that a system asks for. */
+const UNHURRIED = 1_000
 const LIMIT = 1_000
 /** So many questions of a function are on their way together at most. */
 const AT_ONCE = 20
@@ -183,8 +188,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
-    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
+    const settings: JsonObject = { app: app.id, sign_in, per_second: UNHURRIED, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, pause: shortly, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({

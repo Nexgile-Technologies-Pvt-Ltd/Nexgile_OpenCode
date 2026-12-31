@@ -458,8 +458,8 @@ function joinedTree(dir: string, ours: string, theirs: string, from?: string): s
 }
 
 /** The commits of a branch that are not verified, while the branch it goes to wants signed commits (`required_signatures`). */
-export function unverifiedFor(s: FakeState, fullName: string, base: string, headSha: string): string[] {
-  if (!s.rulesets.has(fullName, base, 'required_signatures')) return []
+export function unverifiedFor(s: FakeState, fullName: string, base: string, headSha: string | null): string[] {
+  if (headSha === null || !s.rulesets.has(fullName, base, 'required_signatures')) return []
   const dir = s.gitDir(fullName)
   const baseSha = revParse(dir, `refs/heads/${base}`)
   const shas = ok(dir, ['rev-list', headSha, ...(baseSha ? [`^${baseSha}`] : [])]).split('\n').filter(Boolean)

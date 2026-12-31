@@ -10205,6 +10205,572 @@
         "x-feature": "connections"
       }
     },
+    "/api/v1/areas/{area}/connection-choices": {
+      "get": {
+        "operationId": "connection_choices.list",
+        "summary": "The names of packages behind which the area has several connections: which ones, where each leads, who may choose it, and the one that a start without a choice gets. With what a form for a new choice offers. An administrator changes them with `settings.set`.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has the part \"connections\" or \"mcp\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "setting": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "value": {},
+                              "from": {
+                                "type": "string",
+                                "enum": [
+                                  "file",
+                                  "console",
+                                  "both",
+                                  "program",
+                                  "nothing"
+                                ]
+                              },
+                              "file": {},
+                              "may": {
+                                "type": "string",
+                                "enum": [
+                                  "free",
+                                  "stricter",
+                                  "locked",
+                                  "unknown"
+                                ]
+                              },
+                              "second": {
+                                "type": "string",
+                                "enum": [
+                                  "never",
+                                  "looser",
+                                  "always"
+                                ]
+                              },
+                              "forRuns": {
+                                "type": "string",
+                                "enum": [
+                                  "kept",
+                                  "at_once"
+                                ]
+                              },
+                              "change": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "number"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "approvedBy": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "reason": {
+                                        "type": "string"
+                                      },
+                                      "replaces": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "backTo": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "name",
+                                      "by",
+                                      "approvedBy",
+                                      "at",
+                                      "reason",
+                                      "replaces",
+                                      "backTo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "problem": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "code": {
+                                        "type": "string",
+                                        "enum": [
+                                          "off",
+                                          "locked",
+                                          "not_usable"
+                                        ]
+                                      },
+                                      "fields": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string"
+                                            },
+                                            "message": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "message"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "code",
+                                      "fields"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "value",
+                              "from",
+                              "file",
+                              "may",
+                              "second",
+                              "forRuns",
+                              "change",
+                              "problem"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "usual": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "starts": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "leadsTo": {
+                                  "type": "object",
+                                  "properties": {
+                                    "connection": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "host": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "works",
+                                        "away",
+                                        "paused",
+                                        "not_tested",
+                                        "gone"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "connection",
+                                    "kind",
+                                    "host",
+                                    "state"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "for": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "roles": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "keys": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "roles",
+                                        "keys"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title",
+                                "leadsTo",
+                                "for"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "kind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isUnused": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "packageTitle",
+                          "connection",
+                          "setting",
+                          "title",
+                          "usual",
+                          "starts",
+                          "choices",
+                          "kind",
+                          "isUnused"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "possible": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "packageTitle",
+                          "connection",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "host": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "works",
+                              "away",
+                              "paused",
+                              "not_tested",
+                              "gone"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind",
+                          "host",
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "mayChange": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "names",
+                    "possible",
+                    "connections",
+                    "keys",
+                    "mayChange"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": [
+          "connections",
+          "mcp"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/secrets": {
       "get": {
         "operationId": "secrets.list",
@@ -10584,7 +11150,8 @@
                                     "start",
                                     "check",
                                     "report",
-                                    "page_service"
+                                    "page_service",
+                                    "outside_place"
                                   ]
                                 },
                                 "title": {
@@ -11940,7 +12507,8 @@
                               "start",
                               "check",
                               "report",
-                              "page_service"
+                              "page_service",
+                              "outside_place"
                             ]
                           },
                           "title": {
@@ -30743,7 +31311,7 @@
     "/api/v1/areas/{area}/roles": {
       "get": {
         "operationId": "people.roles",
-        "summary": "The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for.",
+        "summary": "The roles of the area: the five that every area has, and those that its active packages ask for, that alone may choose a connection or that somebody has, with what each one is asked for.",
         "description": "Needs the role administrator or auditor in the area.",
         "parameters": [
           {
@@ -39201,6 +39769,7 @@
                 "model",
                 "person",
                 "cost_centre",
+                "choice",
                 "day",
                 "week",
                 "month"
@@ -39221,6 +39790,7 @@
                 "model",
                 "person",
                 "cost_centre",
+                "choice",
                 "day",
                 "week",
                 "month"
@@ -39353,6 +39923,7 @@
                         "model",
                         "person",
                         "cost_centre",
+                        "choice",
                         "day",
                         "week",
                         "month"
@@ -39370,6 +39941,7 @@
                             "model",
                             "person",
                             "cost_centre",
+                            "choice",
                             "day",
                             "week",
                             "month"
@@ -40056,6 +40628,64 @@
                                 "properties": {
                                   "by": {
                                     "type": "string",
+                                    "const": "choice"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "choices": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "nameTitle": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "nameTitle",
+                                        "key",
+                                        "title"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "package",
+                                  "title",
+                                  "choices"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
                                     "enum": [
                                       "day",
                                       "week",
@@ -40462,6 +41092,64 @@
                                         "by",
                                         "costCentre",
                                         "title"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "choice"
+                                        },
+                                        "package": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "choices": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "nameTitle": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "key": {
+                                                "type": "string"
+                                              },
+                                              "title": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "name",
+                                              "nameTitle",
+                                              "key",
+                                              "title"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "package",
+                                        "title",
+                                        "choices"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -80314,6 +81002,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "outside": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "places": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "places"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -80327,7 +81050,8 @@
                             "takenAt",
                             "through",
                             "models",
-                            "memory"
+                            "memory",
+                            "outside"
                           ],
                           "additionalProperties": false
                         },
@@ -80765,6 +81489,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "outside": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "places": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "places"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -80778,7 +81537,8 @@
                             "takenAt",
                             "through",
                             "models",
-                            "memory"
+                            "memory",
+                            "outside"
                           ],
                           "additionalProperties": false
                         },
@@ -81256,6 +82016,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "outside": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "places": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "places"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -81269,7 +82064,8 @@
                             "takenAt",
                             "through",
                             "models",
-                            "memory"
+                            "memory",
+                            "outside"
                           ],
                           "additionalProperties": false
                         },
@@ -95007,6 +95803,11 @@
                     },
                     "timeZone": {
                       "type": "string"
+                    },
+                    "mostOfAFile": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -95042,7 +95843,8 @@
                     "madeAt",
                     "changedAt",
                     "seen",
-                    "timeZone"
+                    "timeZone",
+                    "mostOfAFile"
                   ],
                   "additionalProperties": false
                 }
@@ -96771,7 +97573,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -98047,7 +98849,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -98636,7 +99438,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -106989,7 +107791,8 @@
                                             "not_allowed",
                                             "no_money",
                                             "too_many",
-                                            "away"
+                                            "away",
+                                            "stopped"
                                           ]
                                         },
                                         {
@@ -160231,7 +161034,8 @@
                                   "type": "string",
                                   "enum": [
                                     "gvisor",
-                                    "container"
+                                    "container",
+                                    "e2b"
                                   ]
                                 },
                                 {
@@ -160582,7 +161386,8 @@
                                   "type": "string",
                                   "enum": [
                                     "gvisor",
-                                    "container"
+                                    "container",
+                                    "e2b"
                                   ]
                                 },
                                 {
@@ -176700,6 +177505,48 @@
                           },
                           "mayConfirm": {
                             "type": "boolean"
+                          },
+                          "choice": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "account": {
+                                    "type": "string"
+                                  },
+                                  "keys": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "key",
+                                        "title"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "account",
+                                  "keys"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -176711,7 +177558,8 @@
                           "tool",
                           "owner",
                           "seenAt",
-                          "mayConfirm"
+                          "mayConfirm",
+                          "choice"
                         ],
                         "additionalProperties": false
                       }
@@ -176850,6 +177698,16 @@
               "maxLength": 200,
               "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            }
           }
         ],
         "responses": {
@@ -176916,6 +177774,48 @@
                     },
                     "mayConfirm": {
                       "type": "boolean"
+                    },
+                    "choice": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "account": {
+                              "type": "string"
+                            },
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "keys"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "before": {
                       "anyOf": [
@@ -177028,6 +177928,7 @@
                     "owner",
                     "seenAt",
                     "mayConfirm",
+                    "choice",
                     "before",
                     "after",
                     "digest"
@@ -177180,6 +178081,11 @@
                   "digest": {
                     "type": "string",
                     "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "account": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63
                   }
                 },
                 "required": [
@@ -177993,6 +178899,23 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "ofArea": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "together": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "lookedBy": {
                               "type": [
                                 "string",
@@ -178002,6 +178925,8 @@
                           },
                           "required": [
                             "most",
+                            "ofArea",
+                            "together",
                             "lookedBy"
                           ],
                           "additionalProperties": false
@@ -178037,6 +178962,150 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "usual": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "isForYou": {
+                                  "type": "boolean"
+                                },
+                                "leadsTo": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "connection": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "host": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "away",
+                                            "paused",
+                                            "not_tested",
+                                            "gone"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "connection",
+                                        "kind",
+                                        "host",
+                                        "state"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "for": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "roles": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "keys": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "roles",
+                                        "keys"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title",
+                                "isForYou",
+                                "leadsTo",
+                                "for"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "title",
+                          "usual",
+                          "choices"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -178052,7 +179121,8 @@
                     "needsPerson",
                     "isInYourName",
                     "files",
-                    "examples"
+                    "examples",
+                    "connections"
                   ],
                   "additionalProperties": false
                 }
@@ -178192,6 +179262,19 @@
                       "type": "string"
                     },
                     "additionalProperties": {}
+                  },
+                  "connections": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
                   },
                   "package": {
                     "type": "string",
@@ -178734,7 +179817,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 125829120 bytes.",
+          "description": "At most 545259520 bytes.",
           "content": {
             "multipart/form-data": {}
           }
@@ -180603,6 +181686,22 @@
                               }
                             ]
                           },
+                          "connections": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "state": {
                             "type": "string",
                             "enum": [
@@ -180702,7 +181801,8 @@
                                     "type": "string",
                                     "enum": [
                                       "missing",
-                                      "other"
+                                      "other",
+                                      "choice"
                                     ]
                                   },
                                   "field": {
@@ -180920,6 +182020,7 @@
                           "whileRunning",
                           "tryAgain",
                           "safeAgain",
+                          "connections",
                           "state",
                           "paused",
                           "nextAt",
@@ -181119,6 +182220,150 @@
                             },
                             "additionalProperties": {}
                           },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "usual": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "isForYou": {
+                                        "type": "boolean"
+                                      },
+                                      "leadsTo": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "connection": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "host": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "works",
+                                                  "away",
+                                                  "paused",
+                                                  "not_tested",
+                                                  "gone"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "connection",
+                                              "kind",
+                                              "host",
+                                              "state"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "for": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "roles": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "keys": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": [
+                                                        "string",
+                                                        "null"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "roles",
+                                              "keys"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "title",
+                                      "isForYou",
+                                      "leadsTo",
+                                      "for"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "title",
+                                "usual",
+                                "choices"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "safeAgain": {
                             "anyOf": [
                               {
@@ -181157,6 +182402,7 @@
                           "description",
                           "timeZone",
                           "input",
+                          "connections",
                           "safeAgain",
                           "whyNot"
                         ],
@@ -182010,6 +183256,22 @@
                             }
                           ]
                         },
+                        "connections": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "state": {
                           "type": "string",
                           "enum": [
@@ -182109,7 +183371,8 @@
                                   "type": "string",
                                   "enum": [
                                     "missing",
-                                    "other"
+                                    "other",
+                                    "choice"
                                   ]
                                 },
                                 "field": {
@@ -182327,6 +183590,7 @@
                         "whileRunning",
                         "tryAgain",
                         "safeAgain",
+                        "connections",
                         "state",
                         "paused",
                         "nextAt",
@@ -184242,6 +185506,22 @@
                             }
                           ]
                         },
+                        "connections": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "state": {
                           "type": "string",
                           "enum": [
@@ -184341,7 +185621,8 @@
                                   "type": "string",
                                   "enum": [
                                     "missing",
-                                    "other"
+                                    "other",
+                                    "choice"
                                   ]
                                 },
                                 "field": {
@@ -184559,6 +185840,7 @@
                         "whileRunning",
                         "tryAgain",
                         "safeAgain",
+                        "connections",
                         "state",
                         "paused",
                         "nextAt",
@@ -185033,6 +186315,22 @@
                             }
                           ]
                         },
+                        "connections": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "state": {
                           "type": "string",
                           "enum": [
@@ -185132,7 +186430,8 @@
                                   "type": "string",
                                   "enum": [
                                     "missing",
-                                    "other"
+                                    "other",
+                                    "choice"
                                   ]
                                 },
                                 "field": {
@@ -185350,6 +186649,7 @@
                         "whileRunning",
                         "tryAgain",
                         "safeAgain",
+                        "connections",
                         "state",
                         "paused",
                         "nextAt",
@@ -187190,7 +188490,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -187736,7 +189036,7 @@
     "/api/v1/areas/{area}/files-space": {
       "get": {
         "operationId": "files.space",
-        "summary": "How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
+        "summary": "How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
         "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -187942,6 +189242,33 @@
                       ],
                       "additionalProperties": false
                     },
+                    "sizes": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "start": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "start"
+                      ],
+                      "additionalProperties": false
+                    },
                     "timeZone": {
                       "type": "string"
                     }
@@ -187953,6 +189280,7 @@
                     "state",
                     "found",
                     "time",
+                    "sizes",
                     "timeZone"
                   ],
                   "additionalProperties": false
@@ -188904,6 +190232,12 @@
                               "null"
                             ]
                           },
+                          "lacksChoice": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "secret": {
                             "type": "object",
                             "properties": {
@@ -189065,6 +190399,7 @@
                           "form",
                           "state",
                           "lacks",
+                          "lacksChoice",
                           "secret",
                           "came",
                           "failed",
@@ -189254,6 +190589,150 @@
                             },
                             "additionalProperties": {}
                           },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "usual": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "isForYou": {
+                                        "type": "boolean"
+                                      },
+                                      "leadsTo": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "connection": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "host": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "works",
+                                                  "away",
+                                                  "paused",
+                                                  "not_tested",
+                                                  "gone"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "connection",
+                                              "kind",
+                                              "host",
+                                              "state"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "for": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "roles": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "keys": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": [
+                                                        "string",
+                                                        "null"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "roles",
+                                              "keys"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "title",
+                                      "isForYou",
+                                      "leadsTo",
+                                      "for"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "title",
+                                "usual",
+                                "choices"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "whyNot": {
                             "anyOf": [
                               {
@@ -189276,6 +190755,7 @@
                           "title",
                           "description",
                           "input",
+                          "connections",
                           "whyNot"
                         ],
                         "additionalProperties": false
@@ -189554,6 +191034,22 @@
                                 "type": "boolean"
                               },
                               "input": {},
+                              "connections": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "problems": {
                                 "type": "array",
                                 "items": {
@@ -189601,6 +191097,7 @@
                               "isHello",
                               "isTaken",
                               "input",
+                              "connections",
                               "problems",
                               "caseKey",
                               "hasCase",
@@ -189862,6 +191359,12 @@
                             "null"
                           ]
                         },
+                        "lacksChoice": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "secret": {
                           "type": "object",
                           "properties": {
@@ -190023,6 +191526,7 @@
                         "form",
                         "state",
                         "lacks",
+                        "lacksChoice",
                         "secret",
                         "came",
                         "failed",
@@ -190592,6 +192096,12 @@
                             "null"
                           ]
                         },
+                        "lacksChoice": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "secret": {
                           "type": "object",
                           "properties": {
@@ -190753,6 +192263,7 @@
                         "form",
                         "state",
                         "lacks",
+                        "lacksChoice",
                         "secret",
                         "came",
                         "failed",
@@ -190987,6 +192498,12 @@
                             "null"
                           ]
                         },
+                        "lacksChoice": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "secret": {
                           "type": "object",
                           "properties": {
@@ -191148,6 +192665,7 @@
                         "form",
                         "state",
                         "lacks",
+                        "lacksChoice",
                         "secret",
                         "came",
                         "failed",
@@ -192606,7 +194124,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -195365,7 +196883,8 @@
                                     "not_allowed",
                                     "no_money",
                                     "too_many",
-                                    "away"
+                                    "away",
+                                    "stopped"
                                   ]
                                 },
                                 {
@@ -196843,7 +198362,8 @@
                                     "not_allowed",
                                     "no_money",
                                     "too_many",
-                                    "away"
+                                    "away",
+                                    "stopped"
                                   ]
                                 },
                                 {
@@ -198501,7 +200021,8 @@
                                     "not_allowed",
                                     "no_money",
                                     "too_many",
-                                    "away"
+                                    "away",
+                                    "stopped"
                                   ]
                                 },
                                 {
@@ -199709,6 +201230,712 @@
           "*"
         ],
         "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/outside-places": {
+      "get": {
+        "operationId": "outside_places.get",
+        "summary": "Where the code and the browsers of the area run now: how the own boxes are, which places outside could take over with an account of the company, which ones do and why, and what leaves the network with them.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has the part \"sealed_box\" or \"computers\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "is": {
+                              "type": "string",
+                              "enum": [
+                                "works",
+                                "off",
+                                "silent",
+                                "none"
+                              ]
+                            },
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "atWork": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "is",
+                            "why",
+                            "atWork",
+                            "most"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "browsers": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "is": {
+                              "type": "string",
+                              "enum": [
+                                "works",
+                                "off",
+                                "silent",
+                                "none"
+                              ]
+                            },
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "atWork": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "is",
+                            "why",
+                            "atWork",
+                            "most"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "places": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "e2b",
+                              "browserbase"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "runs": {
+                            "type": "string",
+                            "enum": [
+                              "code",
+                              "browsers"
+                            ]
+                          },
+                          "leaves": {
+                            "type": "string",
+                            "enum": [
+                              "code_and_files",
+                              "pages_and_pictures"
+                            ]
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "keyAt": {
+                            "type": "string"
+                          },
+                          "pricesAt": {
+                            "type": "string"
+                          },
+                          "regions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "forbiddenBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "organization",
+                                  "settings_file"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "whyNot": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "now": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "address": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "object",
+                                    "properties": {
+                                      "in": {
+                                        "type": "string",
+                                        "enum": [
+                                          "named",
+                                          "vault",
+                                          "aws",
+                                          "azure",
+                                          "google"
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "in",
+                                      "at"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "uses": {
+                                    "type": "string",
+                                    "enum": [
+                                      "first",
+                                      "steps_in"
+                                    ]
+                                  },
+                                  "atOnce": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "template": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "project": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "region": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "open": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "works": {
+                                            "type": "boolean"
+                                          },
+                                          "why": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "triedAt": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "works",
+                                          "why",
+                                          "triedAt"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "address",
+                                  "key",
+                                  "uses",
+                                  "atOnce",
+                                  "template",
+                                  "project",
+                                  "region",
+                                  "by",
+                                  "at",
+                                  "reason",
+                                  "open",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "change": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "waits": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "runs",
+                          "leaves",
+                          "address",
+                          "keyAt",
+                          "pricesAt",
+                          "regions",
+                          "forbiddenBy",
+                          "whyNot",
+                          "now",
+                          "change",
+                          "waits"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "canChange": {
+                      "type": "boolean"
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "browsers",
+                    "places",
+                    "canChange",
+                    "timeZone"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": [
+          "sealed_box",
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/outside-places/{place}/try": {
+      "post": {
+        "operationId": "outside_places.try",
+        "summary": "Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"sealed_box\" or \"computers\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "works": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "trials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "about": {
+                            "type": "string",
+                            "enum": [
+                              "network",
+                              "files",
+                              "secrets",
+                              "rights"
+                            ]
+                          },
+                          "what": {
+                            "type": "string"
+                          },
+                          "refused": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "about",
+                          "what",
+                          "refused"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ms": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "works",
+                    "why",
+                    "trials",
+                    "ms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": [
+          "sealed_box",
+          "computers"
+        ]
       }
     },
     "/api/v1/areas/{area}/page-reading": {
@@ -202251,6 +204478,150 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "usual": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "isForYou": {
+                                        "type": "boolean"
+                                      },
+                                      "leadsTo": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "connection": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "host": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "works",
+                                                  "away",
+                                                  "paused",
+                                                  "not_tested",
+                                                  "gone"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "connection",
+                                              "kind",
+                                              "host",
+                                              "state"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "for": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "roles": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "keys": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": [
+                                                        "string",
+                                                        "null"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "roles",
+                                              "keys"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "title",
+                                      "isForYou",
+                                      "leadsTo",
+                                      "for"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "title",
+                                "usual",
+                                "choices"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -202274,6 +204645,23 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "ofArea": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "together": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "lookedBy": {
                               "type": [
                                 "string",
@@ -202283,6 +204671,8 @@
                           },
                           "required": [
                             "most",
+                            "ofArea",
+                            "together",
                             "lookedBy"
                           ],
                           "additionalProperties": false
@@ -202314,6 +204704,8 @@
                   ],
                   "files": {
                     "most": 26214400,
+                    "ofArea": 52428800,
+                    "together": null,
                     "lookedBy": null
                   }
                 }
@@ -202427,6 +204819,19 @@
                       "minLength": 1,
                       "maxLength": 200,
                       "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                    }
+                  },
+                  "connections": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
                     }
                   }
                 },
@@ -203154,6 +205559,39 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "nameTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "nameTitle",
+                          "key",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -219728,6 +222166,14 @@
             }
           },
           {
+            "name": "choice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "release",
             "in": "query",
             "required": false,
@@ -220213,6 +222659,39 @@
                               }
                             ]
                           },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "nameTitle": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "nameTitle",
+                                "key",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "workflowTitle": {
                             "type": [
                               "string",
@@ -220663,6 +223142,39 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "nameTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "nameTitle",
+                          "key",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "release": {
                       "type": "object",
@@ -222703,6 +225215,14 @@
             }
           },
           {
+            "name": "choice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "release",
             "in": "query",
             "required": false,
@@ -223851,6 +226371,14 @@
             }
           },
           {
+            "name": "choice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "release",
             "in": "query",
             "required": false,
@@ -224512,6 +227040,43 @@
                         "type": "string"
                       }
                     },
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "nameTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "name",
+                          "nameTitle",
+                          "key",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "costCentres": {
                       "type": "array",
                       "items": {
@@ -224565,6 +227130,7 @@
                     "startedBy",
                     "models",
                     "errors",
+                    "choices",
                     "costCentres",
                     "channels",
                     "languages",
@@ -225006,6 +227572,7 @@
                                                 "person",
                                                 "tags",
                                                 "cost_centre",
+                                                "choices",
                                                 "channel",
                                                 "language",
                                                 "files",
@@ -225245,7 +227812,7 @@
                             "anyOf": [
                               {
                                 "minItems": 1,
-                                "maxItems": 37,
+                                "maxItems": 38,
                                 "type": "array",
                                 "items": {
                                   "type": "object",
@@ -225285,6 +227852,7 @@
                                         "person",
                                         "tags",
                                         "cost_centre",
+                                        "choices",
                                         "channel",
                                         "language",
                                         "files",
@@ -225476,6 +228044,7 @@
                                           "person",
                                           "tags",
                                           "cost_centre",
+                                          "choices",
                                           "channel",
                                           "language",
                                           "files",
@@ -225764,7 +228333,7 @@
                             "anyOf": [
                               {
                                 "minItems": 1,
-                                "maxItems": 37,
+                                "maxItems": 38,
                                 "type": "array",
                                 "items": {
                                   "type": "object",
@@ -225804,6 +228373,7 @@
                                         "person",
                                         "tags",
                                         "cost_centre",
+                                        "choices",
                                         "channel",
                                         "language",
                                         "files",
@@ -225997,6 +228567,7 @@
                                           "person",
                                           "tags",
                                           "cost_centre",
+                                          "choices",
                                           "channel",
                                           "language",
                                           "files",
@@ -226352,7 +228923,7 @@
                       "properties": {
                         "run": {
                           "minItems": 1,
-                          "maxItems": 37,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -226392,6 +228963,7 @@
                                   "person",
                                   "tags",
                                   "cost_centre",
+                                  "choices",
                                   "channel",
                                   "language",
                                   "files",
@@ -226422,7 +228994,7 @@
                         },
                         "conversation": {
                           "minItems": 1,
-                          "maxItems": 37,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -226462,6 +229034,7 @@
                                   "person",
                                   "tags",
                                   "cost_centre",
+                                  "choices",
                                   "channel",
                                   "language",
                                   "files",
@@ -226492,7 +229065,7 @@
                         },
                         "case": {
                           "minItems": 1,
-                          "maxItems": 37,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -226532,6 +229105,7 @@
                                   "person",
                                   "tags",
                                   "cost_centre",
+                                  "choices",
                                   "channel",
                                   "language",
                                   "files",
@@ -226619,6 +229193,7 @@
                               "person",
                               "tags",
                               "cost_centre",
+                              "choices",
                               "channel",
                               "language",
                               "files",
@@ -226664,6 +229239,7 @@
                               "person",
                               "tags",
                               "cost_centre",
+                              "choices",
                               "channel",
                               "language",
                               "files",
@@ -226709,6 +229285,7 @@
                               "person",
                               "tags",
                               "cost_centre",
+                              "choices",
                               "channel",
                               "language",
                               "files",
@@ -226848,7 +229425,7 @@
                         "anyOf": [
                           {
                             "minItems": 1,
-                            "maxItems": 37,
+                            "maxItems": 38,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -226888,6 +229465,7 @@
                                     "person",
                                     "tags",
                                     "cost_centre",
+                                    "choices",
                                     "channel",
                                     "language",
                                     "files",
@@ -226924,7 +229502,7 @@
                         "anyOf": [
                           {
                             "minItems": 1,
-                            "maxItems": 37,
+                            "maxItems": 38,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -226964,6 +229542,7 @@
                                     "person",
                                     "tags",
                                     "cost_centre",
+                                    "choices",
                                     "channel",
                                     "language",
                                     "files",
@@ -227000,7 +229579,7 @@
                         "anyOf": [
                           {
                             "minItems": 1,
-                            "maxItems": 37,
+                            "maxItems": 38,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -227040,6 +229619,7 @@
                                     "person",
                                     "tags",
                                     "cost_centre",
+                                    "choices",
                                     "channel",
                                     "language",
                                     "files",
@@ -227116,7 +229696,7 @@
                       "properties": {
                         "run": {
                           "minItems": 1,
-                          "maxItems": 37,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -227156,6 +229736,7 @@
                                   "person",
                                   "tags",
                                   "cost_centre",
+                                  "choices",
                                   "channel",
                                   "language",
                                   "files",
@@ -227186,7 +229767,7 @@
                         },
                         "conversation": {
                           "minItems": 1,
-                          "maxItems": 37,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -227226,6 +229807,7 @@
                                   "person",
                                   "tags",
                                   "cost_centre",
+                                  "choices",
                                   "channel",
                                   "language",
                                   "files",
@@ -227256,7 +229838,7 @@
                         },
                         "case": {
                           "minItems": 1,
-                          "maxItems": 37,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -227296,6 +229878,7 @@
                                   "person",
                                   "tags",
                                   "cost_centre",
+                                  "choices",
                                   "channel",
                                   "language",
                                   "files",
@@ -227383,6 +229966,7 @@
                               "person",
                               "tags",
                               "cost_centre",
+                              "choices",
                               "channel",
                               "language",
                               "files",
@@ -227428,6 +230012,7 @@
                               "person",
                               "tags",
                               "cost_centre",
+                              "choices",
                               "channel",
                               "language",
                               "files",
@@ -227473,6 +230058,7 @@
                               "person",
                               "tags",
                               "cost_centre",
+                              "choices",
                               "channel",
                               "language",
                               "files",
@@ -227696,6 +230282,14 @@
           },
           {
             "name": "agent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "choice",
             "in": "query",
             "required": false,
             "schema": {
@@ -228232,6 +230826,39 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "connections": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "nameTitle": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "nameTitle",
+                                    "key",
+                                    "title"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -228250,6 +230877,9 @@
                               "door"
                             ],
                             "additionalProperties": false
+                          },
+                          "isAgain": {
+                            "type": "boolean"
                           },
                           "conversation": {
                             "anyOf": [
@@ -228757,6 +231387,43 @@
                               "additionalProperties": false
                             }
                           },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "nameTitle": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "package": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "nameTitle",
+                                "key",
+                                "title",
+                                "package"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "channels": {
                             "type": "array",
                             "items": {
@@ -228779,6 +231446,7 @@
                           "id",
                           "caseId",
                           "run",
+                          "isAgain",
                           "conversation",
                           "runs",
                           "of",
@@ -228803,6 +231471,7 @@
                           "people",
                           "tags",
                           "costCentres",
+                          "choices",
                           "channels",
                           "languages",
                           "files"
@@ -229234,7 +231903,7 @@
                   },
                   "columns": {
                     "minItems": 1,
-                    "maxItems": 37,
+                    "maxItems": 38,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -229271,6 +231940,7 @@
                         "person",
                         "tags",
                         "cost_centre",
+                        "choices",
                         "channel",
                         "language",
                         "files",
@@ -234613,6 +237283,36 @@
                     "action": {
                       "type": "string"
                     },
+                    "account": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "nameTitle": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "nameTitle",
+                        "key",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
                     "takesBack": {
                       "type": "boolean"
                     },
@@ -238633,6 +241333,36 @@
                         "action": {
                           "type": "string"
                         },
+                        "account": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "nameTitle": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "nameTitle",
+                            "key",
+                            "title"
+                          ],
+                          "additionalProperties": false
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -241959,6 +244689,36 @@
                         "action": {
                           "type": "string"
                         },
+                        "account": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "nameTitle": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "nameTitle",
+                            "key",
+                            "title"
+                          ],
+                          "additionalProperties": false
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -245265,6 +248025,36 @@
                         },
                         "action": {
                           "type": "string"
+                        },
+                        "account": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "nameTitle": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "nameTitle",
+                            "key",
+                            "title"
+                          ],
+                          "additionalProperties": false
                         },
                         "takesBack": {
                           "type": "boolean"
@@ -265866,7 +268656,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -266563,6 +269353,159 @@
                         "type": "string"
                       }
                     },
+                    "connections": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "usual": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "isForYou": {
+                                  "type": "boolean"
+                                },
+                                "leadsTo": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "connection": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "host": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "away",
+                                            "paused",
+                                            "not_tested",
+                                            "gone"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "connection",
+                                        "kind",
+                                        "host",
+                                        "state"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "for": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "roles": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "keys": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "roles",
+                                        "keys"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title",
+                                "isForYou",
+                                "leadsTo",
+                                "for"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "title",
+                          "usual",
+                          "choices"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "may": {
                       "type": "object",
                       "properties": {
@@ -266619,6 +269562,8 @@
                     "hasFiles",
                     "hasChat",
                     "examples",
+                    "connections",
+                    "choices",
                     "may",
                     "administrators"
                   ],

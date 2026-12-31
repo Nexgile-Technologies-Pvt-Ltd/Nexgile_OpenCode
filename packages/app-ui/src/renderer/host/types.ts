@@ -198,6 +198,11 @@ export interface HostOwnUse {
   Sign: ComponentType<{ work: 'chat' | 'thread'; isCompact?: boolean; isWorking?: boolean }>
   /** Beside the cost of a chat, a thread or a project: the part of it that counts for the person's own budget. */
   Part: ComponentType<{ of: HostCostOf; /** What stands beside it: when that changes, the part is read again. */ cost?: number; className?: string }>
+  /**
+   * CTL-2: in a chat that waits for money, the button to ask for more of that budget, or what became of it; it draws nothing where nobody could give any.
+   * `onGiven`: there is more now, so the chat need not wait until its workspace hears of it.
+   */
+  Ask: ComponentType<{ end: { scope: string; work: string; period: string }; onGiven?(): void }>
 }
 
 /** Where an answer of a chat can go on: another part of the product takes its text (the web host's Specs and Studio). */
@@ -314,6 +319,15 @@ export interface HostDatabases {
   Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
 }
 
+/**
+ * CTL-6: the rules that hold in this workspace for the person who looks, and which set of rules or whether the organisation makes them so (docs/cloud/rule-sets.md).
+ * Only the platform knows who is in which group and has which set, so the host draws the list.
+ */
+export interface HostRules {
+  useIsOffered(): boolean
+  List: ComponentType
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -391,6 +405,8 @@ export interface AppHost {
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
+  rules?: HostRules
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

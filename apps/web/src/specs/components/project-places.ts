@@ -163,19 +163,19 @@ export const PLACES: readonly Place[] = [
   // NXT-1: what follows from a meeting, a run or a decision in the other systems
   { id: 'outsideActions', name: 'specs.outsideActions.lists.title', says: 'specs.menu.tool.outsideActionsSays', also: 'specs.menu.tool.outsideActionsAlso', icon: SquareArrowOutUpRight, path: (org, { key }) => outsideActionsPath(org, key), shownWhen: on(OUTSIDE_ACTIONS_FLAG) },
   // EAS-1: what stood below the list of features
-  { id: 'cutover', name: 'specs.cutover.link', says: 'specs.menu.tool.cutoverSays', also: 'specs.menu.tool.cutoverAlso', icon: ArrowLeftRight, path: (org, { key }) => cutoverPath(org, key), shownWhen: inDepth('specs.cutover') },
-  { id: 'measurements', name: 'specs.measurements.link', says: 'specs.menu.tool.measurementsSays', also: 'specs.menu.tool.measurementsAlso', icon: ChartNoAxesCombined, path: (org, { key }) => measurementsPath(org, key), shownWhen: inDepth(MEASUREMENTS_FLAG) },
+  { id: 'cutover', name: 'specs.cutover.title', says: 'specs.menu.tool.cutoverSays', also: 'specs.menu.tool.cutoverAlso', icon: ArrowLeftRight, path: (org, { key }) => cutoverPath(org, key), shownWhen: inDepth('specs.cutover') },
+  { id: 'measurements', name: 'specs.measurements.title', says: 'specs.menu.tool.measurementsSays', also: 'specs.menu.tool.measurementsAlso', icon: ChartNoAxesCombined, path: (org, { key }) => measurementsPath(org, key), shownWhen: inDepth(MEASUREMENTS_FLAG) },
   { id: 'lostPrograms', name: 'specs.lostPrograms.title', says: 'specs.menu.tool.lostProgramsSays', icon: FileQuestion, path: (org, { key }) => lostProgramsPath(org, key), shownWhen: inDepth(LOST_PROGRAMS_FLAG) },
-  { id: 'upgrades', name: 'specs.upgrades.link', says: 'specs.menu.tool.upgradesSays', also: 'specs.menu.tool.upgradesAlso', icon: Cloud, path: (org, { key }) => platformUpgradesPath(org, key), shownWhen: inDepth(PLATFORM_UPGRADES_FLAG) },
-  { id: 'whatChanged', name: 'specs.whatChanged.link', says: 'specs.menu.tool.whatChangedSays', icon: RefreshCw, path: (org, { key }) => whatChangedPath(org, key), shownWhen: inDepth('specs.feature_rechecks') },
+  { id: 'upgrades', name: 'specs.upgrades.title', says: 'specs.menu.tool.upgradesSays', also: 'specs.menu.tool.upgradesAlso', icon: Cloud, path: (org, { key }) => platformUpgradesPath(org, key), shownWhen: inDepth(PLATFORM_UPGRADES_FLAG) },
+  { id: 'whatChanged', name: 'specs.whatChanged.title', says: 'specs.menu.tool.whatChangedSays', icon: RefreshCw, path: (org, { key }) => whatChangedPath(org, key), shownWhen: inDepth('specs.feature_rechecks') },
   { id: 'ruleChecks', name: 'specs.ruleChecks.title', says: 'specs.menu.tool.ruleChecksSays', icon: ClipboardCheck, path: (org, { key }) => ruleChecksPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.suggest')) },
   { id: 'ruleCheckProgress', name: 'specs.ruleChecks.overview.title', says: 'specs.menu.tool.ruleCheckProgressSays', icon: ListChecks, path: (org, { key }) => ruleCheckProgressPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.edit')) },
   { id: 'ruleReasons', name: 'specs.ruleReasons.title', says: 'specs.menu.tool.ruleReasonsSays', also: 'specs.menu.tool.ruleReasonsAlso', icon: MessageSquareQuote, path: (org, { key }) => ruleReasonsPath(org, key), shownWhen: on('specs.full_depth') },
   { id: 'sharedRequirements', name: 'specs.shared.title', says: 'specs.menu.tool.sharedRequirementsSays', icon: Files, path: (org, { key }) => sharedRequirementsPath(org, key), shownWhen: inDepth(SHARED_REQUIREMENTS_FLAG) },
-  { id: 'places', name: 'specs.places.link', says: 'specs.menu.tool.placesSays', also: 'specs.menu.tool.placesAlso', icon: MapPin, path: (org, { key }) => placesPath(org, key), shownWhen: inDepth('specs.places') },
+  { id: 'places', name: 'specs.places.title', says: 'specs.menu.tool.placesSays', also: 'specs.menu.tool.placesAlso', icon: MapPin, path: (org, { key }) => placesPath(org, key), shownWhen: inDepth('specs.places') },
   { id: 'forks', name: 'specs.forks.title', says: 'specs.menu.tool.forksSays', icon: GitFork, path: (org, { key }) => forksPath(org, key), shownWhen: inDepth('specs.product_forks') },
   { id: 'merge', name: 'specs.productMerge.title', says: 'specs.menu.tool.mergeSays', also: 'specs.menu.tool.mergeAlso', icon: GitMerge, path: (org, { key }) => mergePath(org, key), shownWhen: inDepth('specs.product_merge') },
-  { id: 'compareSystems', name: 'specs.compareSystems.linkFromFeatures', says: 'specs.menu.tool.compareSystemsSays', icon: GitCompare, path: (org, { key }) => compareSystemsPath(org, [key]), shownWhen: inDepth('specs.compare_systems') },
+  { id: 'compareSystems', name: 'specs.compareSystems.title', says: 'specs.menu.tool.compareSystemsSays', icon: GitCompare, path: (org, { key }) => compareSystemsPath(org, [key]), shownWhen: inDepth('specs.compare_systems') },
 ]
 
 export interface PlaceGroup {

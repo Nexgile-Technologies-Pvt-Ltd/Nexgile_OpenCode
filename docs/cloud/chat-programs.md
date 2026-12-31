@@ -55,6 +55,9 @@ Mention the bot with the task: "@Nexgile the total is wrong for orders with a vo
 - **The repository** is the one of the channel, or the only one in which you may work. Otherwise the bot asks with a button for each, and keeps the answer for this conversation.
 - **One message changes** while it works: what it does, the step it is at, how long it takes. It changes at most every 10 seconds, so nobody is told about each step.
 - **A new message** comes when the thread needs somebody, when it is finished, and when it failed. The last one has the report, how many files changed, how the checks stand and the link to the pull request.
+- **Go on in the app** when you like: what somebody writes to the thread there stands in the conversation as "Olivia Owner answered in Cowork", above the answer to it. Its words are
+  shown only in a channel that shows reports. **Review changes** under a report opens the files that changed.
+- **A few words are enough** below a message: a thread of "fix this" is called after the message above it.
 - **What was written before** in the conversation goes along as something to read. So do pictures and files: at most 5, each at most 5 MB.
 
 | You write | What happens |

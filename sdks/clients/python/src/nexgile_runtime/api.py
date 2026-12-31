@@ -13,6 +13,7 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+connection_choices.list GET /api/v1/areas/{area}/connection-choices
 secrets.list GET /api/v1/areas/{area}/secrets
 secrets.make POST /api/v1/areas/{area}/secrets
 secrets.choices GET /api/v1/areas/{area}/secret-choices
@@ -296,6 +297,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+outside_places.get GET /api/v1/areas/{area}/outside-places
 page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
@@ -774,6 +776,8 @@ class StartFormFiles(TypedDict):
     """Of `starts.form`."""
 
     most: int
+    ofArea: int
+    together: int | None
     lookedBy: str | None
 
 
@@ -783,6 +787,41 @@ class StartFormExamples(TypedDict):
     id: str
     title: str
     input: dict[str, Any]
+
+
+class StartFormConnectionsChoicesLeadsTo(TypedDict):
+    """Of `starts.form`."""
+
+    connection: str
+    kind: str | None
+    host: str | None
+    state: Literal["works", "away", "paused", "not_tested", "gone"] | str
+
+
+class StartFormConnectionsChoicesForKeys(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    name: str | None
+
+
+class StartFormConnectionsChoicesFor(TypedDict):
+    """Of `starts.form`."""
+
+    roles: list[str]
+    keys: list[StartFormConnectionsChoicesForKeys]
+
+
+StartFormConnectionsChoices = TypedDict("StartFormConnectionsChoices", {"key": "str", "title": "str", "isForYou": "bool", "leadsTo": "StartFormConnectionsChoicesLeadsTo | None", "for": "StartFormConnectionsChoicesFor | None"})
+
+
+class StartFormConnections(TypedDict):
+    """Of `starts.form`."""
+
+    name: str
+    title: str | None
+    usual: str | None
+    choices: list[StartFormConnectionsChoices]
 
 
 class StartForm(TypedDict):
@@ -801,6 +840,7 @@ class StartForm(TypedDict):
     isInYourName: bool
     files: StartFormFiles | None
     examples: list[StartFormExamples]
+    connections: list[StartFormConnections]
 
 
 class _StartRequestWebhook(TypedDict, total=False):
@@ -829,6 +869,7 @@ class StartRequestTryAgain(_StartRequestTryAgain):
 
 
 class _StartRequest(TypedDict, total=False):
+    connections: dict[str, str]
     package: str
     trigger: str
     inMyName: bool
@@ -1147,6 +1188,15 @@ class RunRowDoor(TypedDict):
     namedCase: bool
 
 
+class RunRowConnections(TypedDict):
+    """Of `runs.list`."""
+
+    name: str
+    nameTitle: str | None
+    key: str
+    title: str | None
+
+
 class RunRowFactsTools(TypedDict):
     """Of `runs.list`."""
 
@@ -1168,6 +1218,7 @@ class RunRowFacts(TypedDict):
 
 
 class _RunRow(TypedDict, total=False):
+    connections: list[RunRowConnections]
     facts: RunRowFacts | None
 
 
@@ -1228,6 +1279,15 @@ class RunInfoDoor(TypedDict):
 
     agent: str
     namedCase: bool
+
+
+class RunInfoConnections(TypedDict):
+    """Of `runs.get`."""
+
+    name: str
+    nameTitle: str | None
+    key: str
+    title: str | None
 
 
 class RunInfoRelease(TypedDict):
@@ -1482,6 +1542,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 
 class _RunInfo(TypedDict, total=False):
+    connections: list[RunInfoConnections]
     others: RunInfoOthers
     hasTries: bool
     throughKey: RunInfoThroughKey

@@ -76,10 +76,23 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       expect(end.text).toContain('3 files changed')
       expect(end.text).toContain('Pull request #214 waits for a review.')
       expect(labels(end)).toEqual(['Open pull request #214', 'Review changes'])
+      expect(end.buttons[1]!.link).toMatch(/[?&]thread=[^&]+&show=changes$/)
       expect(end.buttons[0]!.link).toBe('https://github.com/a/shop/pull/214')
       // merging is offered nowhere
       expect(JSON.stringify(shown(at)).toLowerCase()).not.toContain('merge')
       expect(labels(shown(at)[0]!)).toEqual(['Open in Cowork'])
+
+      // somebody merges it at its host: the same message says so, and nobody gets a new one
+      await W.says({ pr: { number: 214, url: 'https://github.com/a/shop/pull/214', state: 'merged', checks: 'passing' } as never })
+      expect(shown(at)).toHaveLength(2)
+      expect(last(at).id).toBe(end.id)
+      expect(last(at).text).toContain('Pull request #214 was merged.')
+
+      // it works again for so short a time that only its end is heard: what it said before stays, and the new report is a message of its own
+      await W.says(W.T.report('finished', 'It stands in the notes too.'))
+      expect(shown(at)).toHaveLength(3)
+      expect(shown(at)[1]!.text).toContain('The total was rounded twice.')
+      expect(last(at).text).toContain('It stands in the notes too.')
       expect(W.errors).toEqual([])
     })
 

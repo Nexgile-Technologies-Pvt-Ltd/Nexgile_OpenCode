@@ -90,6 +90,12 @@ describe('another id', () => {
     expect(difference(textIn(files, test), textIn(next, test)).filter((line) => line.startsWith('+') && !line.includes('books')).filter((line) => !textIn(files, test).split('\n').includes(line.slice(1)))).toEqual([])
     expect(Object.keys(valueIn(next, test).start as object)).toEqual(['books'])
   })
+  test('the account that another workflow works with stands under the new name of the connection too, and the word for it stays', () => {
+    expect(usesOfThing(everything, 'connections', 'finance').filter(({ file }) => file === 'workflows/everything.yaml').map(({ path, step }) => [path.at(-2), step?.id])).toContainEqual(['connections', 'more'])
+    const before = textIn(everything, 'workflows/everything.yaml')
+    const next = after(everything, rename('connections', 'finance', 'books'))
+    expect(difference(before, textIn(next, 'workflows/everything.yaml')).filter((line) => line.startsWith('+') && line.includes('id: more')).join()).toContain('connections: { books: second }')
+  })
   test('through the field "id" is the same', () => {
     const [byField, byName] = [after(refund, { do: 'setField', file: 'agents/letter-reader.yaml', path: ['id'], value: 'reader' }), after(refund, rename('agents', 'letter-reader', 'reader'))]
     expect([...byField].map(([file]) => [file, textIn(byField, file)])).toEqual([...byName].map(([file]) => [file, textIn(byName, file)]))

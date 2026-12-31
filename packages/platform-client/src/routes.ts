@@ -5,6 +5,8 @@
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
+import { BUDGET_ASK_ROUTES } from './schemas/budget-asks.ts'
+import { BUDGET_GROUP_ROUTES } from './schemas/budget-groups.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
 import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
@@ -248,6 +250,7 @@ import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 import { ENVIRONMENT_PROPOSAL_ROUTES } from './schemas/environment-proposals.ts'
+import { ENVIRONMENT_WORKSPACE_ROUTES } from './schemas/environment-workspaces.ts'
 import { CONTAINERS_ROUTES } from './schemas/containers.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
@@ -297,6 +300,7 @@ export const ROUTES = {
   ...COWORK_THREAD_ROUTES,
   ...ENVIRONMENT_ROUTES,
   ...ENVIRONMENT_PROPOSAL_ROUTES,
+  ...ENVIRONMENT_WORKSPACE_ROUTES,
   ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
@@ -499,6 +503,8 @@ export const ROUTES = {
   ...DICTATION_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
+  ...BUDGET_GROUP_ROUTES,
+  ...BUDGET_ASK_ROUTES,
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
   ...RULE_SET_ROUTES,

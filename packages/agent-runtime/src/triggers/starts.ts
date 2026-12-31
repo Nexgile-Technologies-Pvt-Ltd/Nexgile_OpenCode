@@ -14,6 +14,7 @@ import { harmDesk } from '../content-checks/harm/desk.ts'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import { type Chooser, chooserOf, choicesOfStart, choicesToSee, choose, type Chosen, isSameChoice, keysOf, type NamedChoices, type RunConnections, saysWrong } from '../connection-choices/index.ts'
 import { type AppEntry, CONTENT_MEANINGS, type Json, type JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
@@ -24,7 +25,7 @@ import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -83,6 +84,8 @@ interface Asked {
   /** Of `StartRequest.headers`, those that a connection of the area passes on. */
   passOn?: PassedOn
   wrongHeader?: WrongHeader
+  /** `StartRequest.connections`, or what the area says for this event. A schedule has its own in its setting. */
+  connections?: NamedChoices
   name: Name | null
 }
 
@@ -124,7 +127,7 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite, tryAgain } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, connections, alsoWrite, tryAgain } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
@@ -132,7 +135,7 @@ export class Starts {
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null, accessKey: throughKey ?? null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
       ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }),
-      ...this.passedOn(areaId, headers),
+      ...this.passedOn(areaId, headers), ...(connections && Object.keys(connections).length > 0 && { connections }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
@@ -212,15 +215,18 @@ export class Starts {
     return { result, trouble: null }
   }
 
-  /** For the form of a page: what the workflow of this start wants to know, as its active release says. `openTo`: as in `start`. */
-  async form(areaId: string, trigger: string, openTo?: readonly string[]): Promise<StartForm | StartRefused> {
+  /** For the form of a page: what the workflow of this start wants to know, as its active release says. `openTo`: as in `start`. `who`: whoever would choose a connection. */
+  async form(areaId: string, trigger: string, openTo?: readonly string[], who?: { personId: string | null; accessKey: string | null }): Promise<StartForm | StartRefused> {
     const [row] = await this.options.store.inArea(areaId, (tx) => findTriggers(tx, { id: trigger }), 'starts.form')
     if (!row) return noSuchStart()
     if (openTo && !isOpenToOne(row, openTo)) return refused('not_open', NOT_OPEN)
     const found = await this.read({ areaId, by: { kind: 'person', id: '' } }, row)
     if ('kind' in found) return found
     const { workflow } = found.start
+    const choices = choicesOfStart(this.options.choices?.(areaId) ?? {}, found.pkg, { part: 'workflows', id: workflow.id })
+    const chooser: Chooser = who && choices.size > 0 ? await this.options.store.inArea(areaId, (tx) => chooserOf(tx, who), 'starts.chooser') : 'area'
     return {
+      connections: choicesToSee(choices, chooser),
       id: row.id, kind: row.kind, title: found.trigger.trigger.title ?? null, package: row.package, packageTitle: found.pkg.manifest.title,
       workflow: workflow.id, workflowTitle: workflow.title, description: workflow.description ?? null, input: workflow.input,
       needsPerson: this.options.others ? await this.options.others.personNeed(areaId, found.pkg, workflow.id) : personNeedOf(found.pkg, workflow.id), examples: examplesOf(found.pkg).examples.flatMap(({ workflow: of, ...example }) => (of === workflow.id ? [example] : [])),
@@ -246,13 +252,13 @@ export class Starts {
   /**
    * The plain digest of the input, to see whether a name came with the same one before. The same file, sent a second time, has another number and is
    * the same input. Null: nobody can say it, because a file of it is not here any more, such as one that was sent a second time and that no run has
-   * begun with. Then the name counts alone. A header that goes on to a system belongs to it. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
+   * begun with. Then the name counts alone. A header that goes on to a system belongs to it, and so does the choice of a connection. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
    */
   private async digestOfInput(asked: Asked): Promise<InputDigest | null | 'wait'> {
     if (!asked.name?.holdsInput) return null
-    const { areaId, filesBeside, passOn } = asked
+    const { areaId, filesBeside, passOn, connections } = asked
     const given = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
-    const input = passOn ? { given, headers: passOn } : given
+    const input = passOn || connections ? { given, ...(passOn && { headers: passOn }), ...(connections && { connections: { ...connections } }) } : given
     const { files } = this.options
     const ids = files?.isOn(areaId) ? fileIdsIn(input) : []
     if (ids.length === 0) return digestOf(input, new Map())
@@ -284,6 +290,8 @@ export class Starts {
     if ('kind' in opened) return opened
     const { row, start, trigger } = opened
     if (asked.wrongHeader) return this.refuse(asked, row.id, 'header_wrong', asked.wrongHeader.message)
+    const chosen = await this.chosen(asked, opened)
+    if ('wrong' in chosen) return this.refuse(asked, row.id, 'choice_wrong', `This start has to say which connection it works with. ${saysWrong(chosen.wrong)}`, chosen.wrong.map(({ connection, message }) => ({ path: ['connections', ...(connection === null ? [] : [connection])], message, code: 'wrong_value', word: 'choice' })))
     const at = this.options.clock.now()
     const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.schedule?.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
@@ -314,11 +322,35 @@ export class Starts {
     const { files } = this.options
     const places = files?.isOn(areaId) ? filePlaces(start.workflow.input, input as JsonObject) : []
     const found = places.length === 0 ? new Map<string, FileRow>() : await files!.whenAllLookedAt(areaId, places.map(({ id }) => String(id)), giverOf(asked), LOOK_MS)
-    return this.begin(asked, opened, { input: input as JsonObject, run, at, files: { places: asked.takesWordsForFiles ? places.filter(({ id }) => found.has(String(id))) : places, found } })
+    return this.begin(asked, opened, { input: input as JsonObject, run, at, connections: chosen.connections, files: { places: asked.takesWordsForFiles ? places.filter(({ id }) => found.has(String(id))) : places, found } })
+  }
+
+  /** Which connections the run works with, where the area has several under one name. Decided before anything else, and never again for this run. */
+  private async chosen(asked: Asked, { pkg, row }: Opened): Promise<Chosen> {
+    const all = this.options.choices?.(asked.areaId) ?? {}
+    const named = asked.schedule ? areaPartOf(row)?.connections : asked.connections
+    // what somebody named and what is not there any more is refused, also of a schedule: else the run would work with another account
+    if (Object.keys(all).length === 0 && !named) return { connections: null }
+    return choose(all, pkg, { part: 'workflows', id: row.workflow }, named, await this.chooserOf(asked), row.id)
+  }
+
+  /** A person with their roles of now, a program with its key. What an administrator has written for a schedule or an address needs no other right. */
+  private async chooserOf({ areaId, by, accessKey }: Asked): Promise<Chooser> {
+    if (by.kind !== 'person' && by.kind !== 'api') return 'area'
+    return this.options.store.inArea(areaId, (tx) => chooserOf(tx, { personId: by.kind === 'person' ? by.id : null, accessKey }), 'starts.chooser')
+  }
+
+  /** The case is open. Whoever named a choice gets its run only when it works with this one: else they would take the one for the other. */
+  private async openCase(asked: Asked, triggerId: string, runId: string): Promise<StartResult> {
+    if (asked.connections) {
+      const run = await this.options.store.inArea(asked.areaId, (tx) => getRun(tx, runId), 'starts.same-choice')
+      if (run && !isSameChoice(asked.connections, run.connections)) return this.refuse(asked, triggerId, 'other_choice', 'This case is open, and its run works with another choice than this start names. Wait until it is over, or leave "connections" out to get the run that is there.')
+    }
+    return { kind: 'started', runId, isNew: false }
   }
 
   /** The case, its key, the checks, and the rows. */
-  private async begin(asked: Asked, { row, start, trigger, pkg }: Opened, { input, run, at, files }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date; files: GivenFiles }): Promise<StartResult> {
+  private async begin(asked: Asked, { row, start, trigger, pkg }: Opened, { input, run, at, connections, files }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date; connections: RunConnections | null; files: GivenFiles }): Promise<StartResult> {
     const { store } = this.options
     const { areaId } = asked
     const { id: runId } = run
@@ -326,7 +358,7 @@ export class Starts {
       const why = asked.isTrial ? 'goes with no trial' : this.options.triesAgain?.(areaId) ? whyNotBegins(asked.tryAgain.begins, start.workflow.safe_again) : 'is a part that this area does not use'
       if (why) return refused('tries_wrong', `"tryAgain" ${why}.`)
     }
-    const problems = fileProblems(files.places, files.found)
+    const problems = fileProblems(files.places, files.found, this.options.files?.sizesOf(areaId))
     // the same start again names a file that its run has already, and gets this run
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
     // the number of a file is another one each time that it is sent
@@ -342,7 +374,7 @@ export class Starts {
       if (asked.isTrial && !(asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept)))) await letGoOfCase(tx, { ...place, at })
       return findCase(tx, { ...place, at })
     }, 'starts.look')
-    if (there?.isHeld && !asked.name) return { kind: 'started', runId: there.runId, isNew: false }
+    if (there?.isHeld && !asked.name) return this.openCase(asked, row.id, there.runId)
     if (!there?.isHeld && this.options.room?.hasRoom() === false) return this.refuse(asked, row.id, RUNTIME_FULL.reason, RUNTIME_FULL.message)
     if (!there?.isHeld) {
       if (problems.length > 0) return this.refuseFiles(asked, row, problems)
@@ -385,7 +417,7 @@ export class Starts {
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
-        await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
+        await this.write(tx, asked, { row, start, runId, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
@@ -418,20 +450,20 @@ export class Starts {
       // Another start of the same case was faster
       await forget()
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
-      return result
+      return result.kind === 'started' ? this.openCase(asked, row.id, result.runId) : result
     }
     await this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, passOn: asked.passOn }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, passOn: asked.passOn, connections }))
     return result
   }
 
   private async write(
     tx: AreaTx, asked: Asked,
-    { row, start, runId, caseId, at, input, whole, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean },
+    { row, start, runId, caseId, at, connections, input, whole, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; connections: RunConnections | null; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean },
   ): Promise<void> {
     const { by, forPerson, accessKey, passOn } = asked
-    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)
     if (!tries) return
@@ -652,12 +684,12 @@ function withNumbers(shape: ObjectData, value: JsonObject, { places }: GivenFile
 
 /** What the program of a run begins with. */
 export function runStart(from: {
-  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null
+  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null; connections?: RunConnections | null
   repeats?: RepeatOf | null
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, repeats, ...rest } = from
+  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, connections, repeats, ...rest } = from
   return {
-    ...rest, ...(passOn && { passOn }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), level: 1, parentRunId: null,
+    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), level: 1, parentRunId: null,
     ...(repeats && { begunAt: createdAt.toISOString(), repeats: { runId: repeats.runId, origin: repeats.origin.runId, askedIn: runId, ...(repeats.from && { from: repeats.from }) } }),
   }
 }

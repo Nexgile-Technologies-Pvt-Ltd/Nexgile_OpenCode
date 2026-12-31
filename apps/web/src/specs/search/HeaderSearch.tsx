@@ -32,7 +32,7 @@ export function HeaderSearch({ projectKey }: { projectKey: string | null }) {
 function HeaderField({ projectKey }: { projectKey: string | null }) {
   const name = useSearchName(useCurrentOrg().orgId)
   return (
-    <div role="search" aria-label={name} className="header-search" data-header-search="field">
+    <div role="search" aria-label={name} className="header-search" data-header-search="field" data-specs-search-bar="">
       <SearchBox shortcutBadge inHeader {...(projectKey === null ? {} : { only: projectKey })} />
     </div>
   )

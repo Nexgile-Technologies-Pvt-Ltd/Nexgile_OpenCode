@@ -4,7 +4,7 @@
  */
 import { PROOFS, PROOFS_OF_RUNS, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { type AreaTx, LONGEST_TAG, oldestRunAt, type PartOfPackage, RUN_HAS, type RunAsk, type RunFinder, type RunHas, type RunState, type StarterKind } from '@nexgile/agent-runtime/store'
+import { type AreaTx, LONGEST_TAG, oldestRunAt, type PartOfPackage, RUN_HAS, type RunAsk, type RunChoice, type RunFinder, type RunHas, type RunState, type StarterKind } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -50,6 +50,11 @@ const PartName = Id.transform((text): PartOfPackage => {
   const at = text.indexOf('/')
   return at > 0 && at < text.length - 1 ? { package: text.slice(0, at), id: text.slice(at + 1) } : { id: text }
 })
+const CHOICE = /^(?:([a-z0-9-]{1,100})\/)?([a-z0-9-]{1,100}):([a-z0-9-]{1,100})$/
+const Choice = z.string().regex(CHOICE, 'is not a choice such as supplier:south').transform((text): RunChoice => {
+  const [, name, connection, key] = CHOICE.exec(text)!
+  return { ...(name !== undefined && { package: name }), connection: connection!, key: key! }
+})
 const Owner = z.string().regex(/^(?:person|api):/, 'is not a person such as person:… or a key such as api:…').transform((text) => ({ kind: text.slice(0, text.indexOf(':')) as 'person' | 'api', id: text.slice(text.indexOf(':') + 1) })).pipe(z.object({ kind: z.enum(['person', 'api']), id: Id }))
 const Has = z.string().transform((text) => (text.startsWith('-') ? { not: true, has: text.slice(1) } : { not: false, has: text })).pipe(z.object({ not: z.boolean(), has: z.enum(RUN_HAS) }))
 /** An empty text is no number, and not 0. */
@@ -57,7 +62,7 @@ const written = <T extends z.ZodType>(number: T) => z.preprocess((text) => (text
 const Whole = written(z.coerce.number().int().min(0).max(1e12))
 const Score = written(z.coerce.number().min(1).max(5))
 /** What can be asked the other way round. */
-export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
 export type Negatable = (typeof NEGATABLE)[number]
 
 /**
@@ -80,6 +85,8 @@ export const FINDER = {
   workflow: several(PartName).optional(),
   /** One that has asked a model in the run, or works on it from outside. */
   agent: several(PartName).optional(),
+  /** The connection that its start has chosen (docs/agents/connection-choices.md): the name in the package, `:` and the key, such as `supplier:south`. In front of it can stand the package: `orders/supplier:south`. */
+  choice: several(Choice).optional(),
   /** The id of a release. */
   release: several(Id).optional(),
   state: z.string().transform((text) => text.split(',')).pipe(z.array(z.enum(STATES))).optional(),
@@ -139,8 +146,8 @@ const Finder = z.object(FINDER)
 export type FinderQuery = z.output<typeof Finder>
 
 /** The list has always known these, each with one value. All others are found in the facts of the runs (OBS-1). */
-export const asksMore = ({ search: _search, endedWithinHours: _ended, state: _state, package: name, workflow, ...query }: FinderQuery): boolean =>
-  (name?.length ?? 0) > 1 || (workflow?.length ?? 0) > 1 || workflow?.[0]?.package !== undefined || Object.values(query).some((value) => value !== undefined)
+export const asksMore = ({ search: _search, endedWithinHours: _ended, state: _state, package: name, workflow, choice, ...query }: FinderQuery): boolean =>
+  (name?.length ?? 0) > 1 || (choice?.length ?? 0) > 1 || choice?.[0]?.package !== undefined || (workflow?.length ?? 0) > 1 || workflow?.[0]?.package !== undefined || Object.values(query).some((value) => value !== undefined)
 
 const isDay = (text: string): boolean => text.length === 10
 const dayStart = (day: string, timeZone: string): Date => {
@@ -187,6 +194,7 @@ export function finderOf(query: FinderQuery, { caller, area, timeZone, now }: { 
   ofPackage('workflow')
   ofPackage('agent')
   ofPackage('tool')
+  ask<RunChoice>('choice', (one) => (one.package === undefined ? { choice: one } : null), (any) => ({ by: 'choice', any }))
   ask<string>('release', (releaseId) => ({ releaseId }), (any) => ({ by: 'release', any }))
   if (query.state !== undefined && !query.not?.includes('state')) single.states = query.state
   else ask<RunState>('state', () => null, (any) => ({ by: 'state', any }))

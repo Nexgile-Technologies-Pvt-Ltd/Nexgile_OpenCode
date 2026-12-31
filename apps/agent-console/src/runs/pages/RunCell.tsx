@@ -6,7 +6,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import type { ColumnId, Row, RowsBy } from '../arranged.ts'
-import { centreWords, errorWords, languageName, numberIn, shortId } from '../find-words.ts'
+import { centreWords, choiceWords, errorWords, languageName, numberIn, shortId } from '../find-words.ts'
 import { NONE } from '../filter.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 import { nameOfRun, workflowOfRun } from '../name.ts'
@@ -105,6 +105,7 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
     case 'person': return <First words={row.people.map(({ name }) => (name === null ? t('runs.find.who.gone') : visible(name)))} />
     case 'tags': return <First words={row.tags.map(visible)} />
     case 'cost_centre': return <First words={row.costCentres.map((centre) => centreWords(texts, centre))} />
+    case 'choices': return <First words={row.choices.map((choice) => choiceWords(texts, choice))} />
     case 'channel': return <First words={row.channels.filter((one) => one !== NONE).map((one) => channelName(texts, one))} />
     case 'language': return <First words={row.languages.filter((one) => one !== NONE).map((one) => languageName(language, one))} />
     case 'files': return row.files === 0 ? <None /> : count(row.files)

@@ -10,6 +10,7 @@ import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { type EventAddress, secretOfForm, wrongSecret } from '@nexgile/agent-runtime/event-addresses'
 import { areaSignInOf, personSignInOf } from '@nexgile/agent-runtime/connectors'
 import { type AzureTokens, EMBEDDING_ROLE, everyModel, makesPictures, type ModelChoice, type ModelTestsParts, SORTING_ROLE, tryOne, writesTexts } from '@nexgile/agent-runtime/models'
+import { isPlaceName, type OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
 import { type SearchModelTried, tryVectors, trySorting, type VectorModels } from '@nexgile/agent-runtime/search'
 import { type AreaSecrets, EVENT_SECRET, lookAtEventSecret, type LookState, type PlaceLook, SecretUnreadable, withoutSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaSettingsNow } from '../area-settings/kinds.ts'
@@ -36,6 +37,7 @@ export interface SecretTestsOptions {
   botWith(secrets: AreaSecrets, areaId: string, kind: string): { about(): Promise<{ bot: string }> } | null
   memory: Pick<MemoryServicePages, 'tryKey'>
   pages: Pick<PageReaders, 'tryKey'>
+  outsidePlaces: Pick<OutsidePlaces, 'whyNotKey'>
   clock: Pick<Clock, 'now'>
   log: Log
 }
@@ -82,7 +84,7 @@ export class SecretTests {
   }
 
   private async one(areaId: string, { of, name, part }: SecretUse, value: string, { trying, connectors, signal }: { trying: AreaSecrets; connectors: Pick<Connectors, 'test'>; signal: AbortSignal }): Promise<Look> {
-    const { areaSettings, botWith, checksWith, memory, modelsWith, pages } = this.options
+    const { areaSettings, botWith, checksWith, memory, modelsWith, outsidePlaces, pages } = this.options
     switch (of) {
       case 'connection': case 'mcp': case 'site': case 'other_agent': case 'worker': return this.connection(areaId, name, part, value, connectors, signal)
       case 'model': return this.model(areaId, name, modelsWith(trying), signal)
@@ -102,6 +104,12 @@ export class SecretTests {
         if (!settings) return cannotTry('The service that reads pages is not connected any more.')
         const found = await pages.tryKey(name, settings, value, signal)
         return found === null ? cannotTry('The service that reads pages signs in without a key now.') : found.ok ? works : said(found.isKey ? 'refused' : 'no_answer', found.message)
+      }
+      case 'outside_place': {
+        const settings = areaSettings.of(areaId, 'outsidePlaces')[name]
+        if (!settings || !isPlaceName(name)) return cannotTry('The place outside is not connected any more.')
+        const problem = await outsidePlaces.whyNotKey(areaId, name, settings, value, signal)
+        return problem === null ? works : said(problem.code === 'key' ? 'refused' : 'no_answer', problem.message)
       }
       case 'check': {
         const test = await checksWith(trying).test(areaId, name, signal)

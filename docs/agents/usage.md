@@ -79,7 +79,7 @@ The page **Cost** of the Console begins with this month by agent, beside the day
 | --- | --- |
 | Time | A time with a name, such as **Last quarter**, one month, or **Two days…**. [Any days](#any-days) says which days that are, and they stand above the table |
 | beside | The time before, the same days a year ago, or nothing. The runs and the cost say by how many per cent they changed. Whoever puts the pointer on it, or hears the page, gets the number of before |
-| by, then | One grouping, and a second one within it. A line opens and shows what is in it; the first one is open. **Person** is there for administrators and auditors |
+| by, then | One grouping, and a second one within it. A line opens and shows what is in it; the first one is open. **Person** is there for administrators and auditors. **Choice of a connection** says what the runs with each of [several accounts](connection-choices.md) cost |
 | Columns | Nine of twenty stand there, until somebody chooses others. The browser remembers them, and they stand in the address |
 
 - People do not add up. When they stand in two lines, **All together** says how many are in both.

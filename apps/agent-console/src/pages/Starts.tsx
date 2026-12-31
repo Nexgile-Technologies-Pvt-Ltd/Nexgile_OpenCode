@@ -13,7 +13,6 @@ import { READY_CODE } from '../ready-code/page.ts'
 import { CODE, codeOfStart, mayUseCode, startIn } from '../ready-code/place.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
-import { StartByHand } from '../starts/pages/StartByHand.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -26,11 +25,16 @@ import { Tabs } from '../ui/Tabs.tsx'
 import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
 
-/** Whoever starts something by hand needs neither of them. */
-const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'runs.budget', 'schedules', 'schedules.call', 'schedules.calls', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
-const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'schedules', 'sending', 'setting', 'starts', 'starts.form')).BySystems }
+/** Whoever looks for something in the list needs no form yet, and whoever starts by hand needs none of the other two. */
+const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused')).StartByHand }
+const CHOICES = { path: 'starts/choices', load: async () => (await withLateTexts(import('../choices/pages/BesideStart.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'inbox.problem', 'setting')).ChoicesBesideStart }
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'chosen', 'runs.budget', 'schedules', 'schedules.call', 'schedules.calls', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'chosen', 'schedules', 'sending', 'setting', 'starts', 'starts.form')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
+
+/** Who looks after connections sees where each choice leads, in a table of its own. */
+const SEE_CHOICES: readonly string[] = ['operator', 'builder', 'auditor', 'administrator']
 
 /** So long a schedule may take to begin, before the page says that something holds it. */
 const SOON_MS = 60_000
@@ -70,7 +74,8 @@ export function Starts({ area, me, rest: [id, part] }: ConsolePageProps) {
     if (shown === 'systems' && hasAddresses) return <OpenPage page={SYSTEMS} key={area.id} {...own} others={<OtherWays area={area} />} />
     return <StartsList key={shown} area={area} shown={shown} />
   }
-  return <StartByHand key={id} area={area} id={id} />
+  const tables = !area.roles.some((role) => SEE_CHOICES.includes(role)) ? undefined : ({ package: from, connections }: Answer<'starts.form'>, refresh: () => void) => <OpenPage page={CHOICES} area={area} me={me} from={from} connections={connections} refresh={refresh} />
+  return <OpenPage key={id} page={BY_HAND} area={area} id={id} tables={tables} />
 }
 
 const TABS = [['hand', []], ['clock', ['clock']], ['systems', ['systems']]] as const

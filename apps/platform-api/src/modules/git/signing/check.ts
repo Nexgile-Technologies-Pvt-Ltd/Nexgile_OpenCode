@@ -10,7 +10,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import type { PullRequestHost, SigningCheck } from '@nexgile/platform-client'
+import type { SigningCheck } from '@nexgile/platform-client'
 import { commitIdOf, readCommit, withSignature } from '@nexgile/shared/git/commit-text'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -68,7 +68,7 @@ export async function checkSigning(deps: AppDeps, who: Who, ask: { keyId: string
       await deps.auditSink.record(
         {
           action: 'git.signing_checked', orgId, actor: { type: 'user', id: who.userId }, target: { type: 'commit_signing_key', id: key.id }, outcome: 'success',
-          details: { provider: repository.provider as PullRequestHost, repository_id: repository.id, result: check.result, doubt: check.doubt }, ...meta,
+          details: { provider: repository.provider, repository_id: repository.id, result: check.result, doubt: check.doubt }, ...meta,
         },
         tx,
       )

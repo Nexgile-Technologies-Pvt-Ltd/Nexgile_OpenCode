@@ -5,6 +5,7 @@ import { personOf as personWithId } from '../asked/who.ts'
 import { type Caller, isProgramKey, notForThisKey, type PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { route, type RouteContext } from '../http/routes.ts'
+import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { factsFor, packageFor, type ReadyName } from '../ready-code/facts.ts'
 import { mayTalk } from '../ready-code/grant.ts'
 import { serverOfAgent, serverOfWorkflow } from '../ready-code/tool.ts'
@@ -89,6 +90,10 @@ export const readyCodeRoutes = [
       hasChat: z.boolean(),
       /** What its package gives people to begin a conversation with. */
       examples: z.array(z.string()),
+      /** Where the area has several connections under one name: for each name one choice that the caller may use, as a start names it. Empty: there is nothing to choose. */
+      connections: z.record(z.string(), z.string()),
+      /** What there is to choose, for whoever wants another one in the example. */
+      choices: z.array(FormChoices),
       may: z.object({ start: z.boolean(), /** The start by hand that is for a person who asks. Null: there is none. */ startWith: z.string().nullable(), talk: z.boolean(), makeKey: z.boolean() }),
       /** The names of at most five administrators, for whoever is none. */
       administrators: z.array(z.string()),
@@ -96,8 +101,8 @@ export const readyCodeRoutes = [
     async handle({ runtime, area, caller, query }) {
       const facts = await factsFor(runtime, area, query, caller)
       if (!facts) throw nothing()
-      const { input, output, question, examples, ...others } = facts
-      return { ...others, examples: [...examples], input: input && { ...input }, output: output && { ...output }, question: question && { ...question, form: { ...question.form } } }
+      const { input, output, question, examples, choices, ...others } = facts
+      return { ...others, choices: await choicesForForm(runtime, caller, area, choices), examples: [...examples], input: input && { ...input }, output: output && { ...output }, question: question && { ...question, form: { ...question.form } } }
     },
   }),
   route({

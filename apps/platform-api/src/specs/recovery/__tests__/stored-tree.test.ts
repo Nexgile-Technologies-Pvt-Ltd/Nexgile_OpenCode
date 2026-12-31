@@ -34,6 +34,8 @@ describe('the tree that a run keeps', () => {
     expect(features[0]!.reason).toHaveLength(L.reasonChars)
     expect(features[0]!.reason).toStartWith('Catalogue, xxx')
     expect(treeCount(features, { leftOut: [], shared: [] })).toMatchObject({ files: 12, inFeatures: 4, leftOut: 8 })
+    // known since the last run, and no page can be named
+    expect(storedTree(tree([feature('CAT')]), context({ already: new Map([['CAT', []]]) })).features[0]).toMatchObject({ state: 'left_out', reason: null, changed: [] })
   })
 
   test('a source is what it is today, and one that not everybody may open any more is not named', () => {

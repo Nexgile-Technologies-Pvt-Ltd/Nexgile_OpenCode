@@ -42,8 +42,10 @@ import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CommitNamesPanel } from '../CommitNamesPanel'
+import { LastCommitsPanel } from '../LastCommitsPanel'
 import { OwnApprovalsPanel } from '../OwnApprovalsPanel'
 import { PersonAccessPanel } from '../PersonAccessPanel'
+import { SignedCommitsPanel } from '../signing/SignedCommitsPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
 import { choiceOf, useReviewRepositories, type ReviewRepositories } from '../review-repositories'
 import { ReviewSwitch } from '../ReviewSwitch'
@@ -129,6 +131,9 @@ export default function GitPage() {
   useFlag('cloud.git_relay', org.orgId)
   useFlag('cloud.person_commits', org.orgId)
   const names = flagsStore.isSetOn(org.orgId, 'cloud.person_commits')
+  const signs = useSetFlag('cloud.signed_commits', org.orgId)
+  const [hasNames, setHasNames] = useState(false)
+  const [hasKeys, setHasKeys] = useState(false)
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   // a relay is chosen from the organisation's own, which stay with its people
   const offered = DIALOG_HOSTS.filter(host => on[host] && !(handed && host === 'relay'))
@@ -307,7 +312,13 @@ export default function GitPage() {
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* PRQ-6: whose name stands on what agents commit */}
-      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} />}
+      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} onNames={setHasNames} />}
+
+      {/* PRQ-7: the key that signs what agents commit */}
+      {!handed && signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
+
+      {/* ... and the commits, with their names and signatures */}
+      {!handed && canManage && ((names && hasNames) || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
 
       {/* PRQ-5: approvals of one's own work */}
       {!handed && hasPullRequests && hasRoute('git.settings.get') && <OwnApprovalsPanel canEdit={canManage} />}

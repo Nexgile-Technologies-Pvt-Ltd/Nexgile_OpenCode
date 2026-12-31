@@ -97,6 +97,7 @@ const WHY_NOT: Readonly<Record<NonNullable<PiecesOfPage['why']>, string>> = {
   no_money: 'the limit of money for it is reached',
   too_many: 'the file has more such pages than are read of one file',
   away: 'who reads it does not answer now, and is asked again later',
+  stopped: 'somebody has stopped this area, and it is read once the area goes on',
 }
 
 /** What was found beside the words, and on which pages somebody wanted to know and nobody could say. */

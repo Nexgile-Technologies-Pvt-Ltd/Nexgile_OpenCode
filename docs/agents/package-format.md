@@ -485,7 +485,7 @@ Each of them may have `title`, `description` and `nullable`.
   with such a field in its `input` [reads the text of the file](agent-step.md#a-file-in-the-input). Everybody else gets the
   number alone, and the check [says so](checks.md#files-that-people-give) when a field does not say that it holds a file.
   `types` says which kinds are taken, as media types such as `application/pdf` and `image/*`, and `max_bytes` how large one may be
-  (at most 50 MB). What a file is, is found out by looking into it, not by its name.
+  (at most 104857600, and never more than [the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it). What a file is, is found out by looking into it, not by its name.
 - `format: sql` with `database` (`postgres`, `sqlserver`, `mysql`, `mariadb` or `oracle`), and `format: openapi`: see
   [What the text holds](#what-the-text-holds).
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
@@ -1206,6 +1206,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
 | `expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
 | `expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
+| `connections` |  | by name: text | Which of several connections of the area the other run works with, where it has more than one under a name of the package: { supplier: south }. Without it, those of this run, and of another package the usual ones. |
 
 **`kind: end`**
 

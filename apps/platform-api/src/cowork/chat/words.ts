@@ -253,7 +253,7 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
   const left = pr ? `Pull request #${pr.number} ${PULL_REQUEST[pr.state]}.` : t.branch && t.state !== 'finished' ? `What was done until then is in the branch ${said(t.branch, 200)}.` : ''
   const buttons: Button[] = [
     ...(pr ? [{ label: `Open pull request #${pr.number}`, link: pr.url, isMain: true }] : []),
-    { label: t.state === 'finished' && files && files.count > 0 ? 'Review changes' : 'Open in Cowork', link: t.link },
+    t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
   const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
   if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
@@ -318,7 +318,7 @@ export const WORDS = {
   stranger: 'I cannot start work for you: only people of the company that this bot belongs to can.',
   home_who: 'Give me a coding task by naming me in a channel, or write it to me under "Messages". First connect your account: then everything happens with your own rights.',
   home: (name: string, org: string) => `You are connected as ${name} of ${org}. Give me a task by naming me in a channel, with "Work on this" in the menu of a message, or under "Messages". These are the threads that began outside the app and work for you.`,
-  no_member: 'I cannot start work for you: you are no member of the organisation any more.',
+  no_member: 'I cannot start work for you: you are no member of the organisation any more, or your account is switched off.',
   viewer: 'Your role in the organisation lets you read, and start nothing. Ask an administrator.',
   room_who: 'In this channel I take work only from some people. An administrator decides who they are, in the settings under "Chat programs".',
   not_there: 'I cannot pass this on: you may not work in the workspace of this thread.',

@@ -101,16 +101,16 @@ export async function commitSigningOf({ config, people, signing, now, reachable 
     organisation: key ? { name: key.signerName!, email: key.signerEmail!, publicKey: key.publicKey } : null,
     person: own ? { publicKey: own.publicKey } : null,
     servers: [...servers.values()].slice(0, 20),
-    signers: await signersOf(tx, workspaceId),
+    signers: await signersOf(tx, workspaceId, now),
   }
 }
 
 /** Whose signatures a workspace knows as good: the organisation's keys, also those of before, and the own keys of who may open the workspace. */
-async function signersOf(tx: OrgTx, workspaceId: string): Promise<RunnerCommitSigning['signers']> {
+async function signersOf(tx: OrgTx, workspaceId: string, now: number): Promise<RunnerCommitSigning['signers']> {
   const rows = await tx.named('git.signing.signers')<{ email: string; publicKey: string; endsAt: Date | null }>`
     select coalesce(k.signer_email, (select min(a.commit_email) from person_git_accounts a where a.org_id = k.org_id and a.user_id = k.user_id), 'no-account') as email, k.public_key as "publicKey", k.ends_at as "endsAt"
     from commit_signing_keys k
-    where k.org_id = ${tx.orgId} and k.signs_from <= now() and (k.user_id is null or exists (select 1 from workspace_access a where a.org_id = k.org_id and a.workspace_id = ${workspaceId} and a.user_id = k.user_id))
+    where k.org_id = ${tx.orgId} and k.signs_from <= ${new Date(now)} and (k.user_id is null or exists (select 1 from workspace_access a where a.org_id = k.org_id and a.workspace_id = ${workspaceId} and a.user_id = k.user_id))
     order by k.user_id nulls first, k.signs_from desc limit ${KNOWN_SIGNERS_MAX}`
   // what was begun under a key is signed with it for some minutes more
   return rows.map(({ email, publicKey, endsAt }) => ({ email, publicKey, until: endsAt ? new Date(new Date(endsAt).getTime() + 2 * SIGNS_ON_MS).toISOString() : null }))

@@ -91,6 +91,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     git = createPersonGit({
       connection: createPersonGitConnection({ api: platform, pullApi: platform, token: () => 'nrs_x', now: () => clock, configDir: join(dir, 'config') }),
       isOn: () => isOn,
+      // signed-commits.test.ts
+      signing: { connection: { of: async () => { throw new Error('nobody asks who signs') }, forget: () => undefined, sign: async () => '' }, isOn: () => false, program: 'none' },
       onFirst: async () => { firsts++ },
       root: join(dir, 'git'),
       homeDir: home,

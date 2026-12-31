@@ -47,6 +47,9 @@ under what was read. At most 500 files and 100 sources can be left out.
 **After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
 you typed stays in this tab until you send it, also when you sign in again.
 
+**Take over first what you want to keep.** A run knows the pages of the project only. When pages of an earlier run still wait for somebody, the start says how many and leads
+to them: a new run writes them once more, and they cost the same again.
+
 A project whose only code belongs to an old system can start no run for a product of its own before it has code of that product or its old system is removed.
 
 ## Who
@@ -195,13 +198,15 @@ a few dollars ([measured](../../apps/platform-api/bench/product-tree/README.md))
    this comparison does not work, the tree is there without it. A feature of which only documents speak shows that by itself: it has no files.
 
 **A second run says only what is new.** Its agents read all of the code again. The agent that makes the tree is told what your pages know of each thing
-that was found: which pages speak of its code, which of its files are new or say something else since the last run, and what was there already when the pages were
-written. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
+that was found: which pages speak of its code, which of its files are new or say something else since the last run, what was a shared part or left out then, and what
+was there already when the pages were written. What a reader took for a feature and whose code is new and on no page is a feature of its own, also when the agent put it into a page: that page
+is not written again, so nobody would see what came. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
 each of its files says what it said at the last run, and pages tell of each of them. A comment, an import or a line that is broken elsewhere is no change. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
-already*. *Take back in* writes a page of it after all. In doubt a feature stays in the tree:
+already*. *Take back in* writes a page of it after all. A chapter of a document that the last run read is known as well: the pages that rest on it are named, or the line says that no
+page was made of it. In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
-- no page rests on one of its files, or the file belongs to a feature whose page was never written, or was deleted;
+- no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 

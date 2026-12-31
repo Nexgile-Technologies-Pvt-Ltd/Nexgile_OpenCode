@@ -441,8 +441,11 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it.',
     params: BasePath,
-    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string() }),
-    handle: async (ctx) => ({ ...(await viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx))))), timeZone: timeZoneOf(ctx.runtime, ctx.area) }),
+    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string(), /** The largest file that it takes, in bytes. */ mostOfAFile: z.int() }),
+    handle: async (ctx) => {
+      await ctx.runtime.areaSettings.look()
+      return { ...(await viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx))))), timeZone: timeZoneOf(ctx.runtime, ctx.area), mostOfAFile: ctx.runtime.files.mostOf(ctx.area) }
+    },
   }),
   route({
     id: 'knowledge_bases.choices',

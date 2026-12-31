@@ -5497,6 +5497,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(card).toContainText('Saved. A shorter time counts one week from now.'), count: async () => ((await saved()) > before ? 1 : 0) }
     },
   },
+  'how large files can be': {
+    route: 'settings.set',
+    hears: /^Saved\. It holds for every file that comes from now on\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'sideboard', 'files', ['administrator'])
+      const saved = async (): Promise<number> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'fileSizes').change?.number ?? 0
+      const [card, before] = [main(page).getByRole('region', { name: 'How much this area takes' }), await saved()]
+      const choice = card.getByRole('combobox', { name: 'One file' })
+      await choice.selectOption((await choice.inputValue()) === '100' ? '75' : '100')
+      const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
+      return { page, ...form, shows: () => expect(card).toContainText('Saved. It holds for every file that comes from now on.'), count: async () => ((await saved()) > before ? 1 : 0) }
+    },
+  },
   'a new secret of the area': {
     route: 'secrets.make',
     hears: /^The secret is there\.$/,

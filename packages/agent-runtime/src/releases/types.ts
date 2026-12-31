@@ -2,6 +2,7 @@
 import type { MailKind } from '@nexgile/agent-spec/mails'
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { ConnectionChoices } from '../connection-choices/index.ts'
 import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
 import type { Consequences, OtherNeed } from '../others/index.ts'
@@ -192,6 +193,8 @@ export interface ReleasesOptions {
   isForTests(areaId: string): boolean
   /** Connections that an area for tests goes without: a release that names one is activated all the same. */
   leftOut?(areaId: string): readonly string[]
+  /** Several connections under one name of a package. Then the name itself does not have to be there: each choice has to. */
+  choices?(areaId: string): ConnectionChoices
   /** Only for the tests of a package: what the runs of this area take instead of the package. All tests install the same release, and each adds its start. */
   inTest?(areaId: string, pkg: AgentPackage): AgentPackage
   /** Aborted when the program ends: whoever waits for a release is let go. */

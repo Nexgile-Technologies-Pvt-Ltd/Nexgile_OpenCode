@@ -6,6 +6,7 @@ import type { Choice } from '../choosing.ts'
 
 const no = (status: number, code: string, reason: string | null = null) => new ApiError(status, code, 'No.', [], 'r-7', reason)
 const choice = (names: string[], more: Partial<Choice> = {}): Choice => ({ chosen: names.map((name) => ({ name, file: new File([`The text of ${name}.`], name.split('/').at(-1)!, { type: 'text/plain' }) })), leftOut: 0, lost: 0, ...more })
+const MOST = 50 * 1024 * 1024
 type Call = { id: string; name?: string }
 
 function runtime() {
@@ -85,7 +86,7 @@ describe('a folder', () => {
     const { made, desk: make } = runtime()
     const desk = make()
     made.unreadable.set('Rules/7.pdf', 'password').set('Rules/9.pdf', 'scan')
-    desk.add(choice(Array.from({ length: 30 }, (_, at) => `Rules/${at}.pdf`), { leftOut: 1 }))
+    desk.add(choice(Array.from({ length: 30 }, (_, at) => `Rules/${at}.pdf`), { leftOut: 1 }), MOST)
     const reads = await until(desk, (now) => (now?.count.reads ?? 0) > 0)
     expect([reads.count.reads, reads.toRead, reads.isOver]).toEqual([30, 30, false])
     const end = await over(desk)
@@ -99,7 +100,7 @@ describe('a folder', () => {
   test('of more than two hundred files is several changes, one after the other', async () => {
     const { made, desk: make } = runtime()
     const desk = make()
-    desk.add(choice(Array.from({ length: 450 }, (_, at) => `Rules/${at}.md`)))
+    desk.add(choice(Array.from({ length: 450 }, (_, at) => `Rules/${at}.md`)), MOST)
     expect((await over(desk)).count.added).toBe(450)
     expect(made.changes.map(({ put }) => put.length)).toEqual([200, 200, 50])
   })
@@ -107,11 +108,11 @@ describe('a folder', () => {
   test('a file that is not taken holds up nothing, and alone it makes no change', async () => {
     const { made, desk: make } = runtime()
     const desk = make()
-    desk.add({ chosen: [{ name: 'empty.txt', file: new File([], 'empty.txt') }], leftOut: 0, lost: 0 })
+    desk.add({ chosen: [{ name: 'empty.txt', file: new File([], 'empty.txt') }], leftOut: 0, lost: 0 }, MOST)
     expect((await over(desk)).files).toMatchObject([{ name: 'empty.txt', state: 'refused', problem: 'empty' }])
     expect(made.changes).toEqual([])
     // the next ones begin a new list
-    desk.add(choice(['a.md', 'b.md']))
+    desk.add(choice(['a.md', 'b.md']), MOST)
     expect((await over(desk)).files.map(({ name, state }) => [name, state])).toEqual([['a.md', 'added'], ['b.md', 'added']])
   })
 })
@@ -122,10 +123,10 @@ describe('while they are on their way', () => {
     const desk = make()
     made.state = { ...made.state, awaySince: 1 }
     made.before = ({ id }) => (made.state.awaySince !== null && id === 'knowledge_bases.go_on_with_file' ? new Unreachable(false) : null)
-    desk.add(choice(['a.md', 'b.md', 'c.md']))
+    desk.add(choice(['a.md', 'b.md', 'c.md']), MOST)
     const now = await until(desk, (one) => one?.count.broken === 3)
     desk.takeOut(now.files[1]!.key)
-    desk.add(choice(['c.md', 'd.md']))
+    desk.add(choice(['c.md', 'd.md']), MOST)
     made.come()
     const end = await over(desk)
     expect(made.changes.map(({ put }) => put.map(({ name }) => name))).toEqual([['a.md'], ['c.md', 'd.md']])
@@ -137,7 +138,7 @@ describe('while they are on their way', () => {
     const { made, desk: make } = runtime()
     const desk = make()
     made.before = ({ id, name }) => (id === 'knowledge_bases.go_on_with_file' && name === 'b.md' ? new Unreachable(false) : null)
-    desk.add(choice(['a.md', 'b.md']))
+    desk.add(choice(['a.md', 'b.md']), MOST)
     await until(desk, (now) => now?.count.broken === 1 && now.count.there === 1)
     expect(desk.hasOpen()).toBe(true)
     desk.stop()
@@ -154,7 +155,7 @@ describe('while they are on their way', () => {
       if (id === 'knowledge_bases.begin_file' && ++begun === 17) made.state = { ...made.state, awaySince: 1 }
       return made.state.awaySince === null ? null : new Unreachable(false)
     }
-    desk.add(choice(Array.from({ length: 30 }, (_, at) => `${at}.md`)))
+    desk.add(choice(Array.from({ length: 30 }, (_, at) => `${at}.md`)), MOST)
     const now = await until(desk, (one) => (one?.count.broken ?? 0) > 0)
     expect(now.count.there).toBeGreaterThanOrEqual(14)
     made.come()
@@ -171,7 +172,7 @@ describe('the change itself', () => {
     const desk = make()
     let times = 0
     made.after = ({ id }) => (id === 'knowledge_bases.change' && ++times === 1 ? new Unreachable(false) : null)
-    desk.add(choice(['a.md', 'b.md']))
+    desk.add(choice(['a.md', 'b.md']), MOST)
     expect((await over(desk)).count.added).toBe(2)
     expect(made.changes.length).toBe(1)
   })
@@ -181,7 +182,7 @@ describe('the change itself', () => {
     const desk = make()
     const wrong = [new Unreachable(false), no(500, 'internal'), no(429, 'too_many', 'too_many_files'), no(401, 'not_signed_in')]
     made.before = ({ id }) => (id === 'knowledge_bases.change' ? wrong.shift() : null)
-    desk.add(choice(['a.md']))
+    desk.add(choice(['a.md']), MOST)
     expect((await over(desk)).count.added).toBe(1)
     expect(made.changes.length).toBe(1)
   })
@@ -191,7 +192,7 @@ describe('the change itself', () => {
     const desk = make()
     let times = 0
     made.before = ({ id }) => (id === 'knowledge_bases.change' && ++times <= 12 ? no(503, 'unavailable', 'disk_full') : null)
-    desk.add(choice(['a.md']))
+    desk.add(choice(['a.md']), MOST)
     expect((await over(desk)).count.added).toBe(1)
     expect([times, made.changes.length]).toEqual([13, 1])
   })
@@ -200,7 +201,7 @@ describe('the change itself', () => {
     const { made, desk: make } = runtime()
     const desk = make()
     made.before = ({ id }) => (id === 'knowledge_bases.change' ? no(403, 'forbidden', 'not_allowed') : null)
-    desk.add(choice(['a.md', 'b.md']))
+    desk.add(choice(['a.md', 'b.md']), MOST)
     const now = await until(desk, (one) => one?.error != null)
     expect([now.error?.status, now.count.waits, now.isOver]).toEqual([403, 2, false])
     made.before = () => null
@@ -214,7 +215,7 @@ describe('a page that was closed', () => {
     const { made, kept, options, desk: make } = runtime()
     const old = make()
     made.before = ({ id, name }) => (id === 'knowledge_bases.go_on_with_file' && name === 'b.md' ? new Unreachable(false) : null)
-    old.add(choice(['a.md', 'b.md', 'c.md']))
+    old.add(choice(['a.md', 'b.md', 'c.md']), MOST)
     old.subscribe(() => {})
     await until(old, (now) => now?.count.there === 2 && now.count.broken === 1)
     await new Promise((resolve) => setTimeout(resolve, 150))
@@ -233,7 +234,7 @@ describe('a page that was closed', () => {
   test('and when their change had come through, it is found and nothing is added twice', async () => {
     const { made, kept, options, desk: make } = runtime()
     const old = make()
-    old.add(choice(['a.md', 'b.md']))
+    old.add(choice(['a.md', 'b.md']), MOST)
     await over(old)
     kept.set('nexgile-console.adding.mia.finance.rules', JSON.stringify([{ name: 'a.md', id: 'file-1', size: 5 }, { name: 'b.md', id: 'file-2', size: 5 }]))
     const fresh = new BaseDesk(options)
@@ -264,7 +265,7 @@ test('the desks of a Console are one for each base and person, and say together 
   expect(desks.get('sales', 'rules', 'mia')).toBeNull()
   let told = 0
   desks.subscribe(() => told++)
-  desks.of('finance', 'rules', 'mia').add(choice(['a.md']))
+  desks.of('finance', 'rules', 'mia').add(choice(['a.md']), MOST)
   expect(desks.hasOpen()).toBe(true)
   await over(desks.of('finance', 'rules', 'mia'))
   await new Promise((resolve) => setTimeout(resolve, 150))

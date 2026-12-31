@@ -327,9 +327,9 @@ export interface TreeFinding {
   why?: AgentLeftOut;
   /**
    * WLK-3: the pages that speak of its code, by their keys, the one that says most first; `changed`: its files that are new or other since then.
-   * Both empty: it was there when the pages were written. Absent: nobody can say.
+   * `shared`, `leftOut`: what all of its code was then. Nothing of it: it was there when the pages were written. Absent: nobody can say.
    */
-  told?: { on: readonly string[]; changed: readonly string[] };
+  told?: { on: readonly string[]; changed: readonly string[]; shared?: string; leftOut?: string };
 }
 
 /** A feature that the project has a page for already. */
@@ -413,13 +413,14 @@ export const LEFT_OPEN = 'Open:';
 const CHANGED_SHOWN = 5;
 
 /** WLK-3: what the pages of the project know of a finding. */
-const toldOn = ({ on, changed }: NonNullable<TreeFinding['told']>): string => {
+const toldOn = ({ on, changed, shared, leftOut }: NonNullable<TreeFinding['told']>): string => {
   const more = changed.length - CHANGED_SHOWN;
   const files = changed.length > 0 ? `; changed since: ${changed.slice(0, CHANGED_SHOWN).map(data).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : '';
-  return on.length > 0 ? `; told on ${on.join(', ')}${files}` : files === '' ? '; known before' : `; on no page${files}`;
+  const part = `${shared === undefined ? '' : `; shared before as "${data(shared)}"`}${leftOut === undefined ? '' : `; left out before as "${data(leftOut)}"`}`;
+  return `${on.length > 0 ? `; told on ${on.join(', ')}` : files === '' && part === '' ? '; known before' : part === '' ? '; on no page' : ''}${part}${files}`;
 };
 const TOLD = (place: string): string =>
-  `**What the pages know already** stands behind the files or the document of a finding. \`told on P3, P7\`: these pages speak of its code, the first one most. \`known before\`: it was there when the pages were written, and none of them is about it alone. Neither is a new feature, however its reader called it, not a step, a rule or a corner of one either: ${place}. \`changed since\` names its files that are new or other than the pages know. Only what is done there can be new, and it is a feature of its own only when none of the pages is about it. \`on no page\` stands with code that came after the pages were written: most new features are there.`;
+  `**What the pages know already** stands behind the files or the document of a finding. \`told on P3, P7\`: these pages speak of it, the first one most. \`known before\`: it was there when the pages were written, and none of them is about it alone. Neither is a new feature, however its reader called it, not a step, a rule or a corner of one either: ${place}. \`shared before as "…"\`: its code was this shared part then, and is so again, also when some of it changed. \`left out before as "…"\`: it was no part of the product then; leave it out again unless it changed. \`changed since\` names its files that are new or other than the pages know. Only what is done there can be new, and it is a feature of its own only when none of the pages is about it. \`on no page\` stands with code that came after the pages were written: most new features are there.`;
 
 /** `plan`: what is said of a finding that a document speaks of as not there yet, or of a new product as for later. */
 export function findingLines(findings: readonly TreeFinding[], plan = 'planned only'): string[] {
@@ -810,8 +811,8 @@ export function heldApart(tree: TreeAnswer, findings: readonly TreeFinding[], pa
   return tree.features.flatMap((f): HeldApart[] => {
     const own = f.from.flatMap((id) => byId.get(id) ?? []).filter((x) => x.kind === 'feature');
     const readers = own.map((x) => partOf(x.id));
-    // of a page whose text rests on all of this code already nobody makes two
-    const isWritten = f.page !== null && own.every((x) => x.told && x.told.changed.length === 0);
+    // WLK-3: of a page that knew all of this already nobody makes two
+    const isWritten = f.page !== null && own.every((x) => x.told);
     return new Set(readers).size < readers.length && !isWritten ? [{ code: f.code, findings: own }] : [];
   });
 }
@@ -1119,7 +1120,18 @@ export interface ComparedFeature {
   documents: TreeFinding[];
   /** Also the code that it only reads. */
   found: TreeFinding[];
+  /**
+   * WLK-2: the documents that stand beside code which is not in `found`: `src/cart/README.md` in a feature about the failures of the shop, of which only the
+   * code of the ads was found. What such a document promises may well be in the code; the readers only put it elsewhere. So nothing is said of it here, and
+   * whoever writes the page looks into the code itself.
+   */
+  beside: string[];
 }
+
+/** The folders of the files that a finding was read in, for the README of a service; none for a file of Knowledge, which has a name and no path. */
+const foldersOfDocument = (f: TreeFinding): string[] => (f.document ?? '').split('", "').flatMap((title) => (title.includes('/') ? [title.slice(0, title.lastIndexOf('/') + 1)] : [])).filter((folder) => folder !== '/');
+
+const placesOf = (list: readonly TreeFinding[]): string[] => list.flatMap((f) => f.code?.places ?? []);
 
 /**
  * The features of which a document says something and a second source too: only there can two of them differ. That one has
@@ -1130,12 +1142,16 @@ export interface ComparedFeature {
  */
 export function comparedFeatures(tree: TreeAnswer, findings: readonly TreeFinding[], pages: ReadonlyMap<string, readonly TreeFinding[]> = new Map()): ComparedFeature[] {
   const byId = new Map(findings.map((f) => [f.id, f]));
+  const everywhere = placesOf(findings);
   return tree.features.flatMap((f): ComparedFeature[] => {
     const all = [...new Set([...f.from, ...f.alsoReads])].flatMap((id) => byId.get(id) ?? []);
     const found = all.filter((x) => x.code !== null);
     const required = found.length > 0 && f.page !== null ? (pages.get(f.page) ?? []) : [];
     const documents = [...all.filter((x) => x.document !== null && x.isPlan !== true), ...required];
-    return documents.length === 0 || documents.length + found.length < 2 ? [] : [{ code: f.code, name: f.name, documents, found }];
+    if (documents.length === 0 || documents.length + found.length < 2) return [];
+    const here = placesOf(found);
+    const has = (places: readonly string[], d: TreeFinding) => foldersOfDocument(d).some((folder) => places.some((p) => p.startsWith(folder)));
+    return [{ code: f.code, name: f.name, documents, found, beside: documents.filter((d) => has(everywhere, d) && !has(here, d)).map((d) => d.id) }];
   });
 }
 
@@ -1280,6 +1296,8 @@ export function parseCompareReply(reply: string, features: readonly ComparedFeat
     // which side was found by an agent that looked at one thing and wrote down another is the kind's to say
     const document = feature.documents.some((x) => x.id === a) ? a : feature.documents.some((x) => x.id === b) ? b : null;
     const other = [a, b].find((id) => id !== document && id !== null) ?? null;
+    // nobody showed the agent the code that this document speaks of: it cannot know what that does, and other code speaks of something else
+    if (document !== null && feature.beside.includes(document) && (other === null || feature.found.some((x) => x.id === other))) continue;
     const isOnlyDocuments = document !== null && other !== null && !feature.found.some((x) => x.id === other);
     list.push({ kind: isBoth ? (isOnlyDocuments ? 'contradicts' : 'differs') : kind, short: said(d.short, L.shortChars), text, a: document, b: d.verdict === 'not_in_code' ? null : other });
   }

@@ -26,6 +26,9 @@ describe('the one line', () => {
   })
   test('names a place in the code by its last word, not by the address that the document has for it', () => {
     expect(designFactsOf('# A\n\nThe service in #[[folder:acme/shop//services/ordering-api/]] takes orders (#[[file:src/orders/place.ts#L4-L9]]).\n').line).toBe('The service in ordering-api takes orders (place.ts)')
+    // WLK-2 (#2284): what only says where a sentence comes from is no word of it
+    expect(designFactsOf('# A\n\nKeeps an order until it is shipped #[[file:acme/shop//src/main.ts#L1]] #[[file:acme/shop//src/place.ts#L28-L49]], and moves it on #[[file:src/worker.ts#L9]]. More.\n').line).toBe('Keeps an order until it is shipped, and moves it on')
+    expect(designFactsOf('# A\n\nThe round is in #[[file:src/worker.ts#L9]], and `run()` starts it #[[file:src/main.ts#L3]].\n').line).toBe('The round is in worker.ts, and run() starts it')
     expect(designFactsOf('# A\n\nAll of #[[folder:acme/shop//]] is about orders.\n').line).toBe('All of shop is about orders')
     expect(designFactsOf('# A\n\n## Services\n\n| Service | What it does |\n| --- | --- |\n| Mail | Sends mail, #[[file:apps/mail/send.ts]] |\n').parts).toEqual([expect.objectContaining({ line: 'Sends mail, send.ts' })])
   })

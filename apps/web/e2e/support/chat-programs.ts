@@ -15,6 +15,12 @@ export async function setChatPrograms(request: APIRequestContext, org: Pick<Test
   await setFlag(CHAT_FLAG, on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[CHAT_FLAG], { timeout: 30_000 }).toBe(on)
 }
+/** The platform itself answers too: beside its own switch the page needs the one of everything from outside. */
+export async function setChatProgramsWhole(request: APIRequestContext, org: Pick<TestOrg, 'id' | 'slug'>): Promise<void> {
+  await setFlag('cloud.start_outside', '--enabled', 'true', '--allow-org', org.slug)
+  await setChatPrograms(request, org, true)
+  await expect.poll(() => platformClient(request).call('chatPrograms.list', { params: { orgId: org.id } }).then(() => 'on', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('on')
+}
 
 /** Where the made-up chat program has its pages. */
 export const SLACK_PAGES = 'https://slack.test'
@@ -30,7 +36,7 @@ type Named = (typeof PEOPLE)[number]
 
 export const programOf = (over: Partial<ChatProgram> = {}): ChatProgram => ({
   id: randomUUID(), kind: 'slack', title: 'Slack', name: 'acme', botName: 'nexgile', state: 'works', word: null, since: null, heardAt: ago(4), rooms: 6, linked: 12,
-  way: 'address', missing: [], appPage: `${SLACK_PAGES}/apps/A0MADEUP/oauth`, address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2027-01-04T09:00:00.000Z', version: 1, ...over,
+  way: 'address', missing: [], appPage: `${SLACK_PAGES}/apps/A0MADEUP/oauth`, address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2026-12-04T09:00:00.000Z', version: 1, ...over,
 })
 export const roomOf = (program: ChatProgram, name: string | null, over: Partial<ChatRoom> = {}): ChatRoom => ({
   id: randomUUID(), programId: program.id, name, isPrivate: false, isThere: true, isArchived: false, isShared: false, repository: null, who: 'linked', people: [], shows: { reports: true, code: false, cost: false }, version: 1, ...over,

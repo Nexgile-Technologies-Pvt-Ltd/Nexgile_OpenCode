@@ -187,8 +187,8 @@ export interface ISessionManager {
   getSession(sessionId: string): Promise<Session | null>
   /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
   setWork?(sessionId: string, work: SessionWork): void
-  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. */
-  goOnWith?(sessionId: string): Promise<WentOn>
+  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. `isAsked`: a person says that there is more now. */
+  goOnWith?(sessionId: string, isAsked?: boolean): Promise<WentOn>
   /** CTL-1: it does not go on by itself; the next message goes with those that waited. */
   leaveBudgetWait(sessionId: string): void
   /** Creates a session and (unless `internal.emitCreatedEvent === false`) announces it to the

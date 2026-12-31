@@ -417,7 +417,7 @@ export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(n
 export const THREAD_PERSON_SAID_KEPT = 10
 export const THREAD_PERSON_SAID_MAX = 2_000
 /** CTL-1: which budget in money is used up, as a project's files say it: without its amount, which is one person's to know. */
-export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
+export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person', 'group']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
 /** THR-24: a thread trying its failed request again by itself; CTL-1 (`budget`): one that waits because a budget in money is used up. */
 export const THREAD_RETRY_KINDS = ['failed', 'provider_limit', 'budget'] as const
 export const threadRetrySchema = z.object({

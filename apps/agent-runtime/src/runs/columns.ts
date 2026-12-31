@@ -26,7 +26,7 @@ export const COLUMNS = {
   name: {}, state: {}, begun: {}, last: { only: ['conversation', 'case'] }, ended: {}, runs: { only: ['conversation', 'case'] }, errors: { only: ['conversation', 'case'] },
   agent: {}, package: {}, version: {}, agents: {}, models: {}, tools: {}, tool_calls: {},
   worked: {}, waited: {}, first_word: {}, cost: { isHidden: true }, saved: { isHidden: true }, tokens: {}, tokens_in: {}, tokens_cached: {}, tokens_out: {}, tokens_thinking: {},
-  score: { isHidden: true }, mark: { isHidden: true }, severity: { isHidden: true }, error: {}, started_by: { isHidden: true }, person: { isHidden: true }, tags: { isHidden: true }, cost_centre: { isHidden: true },
+  score: { isHidden: true }, mark: { isHidden: true }, severity: { isHidden: true }, error: {}, started_by: { isHidden: true }, person: { isHidden: true }, tags: { isHidden: true }, cost_centre: { isHidden: true }, choices: {},
   channel: {}, language: {}, files: {}, case: {}, conversation: {},
 } as const satisfies Record<string, { only?: readonly RowsBy[]; /** Whoever has only a role that a package names does not see it. */ isHidden?: true }>
 export type Column = keyof typeof COLUMNS

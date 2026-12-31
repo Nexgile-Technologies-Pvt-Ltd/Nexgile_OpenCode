@@ -23,7 +23,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { Spec, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
 import { serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { platformScript } from '../../support/admin.ts'
+import { documentTexts, platformScript } from '../../support/admin.ts'
 import { REPO_ROOT } from '../../support/people.ts'
 import { stack } from '../../support/stack.ts'
 import { steady } from '../../support/waits.ts'
@@ -95,7 +95,7 @@ export async function seedDocument(team: SpecsTeam, documentId: string, markdown
   try {
     const file = join(dir, 'document.md')
     writeFileSync(file, markdown)
-    await platformScript(['scripts/spec-document.ts', 'seed', '--org', team.orgId, '--document', documentId, '--file', file])
+    await documentTexts('seed', '--org', team.orgId, '--document', documentId, '--file', file)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -110,7 +110,7 @@ export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: Reado
   try {
     const file = join(dir, 'documents.json')
     writeFileSync(file, JSON.stringify(texts))
-    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file, ...(links ? ['--links', 'yes'] : [])])
+    await documentTexts('seed-all', '--org', team.orgId, '--file', file, ...(links ? ['--links', 'yes'] : []))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -118,7 +118,7 @@ export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: Reado
 
 /** The document's stored lock (SPC-07 approves; until then the script sets it). Tickets asked for later carry it. */
 export async function lockDocument(team: SpecsTeam, documentId: string, lock: 'approved' | 'none'): Promise<void> {
-  await platformScript(['scripts/spec-document.ts', 'lock', '--org', team.orgId, '--document', documentId, '--lock', lock])
+  await documentTexts('lock', '--org', team.orgId, '--document', documentId, '--lock', lock)
 }
 
 /** A paragraph appended by `email` over SPC-02's protocol from outside the page (a console could do the same). */

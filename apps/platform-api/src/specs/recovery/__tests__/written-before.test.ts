@@ -1,8 +1,8 @@
 /** WLK-3: what of a second run's tree the pages of the project tell already. */
 import { describe, expect, test } from 'bun:test'
-import type { TreeFinding } from '@nexgile/spec-model/product-reading'
+import type { TreeAnswer, TreeFeature, TreeFinding } from '@nexgile/spec-model/product-reading'
 import type { FoundThing, PlacedFeature, PlacedPath } from '../tree-places.ts'
-import { changedFiles, foundFeatures, toldFindings, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
+import { changedFiles, foundFeatures, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
 
 const CODE = ['README.ts', 'src/basket/basket.ts', 'src/basket/merge.ts', 'src/basket/deep/limits.ts', 'src/orders/number.ts', 'src/orders/place.ts', 'src/stock/told.ts', 'src/routes.ts']
 const at = (path: string, over: Partial<PlacedPath> = {}): PlacedPath => ({ repositoryId: 'shop', path, files: 1, ...over })
@@ -10,7 +10,7 @@ const feature = (code: string, places: PlacedPath[], over: Partial<PlacedFeature
 const now = (over: Partial<CodeNow> = {}): CodeNow => ({ repositories: [{ repositoryId: 'shop', code: CODE }], compared: new Set(['shop']), changed: new Set(), ...over })
 const TITLES = new Map([['b', 'Shopping basket'], ['o', 'Placing an order'], ['v', 'Vouchers'], ['p', 'Paying'], ['s', 'Shipping']])
 /** Pages by the file, each with how often it names it. */
-const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Set(['handbook']), isWhole: true, ...over })
+const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], isWhole: true, ...over })
 const BASKET = { 'src/basket/basket.ts': { b: 3, v: 1 }, 'src/basket/merge.ts': { b: 8 }, 'src/basket/deep/limits.ts': { b: 1 } }
 const out = (features: PlacedFeature[], t: ToldCode, n = now()) => Object.fromEntries(writtenBefore(features, n, t))
 
@@ -96,8 +96,31 @@ describe('what pages tell already', () => {
     expect(out([feature('BSK', [at('src/basket/')], { page: 'P1' }), part('BSK-A', 'src/orders/number.ts', 'BSK')], t)).toEqual({ 'BSK-A': ['Placing an order'] })
   })
 
-  test('a feature of which only documents speak stays: no file says that it was written', () => {
-    expect(out([feature('GIF', [], { sources: [{ kind: 'knowledge', id: 'handbook', title: 'Handbook.md' }] })], told(BASKET))).toEqual({})
+  test('a feature of which only documents speak: the pages that rest on them tell it, once the last run got through all of them', () => {
+    const paper = (...ids: string[]) => [feature('GIF', [], { sources: ids.map((id) => ({ kind: 'knowledge' as const, id, title: `${id}.md` })) })]
+    const readme = { kind: 'repository' as const, id: 'shop', title: 'README.md' }
+    expect(out(paper('handbook'), told(BASKET))).toEqual({ GIF: ['Placing an order', 'Shopping basket'] })
+    expect(out(paper('handbook'), told(BASKET, { isWhole: false }))).toEqual({})
+    expect(out(paper('handbook', 'minutes'), told(BASKET))).toEqual({})
+    // no page rests on it: the last run knew it, and made none
+    expect(out(paper('letter'), told(BASKET))).toEqual({ GIF: [] })
+    expect(out(paper('letter'), told(BASKET, { isWhole: false }))).toEqual({})
+    // of one that rests on nothing nobody can say it
+    expect(out(paper(), told(BASKET))).toEqual({})
+    const both = [feature('GIF', [], { sources: [...paper('handbook')[0]!.sources, readme] })]
+    expect(out(both, told(BASKET))).toEqual({ GIF: ['Placing an order', 'Shopping basket'] })
+    expect(out(both, told(BASKET), now({ changed: new Set(['shop:README.md']) }))).toEqual({})
+    // a heading above one that is told goes with it
+    expect(out([feature('TOP', []), feature('GIF', [], { ...paper('handbook')[0]!, under: 'TOP' })], told(BASKET))).toMatchObject({ TOP: ['Placing an order', 'Shopping basket'] })
+  })
+
+  test('code that was a shared part counts as told, beside code that a page tells of and alone', () => {
+    const shared = [{ name: 'Routes', places: [at('src/*')] }]
+    const both = [feature('SHO', [at('src/routes.ts'), at('src/basket/')])]
+    expect(out(both, told(BASKET))).toEqual({})
+    expect(out(both, told(BASKET, { shared }))).toEqual({ SHO: ['Shopping basket'] })
+    expect(out(both, told(BASKET, { shared }), now({ changed: new Set(['shop:src/routes.ts']) }))).toEqual({})
+    expect(out([feature('SHO', [at('src/routes.ts')])], told(BASKET, { shared }))).toEqual({ SHO: [] })
   })
 
   test('90,000 files and 1,000 features take no time that anybody notices', () => {
@@ -141,11 +164,22 @@ describe('what the agent of the tree is told of each finding', () => {
     expect(see(code(['src/basket/merge.ts']), told(BASKET), now({ compared: new Set(['app']) }))).toBeUndefined()
   })
 
+  test('what all of its code was in the last tree, when it was no feature', () => {
+    const parts = { shared: [{ name: 'Routes', places: [at('src/*')] }], leftOut: [{ name: 'Nobody calls it', why: 'unused' as const, places: [at('src/stock/')] }, { name: '', why: 'tools' as const, places: [at('src/orders/')] }] }
+    expect(see(code(['src/routes.ts']), told(BASKET, parts), now({ changed: new Set(['shop:src/routes.ts']) }))).toEqual({ on: [], changed: ['src/routes.ts'], shared: 'Routes' })
+    expect(see(code(['src/stock/told.ts']), told(BASKET, parts))).toEqual({ on: [], changed: [], leftOut: 'Nobody calls it' })
+    expect(see(code(['src/routes.ts', 'src/stock/told.ts']), told(BASKET, parts))).toEqual({ on: [], changed: [] })
+    // left out without a word
+    expect(see(code(['src/orders/place.ts']), told(BASKET, parts))).toEqual({ on: [], changed: [] })
+  })
+
   test('a document that the last run read is known; not a new or changed one, one that is no file, and none at all while that run left a page out', () => {
     const file = (id: string) => ({ kind: 'knowledge' as const, id, title: `${id}.md` })
     const readme = { kind: 'repository' as const, id: 'shop', title: 'README.md' }
     const known = { on: [], changed: [] }
-    expect(see({ sources: [file('handbook'), readme] })).toEqual(known)
+    expect(see({ sources: [file('letter'), readme] })).toEqual(known)
+    // with the pages that rest on it
+    expect(see({ sources: [file('handbook'), readme] })).toEqual({ on: ['P2', 'P1'], changed: [] })
     expect(see({ sources: [file('handbook'), file('minutes')] })).toBeUndefined()
     expect(see({ sources: [readme] }, told(BASKET), now({ changed: new Set(['shop:README.md']) }))).toBeUndefined()
     expect(see({ sources: [{ ...readme, id: 'app' }] })).toBeUndefined()
@@ -155,14 +189,67 @@ describe('what the agent of the tree is told of each finding', () => {
   })
 })
 
-test('features that nobody found are taken out, with the headings that held only such ones', () => {
-  const source = { kind: 'knowledge' as const, id: 'handbook', title: 'Handbook.md' }
+const leaf = (code: string, over: Partial<TreeFeature> = {}): TreeFeature => ({ code, name: `Name of ${code}`, does: 'x', under: null, from: [], alsoReads: [], page: null, differs: [], ...over })
+
+test('features of which nobody found anything are taken out, with the headings that held only such ones', () => {
   const all = [
-    feature('PAG', [], { page: 'P1' }), feature('COD', [at('src/')]), feature('DOC', [], { sources: [source] }),
-    feature('TOP', []), feature('TOP-A', [], { under: 'TOP' }), feature('TOP-A-X', [at('src/')], { under: 'TOP-A' }), feature('TOP-B', [], { under: 'TOP' }),
-    feature('NIL', []), feature('NIL-A', [], { under: 'NIL' }),
+    leaf('PAG', { page: 'P1' }), leaf('COD', { from: ['a1'] }),
+    leaf('TOP'), leaf('TOP-A', { under: 'TOP' }), leaf('TOP-A-X', { under: 'TOP-A', from: ['a2'] }), leaf('TOP-B', { under: 'TOP' }),
+    // a collection of what stands in other features
+    leaf('NIL', { alsoReads: ['a1', 'a2'] }), leaf('NIL-A', { under: 'NIL' }),
   ]
-  expect(foundFeatures(all).map((f) => f.code)).toEqual(['PAG', 'COD', 'DOC', 'TOP', 'TOP-A', 'TOP-A-X'])
+  expect(foundFeatures(all).map((f) => f.code)).toEqual(['PAG', 'COD', 'TOP', 'TOP-A', 'TOP-A-X'])
+})
+
+describe('new code that the agent put into a page', () => {
+  const NEW = { on: [], changed: ['src/new.ts'] }
+  const finding = (id: string, told?: TreeFinding['told'], kind: TreeFinding['kind'] = 'feature') => ({ id, kind, name: `Thing ${id}`, does: `Does ${id}.`, told }) as TreeFinding
+  const seen = (features: TreeFeature[], ...findings: TreeFinding[]) => withNewFeatures(features, findings).map((f) => [f.code, f.name, f.under, f.page, f.from])
+
+  test('is a feature of its own below the page, with the words of its reader', () => {
+    const tree = [leaf('CAT', { page: 'P1', from: ['a1', 'b1', 'b2'] }), leaf('ORD', { page: 'P2', from: ['c1'] })]
+    expect(seen(tree, finding('a1', { on: ['P1'], changed: [] }), finding('b1', NEW), finding('b2', NEW), finding('c1', NEW))).toEqual([
+      ['CAT', 'Name of CAT', null, 'P1', ['a1']],
+      ['CAT-TB', 'Thing b1', 'CAT', null, ['b1']],
+      ['CAT-TB2', 'Thing b2', 'CAT', null, ['b2']],
+      ['ORD', 'Name of ORD', null, 'P2', []],
+      ['ORD-TC', 'Thing c1', 'ORD', null, ['c1']],
+    ])
+  })
+
+  test('nothing else is taken out of a page, and nothing out of a feature without one', () => {
+    const page = (id: string) => leaf('CAT', { page: 'P1', from: [id] })
+    const stays = (f: TreeFinding) => expect(seen([page(f.id)], f)).toEqual([['CAT', 'Name of CAT', null, 'P1', [f.id]]])
+    stays(finding('a1'))
+    stays(finding('a1', { on: ['P1'], changed: ['src/old.ts'] }))
+    stays(finding('a1', { on: [], changed: [] }))
+    stays(finding('a1', { ...NEW, shared: 'Routes' }))
+    stays(finding('a1', { ...NEW, leftOut: 'Nobody calls it' }))
+    stays(finding('a1', NEW, 'shared'))
+    stays(finding('a1', NEW, 'unsorted'))
+    expect(seen([leaf('CAT', { from: ['a1'] })], finding('a1', NEW))).toHaveLength(1)
+  })
+
+  test('at the deepest level it stands beside the page', () => {
+    const codes = ['A', 'A-B', 'A-B-C', 'A-B-C-D', 'A-B-C-DE']
+    const deep = codes.map((code, i) => leaf(code, { under: codes[i - 1] ?? null, ...(i === 4 ? { page: 'P1', from: ['a1'] } : {}) }))
+    expect(seen(deep, finding('a1', NEW)).at(-1)!.slice(1)).toEqual(['Thing a1', 'A-B-C-D', null, ['a1']])
+  })
+})
+
+test('what was left out before and is as it was is left out again for the same reason; everything else stays', () => {
+  const before = [{ name: 'Nobody calls it', why: 'unused' as const, places: [] }]
+  const finding = (id: string, leftOut: string | undefined, changed: string[] = []) => ({ id, kind: 'feature', name: id, does: 'x', told: { on: [], changed, ...(leftOut ? { leftOut } : {}) } }) as unknown as TreeFinding
+  const findings = [finding('a1', 'Nobody calls it'), finding('a2', undefined), finding('a3', 'Nobody calls it', ['src/points.ts'])]
+  const tree = (...features: TreeFeature[]): TreeAnswer => ({ features, shared: [], leftOut: [{ why: 'tools', text: 'Scripts', from: ['b1'] }] })
+  const again = leftOutAgain(tree(leaf('PTS', { from: ['a1'] }), leaf('ORD', { from: ['a2'] })), findings, before)
+  expect([again.features.map((f) => f.code), again.leftOut]).toEqual([['ORD'], [{ why: 'tools', text: 'Scripts', from: ['b1'] }, { why: 'unused', text: 'Nobody calls it', from: ['a1'] }]])
+  // together with something else, changed since, a page, or a heading above something
+  for (const all of [[leaf('PTS', { from: ['a1', 'a2'] })], [leaf('PTS', { from: ['a3'] })], [leaf('PTS', { from: ['a1'], page: 'P1' })], [leaf('PTS', { from: ['a1'] }), leaf('PTS-A', { under: 'PTS', from: ['a2'] })], [leaf('PTS')]])
+    expect(leftOutAgain(tree(...all), findings, before)).toEqual(tree(...all))
+  // all steps together: the heading that held only this one goes as well, and new code in a page is a feature of its own
+  const all = treeAfterBefore(tree(leaf('TOP'), leaf('PTS', { under: 'TOP', from: ['a1'] }), leaf('ORD', { from: ['a2'] }), leaf('CAT', { page: 'P1', from: ['new'] })), [...findings, finding('new', undefined, ['src/new.ts'])], { leftOut: before })
+  expect([all.features.map((f) => [f.code, f.from]), all.leftOut.length]).toEqual([[['ORD', ['a2']], ['CAT', []], ['CAT-NEW', ['new']]], 2])
 })
 
 test('what the plan wrote down of the changes: only repositories that were compared, each with its own files, and their documents', () => {

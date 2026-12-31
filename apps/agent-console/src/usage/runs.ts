@@ -21,6 +21,8 @@ function filterOf(about: Key): Filter | null {
     case 'model': return about.model === '' ? null : { model: `${about.connection}/${about.model}` }
     case 'person': return about.kind === 'person' || about.kind === 'key' ? { who: `${about.kind === 'person' ? 'person' : 'api'}:${about.id}` } : null
     case 'cost_centre': return { costCentre: about.costCentre || NO_CENTRE }
+    // the filter finds the runs with any of several choices, and not only those that have all of them
+    case 'choice': return about.choices.length === 1 ? { package: about.package, choice: `${about.choices[0]!.name}:${about.choices[0]!.key}` } : null
     case 'day': return { from: about.at, to: about.at }
     case 'week': return { from: about.at, to: dayAfter(about.at, 6) }
     case 'month': return { from: `${about.at}-01`, to: lastOf(about.at) }

@@ -4,7 +4,7 @@
  * a program would see it.
  */
 import type { CodeWay, ExampleFile } from '@nexgile/agent-spec/program-code'
-import { bytesOf } from '@nexgile/agent-spec/program-code'
+import { bytesOf, CHOICES_HEADER, choicesText } from '@nexgile/agent-spec/program-code'
 import { ApiError, type CallInput, type Client, type OpenStream, addressOf } from '../api/client.ts'
 import { answerAfter, followTalk, type TalkEvent } from '../api/follow-talk.ts'
 import { namesOfRequests } from '../api/names-of-requests.ts'
@@ -38,6 +38,8 @@ export interface ToTry {
   area: string
   of: CodeOf
   way: CodeWay
+  /** With which connections it works, where the area has several under one name. */
+  connections?: Readonly<Record<string, string>>
   /** Of a workflow: what goes in, with the files that go in before. `trigger`: the start by hand. */
   start?: { trigger: string; input(numberOf: (file: ExampleFile) => string): Record<string, unknown>; files: readonly ExampleFile[]; hook: string | null; answer: Record<string, unknown> | null }
   /** To an agent. */
@@ -78,19 +80,22 @@ export async function tryIt(asked: ToTry, place: TryPlace, show: (went: Went) =>
   }
   const { client, signal } = place
   /** The request that counts, as it goes out and with the status of its answer. */
-  const sent = async <Id extends 'runs.start' | 'conversations.begin' | 'ready_tool.agent' | 'ready_tool.workflow'>(id: Id, input: CallInput<Id> & { params: Record<string, string> }, body: object) => {
-    change({ request: { line: `${API_ROUTES[id as RouteId].method} /${addressOf(id, input.params)}`, body: JSON.stringify(body, null, 2) } })
-    return await (client as (id: Id, input: CallInput<Id>, options: object) => ReturnType<Client>)(id, input, { signal, timeoutMs: 60_000, idempotencyKey: attempt.nameOf(body), takesEvent: API_ROUTES[id as RouteId].file === 'application/json', onStatus: (status: number) => change({ status }) })
+  const sent = async <Id extends 'runs.start' | 'conversations.begin' | 'ready_tool.agent' | 'ready_tool.workflow'>(id: Id, input: CallInput<Id> & { params: Record<string, string> }, body: object, headers: Readonly<Record<string, string>> = {}) => {
+    const more = Object.entries(headers).map((one) => `\n${one.join(': ')}`).join('')
+    change({ request: { line: `${API_ROUTES[id as RouteId].method} /${addressOf(id, input.params)}${more}`, body: JSON.stringify(body, null, 2) } })
+    return await (client as (id: Id, input: CallInput<Id>, options: object) => ReturnType<Client>)(id, input, { signal, timeoutMs: 60_000, headers, idempotencyKey: attempt.nameOf(more === '' ? body : [body, more]), takesEvent: API_ROUTES[id as RouteId].file === 'application/json', onStatus: (status: number) => change({ status }) })
   }
   const { area, of, way, start, say } = asked
+  const chosen = Object.entries(asked.connections ?? {})
+  const connections = chosen.length > 0 && { connections: Object.fromEntries(chosen) }
   if (way === 'mcp') {
     const given = start ? start.input(await handedIn(asked, place, attempt)) : { message: say!.text }
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: of.name, arguments: given } }
-    const answer = (await sent(`ready_tool.${of.kind}`, { params: { area, package: of.package, name: of.name }, body: new Blob([JSON.stringify(body)], { type: 'application/json' }) }, body)) as { result?: { structuredContent?: { run?: string; conversation?: string; state?: string; withoutOutput?: string } } }
+    const answer = (await sent(`ready_tool.${of.kind}`, { params: { area, package: of.package, name: of.name }, body: new Blob([JSON.stringify(body)], { type: 'application/json' }) }, body, chosen.length > 0 ? { [CHOICES_HEADER]: choicesText({ connections: chosen }) } : {})) as { result?: { structuredContent?: { run?: string; conversation?: string; state?: string; withoutOutput?: string } } }
     const said = answer.result?.structuredContent
     change({ lines: [lineOf('message', said ?? answer)], run: said?.run ?? null, conversation: said?.conversation ?? null, end: said?.state === 'working' ? 'works' : 'over', isHidden: said?.withoutOutput === 'hidden' })
   } else if (start) {
-    const body = { input: start.input(await handedIn(asked, place, attempt)), package: of.package, trigger: start.trigger, inMyName: true, ...(start.hook !== null && { webhook: { address: start.hook } }) }
+    const body = { input: start.input(await handedIn(asked, place, attempt)), package: of.package, trigger: start.trigger, inMyName: true, ...connections, ...(start.hook !== null && { webhook: { address: start.hook } }) }
     const answer = (await sent('runs.start', { params: { area, workflow: of.name }, body }, body)) as { runId: string; isNew: boolean }
     change({ run: answer.runId, isOld: !answer.isNew && !attempt.isAgain, lines: [lineOf('started', answer)] })
     const came: Came = (lines, end, isHidden) => change({ isHidden: went.isHidden || isHidden, ...(lines.length > 0 && { lines: way === 'stream' ? [...went.lines, ...lines] : lines.slice(-1) }), end })
@@ -102,7 +107,7 @@ export async function tryIt(asked: ToTry, place: TryPlace, show: (went: Went) =>
     }
   } else {
     const number = say!.file && (await handIn(say!.file, asked.area, place, attempt))
-    const body = { package: of.package, agent: of.name, text: say!.text, ...(number && { files: [number] }) }
+    const body = { package: of.package, agent: of.name, text: say!.text, ...(number && { files: [number] }), ...connections }
     const answer = (await sent('conversations.begin', { params: { area }, body }, body)) as { conversation: string; turn: number }
     const { conversation, turn } = answer
     change({ conversation, lines: [lineOf('began', answer)] })

@@ -270,13 +270,21 @@ class Checker {
     await this.pages()
     this.right('write')
     await this.delete(hardId, first)
-    // one that is not shown any more at this point was not taken away with another key
-    const isThere = this.isAsBefore(await this.read(id))
-    for (const key of ['wrong', 'none'] as const) await this.locked(key, id, one, isThere)
+    let mine = id
+    for (const key of ['wrong', 'none'] as const) {
+      // what is not as it was at this point was changed or taken away before, and not with this key. So it gets a new one
+      let before = await this.read(mine)
+      if (before !== null && !this.isAsBefore(before)) {
+        mine = (await this.write(this.area, { ...one, text: this.says })) ?? mine
+        await this.appears(mine)
+        before = await this.read(mine)
+      }
+      await this.locked(key, mine, one, this.isAsBefore(before))
+    }
     const more = await this.write(this.area, this.entry(first, HARD))
     if (more !== null) {
       await this.appears(more)
-      await this.forget({ ...now, more })
+      await this.forget({ ...now, one: mine, more })
     }
     for (const id of ['read', 'change', 'delete', 'owners', 'areas'] as const) this.right(id)
     this.time()

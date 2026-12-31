@@ -16,6 +16,7 @@ import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { readValue } from '../settings.ts'
 import { Setting, settingsToSee } from './area-settings.ts'
+import { FormChoices, withChoices } from './connection-choices.ts'
 import { ChangedBy, namesIn } from './people.ts'
 import { idempotencyKey, refusedStart } from './starts.ts'
 import { SafeAgain, Series, seriesToSee, TryAgain } from './tries.ts'
@@ -89,6 +90,8 @@ const Schedule = z.object({
   /** How often a run of it that failed is tried again as a whole. Null: never. */
   tryAgain: TryAgain.nullable(),
   safeAgain: SafeAgain.nullable(),
+  /** Which of several connections its runs work with, where the area says it: `{ supplier: "south" }`. Null: the usual ones. */
+  connections: z.record(z.string(), z.string()).nullable(),
   /** `stopped`: a stop holds it. `gone`: no active release has its workflow any more. `no_connection`: what it calls is not there any more, or cannot be called. */
   state: z.enum(STATES),
   paused: z.object({ at: Time, by: ChangedBy }).nullable(),
@@ -97,7 +100,7 @@ const Schedule = z.object({
   /** The times that have come since it was paused or stopped. */
   missed: z.object({ times: z.int(), last: Time }).nullable(),
   /** Why its next time would begin nothing, for example because a new release asks for a value that nobody gives. `field`: the value of the run. Null: nothing is wrong. */
-  wrong: z.object({ what: z.enum(['missing', 'other']), field: z.string().nullable() }).nullable(),
+  wrong: z.object({ what: z.enum(['missing', 'other', 'choice']), field: z.string().nullable() }).nullable(),
   /** What became of its last time. Null: nothing yet, or it was before the area had this part. */
   last: Start.nullable(),
   /** When the clock last started a run. */
@@ -212,6 +215,8 @@ export const scheduleRoutes = [
         package: z.string(), packageTitle: z.string(), version: z.string(), workflow: z.string(), title: z.string(), description: z.string().nullable(), timeZone: z.string(),
         /** As its file has it: docs/agents/package-format.md. */
         input: z.record(z.string(), z.unknown()),
+        /** Where the area has several connections under one name: what the schedule can say, as `connections: { supplier: "south" }` of its value. */
+        connections: z.array(FormChoices),
         safeAgain: SafeAgain.nullable(),
         /** Why the clock cannot start it: it begins only by events, or it acts in the name of a person. Null: it can. */
         whyNot: z.enum(['only_by_events', 'needs_person']).nullable(),
@@ -234,7 +239,7 @@ export const scheduleRoutes = [
       await runtime.areaSettings.look()
       const callMakers = [...runtime.areaSettings.of(area, 'callMakers')]
       const connections = Object.values(runtime.areaSettings.of(area, 'connections')).filter(({ kind }) => kind === 'http').map((one) => ({ name: one.name, address: String(one.settings.url), trouble: whyNoCall(one) as 'of_people' | 'in_message' | null }))
-      return { connections: connections.toSorted((a, b) => (a.name < b.name ? -1 : 1)), mayChangeOutside: [...rolesOf(caller, area)].some((role) => callMakers.includes(role)), callMakers, timeZone, workflows: (await runtime.schedules.workflows(area)).map((one) => ({ ...one, input: { ...one.input } })), calendars: holidayCalendars(), timeValues: TIME_VALUES.map((id) => ({ id, now: now[id] })), twoPeople: runtime.settingsDesk.one(area, OF_A_NEW_ONE).second !== 'never' }
+      return { connections: connections.toSorted((a, b) => (a.name < b.name ? -1 : 1)), mayChangeOutside: [...rolesOf(caller, area)].some((role) => callMakers.includes(role)), callMakers, timeZone, workflows: await withChoices(runtime, caller, area, await runtime.schedules.workflows(area)), calendars: holidayCalendars(), timeValues: TIME_VALUES.map((id) => ({ id, now: now[id] })), twoPeople: runtime.settingsDesk.one(area, OF_A_NEW_ONE).second !== 'never' }
     },
   }),
   route({

@@ -67,6 +67,7 @@ import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostDatabases } from '../data/host-databases'
+import { hostRules } from '../../rule-sets/host-rules'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
 import { BesideEditor } from '../web-editor/BesideEditor'
@@ -75,6 +76,7 @@ import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
+import { NewerEnvironmentNotice } from './WorkspaceEnvironment'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
 import { createWorkspaceMenu } from './workspace-menu'
@@ -408,6 +410,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // WIS-4: the databases that its chats ask
   const mayAsk = memberAllows(org, 'data.ask')
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
+  // CTL-6: what sets of rules say to it
+  const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   // CLI-6: its chats go on at the person's computer
@@ -524,6 +528,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         webEditor={creation ? undefined : webEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
+        rules={rules}
       />
     )
     return (
@@ -531,6 +536,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {access === 'viewer' && <ViewOnlyBanner />}
         <DiskFullNotice runner={startupRunner} />
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
+        {workspace && !creation && workspace.repositories.length > 0 && <NewerEnvironmentNotice key={workspace.id} workspace={workspace} orgId={org.orgId} orgSlug={org.slug} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
           <AppBox covered={overlay !== null || !!pending}>
             {creation ? sharedApp : <BesideEditor editor={webEditor} networkPath={memberAllows(org, 'org.update') ? settingsPath(org.slug, 'network') : null}>{sharedApp}</BesideEditor>}

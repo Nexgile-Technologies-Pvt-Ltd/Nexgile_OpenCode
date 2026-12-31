@@ -685,8 +685,13 @@ describe('what changed since (RPO-7.1, step 9)', () => {
     expect((await jobsOf(RECOVERY_COMPARE_JOB, m.runId)).length).toBe(before + 1)
     expect((await jobsOf(RECOVERY_COMPARE_JOB, older.runId)).length).toBe(olderBefore)
     sharedTrees.clear()
+    // whoever has the page of the run open reads the areas again when their mark is another one
+    const mark = async () => ok(await call(P.editor, 'specs.recovery.get', m)).areasMark
+    const marks = [await mark(), await mark()]
     await compareRun(env, A, m.runId, FIRST)
     expect(await changed()).toBe(1)
+    marks.push(await mark(), await mark())
+    expect([marks[0] === marks[1], marks[1] === marks[2], marks[2] === marks[3]]).toEqual([true, false, true])
     await push(ALPHA, { 'src/orders/later.ts': null })
   })
 

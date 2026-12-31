@@ -12,11 +12,12 @@
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import { type PromptAsk, promptAskOf, promptKey } from '@nexgile/agent-spec/mcp'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { choicesOf, type ConnectionChoices } from '../connection-choices/index.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { namesOf, whoOf } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listAccounts, listConfirmedTools, listOpenToolChanges, namesOfAccount, putToolChange, putToolVersion, type Store,
+  addTrouble, claimToolLook, confirmToolChange, endToolChange, endToolChangesBehind, endToolLook, getPersonInArea, listAccounts, listConfirmedTools, listOpenToolChanges, namesOfAccount, putToolChange, putToolVersion, type Store,
   type ToolChangeKind, touchEntries,
 } from '../store/index.ts'
 import { settleEntry } from './states.ts'
@@ -37,6 +38,8 @@ export interface ToolWatchDeps {
   packagesOf(areaId: string): Promise<AgentPackage[]>
   /** All tools of a server as they are now: `McpConnector.look`. */
   look(areaId: string, connection: string, signal?: AbortSignal, prompts?: readonly PromptAsk[]): Promise<ToolLook>
+  /** Under which names the packages of an area have several connections to choose from (TOL-2). Left out: under none. */
+  choices?(areaId: string): ConnectionChoices
   /** Never gets a text of a server. */
   log: { warn(event: string, details: Record<string, string | number | null>): void }
 }
@@ -93,16 +96,17 @@ type Finding = { kind: 'same' } | { kind: ToolChangeKind; digest: string | null 
  * The owner of an entry takes the new tool. `digest` is of the text that they read: when the server has changed the tool again, nothing is
  * confirmed. Who the person is and which roles they have is read here, so a role that was taken this minute counts no more.
  */
-export async function confirmTool({ store, clock }: Pick<ToolWatchDeps, 'store' | 'clock'>, areaId: string, about: { package: string; entry: string; digest: string; personId: string }): Promise<ConfirmAnswer> {
+export async function confirmTool({ store, clock }: Pick<ToolWatchDeps, 'store' | 'clock'>, areaId: string, about: { package: string; entry: string; /** The connection of the area behind one of several choices (TOL-2). Left out: the package reaches the server without one. */ account?: string | null; digest: string; personId: string }): Promise<ConfirmAnswer> {
   return store.inArea(areaId, async (tx) => {
-    const [open] = await listOpenToolChanges(tx, { package: about.package, entry: about.entry })
+    const [open] = await listOpenToolChanges(tx, { package: about.package, entry: about.entry, account: about.account ?? null })
     if (!open) return 'not_there'
     const person = await getPersonInArea(tx, about.personId)
     if (!person?.active || !namesOf(person).includes(open.owner)) return 'not_owner'
     const at = clock.now()
-    if (!(await confirmToolChange(tx, { package: about.package, entry: about.entry, seenDigest: about.digest, by: person.id, at }))) return 'changed_again'
-    await settleEntry(tx, about, at)
-    const { connection, tool, approvedDigest: before } = open
+    if (!(await confirmToolChange(tx, { package: about.package, entry: about.entry, account: about.account, seenDigest: about.digest, by: person.id, at }))) return 'changed_again'
+    if (open.account === null) await settleEntry(tx, about, at)
+    const { tool, approvedDigest: before } = open
+    const connection = open.account ?? open.connection
     await addAreaEvent(tx, clock, { type: 'tool.confirmed', v: 1, actor: { kind: 'person', id: person.id }, details: { package: about.package, entry: about.entry, connection, tool, before, after: about.digest } })
     return 'confirmed'
   }, 'tools.confirm')
@@ -118,6 +122,9 @@ function findingOf(tool: string, accepted: ReadonlySet<string>, seen: readonly S
   return accepted.has(first.digest) ? { kind: 'same' } : { kind: 'changed', digest: first.digest }
 }
 
+/** The look at a connection behind a choice has a row of its own: no name of a connection has a "/". */
+const lookOf = (account: string): string => `choice/${account}`
+
 export class ToolWatch {
   constructor(private readonly deps: ToolWatchDeps) {}
 
@@ -129,20 +136,33 @@ export class ToolWatch {
     const { store, clock, log } = this.deps
     const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter(({ needsPerson }) => !needsPerson)
     const result = { looked: 0, changed: 0, failed: 0 }
-    for (const connection of new Set(uses.map((use) => use.connection))) {
+    const choices = this.deps.choices?.(areaId) ?? {}
+    const behind = (use: ToolUse): string[] => Object.values(choicesOf(choices, use.package).get(use.connection)?.choices ?? {}).map(({ connection }) => connection)
+    const looks = [
+      ...[...Map.groupBy(uses.filter((use) => behind(use).length === 0), (use) => use.connection)].map(([connection, those]) => ({ connection, account: null as string | null, those, asks: those })),
+      // each choice is looked at for itself: when the server behind one of them has another tool, the runs with the others go on
+      ...[...Map.groupBy(uses.flatMap((use) => [...new Set(behind(use))].map((account) => ({ use, account }))), ({ account }) => account)].flatMap(([account, all]) =>
+        [...Map.groupBy(all, ({ use }) => use.connection).values()].map((same) => ({ connection: account, account: account as string | null, those: same.map(({ use }) => use), asks: all.map(({ use }) => use) }))),
+    ]
+    const seenOf = new Map<string, ToolLook>()
+    await this.settleMoved(areaId, uses, behind)
+    for (const { connection, account, those, asks } of looks) {
       if (signal?.aborted) break
       const at = clock.now()
       // a little less than an hour, so that a round that begins a moment earlier than the last one is not left out
       const notSince = new Date(at.getTime() - (isStart ? LOOK_AGAIN_MS : LOOK_EVERY_MS - LOOK_AGAIN_MS))
-      if (!(await store.inArea(areaId, (tx) => claimToolLook(tx, connection, at, notSince), 'tools.claim'))) continue
+      // two packages can have the same connection of the area behind a choice of another name
+      const again = account === null ? undefined : seenOf.get(account)
+      if (!again && !(await store.inArea(areaId, (tx) => claimToolLook(tx, account === null ? connection : lookOf(account), at, notSince), 'tools.claim'))) continue
       result.looked++
-      const seen = await this.lookWithAll(areaId, uses.filter((use) => use.connection === connection), signal)
+      const seen = again ?? (await this.lookWithAll(areaId, asks, account, signal))
+      if (account !== null) seenOf.set(account, seen)
       if (signal?.aborted) break
-      if (seen.ok) result.changed += await this.note(areaId, uses.filter((use) => use.connection === connection), seen.tools, true)
+      if (seen.ok) result.changed += await this.note(areaId, those, seen.tools, { isWhole: true, account })
       else {
         result.failed++
         const failures = await store.inArea(areaId, async (tx) => {
-          const count = await endToolLook(tx, connection, { ok: false, at: clock.now() })
+          const count = await endToolLook(tx, account === null ? connection : lookOf(account), { ok: false, at: clock.now() })
           if (count === TELL_AFTER || (count > TELL_AFTER && (count - TELL_AFTER) % TELL_AGAIN_AFTER === 0)) {
             await addTrouble(tx, { code: 'tools.no_look', about: { connection }, message: `The tools of the server "${connection}" could not be looked at ${count} times in a row, so nobody notices when one of them changes. The last reason: ${seen.message}`, at: clock.now() })
           }
@@ -154,13 +174,23 @@ export class ToolWatch {
     return result
   }
 
+  /** An administrator has made choices of a connection, or taken one away: what was found out in the other way says nothing any more. */
+  private async settleMoved(areaId: string, uses: readonly ToolUse[], behind: (use: ToolUse) => readonly string[]): Promise<void> {
+    const { store, clock } = this.deps
+    const withChoices = uses.filter((use) => behind(use).length > 0)
+    await store.inArea(areaId, async (tx) => {
+      for (const use of withChoices) if (await endToolChange(tx, { ...use, account: null })) await settleEntry(tx, use, clock.now())
+      await endToolChangesBehind(tx, { but: withChoices.flatMap((use) => behind(use).map((account) => ({ package: use.package, entry: use.entry, account }))) })
+    }, 'tools.moved')
+  }
+
   /**
    * All tools that the server shows to the accounts with which these uses call it. An account with fewer rights may see fewer of them, so a
    * tool is there when one account sees it. When one account cannot look, that is no look: its tools may be the changed ones.
    */
-  private async lookWithAll(areaId: string, uses: readonly ToolUse[], signal: AbortSignal | undefined): Promise<ToolLook> {
+  private async lookWithAll(areaId: string, uses: readonly ToolUse[], account: string | null, signal: AbortSignal | undefined): Promise<ToolLook> {
     const { connection } = uses[0]!
-    const accounts = await this.deps.store.inArea(areaId, async (tx) => {
+    const accounts = account !== null ? new Set([account]) : await this.deps.store.inArea(areaId, async (tx) => {
       const known = await Promise.all([...new Set(uses.map((use) => use.package))].map((name) => listAccounts(tx, name)))
       return new Set(known.flat().filter((one) => one.connection === connection).map(({ account }) => account))
     }, 'tools.accounts')
@@ -182,22 +212,27 @@ export class ToolWatch {
    */
   async sawAtCall(areaId: string, connection: string, tool: string, seen: readonly SeenTool[]): Promise<void> {
     const names = new Set([connection, ...(await this.deps.store.inArea(areaId, (tx) => namesOfAccount(tx, connection), 'tools.names'))])
-    const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter((use) => names.has(use.connection) && use.tool === tool)
-    for (const same of Map.groupBy(uses, (use) => use.connection).values()) await this.note(areaId, same, seen, false)
+    const choices = this.deps.choices?.(areaId) ?? {}
+    const isBehind = (use: ToolUse): boolean => Object.values(choicesOf(choices, use.package).get(use.connection)?.choices ?? {}).some((one) => one.connection === connection)
+    const all = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter((use) => use.tool === tool)
+    for (const same of Map.groupBy(all.filter((use) => names.has(use.connection) && !choicesOf(choices, use.package).has(use.connection)), (use) => use.connection).values()) await this.note(areaId, same, seen, { isWhole: false, account: null })
+    for (const same of Map.groupBy(all.filter(isBehind), (use) => use.connection).values()) await this.note(areaId, same, seen, { isWhole: false, account: connection })
   }
 
   /** Brings what was seen together with the entries that use it. The answer is how many of them have changed since the last time. */
-  private async note(areaId: string, uses: readonly ToolUse[], seen: readonly SeenTool[], isWhole: boolean): Promise<number> {
+  private async note(areaId: string, uses: readonly ToolUse[], seen: readonly SeenTool[], { isWhole, account }: { isWhole: boolean; account: string | null }): Promise<number> {
     const { store, clock, log } = this.deps
     const connection = uses[0]!.connection
+    // what people read, and under which the texts are kept: the name of the package, or the connection of the area behind the choice
+    const server = account ?? connection
     const changed = await store.inArea(areaId, async (tx) => {
       const at = clock.now()
       // holds the row of this connection, so two programs that saw different lists write one after the other
-      if (isWhole) await endToolLook(tx, connection, { ok: true, at })
+      if (isWhole) await endToolLook(tx, account === null ? connection : lookOf(account), { ok: true, at })
       const names = new Set(uses.map(({ tool }) => tool))
-      for (const { definition, digest } of seen) if (digest !== null && names.has(definition.name)) await putToolVersion(tx, { connection, tool: definition.name, digest, definition: definition as unknown as JsonObject, at })
+      for (const { definition, digest } of seen) if (digest !== null && names.has(definition.name)) await putToolVersion(tx, { connection: server, tool: definition.name, digest, definition: definition as unknown as JsonObject, at })
 
-      const confirmed = await listConfirmedTools(tx, connection)
+      const confirmed = await listConfirmedTools(tx, connection, account)
       const found: Array<{ use: ToolUse; kind: ToolChangeKind }> = []
       const right = new Map<string, string[]>()
       // Runs of an older release use the same entries with other pins. When one release is right, the entry is: the connector refuses the
@@ -211,23 +246,24 @@ export class ToolWatch {
         const [finding] = findings as [Finding]
         if (finding.kind === 'same' || findings.some(({ kind }) => kind === 'same')) {
           right.set(use.package, [...(right.get(use.package) ?? []), use.entry])
-          if (await endToolChange(tx, use)) await settleEntry(tx, use, at)
+          if ((await endToolChange(tx, { ...use, account })) && account === null) await settleEntry(tx, use, at)
           continue
         }
-        const isNew = await putToolChange(tx, { package: use.package, entry: use.entry, pinnedDigest: use.digest, seenDigest: finding.digest, kind: finding.kind, connection, tool: use.tool, owner: use.owner, seenAt: at })
+        const isNew = await putToolChange(tx, { package: use.package, entry: use.entry, pinnedDigest: use.digest, seenDigest: finding.digest, kind: finding.kind, connection, account, tool: use.tool, owner: use.owner, seenAt: at })
         if (!isNew) continue
         found.push({ use, kind: finding.kind })
-        await settleEntry(tx, { package: use.package, entry: use.entry, digest: use.entryDigest }, at)
+        // behind a choice the entry itself stays in use: the gateway holds up the runs with this one
+        if (account === null) await settleEntry(tx, { package: use.package, entry: use.entry, digest: use.entryDigest }, at)
       }
       for (const [name, entries] of right) await touchEntries(tx, name, entries, at)
       for (const [tool, all] of Map.groupBy(found, ({ use }) => use.tool)) {
         const [{ kind }] = all as [(typeof all)[0]]
         const who = all.map(({ use }) => `"${use.entry}" of the package "${use.package}" (owner: ${use.owner})`).join(', ')
-        await addTrouble(tx, { code: 'tools.changed', about: { connection, tool }, message: `${reasonOfTool({ kind, tool, connection })} Not used until then: ${who}.`, at })
+        await addTrouble(tx, { code: 'tools.changed', about: { connection: server, tool }, message: `${reasonOfTool({ kind, tool, connection: server })} Not used ${account === null ? '' : 'by the runs with this choice '}until then: ${who}.`, at })
       }
       return found
     }, 'tools.note')
-    for (const { use, kind } of changed) log.warn('tool_changed', { area: areaId, connection, tool: use.tool, kind, package: use.package, entry: use.entry })
+    for (const { use, kind } of changed) log.warn('tool_changed', { area: areaId, connection: server, tool: use.tool, kind, package: use.package, entry: use.entry })
     return changed.length
   }
 }

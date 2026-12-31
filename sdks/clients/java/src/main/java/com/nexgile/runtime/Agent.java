@@ -8,7 +8,9 @@ import java.util.*;
  * What stands under "They ask ours" in the Console, over the open protocol A2A: for questions, approvals and conversations. It wants the key of a platform
  * that asks our agents, or a token of the sign-in service. In the name of a person, the access key is their token.
  */
-public record Agent(Area area, String name) {
+public record Agent(Area area, String name, Map<String, String> connections) {
+    public Agent(Area area, String name) { this(area, name, Map.of()); }
+
     /** A file for a field of the input. */
     public record InputFile(String field, String name, byte[] bytes) {}
 
@@ -50,7 +52,7 @@ public record Agent(Area area, String name) {
         if (how.contextId() != null) message.put("contextId", how.contextId());
         var configuration = new HashMap<String, Object>(Map.of("returnImmediately", true));
         if (webhook != null) configuration.put("taskPushNotificationConfig", Map.of("url", webhook));
-        var sent = ask("POST", "/message:send", Map.of("message", message, "configuration", configuration), time);
+        var sent = ask("POST", "/message:send", Map.of("message", message, "configuration", configuration), time, chosen());
         return new Task(this, Json.object(Json.object(sent).get("task")));
     }
 
@@ -75,7 +77,19 @@ public record Agent(Area area, String name) {
 
     String path(String below) { return "/a2a/" + Line.escaped(area.name) + "/" + Line.escaped(name) + below; }
 
-    Object ask(String method, String below, Object body, Line.Time time) { return area.line.open(method, path(below), new Line.Asked(Map.of(), body, headers("application/json")), time, Line.Answer::json); }
+    Object ask(String method, String below, Object body, Line.Time time) { return ask(method, below, body, time, Map.of()); }
+
+    private Object ask(String method, String below, Object body, Line.Time time, Map<String, String> more) {
+        var headers = new HashMap<>(headers("application/json"));
+        headers.putAll(more);
+        return area.line.open(method, path(below), new Line.Asked(Map.of(), body, headers), time, Line.Answer::json);
+    }
+
+    private Map<String, String> chosen() {
+        var all = new ArrayList<String>();
+        connections.forEach((one, key) -> all.add(one + "=" + key));
+        return all.isEmpty() ? Map.of() : Map.of("Nexgile-Connections", String.join(", ", all));
+    }
 
     @Override public String toString() { return "Agent[" + name + "]"; }
 

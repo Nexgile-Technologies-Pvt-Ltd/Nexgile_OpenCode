@@ -383,5 +383,5 @@ async function addPeople(sql: SQL): Promise<void> {
 const count = (table: 'tool_versions') => withSql(async (sql) => Number(((await sql`select count(*) from ${sql(table)}`) as Array<{ count: string }>)[0]!.count))
 async function clear(): Promise<void> {
   await world.close()
-  await withSql((sql) => sql`truncate tool_versions, tool_changes, tool_looks, troubles, entry_states, identities, identity_connections`)
+  await withSql((sql) => sql`truncate tool_versions, tool_changes, tool_changes_of_choices, tool_looks, troubles, entry_states, identities, identity_connections`)
 }

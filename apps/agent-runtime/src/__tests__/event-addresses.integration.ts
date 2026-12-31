@@ -166,7 +166,7 @@ describe('the page', () => {
       next: null, count: 1, noSecret: 1, mayChange: true, mayAct: true,
       addresses: [{
         id: BY_SHOP, name: NAME, title: 'Returned orders', isOwn: false, isChanged: false, address: expect.stringMatching(/\/api\/v1\/events\/finance\.shop\.returns\.shop$/), package: 'shop', packageTitle: 'Orders', version: '1.0.0', workflow: 'returns',
-        workflowTitle: 'Take back an order', form: 'standard', state: 'no_secret', lacks: null, secret: { madeBy: 'here', named: null, all: [], inFile: false }, came: 0, failed: 0, last: null,
+        workflowTitle: 'Take back an order', form: 'standard', state: 'no_secret', lacks: null, lacksChoice: null, secret: { madeBy: 'here', named: null, all: [], inFile: false }, came: 0, failed: 0, last: null,
       }],
     })
     expect((await set(OWN, { ...VALUE, title: 'From the shop in Berlin' })).status).toBe(200)

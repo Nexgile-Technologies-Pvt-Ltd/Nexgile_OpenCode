@@ -251,7 +251,7 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type === 'specs.recovery_run.paused') return typeof reason === 'string' && Object.hasOwn(RECOVERY_PAUSE_KEYS, reason) ? { key: RECOVERY_PAUSE_KEYS[reason]!, values: {} } : null
   if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
   if (typeof documents !== 'number') return null
-  if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
+  if (type === 'specs.recovery_run.areas_ready') return typeof questions === 'number' && questions > 0 ? { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions } } : { key: 'web.notifications.inbox.recoveryToRead', values: { count: documents } }
   if (type !== 'specs.recovery_run.ended') return null
   // WHL-5: how many things of its report a person has to decide
   const { differs, nobody } = (payload.report ?? {}) as { differs?: unknown; nobody?: unknown }
@@ -525,6 +525,15 @@ const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<s
   return { key: mark === 'end' ? 'web.notifications.inbox.budget.end' : 'web.notifications.inbox.budget.warning', values }
 }
 
+/** CTL-2: who asks for more, or what somebody answered: how much, and until when. */
+const askDetail = ({ answer, amountUsd, askedUsd, grantedUsd, until, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
+  const [asked, given] = [typeof amountUsd === 'number' ? amountUsd : askedUsd, grantedUsd]
+  if (typeof asked !== 'number' || typeof until !== 'string') return null
+  const values = { asked: formatDollars(asked, { locale }), when: formatDateTime(until, { locale, ...(typeof timeZone === 'string' ? { timeZone } : {}) }) }
+  if (answer === undefined) return { key: 'web.notifications.inbox.budget.asks', values }
+  return typeof given === 'number' ? { key: 'web.notifications.inbox.budget.given', values: { ...values, given: formatDollars(given, { locale }) } } : { key: 'web.notifications.inbox.budget.refused', values: { asked: values.asked } }
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
   'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
@@ -546,6 +555,9 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,
   'budget.person': budgetDetail,
+  'budget.group': budgetDetail,
+  'budget.request': askDetail,
+  'budget.request_answered': askDetail,
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null

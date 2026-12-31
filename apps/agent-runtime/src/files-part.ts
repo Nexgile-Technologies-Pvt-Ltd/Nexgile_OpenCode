@@ -14,7 +14,7 @@ import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } fro
 import { createFileWriter, type Look } from '@nexgile/agent-runtime/written-files'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
-import { rulesOf, USUAL_FILES } from './files-settings.ts'
+import { rulesOf, sizesInBytes, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
 import { onParts } from './new-parts/where-on.ts'
 import { watchOffice } from './office-part.ts'
@@ -71,10 +71,10 @@ export type FileDesk = Files & {
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
 export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, pieces, fetchFile, fetch, room }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
-  const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
+  const rules = new Map(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
-  const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
+  const rulesIn = (areaId: string): FileRules => ({ ...(rules.get(areaId) ?? USUAL_FILE_RULES), sizes: sizesInBytes(areaSettings.of(areaId, 'fileSizes')) })
   const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
   const documents = createDocumentReader({ office })
   const printer = createPrinter(office)

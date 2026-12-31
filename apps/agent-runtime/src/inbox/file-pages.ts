@@ -138,6 +138,7 @@ export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFil
   const people = [...new Set([...lines.flat(2), ...(pieces?.found?.pieces ?? [])].flatMap(({ corrected }) => corrected?.by ?? []))]
   const names = people.length === 0 ? {} : (await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people }), 'files.who')).people
   const used = pieces?.found ? usedOf(content, pieces.found) : null
+  const isHeldBack = pieces?.state === 'open' && !pieces.isBusy && (await runtime.stops.covering({ areaId: area })) !== null
   let number = 0
   const view = (word: KeptWord) => {
     const { text, x, y, w, h, isSure, corrected } = word
@@ -145,7 +146,7 @@ export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFil
   }
   return {
     ...summaryOf(page), width, height, angle, lines: lines.map((cells) => cells.map((cell) => cell.map(view))),
-    everything: pieces ? foundOnPage(runtime, area, pieces, { width, used: used?.pieces ?? null }, (person) => names[person] ?? null) : null, text: linesOfPage(page), mayCorrect: mayCorrect && (content !== null || (pieces?.found ?? null) !== null),
+    everything: pieces ? foundOnPage(runtime, area, isHeldBack ? { ...pieces, why: 'stopped' } : pieces, { width, used: used?.pieces ?? null }, (person) => names[person] ?? null) : null, text: linesOfPage(page), mayCorrect: mayCorrect && (content !== null || (pieces?.found ?? null) !== null),
   }
 }
 

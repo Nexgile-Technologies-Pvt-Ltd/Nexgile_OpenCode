@@ -128,7 +128,7 @@ def do_open(values: Values) -> None:
 
 
 def do_start(values: Values) -> Values:
-    more = {name: values[name] for name in ("key", "package", "trigger", "webhook", "headers") if name in values}
+    more = {name: values[name] for name in ("key", "package", "trigger", "webhook", "headers", "connections") if name in values}
     run = kept[values["as"]] = wait(kept[values["on"]].start(values["workflow"], native(values["input"]), **more))
     return {"run": run.id, "isNew": run.is_new}
 
@@ -149,8 +149,9 @@ def do_follow(values: Values) -> list[Values]:
 
 
 def do_send_file(values: Values) -> Values:
-    sent = kept[values["as"]] = wait(kept[values["on"]].send_file(made_up(**values), values["name"]))
-    return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"]}
+    far: list[int] = []
+    sent = kept[values["as"]] = wait(kept[values["on"]].send_file(made_up(**values), values["name"], on_piece=lambda one: far.append(one.sent), goes_on_with=values.get("goesOnWith")))
+    return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"], "far": far}
 
 
 def do_fetch_file(values: Values) -> Values:
@@ -165,7 +166,7 @@ def do_send(values: Values) -> Values:
             files[field] = Path(folder, file["name"])
             files[field].write_bytes(made_up(**file))
         said = values["text"] if "text" in values else native(values["data"])
-        agent = kept[values["on"]].agent(values["agent"])
+        agent = kept[values["on"]].agent(values["agent"], connections=values.get("connections"))
         return task_of(values.get("as"), wait(agent.send(said, files, message_id=values.get("messageId"), context_id=values.get("contextId"), **limits(**values))))
 
 

@@ -13,11 +13,15 @@ import type { OrgTx } from '@nexgile/db'
 import { ENVIRONMENT_PROPOSAL_LIMITS, type ROUTES } from '@nexgile/platform-client'
 import { auditActor } from '../audit/route-hook.ts'
 import { memberIdOf, isServiceToken } from '../authz/authorize.ts'
-import type { HandlerDef } from '../http/bind-routes.ts'
+import { WithStatus, type HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { decodeCursor } from '../modules/orgs/store.ts'
+import type { WorkspaceAsker } from '../modules/runners/create.ts'
+import { actorOf, allowed, workspaceJson } from '../modules/runners/handlers.ts'
+import { workspaceView } from '../modules/runners/store.ts'
 import { mayOpenRepositories, openOf } from '../security/findings/access.ts'
 import { compareBuilds } from './compare.ts'
 import { environmentsEnvOf } from './env.ts'
@@ -27,6 +31,7 @@ import { listProposals, readProposal, type ProposalRow } from './propose/store.t
 import { buildNow, createEnvironment, deleteEnvironment, pinBuild, stopBuild, unpinBuild, updateEnvironment, type EnvironmentActor } from './service.ts'
 import { listBuildRows, listEnvironmentRows, readBuildOfNumber, readEnvironmentRow, readLog, repositoriesOfEnvironments, type BuildRow, type EnvironmentRow } from './store.ts'
 import { buildJson, detailsJson, environmentsJson, namesOf } from './view.ts'
+import { environmentChoice, environmentOfWorkspace, startFresh, workspacesFrom } from './workspaces.ts'
 
 type Routes = typeof ROUTES
 type EnvironmentRouteId = Extract<keyof Routes, `environments.${string}`>
@@ -41,6 +46,8 @@ const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const BUILDS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3_600 }
 /** Each asks a model and takes machines. */
 const PROPOSALS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3_600 }
+/** As for any other new workspace. */
+const FRESH: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3_600 }
 const PROPOSAL_AUDIT = 'environments/propose/service.ts writes environment.proposal_started, .proposal_stopped and .proposal_deleted in the transaction of the change'
 
 function byOf(ctx: RequestContext): EnvironmentActor {
@@ -53,6 +60,17 @@ function byOf(ctx: RequestContext): EnvironmentActor {
 function txOf(ctx: RequestContext): OrgTx {
   if (!ctx.org?.tx) throw new Error(`route ${ctx.route.id} has no transaction`)
   return ctx.org.tx
+}
+
+function standingOf(ctx: RequestContext) {
+  if (!ctx.org) throw new Error(`route ${ctx.route.id} has no organisation scope`)
+  return ctx.org.standing
+}
+
+/** Who makes a workspace, for its rows in the audit log and for the line. */
+const workspaceAsker = (ctx: RequestContext): WorkspaceAsker => {
+  const { userId, tokenId, ...from } = actorOf(ctx)
+  return { userId, audit: tokenId ? { type: 'api_token', id: tokenId } : { type: 'user', id: userId }, isServiceToken: isServiceToken(ctx.principal), ...from }
 }
 
 const whoReads = (ctx: RequestContext, orgId: string) => ({ orgId, userId: isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal) })
@@ -318,6 +336,55 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
         await openProposal(ctx, params.orgId, params.proposalId)
         await deps.db.withOrg(params.orgId, (tx) => deleteProposal(proposals, tx, byOf(ctx), params.proposalId), { name: 'environments.proposal_delete' })
         return undefined
+      },
+    },
+    'environments.choice': {
+      authz: { action: 'environment.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { query }) => environmentChoice(txOf(ctx), query.repositoryIds),
+    },
+    'environments.workspaces.list': {
+      authz: { action: 'environment.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const tx = txOf(ctx)
+        const row = await environmentOf(tx, params.environmentId)
+        return workspacesFrom(tx, row.id, { viewerId: actorOf(ctx).userId, who: standingOf(ctx), limit: query.limit, cursor: decodeCursor(query.cursor) })
+      },
+    },
+    'environments.ofWorkspace': {
+      authz: { action: 'environment.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const tx = txOf(ctx)
+        const who = standingOf(ctx)
+        const view = await workspaceView(tx, params.workspaceId, actorOf(ctx).userId, who)
+        if (!view) throw new ApiError('not_found')
+        allowed(view, 'any')
+        return environmentOfWorkspace(tx, view, who, new Date(deps.now()))
+      },
+    },
+    'environments.startFresh': {
+      authz: { action: 'workspace.create', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: FRESH,
+      audit: { none: 'modules/runners/create.ts writes workspace.created with "fresh_from", and environments/workspaces.ts workspace.access_granted for each person, in the transaction of the change' },
+      async handle(ctx, { params, body }) {
+        const asker = workspaceAsker(ctx)
+        const workspace = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const id = await startFresh(deps, tx, standingOf(ctx), asker, params.workspaceId, body.name)
+            const view = await workspaceView(tx, id, asker.userId, standingOf(ctx))
+            if (!view) throw new Error(`the new workspace ${id} is missing after it was made`)
+            return workspaceJson(view, 'owner', deps.now(), false, (await deps.runners.line.placesOf(tx)).get(id))
+          },
+          { userId: asker.userId, name: 'environments.start_fresh' },
+        )
+        await deps.runners.kick(params.orgId, workspace.id)
+        return new WithStatus(201, { workspace })
       },
     },
   }

@@ -39,10 +39,10 @@ export const WORK_KEYS: Readonly<Record<SpendWork, string>> = {
   other: 'web.budgets.work.other',
 }
 
-export const PERIOD_KEYS: Readonly<Record<BudgetPeriod, { name: string; amount: string; used: string }>> = {
-  day: { name: 'web.budgets.period.day', amount: 'web.budgets.amount.day', used: 'web.budgets.usedOf.day' },
-  week: { name: 'web.budgets.period.week', amount: 'web.budgets.amount.week', used: 'web.budgets.usedOf.week' },
-  month: { name: 'web.budgets.period.month', amount: 'web.budgets.amount.month', used: 'web.budgets.usedOf.month' },
+export const PERIOD_KEYS: Readonly<Record<BudgetPeriod, { name: string; amount: string }>> = {
+  day: { name: 'web.budgets.period.day', amount: 'web.budgets.amount.day' },
+  week: { name: 'web.budgets.period.week', amount: 'web.budgets.amount.week' },
+  month: { name: 'web.budgets.period.month', amount: 'web.budgets.amount.month' },
 }
 
 /** US dollars without a sign, as the page writes them: "25", "19.40", "1,412"; "under 0.01" for less than a cent, so that a little use is not none. */
@@ -126,7 +126,7 @@ export function amountOf(typed: string): number | null {
   return /^\d{1,8}(\.\d{1,2})?$/.test(text) ? Number(text) : null
 }
 
-const percentOf = (typed: string): number | null => {
+export const percentOf = (typed: string): number | null => {
   const text = typedNumber(typed).replace(/\s*%$/, '')
   return /^\d{1,3}$/.test(text) ? Number(text) : null
 }

@@ -9,6 +9,7 @@
 import type { SettingKind, SettingUsers } from '@nexgile/agent-runtime/area-settings'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { addressOf, connectionsIn, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
+import { addressOfPlace, type AnyPlaceSettings, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { pageServiceKind, type PageServiceSettings } from '@nexgile/agent-runtime/recognition'
 import { EVENT_SECRET, nameIn, rowOfNamed } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, getSecret, listNamedSecrets, listNewestSettings } from '@nexgile/agent-runtime/store'
@@ -21,7 +22,7 @@ import { kindOfPages } from './connection-kinds.ts'
 import { isInsteadOfFile } from './connections.ts'
 
 /** What kind of place it is, for people. */
-export const USES_OF = ['connection', 'worker', 'mcp', 'site', 'other_agent', 'model', 'channel', 'event_address', 'memory', 'start', 'check', 'report', 'page_service'] as const
+export const USES_OF = ['connection', 'worker', 'mcp', 'site', 'other_agent', 'model', 'channel', 'event_address', 'memory', 'start', 'check', 'report', 'page_service', 'outside_place'] as const
 export type UseOf = (typeof USES_OF)[number]
 export interface SecretUse {
   /** As its setting is called, and behind a `#` which of its secrets it is: `connections.shop`, `modelConnections.eu#key`. */
@@ -54,6 +55,7 @@ const PLACES = {
   eventAddresses: ({ secret }) => [{ part: null, place: secret }],
   memoryServices: ({ key }) => [{ part: null, place: key }],
   modelConnections: ({ key, access }) => [{ part: 'key', place: key }, ...each(access)],
+  outsidePlaces: ({ key }) => [{ part: null, place: key }],
   pageServices: ({ key }) => [{ part: null, place: key }],
   reports: ({ to }) => [{ part: null, place: group(to).secret }],
 } as const satisfies Record<string, (value: JsonObject, key: string) => Found[]>
@@ -68,6 +70,7 @@ export function withSecretAt(setting: string, part: string | null, value: JsonOb
     case 'channels': return part !== null && Object.hasOwn(programOf(key)?.secrets ?? {}, part) ? { ...value, [part]: place } : null
     case 'eventAddresses': return part === null ? { ...value, secret: place } : null
     case 'memoryServices': return part === null && value.key !== undefined ? { ...value, key: place } : null
+    case 'outsidePlaces': return part === null && value.key !== undefined ? { ...value, key: place } : null
     case 'pageServices': return part === null && value.key !== undefined ? { ...value, key: place } : null
     case 'reports': return part === null && group(value.to).secret !== undefined ? { ...value, to: { ...group(value.to), secret: place } } : null
     case 'modelConnections':
@@ -86,7 +89,7 @@ const hostOf = (address: string, tls?: Json): string => `${URL.parse(address)?.h
 const unique = (all: readonly string[]): string[] => [...new Set(all)].sort()
 
 const OF_KIND: Readonly<Partial<Record<string, UseOf>>> = { worker: 'worker', mcp: 'mcp', a2a: 'other_agent' }
-const OF_SETTING: Readonly<Record<Exclude<SettingWithSecrets, 'connections'>, UseOf>> = { channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', modelConnections: 'model', pageServices: 'page_service', reports: 'report' }
+const OF_SETTING: Readonly<Record<Exclude<SettingWithSecrets, 'connections'>, UseOf>> = { channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', modelConnections: 'model', outsidePlaces: 'outside_place', pageServices: 'page_service', reports: 'report' }
 
 /** To which systems a connection takes what it signs in with. */
 export function whereItGoes({ name, kind, settings }: Pick<ConnectionSettings, 'name' | 'kind' | 'settings'>, part: string | null): string[] {
@@ -162,6 +165,7 @@ export class SecretUses {
     // one that is not read any more goes nowhere, and as soon as it is it has to be looked at again
     if (!reading.ok) return [`${id} ${key}`]
     if (id === 'connections') return whereItGoes(reading.value as ConnectionSettings, part)
+    if (id === 'outsidePlaces') return [hostOf(addressOfPlace(key as PlaceName, reading.value as AnyPlaceSettings))]
     if (id === 'pageServices') return [hostOf(pageServiceKind(key)!.addressOf(reading.value as PageServiceSettings))]
     const { address, signInAddress } = id === 'modelConnections' ? { address: addressOf(reading.value as WritingConnection), signInAddress: (reading.value as { signInAddress?: string }).signInAddress } : (reading.value as { address?: string; signInAddress?: string })
     return unique([address === undefined ? `${id} ${key}` : hostOf(address), ...(signInAddress === undefined ? [] : [hostOf(signInAddress)])])
@@ -259,7 +263,7 @@ export class SecretUses {
 /** For a sentence: `the connection "shop" and the worker "prices"`. */
 const WORDS: Readonly<Record<UseOf, string>> = {
   connection: 'the connection', worker: 'the worker', mcp: 'the MCP server', site: 'the sign-in on a site of the connection', other_agent: 'the other agent', model: 'the connection to models', channel: 'the channel',
-  event_address: 'the address for events', memory: 'the memory service', start: 'the start', check: 'the check', report: 'the report', page_service: 'the service that reads pages',
+  event_address: 'the address for events', memory: 'the memory service', start: 'the start', check: 'the check', report: 'the report', page_service: 'the service that reads pages', outside_place: 'the place outside',
 }
 export function inWords(uses: ReadonlyArray<Pick<SecretUse, 'of' | 'name'>>, most = 5): string {
   const all = [...new Set(uses.map(({ of, name }) => `${WORDS[of]} "${name}"`))]

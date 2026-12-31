@@ -13,6 +13,7 @@ export interface Typed {
   text?: string
   reply?: string
   hook?: string
+  connections?: Readonly<Record<string, string>>
 }
 export interface Own {
   typed: Typed
@@ -33,6 +34,7 @@ export function useOwnValues(facts: CodeFacts, { way }: Pick<Chosen, 'way'>): Ow
       typed, change: (more) => setTyped((all) => ({ ...all, ...more })), unclear: { input: given?.unclear ?? [], answer: answer?.unclear ?? [] },
       wish: {
         ...(given && { values: given.input }), ...(answer && { answer: answer.input }), ...(typed.text !== undefined && { text: typed.text }), ...(typed.reply !== undefined && { reply: typed.reply }),
+        ...(typed.connections && { connections: typed.connections }),
         ...(way === 'told' && typed.hook !== undefined && { hook: typed.hook }),
       },
     }
@@ -45,5 +47,5 @@ export const formsOf = ({ input, question }: Pick<CodeFacts, 'input' | 'question
   ({ input: orNull(withoutFiles(input ?? NONE)), answer: way === 'answer' && question ? orNull(withoutFiles(question.form)) : null })
 export function hasOwnValues(facts: CodeFacts, way: Chosen['way']): boolean {
   const { input, answer } = formsOf(facts, way)
-  return facts.kind === 'agent' || way === 'told' || input !== null || answer !== null
+  return facts.kind === 'agent' || Object.keys(facts.connections ?? {}).length > 0 || way === 'told' || input !== null || answer !== null
 }

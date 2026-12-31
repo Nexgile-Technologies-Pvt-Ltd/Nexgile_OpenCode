@@ -1,15 +1,17 @@
 /** The values of the example, which somebody can change for their own: the example, the copy and the try go with them. Files stay made up, because a program has its own. */
 import { type Chosen, type CodeFacts, hookFor, saidTo } from '@nexgile/agent-spec/program-code'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { ChooseConnections } from '../../choices/pages/ChooseConnections.tsx'
 import { InputFields } from '../../starts/pages/InputFields.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { formsOf, type Own, sampleOf } from '../own-values.ts'
+import type { Facts } from '../place.ts'
 
 /** The most letters of a message to an agent. */
 const MOST_LETTERS = 20_000
 
-export function ValuesForm({ own: { typed, change, unclear }, facts, way }: { own: Own; facts: CodeFacts; way: Chosen['way'] }) {
+export function ValuesForm({ own: { typed, change, unclear }, facts, choices, way }: { own: Own; facts: CodeFacts; choices: Facts['choices']; way: Chosen['way'] }) {
   const { t } = useTexts()
   const { input, answer } = formsOf(facts, way)
   const said = saidTo(facts, {})
@@ -32,6 +34,7 @@ export function ValuesForm({ own: { typed, change, unclear }, facts, way }: { ow
           {(shared) => <textarea {...shared} rows={2} maxLength={MOST_LETTERS} value={typed.reply ?? said.reply} onChange={(event) => change({ reply: event.target.value })} />}
         </Field>
       )}
+      <ChooseConnections all={choices} chosen={{ ...facts.connections, ...typed.connections }} onChoose={(connections) => change({ connections })} />
       {input && fields(input, 'input')}
       {answer && (
         <fieldset className="space-y-4 border-t border-subtle pt-3">

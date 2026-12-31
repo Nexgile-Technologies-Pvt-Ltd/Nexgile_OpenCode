@@ -15,7 +15,10 @@ describe('what the sign says', () => {
     expect(signOf(own(budget({ amountUsd: null, state: 'ok' })), ['chat'], false)).toBeNull()
   })
   test('from the warning on what is left', () => {
-    expect(signOf(own(budget({ usedUsd: 20, state: 'warned' })), ['chat'], false)).toEqual({ budgetId: 'b', period: 'day', amountUsd: 25, leftUsd: 5, isEnd: false, resetsAt: DAY_END, timeZone: 'Europe/Berlin' })
+    expect(signOf(own(budget({ usedUsd: 20, state: 'warned' })), ['chat'], false)).toEqual({ budgetId: 'b', period: 'day', amountUsd: 25, leftUsd: 5, isShared: false, isEnd: false, resetsAt: DAY_END, timeZone: 'Europe/Berlin' })
+  })
+  test('what a group shares is said to be shared', () => {
+    expect(signOf(own(budget({ scope: 'group', group: { id: 'g', name: 'Mobile' } })), ['chat'], false)).toMatchObject({ isShared: true, leftUsd: 4 })
   })
   test('switched off: only from 95 percent on, whatever the warning is', () => {
     expect(signOf(own(budget({ usedUsd: 23.74 })), ['chat'], true)).toBeNull()

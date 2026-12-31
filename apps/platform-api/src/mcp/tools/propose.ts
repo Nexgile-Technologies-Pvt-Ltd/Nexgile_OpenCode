@@ -495,9 +495,8 @@ async function askedDocument(
   async function inFormOfTemplate(tx: OrgTx, title: string): Promise<string> {
     const template = await featureTemplateOf(tx, place.projectId)
     const fitted = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
-    // WHL-7: what holds for a whole page of a new product stands in its criteria, so a heading Rules with nothing under it would only ask people to look
-    const { recovery } = place.turn
-    const page = recovery?.isNew && recovery.area?.branch ? withoutUnusedSections(fitted) : fitted
+    // WHL-7: what holds for a whole page stands in its criteria, so on each page of a run a heading Rules with nothing under it would only ask people to look
+    const page = place.turn.recovery?.area?.branch ? withoutUnusedSections(fitted) : fitted
     const tooMany = agentChatDocumentSections(page.markdown).length
     if (tooMany > SPECS_MCP_LIMITS.proposalSections) {
       throw new McpToolFailure('invalid_input', `markdown: the document has ${tooMany} top-level sections with those of the project's template for a feature; at most ${SPECS_MCP_LIMITS.proposalSections}. Put sections of your own together, or under the template's headings.`)

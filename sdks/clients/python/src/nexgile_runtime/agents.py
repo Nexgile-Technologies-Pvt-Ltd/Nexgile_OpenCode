@@ -93,8 +93,9 @@ class Task:
 class Agent:
     """What stands under "They ask ours" in the Console. It wants the key of a platform that asks our agents, or a token of the sign-in service."""
 
-    def __init__(self, area: Area, name: str) -> None:
+    def __init__(self, area: Area, name: str, connections: Mapping[str, str] | None = None) -> None:
         self.area, self.name = area, name
+        self._chosen = {"Nexgile-Connections": ", ".join(f"{one}={key}" for one, key in connections.items())} if connections else {}
 
     def __repr__(self) -> str:
         return f"Agent({self.name!r})"
@@ -116,7 +117,7 @@ class Agent:
         goes_on = {} if context_id is None else {"contextId": context_id}
         message = {"messageId": message_id or str(uuid.uuid4()), "role": "ROLE_USER", "parts": parts, **({} if task is None else {"taskId": task.id}), **goes_on}
         called = {} if webhook is None else {"taskPushNotificationConfig": {"url": webhook}}
-        sent = self.ask("POST", "/message:send", {"message": message, "configuration": {"returnImmediately": True, **called}}, time_left=time_left)
+        sent = self.ask("POST", "/message:send", {"message": message, "configuration": {"returnImmediately": True, **called}}, time_left=time_left, headers=self._chosen)
         return Task(self, sent["task"])
 
     def task(self, task_id: str) -> Task:
@@ -140,9 +141,9 @@ class Agent:
         path = f"/a2a/{quote(self.area.name, safe='')}/{quote(self.name, safe='')}{below}"
         return self.area.line.open(method, path, None, body, {**_VERSION, "Idempotency-Key": str(uuid.uuid4()), **(headers or {})}, time_left=time_left)
 
-    def ask(self, method: str, below: str, body: Any = None, *, time_left: Time | None = None) -> Any:
+    def ask(self, method: str, below: str, body: Any = None, *, time_left: Time | None = None, headers: Mapping[str, str] | None = None) -> Any:
         path = f"/a2a/{quote(self.area.name, safe='')}/{quote(self.name, safe='')}{below}"
-        return self.area.line.ask(method, path, None, body, {**_VERSION, "Idempotency-Key": str(uuid.uuid4())}, time_left=time_left)
+        return self.area.line.ask(method, path, None, body, {**_VERSION, "Idempotency-Key": str(uuid.uuid4()), **(headers or {})}, time_left=time_left)
 
 
 class Talk:

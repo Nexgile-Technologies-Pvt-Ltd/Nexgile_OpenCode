@@ -54,7 +54,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('example.also example.query example.question number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.model step.read step.result step.rule step.script step.template step.title', PLAIN),
-  ...all('agent.open_to step.package step.release workflow.open_to', PLAIN),
+  ...all('agent.open_to step.connections step.package step.release workflow.open_to', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
