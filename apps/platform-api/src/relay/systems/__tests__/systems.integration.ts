@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NETWORK_LIMITS, type RelaySystem } from '@nexgile/platform-client'
 import { Authority } from '../../../../../relay/src/systems/authority.ts'
+import { markFromMachine } from '../../../modules/own-machines/origin.ts'
 import { watchRelays } from '../../jobs.ts'
 import { addUse } from '../store.ts'
 import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace, workspaceWith } from './systems-world.ts'
@@ -260,6 +261,20 @@ describe("a workspace's runner", () => {
     expect(heard).toEqual(await systemsOf(mine.session))
     expect([heard.open.length, heard.closed.length]).toEqual([1, 1])
     expect((await beat(machine.session)).systemsVersion).toBe(heard.version)
+  })
+
+  test("hears of none on a machine of the customer, whose own administrator says what is reached there", async () => {
+    const { id, session } = await workspace()
+    await offering(PACKAGES)
+    await open('Package server')
+    expect((await beat(session)).systemsVersion).toBeString()
+    const machine = crypto.randomUUID()
+    await w.t.admin`insert into own_machines (id, org_id, name, system, version, paired_at) values (${machine}, ${A}, ${machine}, 'linux', '1.0.0', now())`
+    await w.t.admin`update workspaces set own_machine_id = ${machine} where id = ${id}`
+    const request = new Request('http://platform.machine.internal/internal/v1/runner/heartbeat', { method: 'POST', headers: { authorization: `Bearer ${session}`, 'content-type': 'application/json' }, body: JSON.stringify(BEAT) })
+    markFromMachine(request, machine)
+    const answer = await app.internalApp.app.fetch(request)
+    expect([answer.status, ((await answer.json()) as { systemsVersion?: string }).systemsVersion]).toEqual([200, undefined])
   })
 
   test('hears of a change with its next heartbeat, and of none where nothing is offered', async () => {

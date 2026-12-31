@@ -157,6 +157,9 @@ A host must be on both. Then its address is looked at: an address of your own ne
 (10.20.4.7) needs `git.acme.test` on the organisation's list, and `10.20.0.0/16` or `10.20.4.7/32` here. Whatever the lists say, a workspace never reaches this machine itself, its
 Docker, another workspace on it, or the address with a cloud's credentials (169.254.169.254).
 
+Systems that a [relay offers to workspaces](inner-systems.md) are for the workspaces in our cloud. A workspace on this machine does not get them: these two lists say
+what it reaches.
+
 A service on this machine that workspaces should reach has to be reached by the machine's address in your network, on both lists, like every other host.
 
 **Docker's own networks.** Each running workspace needs one. Docker has room for about thirty with its settings as they come; for more, or when Docker's addresses (172.17.0.0 and up) are in
