@@ -63,6 +63,11 @@ export function threadPath(ctx: PathContext, workspaceId: string, projectSlug: s
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
 }
 
+/** The page of a scheduled task in its workspace (AUT-5). */
+export function taskPath(ctx: PathContext, data: { workspaceId: string; taskId: string }): string {
+  return `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}?route=${enc(`automations/automation/${data.taskId}`)}`
+}
+
 /**
  * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
  * an API contract's page, `/o/<slug>/specs/<KEY>/s/<spec>/contract/<documentId>` (DSI-1); a knowledge note's page,
@@ -622,6 +627,34 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
         { key: `${P}.workspace.transferred.yours` },
       ],
       action: { label: { key: `${P}.workspace.transferred.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.task_full': (data, ctx) => {
+    const key = `${P}.workspace.task_full`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${key}.limits.${data.by}` },
+        { key: `${key}.skipped`, params },
+        data.until ? { key: `${key}.until`, params: { when: longTime(data.until) } } : { key: `${key}.withoutEnd` },
+      ],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.task_off': (data, ctx) => {
+    const key = `${P}.workspace.task_off`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.${data.why}`, params }, { key: `${key}.on` }],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
       reason: reason(ctx),
     }
   },

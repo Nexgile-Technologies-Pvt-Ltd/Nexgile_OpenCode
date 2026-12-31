@@ -348,6 +348,18 @@ export interface TaskLimitsView {
   unreadable: boolean
 }
 
+/** A task that a limit holds back now, as the platform has to know it, so that what comes in then wakes no workspace. */
+export interface FullTask {
+  taskId: string
+  by: TaskLimitName
+  /** Null: until somebody changes the limit, or (`waits`) until one of its runs ends. */
+  until: string | null
+  /** A start waits until then; else it is skipped. */
+  waits: boolean
+  /** So many starts may be skipped before the task switches itself off, for which its workspace has to be up. Null: it never does. */
+  skips: number | null
+}
+
 /** A message to the task's owner. */
 export interface TaskLimitNotice {
   taskId: string

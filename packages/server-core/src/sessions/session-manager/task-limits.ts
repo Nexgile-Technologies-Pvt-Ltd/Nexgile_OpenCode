@@ -15,6 +15,7 @@ import {
   chosenTaskLimitsSchema,
   raisedLimitsSchema,
   taskLimitsSchema,
+  type FullTask,
   type RaisedLimits,
   type TaskLimitNotice,
   type TaskLimitsView,
@@ -253,10 +254,7 @@ export class WorkspaceLimits {
 
   private tellFull(): void {
     if (!sessionRuntimeHooks.taskFullChanged) return
-    const full = JSON.stringify((limitedTasks(this.workspace.rootPath) ?? []).flatMap(task => {
-      const now = task.event === 'SchedulerTick' ? this.ledger.full(task.id) : null
-      return now ? [[task.id, now]] : []
-    }))
+    const full = JSON.stringify(this.ledger.full().map(({ skips: _skips, ...task }) => task))
     if (full === this.toldFull) return
     this.toldFull = full
     sessionRuntimeHooks.taskFullChanged(this.workspace.id)
@@ -352,6 +350,32 @@ export function isAboveTaskLimit(this: SessionManager, sessionId: string, usd: n
   if (!managed?.triggeredBy?.automationId || managed.costLimitUsd === undefined) return false
   const next = validCostLimit(usd)
   return next === undefined || next > managed.costLimitUsd
+}
+
+// ---- the platform ----
+
+/** The tasks of the workspace that a limit holds back now; null while that is not known (the program just started). */
+export function fullTasks(this: SessionManager, workspaceId: string): FullTask[] | null {
+  const workspace = getWorkspaceByNameOrId(workspaceId)
+  return (workspace && this.taskLimitsOf.get(workspace.rootPath)?.ledger.full()) ?? null
+}
+
+/** Which tasks have an address, and how many messages the platform skipped by itself while a task was full, since the task began. */
+export async function heardOfTaskStarts(this: SessionManager, workspaceId: string, told: Parameters<TaskLedger['heardOfPlatform']>[0]): Promise<void> {
+  const { ledger } = await limitsOfWorkspace.call(this, workspaceOf(workspaceId))
+  ledger.heardOfPlatform(told)
+}
+
+/** The same for one task, which came with a start of it. */
+export async function heardOfSkips(this: SessionManager, workspaceId: string, taskId: string, skipped: Parameters<TaskLedger['heardOfSkips']>[1]): Promise<void> {
+  const { ledger } = await limitsOfWorkspace.call(this, workspaceOf(workspaceId))
+  ledger.heardOfSkips(taskId, skipped)
+}
+
+/** When something of a task's limits is due after `from`: a start that waits for the next hour or day, or a message. */
+export function nextTaskLimitAt(this: SessionManager, from: number): number | null {
+  const times = [...this.taskLimitsOf.values()].map(limits => limits.ledger.nextAt()).filter((at): at is number => at !== null && at > from)
+  return times.length > 0 ? Math.min(...times) : null
 }
 
 // ---- what a person does ----

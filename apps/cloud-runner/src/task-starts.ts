@@ -8,10 +8,15 @@
  * - **The runs**: server-core hands at most one change of a thread every two seconds; it goes as the runner event `task_start.changed`
  *   through the events outbox, which keeps it over a restart. The answer about the tasks names runs that the platform has heard nothing
  *   of for a while, and each is told again.
+ * - **The limits** (AUT-5): with each task goes whether a limit holds it back now, at once when that changes, so that the platform keeps back
+ *   what comes in and wakes no workspace for it. It answers how many messages it skipped by itself; while that number grows it is asked every
+ *   15 seconds. That a task reached a limit or switched itself off goes as the event `task_limits.reached`, and what a person changed about
+ *   its limits as `task_limits.changed`.
  */
 import { randomUUID } from 'node:crypto'
 import { RUNNER_EVENT_TYPES, RUNNER_MAX_BODY_BYTES, RUNNER_TASKS_ROUTE, RunnerTasksResponse, type RunnerTask } from '@nexgile/platform-client/internal'
 import { TASK_START_LIMITS, withoutBidiControls } from '@nexgile/platform-client'
+import type { FullTask, TaskLimitNotice, TaskLimits } from '@nexgile/shared/automations/task-limits'
 import type { StartableTask, TaskRunChange } from '@nexgile/shared/threads/task-starts'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import type { RunnerEventEntry } from './events-outbox.ts'
@@ -21,15 +26,24 @@ import { PlatformApiError, type PlatformApi } from './platform-api.ts'
 /** The switch of starts from outside. */
 export const TASK_STARTS_FEATURE = 'cloud.task_starts'
 export const TASK_START_EVENT = 'task_start.changed'
+export const TASK_LIMITS_REACHED_EVENT = 'task_limits.reached'
+export const TASK_LIMITS_CHANGED_EVENT = 'task_limits.changed'
 
 const EVERY_MS = 5 * 60_000
 const AFTER_CHANGE_MS = 200
+/** While the platform skips messages: its number is asked for this often. */
+const WHILE_SKIPPED_MS = 15_000
 /** After an answer that did not come. */
 const AGAIN_MS = 30_000
 /** A platform that does not know the route yet. */
 const OLD_PLATFORM_MS = 60 * 60_000
 
 export type OpenTaskRun = RunnerTasksResponse['open'][number]
+
+export interface ToldOfTasks {
+  addresses: string[]
+  skipped: NonNullable<RunnerTasksResponse['skipped']>
+}
 
 export interface TaskStartsOptions {
   api: PlatformApi
@@ -39,6 +53,10 @@ export interface TaskStartsOptions {
   tasks: () => StartableTask[] | null
   /** Has the runs told again that the platform asks about. */
   tellRuns: (open: OpenTaskRun[]) => Promise<void>
+  /** The tasks that a limit holds back now; null while that is not known. */
+  full?: () => FullTask[] | null
+  /** Takes what the platform says of the tasks: which have an address, and how many messages it skipped. */
+  heard?: (told: ToldOfTasks) => Promise<void>
   /** Shorter times for tests. */
   timeScale?: number
 }
@@ -58,14 +76,18 @@ const nameOf = (name: string, otherwise: string): string => {
   return (line.length > NAME_CHARS ? `${line.slice(0, NAME_CHARS - 1).toWellFormed()}…` : line) || otherwise
 }
 
-/** What one call sends: at most as many tasks as the platform keeps, and as many bytes as the route takes. */
-export function tasksBody(tasks: readonly StartableTask[]): { tasks: RunnerTask[] } {
+const limitOf = ({ by, until, waits, skips }: FullTask): NonNullable<RunnerTask['limit']> => ({ by, until, waits, skips })
+
+/** What one call sends: at most as many tasks as the platform keeps, and as many bytes as the route takes. `full`: null when it says nothing of limits. */
+export function tasksBody(tasks: readonly StartableTask[], full: readonly FullTask[] | null = null): { tasks: RunnerTask[] } {
+  const limits = full && new Map(full.map(task => [task.taskId, limitOf(task)]))
   const body = {
     tasks: tasks.slice(0, TASK_START_LIMITS.tasks).map((task): RunnerTask => ({
       ...task,
       name: nameOf(task.name, task.id),
       ...(task.project ? { project: { ...task.project, name: nameOf(task.project.name, task.project.slug) } } : {}),
       uses: task.uses.slice(0, 200),
+      ...(limits ? { limit: limits.get(task.id) ?? null } : {}),
     })),
   }
   // Names of fields are the only thing here that can be long: without them a message still starts its task
@@ -79,6 +101,10 @@ export function createTaskStarts(options: TaskStartsOptions): TaskStarts {
   /** Something changed while a call was under way. */
   let again = false
   let stopped = true
+  /** The platform said that it takes limits. */
+  let takesLimits = false
+  /** How many messages it skipped until now, all tasks together. */
+  let skipped: number | null = null
 
   const later = (ms: number): void => {
     clearTimeout(timer)
@@ -103,11 +129,25 @@ export function createTaskStarts(options: TaskStartsOptions): TaskStarts {
     again = false
     let next = EVERY_MS
     try {
-      const answer = await options.api.call({ method: 'POST', route: RUNNER_TASKS_ROUTE, token: options.token(), body: tasksBody(tasks), schema: RunnerTasksResponse })
+      const full = takesLimits ? options.full?.() ?? null : null
+      const answer = await options.api.call({ method: 'POST', route: RUNNER_TASKS_ROUTE, token: options.token(), body: tasksBody(tasks, full), schema: RunnerTasksResponse })
       if (answer.open.length > 0) await options.tellRuns(answer.open)
+      const tookLimits = takesLimits
+      takesLimits = answer.limits === true
+      if (takesLimits) {
+        const told = { addresses: answer.addresses ?? [], skipped: answer.skipped ?? [] }
+        const total = told.skipped.reduce((sum, one) => sum + one.total, 0)
+        if (skipped !== null && total > skipped) next = WHILE_SKIPPED_MS
+        skipped = total
+        await options.heard?.(told)
+        if (!tookLimits && (options.full?.() ?? []).length > 0) again = true
+      }
     } catch (error) {
       // createPlatformApi logged the attempt
-      next = error instanceof PlatformApiError && error.status === 404 ? OLD_PLATFORM_MS : AGAIN_MS
+      const status = error instanceof PlatformApiError ? error.status : undefined
+      next = status === 404 ? OLD_PLATFORM_MS : AGAIN_MS
+      // one from before the limits, after a step back: it refuses what it does not know
+      if (status === 400 || status === 422) takesLimits = false
     } finally {
       sending = false
     }
@@ -167,5 +207,35 @@ export function taskRunNotifier(deps: { emit: (events: RunnerEventEntry[]) => vo
     if (isFeatureDisabled(TASK_STARTS_FEATURE)) return
     const event = taskRunEvent(change, deps.now)
     if (event) deps.emit([event])
+  }
+}
+
+interface LimitDeps {
+  emit: (events: RunnerEventEntry[]) => void
+  now?: () => number
+}
+
+/** An event about the limits of a task, or none (logged) when the platform's schema would refuse it. */
+function limitEvent(type: typeof TASK_LIMITS_REACHED_EVENT | typeof TASK_LIMITS_CHANGED_EVENT, data: Record<string, unknown>, more: Partial<RunnerEventEntry>, now: () => number): RunnerEventEntry[] {
+  if (!RUNNER_EVENT_TYPES[type].safeParse(data).success) {
+    logEvent('runner.events_outbox', { result: 'task_limits_not_sent', type }, 'warn')
+    return []
+  }
+  return [{ id: randomUUID(), type, at: new Date(now()).toISOString(), ...more, data }]
+}
+
+/** The `taskLimitReached` hook: the message for the owners of the workspace. */
+export function taskLimitNotifier(deps: LimitDeps): (notice: TaskLimitNotice) => void {
+  return ({ taskId, taskName, projectSlug, kind, why, by, count, until }) => {
+    const title = nameOf(taskName, taskId).slice(0, 200).toWellFormed()
+    deps.emit(limitEvent(TASK_LIMITS_REACHED_EVENT, { taskId, kind, why, ...(by ? { by } : {}), count, ...(until ? { until } : {}) }, { title, ...(projectSlug ? { projectSlug } : {}) }, deps.now ?? Date.now))
+  }
+}
+
+/** The `taskLimitsSet` hook: what a person changed, for the audit log. */
+export function taskLimitsSetNotifier(deps: LimitDeps): (change: { taskId: string; change: 'set' | 'raised' | 'raise_ended'; limits: TaskLimits; by?: string }) => void {
+  return ({ taskId, change, limits, by }) => {
+    const { runUsd, perHour, perDay, monthUsd, atOnce, offAfter, whenFull } = limits
+    deps.emit(limitEvent(TASK_LIMITS_CHANGED_EVENT, { taskId, change, limits: { runUsd, perHour, perDay, monthUsd, atOnce, offAfter, whenFull } }, by ? { userId: by } : {}, deps.now ?? Date.now))
   }
 }

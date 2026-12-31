@@ -53,6 +53,8 @@ export interface TaskStart {
   left?: number
   /** Who started the task again from it, when it did not start it by itself. */
   againBy?: string
+  /** AUT-5: how many messages of the task the platform skipped by itself until then, since the task began, and the limit of the last one. */
+  skippedBefore?: { total: number; by?: string }
 }
 
 /** Why a start did not become a run. */
@@ -94,8 +96,6 @@ export interface StartableTask {
   runs: TaskRunKind
   /** The fields that its instructions ask for (`{{event.title}}`). */
   uses: string[]
-  /** AUT-5: a limit holds back a start now: until when, and whether the start waits or is skipped. Null: there is room. */
-  full?: { by: TaskLimitName; until: string | null; waits: boolean } | null
 }
 export const TASK_RUN_KINDS = ['thread', 'continue', 'chat'] as const
 export type TaskRunKind = (typeof TASK_RUN_KINDS)[number]
@@ -218,6 +218,11 @@ function cutAt(text: string, max: number): string {
   return `${text.slice(0, end).trimEnd()}…`
 }
 
+const skippedBefore = (value: unknown): TaskStart['skippedBefore'] => {
+  const { total, by } = (value ?? {}) as { total?: unknown; by?: unknown }
+  return Number.isInteger(total) && (total as number) > 0 ? { total: total as number, ...(typeof by === 'string' ? { by: by.slice(0, 32) } : {}) } : undefined
+}
+
 /** Whether a value the platform sent is a start that can be used; null when it is not. */
 export function parseTaskStart(value: unknown): TaskStart | null {
   if (!value || typeof value !== 'object') return null
@@ -239,6 +244,7 @@ export function parseTaskStart(value: unknown): TaskStart | null {
       ...(Number.isInteger(field.cut) && (field.cut as number) > 0 ? { cut: field.cut as number } : {}),
     })
   }
+  const before = skippedBefore(v.skippedBefore)
   const missing = Array.isArray(v.missing) ? v.missing.filter((name): name is string => typeof name === 'string').slice(0, TASK_START_FIELDS_MAX) : []
   return {
     id,
@@ -251,5 +257,6 @@ export function parseTaskStart(value: unknown): TaskStart | null {
     ...(missing.length ? { missing } : {}),
     ...(Number.isInteger(v.left) && (v.left as number) > 0 ? { left: v.left as number } : {}),
     ...(typeof v.againBy === 'string' && v.againBy.trim() ? { againBy: v.againBy.slice(0, 200) } : {}),
+    ...(before ? { skippedBefore: before } : {}),
   }
 }

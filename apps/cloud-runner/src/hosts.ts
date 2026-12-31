@@ -26,6 +26,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'workItemThreadStepsChanged', runner: 'installed', note: 'Runner-only: the steps of a work item thread\'s run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none.' },
   { hook: 'workItemThreadTried', runner: 'installed', note: 'Runner-only: how a work item thread\'s change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none.' },
   { hook: 'taskRunChanged', runner: 'installed', note: 'Runner-only: how a run stands that something from outside started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none.' },
+  { hook: 'taskLimitReached, taskLimitsSet, taskFullChanged', runner: 'installed', note: 'Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop installs none.' },
   { hook: 'outsideThreadChanged', runner: 'installed', note: 'Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none.' },
   { hook: 'outsideThreadsOff', runner: 'installed', note: 'Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
@@ -55,6 +56,10 @@ export interface RunnerHostHooks {
   workItemThreadTried?: NonNullable<Hooks['workItemThreadTried']>
   /** AUT-1: how the runs stand that something from outside started. */
   taskRunChanged?: NonNullable<Hooks['taskRunChanged']>
+  /** AUT-5: the limits of the tasks. */
+  taskLimitReached?: NonNullable<Hooks['taskLimitReached']>
+  taskLimitsSet?: NonNullable<Hooks['taskLimitsSet']>
+  taskFullChanged?: NonNullable<Hooks['taskFullChanged']>
   /** DOR-1: the changes of threads from outside the app, and whether such work is switched off. */
   outsideThreadChanged?: NonNullable<Hooks['outsideThreadChanged']>
   outsideThreadsOff?: NonNullable<Hooks['outsideThreadsOff']>
@@ -79,6 +84,9 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
     ...(runner?.workItemThreadStepsChanged ? { workItemThreadStepsChanged: runner.workItemThreadStepsChanged } : {}),
     ...(runner?.workItemThreadTried ? { workItemThreadTried: runner.workItemThreadTried } : {}),
     ...(runner?.taskRunChanged ? { taskRunChanged: runner.taskRunChanged } : {}),
+    ...(runner?.taskLimitReached ? { taskLimitReached: runner.taskLimitReached } : {}),
+    ...(runner?.taskLimitsSet ? { taskLimitsSet: runner.taskLimitsSet } : {}),
+    ...(runner?.taskFullChanged ? { taskFullChanged: runner.taskFullChanged } : {}),
     ...(runner?.outsideThreadChanged ? { outsideThreadChanged: runner.outsideThreadChanged } : {}),
     ...(runner?.outsideThreadsOff ? { outsideThreadsOff: runner.outsideThreadsOff } : {}),
   })
