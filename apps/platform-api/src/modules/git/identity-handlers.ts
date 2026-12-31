@@ -27,7 +27,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { mayApproveOwn, orgGitSettings, putApproveOwn, putCommitChoice, putOrgGitSettings } from './git-settings.ts'
 import { PULL_REQUESTS_FLAG } from '../../pull-requests/env.ts'
 import { gitIdentitiesOf, startLink, unlinkGitHub } from './github/identity-link.ts'
-import { accountsFor, askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
+import { askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
 import { forgetCommits } from './person/commits.ts'
 import { commitChoice, PERSON_COMMITS_FLAG, type CommitChoice } from './person/service.ts'
 import { sweepOrganisation } from '../repository-rights/jobs.ts'
@@ -65,7 +65,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
   const withApprovals = async (tx: OrgTx, settings: OrgGitSettings): Promise<OrgGitSettings> => (readsPullRequests(tx.orgId) ? { ...settings, approveOwn: await mayApproveOwn(tx) } : settings)
   /** The settings with whose name stands on commits, unless that is switched off. `counts`: with how many people have linked an account. */
   const withCommits = async (orgId: string, userId: string | undefined, settings: OrgGitSettings, choice: CommitChoice, counts: boolean): Promise<OrgGitSettings> =>
-    people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, choice.identity) : null } } : settings
+    people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, { name: choice.identity, rights: false }) : null } } : settings
   /** ... and with which repositories a person sees (CTL-5), unless that is switched off. */
   const withRights = async (orgId: string, settings: OrgGitSettings, counts: boolean): Promise<OrgGitSettings> => (repositoryRightsOn(orgId) ? { ...settings, repositories: await rightsShown(deps, orgId, counts) } : settings)
   return {
@@ -201,7 +201,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
         const isNewRule = rule.by !== rule.was
         if ((choice.identity === 'person' && was.identity !== 'person') || (isNewRule && rule.by === 'person')) {
           // also those who linked GitHub for what agents read: that they allowed is less
-          const asked = await askTheOthers(deps, people, { orgId: params.orgId, userId }, choice.identity === 'person' ? 'person' : 'rights').catch((err: unknown) => {
+          const asked = await askTheOthers(deps, people, { orgId: params.orgId, userId }, { name: choice.identity, rights: rule.by === 'person' && repositoryRightsOn(params.orgId) }).catch((err: unknown) => {
             ctx.log.warn('People were not asked to link an account', { event: 'git.person_accounts_not_asked', org_id: params.orgId, detail: err instanceof Error ? err.name : 'error' })
             return 0
           })
@@ -239,8 +239,8 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: 'nothing is changed: people get a message, as when the setting was chosen' },
       async handle(ctx, { params }) {
         const who = { orgId: params.orgId, userId: signedIn(ctx) }
-        const needs = await deps.db.withOrg(who.orgId, async (tx) => accountsFor(await people.choiceOf(tx, who.userId), await isByPerson(tx)), { userId: who.userId, name: 'git.settings.choice' })
-        if (needs === 'bot') throw new ApiError('conflict', 'Commits here are our bot’s: nobody has to link an account.')
+        const needs = await deps.db.withOrg(who.orgId, async (tx) => ({ name: (await people.choiceOf(tx, who.userId)).identity, rights: await isByPerson(tx) }), { userId: who.userId, name: 'git.settings.choice' })
+        if (needs.name === 'bot' && !needs.rights) throw new ApiError('conflict', 'Commits here are our bot’s: nobody has to link an account.')
         const asked = await askTheOthers(deps, people, who, needs)
         ctx.log.info('People were reminded to link an account', { event: 'git.person_accounts_asked', org_id: who.orgId, people: asked })
         return { people: asked }

@@ -15,6 +15,10 @@
 -- `base_url`.
 -- workspace_repository_allowances: a person whom an owner let into a workspace by name, although they may not read this one of its repositories.
 --
+-- repository_readers on repositories: a transaction that reads for a person (`app.repository_reader`, `forRepositoriesOf` in packages/db/src/reader.ts) sees
+-- the repositories that they may read, where the organisation chose that, and no other one in any statement. What was said after `app.repository_since` holds.
+-- One that an owner allowed them in a workspace is seen too: its name was given to them, and what may be done with it is asked by each door.
+--
 -- Tenant convention: org_id, row-level security enabled and forced, the org_isolation, platform_roles, backup_read and guest_limit policies. All of it goes
 -- with the membership, the repository and the workspace. Expand only: new tables and a column with its default, which the release before does not name.
 alter table org_git_settings add column repositories_by text not null default 'list' check (repositories_by in ('list', 'person'));
@@ -110,3 +114,22 @@ create policy org_isolation on workspace_repository_allowances
 create policy platform_roles on workspace_repository_allowances as permissive for all to nexgile_migrator, nexgile_system using (true) with check (true);
 create policy backup_read on workspace_repository_allowances as permissive for select to nexgile_backup using (true);
 create policy guest_limit on workspace_repository_allowances as restrictive for select to nexgile_app using ((select public.guest_open()));
+
+-- The person for whom the transaction reads, where their organisation goes by the rights of each person; else null.
+create function repository_reader() returns uuid
+language sql stable parallel safe set search_path = pg_catalog, public cost 1 as $$
+  select nullif(current_setting('app.repository_reader', true), '')::uuid
+  where nullif(current_setting('app.repository_reader', true), '') is not null and exists (
+    select 1 from public.org_git_settings s where s.org_id = nullif(current_setting('app.org_id', true), '')::uuid and s.repositories_by = 'person')
+$$;
+
+create policy repository_readers on repositories as restrictive for select to nexgile_app using (
+  (select public.repository_reader()) is null or not private or provider = 'import'
+  or exists (
+    select 1 from public.repository_rights x
+    left join public.repository_rights_looks l on l.org_id = x.org_id and l.user_id = x.user_id and l.base_url = x.base_url
+    where x.org_id = repositories.org_id and x.user_id = (select public.repository_reader()) and x.repository_id = repositories.id and x.can_read
+      and greatest(x.asked_at, l.asked_at) > nullif(current_setting('app.repository_since', true), '')::timestamptz)
+  or exists (
+    select 1 from public.workspace_repository_allowances w
+    where w.org_id = repositories.org_id and w.user_id = (select public.repository_reader()) and w.repository_id = repositories.id));

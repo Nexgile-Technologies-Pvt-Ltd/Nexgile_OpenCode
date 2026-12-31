@@ -31,5 +31,5 @@ export async function rightsShown({ db, personGit }: { db: Db; personGit: Person
     async (tx): Promise<Omit<Shown, 'people'>> => ({ by: await chosenRule(tx), closedWorkspaces: counts ? await closedWorkspaces(tx) : null, silent: counts ? await silentServers(tx, personGit) : null }),
     { name: 'repository_rights.shown' },
   )
-  return { ...shown, people: counts ? await peopleLinked(db, orgId, 'rights') : null }
+  return { ...shown, people: counts ? await peopleLinked(db, orgId, { name: 'bot', rights: true }) : null }
 }

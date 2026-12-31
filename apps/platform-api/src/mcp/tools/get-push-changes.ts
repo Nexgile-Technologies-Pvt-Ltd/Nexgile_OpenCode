@@ -200,7 +200,7 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   // BRN-4: with the organisation's setting on, only a repository the caller can open on GitHub is read
   const notRead = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: found.org.id, userId: ctx.principal.userId, repositoryId: repo.id })
   if (notRead) {
-    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open on GitHub (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
+    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open at their Git host (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
   }
   const ref = { orgId: found.org.id, repositoryId: repo.connectionId, owner: repo.connected.owner, name: repo.connected.name }
   let comparison: CommitChanges | null

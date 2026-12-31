@@ -508,7 +508,7 @@ it. An owner or admin can turn on **Settings → Git → Limit agents to each pe
 
 What was not read is not in the agent's working folder, its prompt tells it never to guess that code, and the answer
 says so under its text ("Not read for you: octo-org/alpha. Your organisation lets the agent read only the
-repositories you can open on GitHub."), with a link to Git accounts when linking would help. A citation of code in
+repositories you can open at their Git host."), with a link to Git accounts when linking would help. A citation of code in
 a repository the answer did not read is dropped. The project's MCP tools that coding agents use apply the same rule
 to the person whose token they use: `get_code_coverage` leaves those repositories out and says which,
 `get_push_changes` refuses one with `forbidden` (`reason: person_access`).

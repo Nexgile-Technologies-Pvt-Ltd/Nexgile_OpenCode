@@ -12,16 +12,12 @@ import { likePattern } from '../../automations/test-runs.ts'
 import { serverName } from '../git/person/hosts.ts'
 import { notifyAccess } from '../runners/access.ts'
 import { lockWorkspace } from '../runners/store.ts'
+import { ApiError } from '../../http/errors.ts'
 import { mayReadRow, serverOf, uuidList, whyNotRow, withServer } from './store.ts'
 
 export interface HeldRepository {
   id: string
   fullName: string
-}
-
-/** What stands between somebody and a workspace. */
-export interface Standing extends At {
-  repositories: HeldRepository[]
 }
 
 /** Why something is closed, and at which Git server. */
@@ -33,20 +29,13 @@ export interface At {
 
 export const closedJson = ({ why, provider, baseUrl }: At): ClosedPlace => ({ why, provider, baseUrl, host: serverName(baseUrl) })
 
+/** What whoever has a closed place in a workspace is told there. Which repository it is, is not. */
+export const workspaceClosed = (at: At): ApiError =>
+  new ApiError('forbidden', 'This workspace is closed for you: its Git host does not say that you may read all of its repositories.', { details: { reason: 'repository_rights', closed: closedJson(at) } })
+
 /** An owner let `userId` use the repository of `wr` (a row of `workspace_repositories`) there. */
 const isAllowed = (tx: OrgTx, userId: ReturnType<OrgTx['fragment']>) => tx.fragment`exists (
   select 1 from workspace_repository_allowances w where w.org_id = wr.org_id and w.workspace_id = wr.workspace_id and w.user_id = ${userId} and w.repository_id = wr.repository_id)`
-
-/** The repositories of a workspace that somebody may not read and that no owner allowed them, in its order. Null: none. */
-export async function standingInTheWay(tx: OrgTx, workspaceId: string, userId: string, since: Date, gitHubUrl: string): Promise<Standing | null> {
-  const rows = await tx.named('repository_rights.in_the_way')<HeldRepository & At>`
-    select r.id, r.full_name as "fullName", r.provider, ${whyNotRow(tx, userId, since, gitHubUrl)} as why, ${serverOf(tx, gitHubUrl)} as "baseUrl"
-    from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id ${withServer(tx)}
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and not ${mayReadRow(tx, userId, since)} and not ${isAllowed(tx, tx.fragment`${userId}::uuid`)}
-    order by wr.position, r.id`
-  const [first] = rows
-  return first ? { why: first.why, provider: first.provider, baseUrl: first.baseUrl, repositories: rows.map(({ id, fullName }) => ({ id, fullName })) } : null
-}
 
 interface PlaceRow extends At {
   workspaceId: string
@@ -176,7 +165,9 @@ export async function allowancesOf(tx: OrgTx, workspaceId: string, userId: strin
   const rows = await tx.named('repository_rights.allowances')<HeldRepository & { userId: string }>`
     select a.user_id as "userId", r.id, r.full_name as "fullName" from workspace_repository_allowances a join repositories r on r.org_id = a.org_id and r.id = a.repository_id
     where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and (${userId}::uuid is null or a.user_id = ${userId}::uuid) order by r.full_name, r.id`
-  return Map.groupBy(rows.map(({ userId: of, id, fullName }) => ({ of, id, fullName })), (r) => r.of) as Map<string, HeldRepository[]>
+  const allowed = new Map<string, HeldRepository[]>()
+  for (const { userId: of, id, fullName } of rows) allowed.set(of, [...(allowed.get(of) ?? []), { id, fullName }])
+  return allowed
 }
 
 /** The repositories of the workspace that an owner lets the person use there from now on, and no others. Null: one of them is not in the workspace. */
@@ -192,6 +183,27 @@ export async function allowRepositories(tx: OrgTx, who: { workspaceId: string; u
     insert into workspace_repository_allowances (org_id, workspace_id, user_id, repository_id, allowed_by, allowed_at)
     select ${tx.orgId}, ${workspaceId}, ${userId}, id, ${by}, ${now} from unnest(${uuidList(wanted)}::uuid[]) id on conflict do nothing returning repository_id as id`
   return { added: added.map((r) => r.id).sort(), removed: removed.map((r) => r.id).sort() }
+}
+
+/** The role of a closed place, for when it opens. False: the person has none there. */
+export async function changeClosedPlace(tx: OrgTx, place: { workspaceId: string; userId: string; role: WorkspaceRole; addedBy: string }): Promise<boolean> {
+  const rows = await tx.named('repository_rights.change_held')`
+    update workspace_access_held set role = ${place.role}, added_by = ${place.addedBy} where org_id = ${tx.orgId} and workspace_id = ${place.workspaceId} and user_id = ${place.userId} returning 1`
+  return rows.length > 0
+}
+
+/** The closed places of somebody who leaves the organisation: they go with the membership, and the audit log names them before. */
+export const closedPlacesOf = (tx: OrgTx, userId: string): Promise<Array<{ workspaceId: string; role: WorkspaceRole }>> =>
+  tx.named('repository_rights.held_of_person')<{ workspaceId: string; role: WorkspaceRole }>`
+    select workspace_id as "workspaceId", role from workspace_access_held where org_id = ${tx.orgId} and user_id = ${userId} order by workspace_id`
+
+/** What an owner allowed people in one workspace holds in the one that is made after it: the same people, with the same repositories. */
+export async function copyAllowances(tx: OrgTx, fromId: string, toId: string): Promise<void> {
+  await tx.named('repository_rights.copy_allowances')`
+    insert into workspace_repository_allowances (org_id, workspace_id, user_id, repository_id, allowed_by, allowed_at)
+    select a.org_id, ${toId}, a.user_id, a.repository_id, a.allowed_by, a.allowed_at from workspace_repository_allowances a
+      join workspace_repositories wr on wr.org_id = a.org_id and wr.workspace_id = ${toId} and wr.repository_id = a.repository_id
+    where a.org_id = ${tx.orgId} and a.workspace_id = ${fromId} on conflict do nothing`
 }
 
 /** Somebody is taken off the list of a workspace: their closed place there goes, and what an owner allowed them. Answers the role that it had. */

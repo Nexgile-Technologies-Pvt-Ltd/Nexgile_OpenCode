@@ -4,22 +4,13 @@
  * modules/repository-rights/person-access.ts), that holds for the wiki too, and then a service token, which is nobody there, reads none.
  */
 import { codeIsReadByPerson } from '../modules/git/git-settings.ts'
-import { personRepositoryAccess, type PersonAccessDeps } from '../modules/repository-rights/person-access.ts'
-
-/** Repositories that one question to the Git host is about, and questions at the same time. */
-const PER_QUESTION = 10
-const AT_ONCE = 8
+import { openOfMany, type PersonAccessDeps } from '../modules/repository-rights/person-access.ts'
 
 /** Those of the repositories that this person (null: a program without one) may open. */
 export async function mayRead(deps: PersonAccessDeps, orgId: string, userId: string | null, repositoryIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (repositoryIds.length === 0 || !(await codeIsReadByPerson(deps.db, orgId))) return new Set(repositoryIds)
   if (userId === null) return new Set()
-  const parts = Array.from({ length: Math.ceil(repositoryIds.length / PER_QUESTION) }, (_, i) => repositoryIds.slice(i * PER_QUESTION, (i + 1) * PER_QUESTION))
-  const readable = new Set<string>()
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    for (let part = parts.shift(); part; part = parts.shift()) for (const id of (await personRepositoryAccess(deps, { orgId, userId, repositoryIds: part })).readable) readable.add(id)
-  }))
-  return readable
+  return (await openOfMany(deps, { orgId, userId }, repositoryIds)).ids
 }
 
 /** The repositories with a wiki that they may open; null: every one. */

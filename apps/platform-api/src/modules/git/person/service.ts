@@ -185,6 +185,8 @@ export class PersonGit {
 
   /** CTL-5 forgets what a host said to an account that is gone. */
   accountGone: AccountGone = async () => {}
+  /** And asks for a new one what it may read, behind the answer. */
+  accountLinked: (who: Who, server: { provider: PullRequestHost; baseUrl: string }) => void = () => {}
 
   gitHubUrl(): string {
     return this.deps.git.github.webUrl.replace(/\/+$/, '')
@@ -295,6 +297,7 @@ export class PersonGit {
     if (kept !== 'access') this.giveBack(host, access)
     if (kept === 'nothing') return { error: 'turned_off', reason: 'changed_meanwhile' }
     logger.info('Git account linked', { event: 'git.person_account_linked', org_id: orgId, user_id: userId, provider: host.provider, keeps_access: kept === 'access' })
+    if (kept === 'access') this.accountLinked(who, { provider: host.provider, baseUrl: host.baseUrl })
     return { linked: host.provider }
   }
 

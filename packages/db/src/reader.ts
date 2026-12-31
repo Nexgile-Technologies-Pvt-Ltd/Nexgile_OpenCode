@@ -1,6 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ModelReader, OrgTx } from './db.ts'
 
+/** CTL-5: whose repositories the code that runs now may name (docs/cloud/repository-rights.md). */
+export interface RepositoryReader {
+  userId: string
+  /** What a Git host said since then holds. */
+  since: Date
+}
+
 /** For whom the code that runs now reads (SGN-7, docs/adr/0027-project-areas.md). */
 export interface Reader {
   userId: string
@@ -13,6 +20,7 @@ export interface Reader {
 
 const READER = new AsyncLocalStorage<Reader | null>()
 const MODEL = new AsyncLocalStorage<ModelReader | null>()
+const REPOSITORIES = new AsyncLocalStorage<RepositoryReader | null>()
 const LEFT_OUT = new AsyncLocalStorage<readonly string[]>()
 /**
  * KNW-3. true: what a model reads has the private area too; false: nothing that runs has one; `platform`: work of the platform has everyone's.
@@ -34,7 +42,35 @@ export function asReader<T>(reader: Reader, fn: () => T): T {
  */
 export function asPlatform<T>(fn: () => T, opts: { privateAreas?: 'platform' } = {}): T {
   // what is without a private area stays so
-  return PRIVATE_AREA.run(currentPrivateArea() === false ? false : (opts.privateAreas ?? null), () => MODEL.run(null, () => READER.run(null, fn)))
+  return PRIVATE_AREA.run(currentPrivateArea() === false ? false : (opts.privateAreas ?? null), () => MODEL.run(null, () => REPOSITORIES.run(null, () => READER.run(null, fn))))
+}
+
+/**
+ * Runs `fn` for a person who sees the repositories that they may read at the Git host (CTL-5): every `withOrg` in it sets `app.repository_reader`,
+ * so the policy `repository_readers` shows no other one, whatever the statement joins. It holds where the organisation chose that rule, and only then.
+ * For what shows something: a change that has to see every repository of a list does not run in it.
+ */
+export function forRepositoriesOf<T>(reader: RepositoryReader, fn: () => T): T {
+  return REPOSITORIES.run(reader, fn)
+}
+
+/**
+ * `forRepositoriesOf` for a part of a transaction that sees every repository otherwise: a change, whose answer is for the person. `reader` null: the part sees every one, for
+ * a page that says that one is in the way without its name. One after the other, as `readFilesAs`.
+ */
+export async function showRepositoriesOf<T>(tx: OrgTx, reader: RepositoryReader | null, fn: () => Promise<T>): Promise<T> {
+  const read = (user: string, since: string) => tx.named('tx.repository_reader')`select set_config('app.repository_reader', ${user}, true), set_config('app.repository_since', ${since}, true)`
+  const was = currentRepositoryReader()
+  await read(reader?.userId ?? '', reader?.since.toISOString() ?? '')
+  const value = await fn()
+  // after an error the transaction rolls back, and both with it
+  await read(was?.userId ?? '', was?.since.toISOString() ?? '')
+  return value
+}
+
+/** Runs `fn` with every repository, whoever it runs for: to ask the Git hosts, and to say to whoever looks after them which one is in the way. */
+export function withEveryRepository<T>(fn: () => T): T {
+  return REPOSITORIES.run(null, fn)
 }
 
 /**
@@ -70,6 +106,7 @@ export function withoutPrivateArea<T>(fn: () => T): T {
 
 export const currentPrivateArea = (): boolean | 'platform' | null => PRIVATE_AREA.getStore() ?? null
 export const currentReader = (): Reader | null => READER.getStore() ?? null
+export const currentRepositoryReader = (): RepositoryReader | null => REPOSITORIES.getStore() ?? null
 export const currentModel = (): ModelReader | null => MODEL.getStore() ?? null
 export const currentlyLeftOut = (): readonly string[] => LEFT_OUT.getStore() ?? []
 

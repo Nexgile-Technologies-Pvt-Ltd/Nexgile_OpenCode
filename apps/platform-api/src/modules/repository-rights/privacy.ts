@@ -22,7 +22,7 @@ interface Right {
   askedAt: Date
 }
 
-async function personalPart(ctx: ExportPartContext): Promise<void> {
+export async function personalRights(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
     (tx) => tx.named('repository_rights.export_orgs')<{ id: string }>`
@@ -54,6 +54,6 @@ let isRegistered = false
 /** Once in a process (main.ts, at the start of the worker). */
 export function registerRepositoryRightsExportPart(): void {
   if (isRegistered) return
-  registerExportPart('personal', PART, personalPart)
+  registerExportPart('personal', PART, personalRights)
   isRegistered = true
 }

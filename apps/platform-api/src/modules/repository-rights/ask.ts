@@ -120,6 +120,8 @@ export function gitHubAsker(git: Pick<GitServices, 'client'>): Asker {
         { endpoint: 'user.installation.repositories', path: `/user/installations/${encodeURIComponent(installation)}/repositories`, query: { per_page: PAGE, page: number } }, token, signal)
       // the person has nothing at this one
       if (!res) return 0
+      // "partial-results": an organisation that wants its own sign-in first was left out
+      if (res.headers.get('x-github-sso')?.startsWith('partial-results')) throw new AccessRefused('sso')
       for (const r of res.data?.repositories ?? []) {
         const id = ids.get(String(r.id))
         if (id && mayRead(r)) said.add(id)

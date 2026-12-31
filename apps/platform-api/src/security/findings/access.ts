@@ -6,11 +6,7 @@
  * repository that is not open is answered as one that is not there.
  */
 import { codeIsReadByPerson } from '../../modules/git/git-settings.ts'
-import { type PersonAccessDeps, personRepositoryAccess } from '../../modules/repository-rights/person-access.ts'
-
-/** Repositories that one question to the Git host is about, and questions at the same time: a page does not wait for one after the other. */
-const PER_QUESTION = 10
-const AT_ONCE = 8
+import { openOfMany, type PersonAccessDeps } from '../../modules/repository-rights/person-access.ts'
 
 export interface OpenRepositories {
   /** Null: every repository of the organisation. */
@@ -50,18 +46,7 @@ export async function openOf(deps: PersonAccessDeps, who: { orgId: string; userI
   return openAmong(deps, { orgId: who.orgId, userId: who.userId }, repositoryIds)
 }
 
-async function openAmong(deps: PersonAccessDeps, who: { orgId: string; userId: string }, ids: readonly string[]): Promise<OpenRepositories> {
-  const parts: string[][] = []
-  for (let i = 0; i < ids.length; i += PER_QUESTION) parts.push(ids.slice(i, i + PER_QUESTION))
-  const open: string[] = []
-  const reasons = new Set<string>()
-  const next = async (): Promise<void> => {
-    for (let part = parts.shift(); part; part = parts.shift()) {
-      const { readable, notRead } = await personRepositoryAccess(deps, { ...who, repositoryIds: part })
-      open.push(...readable)
-      for (const { reason } of notRead) reasons.add(reason)
-    }
-  }
-  await Promise.all(Array.from({ length: AT_ONCE }, next))
-  return { ids: open.sort(), problem: reasons.has('not_linked') || reasons.has('account_needed') ? 'not_linked' : reasons.has('github_unavailable') || reasons.has('host_unavailable') ? 'host_unavailable' : null }
+async function openAmong(deps: PersonAccessDeps, who: { orgId: string; userId: string }, repositoryIds: readonly string[]): Promise<OpenRepositories> {
+  const { ids, problem } = await openOfMany(deps, who, repositoryIds)
+  return { ids: [...ids].sort(), problem }
 }

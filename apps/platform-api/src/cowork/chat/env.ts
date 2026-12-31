@@ -4,6 +4,7 @@ import type { Channel } from '@nexgile/agent-runtime/chat'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { START_OUTSIDE_FLAG } from '../threads/service.ts'
@@ -25,6 +26,8 @@ export interface ChatEnv {
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** CTL-5: which repositories the person of a message may read. */
+  rights: Pick<RepositoryRights, 'beforeShowing' | 'shown' | 'isUnread'>
   /** `cowork_chat_events_total{kind,result}`, `cowork_chat_messages_total{kind,result}` */
   heard: { inc(labels: { kind: string; result: string }): void }
   said: { inc(labels: { kind: string; result: string }): void }

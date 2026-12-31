@@ -14,9 +14,14 @@
  *
  * Which rule counts is the organisation's choice (rule.ts). `personRepositoryAccess` (person-access.ts) answers from here too, for whatever asked it before.
  */
-import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
-import type { GitProvider, PullRequestHost, RepositoryRightsProblem } from '@nexgile/platform-client'
+import { forRepositoriesOf, showRepositoriesOf, withEveryRepository, type Db, type OrgTx, type SqlFragment } from '@nexgile/db'
+import type { AnyRouteDef, ClosedPlace, GitProvider, PullRequestHost, RepositoryInTheWay, RepositoryRightsProblem } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import type { Action } from '../../authz/actions.ts'
+import { isServiceToken, memberIdOf } from '../../authz/authorize.ts'
+import { memberAllows, type Standing as OrgStanding } from '../../authz/policy.ts'
+import type { Principal } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { rulesOf, type GitTokenDeps } from '../git/connections.ts'
 import { GitHubNotFoundError } from '../git/github/client.ts'
@@ -25,9 +30,10 @@ import type { GitServices } from '../git/index.ts'
 import { HostAway } from '../git/person/hosts.ts'
 import type { PersonGit, Who } from '../git/person/service.ts'
 import { AccessRefused, askerOf, FEW, inTurns, type Asked, type Said } from './ask.ts'
-import { settlePlaces, standingInTheWay, type At, type Standing } from './places.ts'
+import { doorOf, namesRepositories, repositoryIdsIn, workspaceIdIn } from './door.ts'
+import { allowancesOf, closedJson, closedPlace, closedPlaces, settlePlaces, workspaceClosed, type At, type ClosedRow, type HeldRepository } from './places.ts'
 import { isByPerson, repositoryRightsOn } from './rule.ts'
-import { factsOf, forgetRights, hasNewSince, HOLDS_MS, looksOf, mayReadRow, serverOf, whyNotRow, withServer, writeAnswer, writeProblem, type RepositoryFacts } from './store.ts'
+import { factsOf, forgetRights, hasNewSince, HOLDS_MS, looksOf, mayReadRow, serverOf, uuidList, whyNotRow, withServer, writeAnswer, writeProblem, type RepositoryFacts } from './store.ts'
 
 export const FRESH_MS = 10 * 60_000
 export const AT_A_DOOR_MS = 60_000
@@ -71,6 +77,31 @@ export interface ReadLimit {
   mayRead(tx: OrgTx): SqlFragment
 }
 
+/** What stands before a route of an organisation. */
+export interface RouteDoor {
+  /** The route shows only what the person may read. */
+  around<T>(fn: () => T): T
+  /** In the transaction that let the person in: a repository that they may not read is answered as one that is not there, and a workspace that is closed for them says so. */
+  check(tx: OrgTx, who: OrgStanding): Promise<void>
+}
+
+/** What something that starts in a person's name begins with. */
+export interface WorkAt {
+  workspaceId?: string | undefined
+  /** An id, or `owner/name`. */
+  repository?: string | undefined
+  repositoryIds?: readonly string[] | undefined
+  /** The repositories that a project of Specs is connected to. */
+  projectId?: string | undefined
+}
+
+/** How long it is taken as known that somebody goes by their own rights, and that the hosts were asked. */
+const ASKED_MS = 30_000
+const ASKED_MAX = 10_000
+/** People on the list of one workspace, and then some. */
+const PLACES_MAX = 1_000
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 interface Server {
   provider: PullRequestHost
   baseUrl: string
@@ -84,6 +115,17 @@ type AskedWhen =
   /** The person pressed the button. */
   | 'again'
 
+/** What the caller knew when it decided to ask. */
+interface Known {
+  saidAt: number
+  triedAt: number
+}
+/** Whatever is known: the host is asked. */
+const ANYWAY: Known = { saidAt: Infinity, triedAt: Infinity }
+
+/** When the host last said something of the one that was asked for longest ago. */
+const saidOf = (facts: readonly RepositoryFacts[]) => Math.min(...facts.map((f) => f.saidAt?.getTime() ?? 0))
+
 export class RepositoryRights {
   private readonly asking = new Map<string, Promise<void>>()
 
@@ -94,6 +136,7 @@ export class RepositoryRights {
       else await forgetRights(tx, userId, baseUrl)
       if (await isByPerson(tx)) await this.settleIn(tx, userId === null ? {} : { userId })
     }
+    deps.people.accountLinked = (who, server) => this.after(this.linked(who, server))
   }
 
   byPerson(orgId: string): Promise<boolean> {
@@ -155,6 +198,113 @@ export class RepositoryRights {
     return [...rows]
   }
 
+  // ── before a route ─────────────────────────────────────────────────────────
+
+  private readonly lately = new Map<string, number>()
+
+  /**
+   * Before a route of the organisation runs (http/bind-routes.ts), and outside of its transaction: null where nothing is limited. Who comes is not checked
+   * yet, so the hosts are asked for members alone. A service token is the organisation's own (docs/cloud/repository-rights.md, "Programs").
+   */
+  async door(principal: Principal, orgId: string, route: Pick<AnyRouteDef, 'id' | 'method' | 'response'>, action: Action, input: { params?: unknown; query?: unknown; body?: unknown }): Promise<RouteDoor | null> {
+    if (!repositoryRightsOn(orgId)) return null
+    const userId = isServiceToken(principal) ? null : memberIdOf(principal)
+    if (userId === null) return null
+    const [kind, workspaceId] = [doorOf(route, action), workspaceIdIn(input)]
+    if (kind === null && workspaceId === null) return null
+    const who = { orgId, userId }
+    const ids = kind === 'takes' ? repositoryIdsIn([input.params, input.query, input.body]) : []
+    if (workspaceId !== null) await this.beforeWorkspace(who, workspaceId)
+    if (ids.length > 0 || (kind === 'shows' && namesRepositories(route))) await this.beforeRoute(who, ids)
+    return {
+      around: (fn) => (kind === 'shows' ? this.asPerson(userId, fn) : fn()),
+      check: async (tx, standing) => {
+        // whoever looks after all workspaces goes on with one that they may not open
+        const closed = workspaceId !== null && !memberAllows(standing, 'workspace.manage') ? await closedPlace(tx, workspaceId, userId) : null
+        if (closed) throw workspaceClosed(closed)
+        if (ids.length === 0 || !(await isByPerson(tx))) return
+        if (await this.isUnread(tx, userId, ids)) throw new ApiError('not_found', 'This repository was not found.')
+      },
+    }
+  }
+
+  /** Whether one of these repositories is one that they may not read. `allowedIn`: what an owner allowed them in this workspace counts too. */
+  async isUnread(tx: OrgTx, userId: string, repositoryIds: readonly string[], allowedIn: string | null = null): Promise<boolean> {
+    if (repositoryIds.length === 0 || !(await isByPerson(tx))) return false
+    const rows = await tx.named('repository_rights.unread')`
+      select 1 from repositories r where r.org_id = ${tx.orgId} and r.id = any(${uuidList(repositoryIds.map((id) => id.toLowerCase()))}::uuid[]) and not ${mayReadRow(tx, userId, this.since())}
+        and not exists (select 1 from workspace_repository_allowances w where w.org_id = r.org_id and w.workspace_id = ${allowedIn}::uuid and w.user_id = ${userId} and w.repository_id = r.id) limit 1`
+    return rows.length > 0
+  }
+
+  /** Why the caller was refused, when it is because the workspace is closed for them. */
+  async whyClosed(principal: Principal, orgId: string, input: { params?: unknown }): Promise<ApiError | null> {
+    const userId = repositoryRightsOn(orgId) && !isServiceToken(principal) ? memberIdOf(principal) : null
+    const workspaceId = workspaceIdIn(input)
+    if (userId === null || workspaceId === null) return null
+    const closed = await this.read({ orgId, userId }, (tx) => closedPlace(tx, workspaceId, userId))
+    return closed && workspaceClosed(closed)
+  }
+
+  /**
+   * Before something starts in a person's name, whichever door it comes through (a thread, a task of an automation, a workspace): the hosts are asked what
+   * it begins with, and what they say counts from now on. Outside of the transaction in which it starts.
+   */
+  async beforeWork(who: Who, at: WorkAt): Promise<void> {
+    if (!(await this.byPerson(who.orgId))) return
+    const ids = await this.read(who, async (tx) => {
+      if ((await tx.named('repository_rights.is_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${who.userId}`).length === 0) return null
+      const isId = at.repository !== undefined && UUID.test(at.repository)
+      return (await tx.named('repository_rights.work_at')<{ id: string }>`
+        select r.id from repositories r where r.org_id = ${tx.orgId} and r.removed_at is null and (r.id = any(${uuidList([...(at.repositoryIds ?? []), ...(isId ? [at.repository!] : [])])}::uuid[])
+          or lower(r.full_name) = lower(${isId ? null : (at.repository ?? null)}::text)
+          or exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.project_id = ${at.projectId ?? null}::uuid and c.git_repository_id = r.id)
+          or exists (select 1 from workspace_repositories wr where wr.org_id = r.org_id and wr.workspace_id = ${at.workspaceId !== undefined && UUID.test(at.workspaceId) ? at.workspaceId : null}::uuid and wr.repository_id = r.id))`).map((r) => r.id)
+    })
+    if (ids === null) return
+    if (ids.length > 0) await this.look(who, ids, 'now')
+    await this.settle(who.orgId, { userId: who.userId })
+  }
+
+  /** Somebody opens a workspace, or does something there: what they may read is looked at again, and their place is closed or open by it. */
+  private async beforeWorkspace(who: Who, workspaceId: string): Promise<void> {
+    const key = `${who.orgId} ${who.userId} ${workspaceId}`
+    const now = this.deps.now()
+    if (now < (this.lately.get(key) ?? 0)) return
+    await this.beforeWork(who, { workspaceId })
+    this.remember(key, now)
+  }
+
+  private remember(key: string, now: number): void {
+    if (this.lately.size >= ASKED_MAX) this.lately.clear()
+    this.lately.set(key, now + ASKED_MS)
+  }
+
+  /** Runs `fn` for a person who sees no repository but those that they may read. For what is asked in their name and is no route: a tool, a chat program. */
+  asPerson<T>(userId: string, fn: () => T): T {
+    return forRepositoriesOf({ userId, since: this.since() }, fn)
+  }
+
+  /** The same for a part of a transaction: what a change answers, which itself has to see every repository. `userId` null: a service token. */
+  shown<T>(tx: OrgTx, userId: string | null, fn: () => Promise<T>): Promise<T> {
+    return userId !== null && repositoryRightsOn(tx.orgId) ? showRepositoriesOf(tx, { userId, since: this.since() }, fn) : fn()
+  }
+
+  /** Before the repositories of a person are named outside of a route (a chat program, a tool): the hosts are asked, and `shown` or `asPerson` limits what is read. */
+  beforeShowing(who: Who): Promise<void> {
+    return repositoryRightsOn(who.orgId) ? this.beforeRoute(who, []) : Promise.resolve()
+  }
+
+  private async beforeRoute(who: Who, ids: readonly string[]): Promise<void> {
+    const key = `${who.orgId} ${who.userId}`
+    const now = this.deps.now()
+    if (ids.length === 0 && now < (this.lately.get(key) ?? 0)) return
+    const isLimited = await this.read(who, async (tx) => (await isByPerson(tx)) && (await tx.named('repository_rights.is_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${who.userId}`).length > 0)
+    if (isLimited) await this.look(who, ids.length > 0 ? ids : null, ids.length > 0 ? 'now' : 'soon')
+    if (ids.length > 0) return
+    this.remember(key, now)
+  }
+
   // ── asking the hosts ───────────────────────────────────────────────────────
 
   /** Brings up to date what is known of these repositories, or (null) of all. Returns when that is done, or when nobody should wait longer. */
@@ -181,12 +331,12 @@ export class RepositoryRights {
       if (look?.problem === 'away' && asked !== 'again' && now - look.triedAt.getTime() < AWAY_MS) continue
       const isWhole = repositoryIds === null || facts.length > FEW
       const wholeAt = look?.askedAt?.getTime() ?? 0
-      const saidAt = isWhole ? wholeAt : Math.min(...facts.map((f) => f.saidAt?.getTime() ?? 0))
+      const saidAt = isWhole ? wholeAt : saidOf(facts)
       const isOld = now - saidAt >= age || isNew.has(baseUrl)
       if (!isOld) continue
       const holds = now - saidAt < HOLDS_MS && !isNew.has(baseUrl)
       const server = { provider: facts[0]!.provider as PullRequestHost, baseUrl }
-      const done = this.ask(who, server, isWhole ? null : facts)
+      const done = this.ask(who, server, isWhole ? null : facts, { saidAt, triedAt: look?.triedAt.getTime() ?? 0 })
       if (asked !== 'soon' || !holds) waited.push(done)
     }
     if (waited.length === 0) return
@@ -196,20 +346,26 @@ export class RepositoryRights {
   }
 
   /** One question to one host, whoever asks it at the same moment. `facts` null: about everything that the organisation has there. Never throws. */
-  private ask(who: Who, server: Server, facts: readonly RepositoryFacts[] | null): Promise<void> {
+  private ask(who: Who, server: Server, facts: readonly RepositoryFacts[] | null, known: Known): Promise<void> {
     const key = [who.orgId, who.userId, server.baseUrl, facts === null ? '' : facts.map((f) => f.id).sort().join(',')].join(' ')
     const under = this.asking.get(key)
     if (under) return under
-    const done = this.askNow(who, server, facts)
+    const done = withEveryRepository(() => this.askNow(who, server, facts, known))
       .catch((err: unknown) => this.deps.logger.error('The rights of a person at a Git host were not read', { event: 'repository_rights.failed', org_id: who.orgId, user_id: who.userId, provider: server.provider, detail: err instanceof Error ? err.name : 'error' }))
       .finally(() => this.asking.delete(key))
     this.asking.set(key, done)
     return done
   }
 
-  private async askNow(who: Who, server: Server, some: readonly RepositoryFacts[] | null): Promise<void> {
+  private async askNow(who: Who, server: Server, some: readonly RepositoryFacts[] | null, known: Known): Promise<void> {
     const at = new Date(this.deps.now())
-    const facts = some ?? (await this.read(who, (tx) => factsOf(tx, who.userId, null, this.since(), this.gitHubUrl()))).filter((f) => f.baseUrl === server.baseUrl)
+    const { facts, look } = await this.read(who, async (tx) => ({
+      facts: (await factsOf(tx, who.userId, some === null ? null : some.map((f) => f.id), this.since(), this.gitHubUrl())).filter((f) => f.baseUrl === server.baseUrl && f.isAsked),
+      look: (await looksOf(tx, who.userId)).get(server.baseUrl),
+    }))
+    if (facts.length === 0) return
+    // somebody else has asked since the caller looked, perhaps at the other copy of this service
+    if (look?.problem ? look.triedAt.getTime() > known.triedAt : (some === null ? (look?.askedAt?.getTime() ?? 0) : saidOf(facts)) > known.saidAt) return
     const signal = AbortSignal.timeout(some === null ? ALL_MS : FEW_MS)
     let answer: { said: Said; account: string } | { problem: RepositoryRightsProblem }
     try {
@@ -265,13 +421,15 @@ export class RepositoryRights {
     return this.read(who, async (tx) => (await this.deps.people.signInsOf(tx)).has(baseUrl))
   }
 
-  /** The account that was asked with is still the one that they have linked. */
+  /** The account that was asked with is still the one that they have linked. The lock lets whoever unlinks it wait, and then forget what is written here. */
   private async isTheirs(tx: OrgTx, who: Who, baseUrl: string, account: string): Promise<boolean> {
     if (account.startsWith(BY_LOGIN)) {
-      const rows = await tx.named('repository_rights.login')`select 1 from user_git_identities where user_id = ${who.userId} and provider = 'github' and host_user_id = ${account.slice(BY_LOGIN.length)}::bigint`
+      const rows = await tx.named('repository_rights.login')`select 1 from user_git_identities where user_id = ${who.userId} and provider = 'github' and host_user_id = ${account.slice(BY_LOGIN.length)}::bigint for share`
       return rows.length > 0
     }
-    return (await this.deps.people.accountsOf(tx, who.userId)).some((a) => a.baseUrl === baseUrl && a.id === account && a.state === 'valid')
+    const rows = await tx.named('repository_rights.account')`
+      select 1 from person_git_accounts where org_id = ${tx.orgId} and user_id = ${who.userId} and base_url = ${baseUrl} and host_user_id = ${account} and state = 'valid' for share`
+    return rows.length > 0
   }
 
   /**
@@ -294,6 +452,33 @@ export class RepositoryRights {
       })
     }
     return { said, account: `${BY_LOGIN}${linked.hostUserId}` }
+  }
+
+  /** The person linked a GitHub account for what agents read, in each of their organisations. `isAnother`: what was known is of the one before. */
+  async loginLinked(userId: string, isAnother: boolean): Promise<void> {
+    const orgs = await this.deps.db.withUser(userId, (tx) => tx.named('repository_rights.login_orgs')<{ id: string }>`select org_id as id from memberships where user_id = ${userId}`, { name: 'repository_rights.login_orgs' })
+    const baseUrl = this.gitHubUrl()
+    for (const { id: orgId } of orgs) {
+      if (!repositoryRightsOn(orgId)) continue
+      const isAsked = await this.deps.db.withOrg(
+        orgId,
+        async (tx) => {
+          // an access of their own at GitHub counts more, and says for itself what it may read
+          if ((await this.deps.people.accountsOf(tx, userId)).some((a) => a.baseUrl === baseUrl && a.state === 'valid')) return false
+          if (isAnother) await forgetRights(tx, userId, baseUrl)
+          if (!(await isByPerson(tx))) return false
+          if (isAnother) await this.settleIn(tx, { userId })
+          return true
+        },
+        { userId, name: 'repository_rights.login_linked' },
+      )
+      if (isAsked) this.after(this.ask({ orgId, userId }, { provider: 'github', baseUrl }, null, ANYWAY))
+    }
+  }
+
+  /** An account was linked: what it may read is there, and closed workspaces are open, before somebody asks. */
+  private async linked(who: Who, server: Server): Promise<void> {
+    if (await this.byPerson(who.orgId)) await this.ask(who, server, null, ANYWAY)
   }
 
   private async loginToken(orgId: string, installationId: string, repositoryIds: string[]): Promise<string> {
@@ -323,37 +508,41 @@ export class RepositoryRights {
 
   // ── workspaces ─────────────────────────────────────────────────────────────
 
-  /** Why the person may not be in this workspace, or null. The hosts are asked first; not inside of a transaction. */
-  async inTheWay(who: Who, workspaceId: string, asked: AskedWhen = 'now'): Promise<Standing | null> {
-    if (!(await this.byPerson(who.orgId))) return null
-    const ids = await this.read(who, (tx) => tx.named('repository_rights.workspace')<{ id: string }>`select repository_id as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId}`)
-    if (ids.length === 0) return null
-    await this.look(who, ids.map((r) => r.id), asked)
-    return this.read(who, (tx) => standingInTheWay(tx, workspaceId, who.userId, this.since(), this.gitHubUrl()))
-  }
-
-  /** The same from what is known, inside of a transaction that gives the person a place. */
-  async inTheWayNow(tx: OrgTx, workspaceId: string, userId: string): Promise<Standing | null> {
-    return (await isByPerson(tx)) ? standingInTheWay(tx, workspaceId, userId, this.since(), this.gitHubUrl()) : null
-  }
-
   /** Places that are closed or open again, by what is known now. */
   async settleIn(tx: OrgTx, which: { userId?: string; workspaceId?: string }): Promise<{ held: number; back: number }> {
     return settlePlaces(tx, this.deps.auditSink, which, (await isByPerson(tx)) ? this.since() : null, new Date(this.deps.now()), this.gitHubUrl())
   }
 
+  /** The closed places of a workspace, and what owners allowed its people there. A repository that `readerId` may not read has no name (null: a service token, which sees all). */
+  async placesOf(tx: OrgTx, workspaceId: string, readerId: string | null, userId: string | null): Promise<{ closed: Array<Omit<ClosedRow, 'repositories'> & { closed: ClosedPlace; repositories: RepositoryInTheWay[] }>; allowed: Map<string, RepositoryInTheWay[]> }> {
+    if (!(await isByPerson(tx))) return { closed: [], allowed: new Map() }
+    return showRepositoriesOf(tx, null, async () => {
+      const closed = (await closedPlaces(tx, { workspaceId, limit: PLACES_MAX }, this.since(), this.gitHubUrl())).filter((c) => userId === null || c.userId === userId)
+      const allowed = await allowancesOf(tx, workspaceId, userId)
+      const ids = [...closed.flatMap((c) => c.repositories), ...[...allowed.values()].flat()].map((r) => r.id)
+      const names = new Set(
+        readerId === null || ids.length === 0 ? ids
+          : (await tx.named('repository_rights.names_for')<{ id: string }>`select r.id from repositories r where r.org_id = ${tx.orgId} and r.id = any(${uuidList(ids)}::uuid[]) and ${mayReadRow(tx, readerId, this.since())}`).map((r) => r.id),
+      )
+      const seen = (list: readonly HeldRepository[]): RepositoryInTheWay[] => list.map(({ id, fullName }) => ({ id, fullName: names.has(id) ? fullName : null }))
+      return { closed: closed.map((c) => ({ ...c, closed: closedJson(c), repositories: seen(c.repositories) })), allowed: new Map([...allowed].map(([id, list]) => [id, seen(list)])) }
+    })
+  }
+
   settle(orgId: string, which: { userId?: string; workspaceId?: string } = {}): Promise<{ held: number; back: number }> {
-    return this.deps.db.withOrg(orgId, (tx) => this.settleIn(tx, which), { name: 'repository_rights.settle' })
+    return withEveryRepository(() => this.deps.db.withOrg(orgId, (tx) => this.settleIn(tx, which), { name: 'repository_rights.settle' }))
   }
 
   private read<T>(who: Who, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
-    return this.deps.db.withOrg(who.orgId, fn, { userId: who.userId, name: 'repository_rights.read' })
+    return withEveryRepository(() => this.deps.db.withOrg(who.orgId, fn, { userId: who.userId, name: 'repository_rights.read' }))
   }
 
   private readonly behind = new Set<Promise<unknown>>()
   /** Goes on behind an answer that nobody waits for. */
   after(work: Promise<unknown>): void {
-    const done = work.finally(() => this.behind.delete(done))
+    const done = work
+      .catch((err: unknown) => this.deps.logger.error('The rights of people at a Git host were not looked at', { event: 'repository_rights.behind_failed', detail: err instanceof Error ? err.name : 'error' }))
+      .finally(() => this.behind.delete(done))
     this.behind.add(done)
   }
 

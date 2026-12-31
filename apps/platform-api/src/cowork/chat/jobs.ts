@@ -31,6 +31,7 @@ export function chatEnvOf(deps: AppDeps): ChatEnv {
     encryptForOrg: (tx, context, plaintext) => deps.keys.encryptForOrg(tx, context, plaintext),
     decryptForOrg: (tx, context, encrypted) => deps.keys.decryptForOrg(tx, context, encrypted),
     runnerCalls: deps.runnerCalls,
+    rights: deps.rights,
     heard: deps.metrics.coworkChatEvents,
     said: deps.metrics.coworkChatMessages,
   }

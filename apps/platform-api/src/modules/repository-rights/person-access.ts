@@ -201,3 +201,31 @@ export async function personRepositoryAccess(
   }
   return out
 }
+
+/** Repositories that one question to the Git host is about, and questions at the same time: a page does not wait for one after the other. */
+const PER_QUESTION = 10
+const AT_ONCE = 8
+
+export interface OpenOfMany {
+  ids: Set<string>
+  /** Why some are not there, when the person can do something about it: no account of theirs is known, or the Git host gives no answer now. */
+  problem: 'not_linked' | 'host_unavailable' | null
+}
+
+/** Which of many repositories they may open: what the pages with findings, wikis, pull requests and the search of the code ask before they show something. */
+export async function openOfMany(deps: PersonAccessDeps, who: { orgId: string; userId: string }, repositoryIds: readonly string[], opts: { maxAgeMs?: number } = {}): Promise<OpenOfMany> {
+  // by each person's rights the answers are rows, so there is one question for all
+  const size = (await deps.git?.rights?.byPerson(who.orgId)) ? Math.max(1, repositoryIds.length) : PER_QUESTION
+  const parts = Array.from({ length: Math.ceil(repositoryIds.length / size) }, (_, i) => repositoryIds.slice(i * size, (i + 1) * size))
+  const ids = new Set<string>()
+  const reasons = new Set<NotReadReason>()
+  const next = async (): Promise<void> => {
+    for (let part = parts.shift(); part; part = parts.shift()) {
+      const { readable, notRead } = await personRepositoryAccess(deps, { ...who, repositoryIds: part, ...opts })
+      for (const id of readable) ids.add(id)
+      for (const { reason } of notRead) reasons.add(reason)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, parts.length) }, next))
+  return { ids, problem: reasons.has('not_linked') || reasons.has('account_needed') ? 'not_linked' : reasons.has('github_unavailable') || reasons.has('host_unavailable') ? 'host_unavailable' : null }
+}
