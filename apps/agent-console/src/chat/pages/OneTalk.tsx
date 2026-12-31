@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { refusalWords } from '../words.ts'
+import { refusalWords } from '../refusal.ts'
 import { draftOfNew, hasDraft, moveDraft } from './Composer.tsx'
 import { TalkView, useTalk } from './TalkView.tsx'
 

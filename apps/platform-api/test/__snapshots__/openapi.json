@@ -244124,6 +244124,8 @@
                     "write_files",
                     "browser",
                     "code",
+                    "shell",
+                    "repositories",
                     "memory",
                     "public"
                   ]
@@ -244140,6 +244142,8 @@
                       "write_files",
                       "browser",
                       "code",
+                      "shell",
+                      "repositories",
                       "memory",
                       "public"
                     ]
@@ -244657,6 +244661,8 @@
                                             "write_files",
                                             "browser",
                                             "code",
+                                            "shell",
+                                            "repositories",
                                             "memory",
                                             "public"
                                           ]
@@ -245242,6 +245248,8 @@
                                             "write_files",
                                             "browser",
                                             "code",
+                                            "shell",
+                                            "repositories",
                                             "memory",
                                             "public"
                                           ]
@@ -246152,6 +246160,8 @@
                               "write_files",
                               "browser",
                               "code",
+                              "shell",
+                              "repositories",
                               "memory",
                               "public"
                             ]
@@ -246167,6 +246177,8 @@
                             "write_files",
                             "browser",
                             "code",
+                            "shell",
+                            "repositories",
                             "memory",
                             "public"
                           ]
@@ -246809,6 +246821,8 @@
                       "write_files": 1,
                       "browser": 1,
                       "code": 1,
+                      "shell": 1,
+                      "repositories": 1,
                       "memory": 1,
                       "public": 1
                     },
@@ -247215,6 +247229,8 @@
                                       "write_files",
                                       "browser",
                                       "code",
+                                      "shell",
+                                      "repositories",
                                       "memory",
                                       "public"
                                     ]
@@ -249429,6 +249445,8 @@
                     "write_files",
                     "browser",
                     "code",
+                    "shell",
+                    "repositories",
                     "memory",
                     "public"
                   ]
@@ -249445,6 +249463,8 @@
                       "write_files",
                       "browser",
                       "code",
+                      "shell",
+                      "repositories",
                       "memory",
                       "public"
                     ]
@@ -250601,6 +250621,8 @@
                                       "write_files",
                                       "browser",
                                       "code",
+                                      "shell",
+                                      "repositories",
                                       "memory",
                                       "public"
                                     ]
@@ -251766,6 +251788,8 @@
                                       "write_files",
                                       "browser",
                                       "code",
+                                      "shell",
+                                      "repositories",
                                       "memory",
                                       "public"
                                     ]
@@ -252700,6 +252724,8 @@
                                       "write_files",
                                       "browser",
                                       "code",
+                                      "shell",
+                                      "repositories",
                                       "memory",
                                       "public"
                                     ]
@@ -255235,6 +255261,8 @@
                                       "write_files",
                                       "browser",
                                       "code",
+                                      "shell",
+                                      "repositories",
                                       "memory",
                                       "public"
                                     ]
@@ -255251,6 +255279,8 @@
                                         "write_files",
                                         "browser",
                                         "code",
+                                        "shell",
+                                        "repositories",
                                         "memory",
                                         "public"
                                       ]
@@ -255887,6 +255917,8 @@
                                 "write_files",
                                 "browser",
                                 "code",
+                                "shell",
+                                "repositories",
                                 "memory",
                                 "public"
                               ]
@@ -255903,6 +255935,8 @@
                                   "write_files",
                                   "browser",
                                   "code",
+                                  "shell",
+                                  "repositories",
                                   "memory",
                                   "public"
                                 ]
@@ -256498,6 +256532,8 @@
                               "write_files",
                               "browser",
                               "code",
+                              "shell",
+                              "repositories",
                               "memory",
                               "public"
                             ]
@@ -256514,6 +256550,8 @@
                                 "write_files",
                                 "browser",
                                 "code",
+                                "shell",
+                                "repositories",
                                 "memory",
                                 "public"
                               ]
