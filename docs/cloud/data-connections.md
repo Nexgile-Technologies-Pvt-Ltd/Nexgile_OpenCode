@@ -119,7 +119,9 @@ button with the globe above the chat, beside the browser.
 
 Every question stands in the record of its connection, also one that was refused: who asked, in which chat, the statement, the tables, how many rows it gave,
 how much it read, and what it cost. The rows themselves are never kept. Whoever looks after the connections sees all questions, everybody else their own. The
-record is kept for 180 days. In the [audit log](audit-log.md) stand the connections, their changes, and each question without its statement.
+record is kept for 180 days. In the [audit log](audit-log.md) stand the connections, their changes, and each question without its statement. So does a
+question that was lost because the platform was started anew while it ran: it ends as `stopped` after about a minute and a half, and it keeps nobody from
+asking the next one after 30 seconds.
 
 ## When something does not work
 

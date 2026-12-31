@@ -192,6 +192,13 @@ export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'con
   }
 }
 
+/** One entry for each question, in the transaction that ends it, without its statement. */
+export const tellAsked = ({ audit }: Pick<DataEnv, 'audit'>, tx: OrgTx, { id, connectionId, connectionName, person, state, reason, workspace, rows, readBytes, statedBytes }: store.QuestionRow) => audit.record({
+  action: 'data.asked', orgId: tx.orgId, actor: person.id === null ? { type: 'system', id: null } : { type: 'user', id: person.id }, target: { type: 'data_connection', id: connectionId },
+  outcome: state === 'ok' ? 'success' : state === 'refused' || state === 'over_limit' ? 'denied' : 'failure',
+  details: { connection: connectionName, question: id, state, reason, workspace: workspace?.id ?? null, rows, bytes: readBytes ?? statedBytes },
+}, tx)
+
 export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Promise<Asked> {
   const { orgId, userId, questionId } = asking
   const { row, tables, before } = await env.db.withOrg(orgId, async (tx) => ({ ...(await load(tx, asking)), before: await store.questionById(tx, questionId) }), { name: 'data.ask' })
@@ -205,14 +212,10 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   const entry = (more: Pick<store.NewQuestion, 'state' | 'tables' | 'statedBytes'> & Partial<store.NewQuestion>): store.NewQuestion => ({
     id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, title: asking.title, statement: asking.statement, at, ...more,
   })
-  const told = (tx: OrgTx, question: store.QuestionRow) => env.audit.record({
-    action: 'data.asked', orgId, actor: { type: 'user', id: userId }, target: { type: 'data_connection', id: row.id }, outcome: question.state === 'ok' ? 'success' : question.state === 'refused' || question.state === 'over_limit' ? 'denied' : 'failure',
-    details: { connection: row.name, question: questionId, state: question.state, reason: question.reason, workspace: asking.workspaceId, rows: question.rows, bytes: question.readBytes ?? question.statedBytes },
-  }, tx)
   const entered = async (tx: OrgTx, no: NoAnswer, names: readonly string[]): Promise<Asked> => {
     const isNew = await store.insertQuestion(tx, entry({ state: no.state, reason: no.reason, message: no.message, tables: names, statedBytes: no.statedBytes }))
     const question = (await store.questionById(tx, questionId))!
-    if (isNew) await told(tx, question)
+    if (isNew) await tellAsked(env, tx, question)
     return { question, answer: null }
   }
   const notAsked = (no: NoAnswer, names: readonly string[] = []): Promise<Asked> => env.db.withOrg(orgId, (tx) => entered(tx, no, names), { name: 'data.not_asked' })
@@ -284,7 +287,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
       const isWritten = await store.endQuestion(tx, questionId, { state: no?.state ?? 'ok', reason: no?.reason ?? null, message: no?.message ?? null, rows: no ? null : given!.rows.length, readBytes, usd: usdOf(row.price, readBytes ?? bytes, took), ms: took })
       const question = await store.questionById(tx, questionId)
       if (!question) throw new ApiError('not_found')
-      if (isWritten) await told(tx, question)
+      if (isWritten) await tellAsked(env, tx, question)
       return { question, answer: no || !isWritten ? null : rowsOf(given!, read.notes) }
     }, { name: 'data.ended' })
   }

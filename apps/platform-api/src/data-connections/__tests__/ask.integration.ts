@@ -283,11 +283,29 @@ describe('in the middle of a question', () => {
       values (${x.A}, ${id}, ${made.id}, 'middle', ${x.P.editor.userId}, 'Lost', 'select 1', 'running', 5000, ${new Date(x.w.clock.now)}, ${new Date(x.w.clock.now)})`
     await x.due()
     expect(await stateOf(id)).toMatchObject({ state: 'running' })
+    const told = async () => (await x.audits(made.id)).filter(({ details }: { details: { question?: string } }) => details.question === id)
+    expect(await told()).toEqual([])
     const before = (await x.get(made.id, x.P.editor)).myDayBytes
     x.w.clock.now += 91_000
     await x.due()
     expect(await stateOf(id)).toMatchObject({ state: 'stopped', reason: 'connection_lost' })
     expect((await x.get(made.id, x.P.editor)).myDayBytes).toBe(before)
+    // it was asked, so it stands in the audit log as every other one, and once
+    await x.due()
+    expect(await told()).toMatchObject([{ action: 'data.asked', actor: 'user', outcome: 'failure', details: { state: 'stopped', reason: 'connection_lost', bytes: 5000 } }])
+  })
+
+  test('questions that were lost with a platform are no reason to refuse the next one', async () => {
+    const lost = [1, 2, 3].map(() => Bun.randomUUIDv7())
+    const seen = async (ms: number) => { for (const id of lost) await x.w.t.admin`
+      insert into data_questions (org_id, id, connection_id, connection_name, user_id, title, statement, state, stated_bytes, asked_at, seen_at)
+      values (${x.A}, ${id}, ${made.id}, 'middle', ${x.P.editor.userId}, 'Lost', 'select 1', 'running', 5000, ${new Date(x.w.clock.now)}, ${new Date(x.w.clock.now - ms)})
+      on conflict (org_id, id) do update set seen_at = excluded.seen_at` }
+    await seen(20_000)
+    expect(await x.ask(made.id, 'select 1 as one')).toMatchObject({ state: 'refused', reason: 'too_many_at_once' })
+    await seen(31_000)
+    expect((await x.ask(made.id, 'select 1 as one')).state).toBe('ok')
+    await x.w.t.admin`delete from data_questions where id = any(${`{${lost.join(',')}}`}::uuid[])`
   })
 
   test('a line to the database that breaks says so, and the next question goes over a new one', async () => {
