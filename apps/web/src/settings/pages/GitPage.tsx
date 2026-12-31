@@ -606,7 +606,7 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemov
           <ProblemNotice problem={problem} />
           {reviews && !inst.suspended && (
             <div className="flex flex-col items-start gap-2 text-label-sm text-secondary" data-review-help="">
-              <p>{t(canManage ? 'web.settings.git.review.help' : 'web.settings.git.review.helpReader')}</p>
+              <p>{t(canManage ? 'web.settings.git.review.help' : 'web.settings.git.review.helpReader')} <ShellLink href={settingsPath(org.slug, 'automatic-review')} className="font-medium text-accent underline underline-offset-2" data-review-page="">{t(canManage ? 'web.settings.git.review.page' : 'web.settings.git.review.pageReader')}</ShellLink></p>
               {reviews.problem && <ProblemNotice problem={reviews.problem} inline />}
               {reviews.problem && !reviews.choices && <SecondaryButton onClick={reviews.retry}>{t('cloud.common.retry')}</SecondaryButton>}
             </div>

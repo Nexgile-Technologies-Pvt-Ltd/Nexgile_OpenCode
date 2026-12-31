@@ -55,7 +55,7 @@ Write what matters to your team into a file `REVIEW.md` at the top of the reposi
   same place in another pull request. Somebody who repaired the line and closes the conversation teaches nothing.
 - After three such answers to one kind of finding, that kind is not written any more, and the page proposes a line for `REVIEW.md`. An Editor or above changes the
   words and presses **Add a line to the file**: Nexgile opens a pull request with it, and a person merges it. Lines that are added while it is open join it.
-- **Later** puts the line away, and the kind is still not written. **Write them again** forgets the answers; after three new ones it is proposed again.
+- **Not now** puts the line away, and the kind is still not written. **Write it again** forgets the answers; after three new ones it is proposed again.
 - Answers in a pull request from a fork count for that pull request alone: a stranger cannot teach the reviews anything.
 
 ## Limits
@@ -71,7 +71,7 @@ Write what matters to your team into a file `REVIEW.md` at the top of the reposi
 ## The numbers
 
 The page counts for each repository and month: pull requests that were reviewed, findings by severity, how many of them a commit repaired, how many were closed as
-no problem, and what it cost, also for each pull request. **Export** gives the same as a file for up to 13 months. The cost is the one of **Usage and plan** for the
+no problem, and what it cost, also for each pull request. **Save as CSV** gives the same as a file, of the month or of the twelve months to it; the interface for programs gives up to 13 months. The cost is the one of **Usage and plan** for the
 workspaces of the reviews.
 
 Owners and Admins see all repositories. Everybody else sees those of the workspaces that they may open.

@@ -92,10 +92,10 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'environments', 'machines', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'previews', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
+    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'environments', 'machines', 'git', 'automatic-review', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'previews', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
-    const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
+    const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'automatic-review', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
     // an auditor reads the audit log besides, whatever their role; a Studio approver has no page more here
@@ -217,4 +217,13 @@ test('design of emails: every member sees the page, and only where Studio is on 
 test('settingsPath encodes the slug and page', () => {
   expect(settingsPath('acme-dev', 'members', '#invite')).toBe('/o/acme-dev/settings/members#invite')
   expect(settingsPath('a b', 'git')).toBe('/o/a%20b/settings/git')
+})
+
+test('PRQ-2: a page that is opened from another one belongs to a page of the navigation, beside it', () => {
+  const under = orgSettingsRegistry.all().filter(p => p.under !== undefined)
+  expect(ids(under)).toEqual(['automatic-review'])
+  for (const p of under) {
+    const parent = orgSettingsRegistry.page(p.under!)!
+    expect([parent.under, parent.group]).toEqual([undefined, p.group])
+  }
 })

@@ -52,6 +52,8 @@ export interface OrgSettingsPageDef {
   gap?: StudioGapsGroup
   /** A page of a feature that is off by default: not in the navigation while it is off for the person, and its address says so (`FlagGate`). */
   flag?: FlagKey
+  /** The page in the navigation that it belongs to, and is opened from: it does not stand there itself, and that one is marked while it is open. */
+  under?: string
   load: () => Promise<{ default: ComponentType }>
 }
 

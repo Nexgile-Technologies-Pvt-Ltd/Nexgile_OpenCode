@@ -29,6 +29,8 @@ registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settin
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
 // install callback lands here with ?installed=1 or ?error=<code>.
 registerOrgSettingsPage({ id: 'git', group: 'agents', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
+// PRQ-2: the settings, numbers and rules of the automatic review, opened from the Git page. Every member reads the numbers of the repositories that they may open
+registerOrgSettingsPage({ id: 'automatic-review', group: 'agents', under: 'git', titleKey: 'web.settings.review.title', order: 41, flag: 'cloud.auto_review', load: () => import('./automatic-review/ReviewPage') })
 // Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
 // WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and

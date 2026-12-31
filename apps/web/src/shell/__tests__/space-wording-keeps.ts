@@ -475,6 +475,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.members.removeDescription': 'team',
   'web.settings.members.seatsFull': 'team',
   'web.settings.members.seatsFullNoMax': 'team',
+  'web.settings.review.repositoriesReader': 'team',
   'web.settings.workspaces.orgViewerOnly': 'team',
   'web.settings.workspaces.ownerIsMember': 'team',
   'web.settings.workspaces.transferDescription': 'team',
