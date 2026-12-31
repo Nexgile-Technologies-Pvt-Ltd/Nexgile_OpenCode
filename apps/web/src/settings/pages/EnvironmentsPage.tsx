@@ -38,7 +38,7 @@ import { EnvironmentBuild } from './EnvironmentBuild'
 import { AddEnvironmentDialog } from './EnvironmentDialogs'
 import { EnvironmentProposals, type WriteFor } from './EnvironmentProposals'
 import { SHOW_PROPOSAL } from './environment-proposals-model'
-import { ACTIVE_REFRESH_MS, builtText, chosenOf, environmentName, IDLE_REFRESH_MS, repositoriesLine, runsNow, SHOW_ENVIRONMENT, SHOW_VERSION, stateOf, tookOf, tookText, TONES, versionIn } from './environments-model'
+import { ACTIVE_REFRESH_MS, builtText, chosenOf, environmentName, IDLE_REFRESH_MS, isFound, LISTED_AT_FIRST, LISTED_MORE, listedOf, repositoriesLine, runsNow, SHOW_ENVIRONMENT, SHOW_VERSION, stateOf, tookOf, tookText, TONES, versionIn } from './environments-model'
 
 // On a phone each environment is a block: its name, its state, then the rest beside its own name
 const TABLE_LAYOUT = [
@@ -59,6 +59,12 @@ function address(changes: ReadonlyArray<readonly [name: string, value: string | 
 /** An environment and one of its versions. */
 const show = (environment: string | null, version: number | null = null) => address([[SHOW_ENVIRONMENT, environment], [SHOW_VERSION, version]])
 
+/** What was chosen stands below the table: on a phone, or below many rows, somebody who pressed a row would not see that anything happened. */
+const bringIntoView = () => requestAnimationFrame(() => {
+  const block = document.querySelector('[data-environment]')
+  if (block && block.getBoundingClientRect().top > window.innerHeight * 0.75) block.scrollIntoView({ block: 'start' })
+})
+
 export default function EnvironmentsPage() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
@@ -74,6 +80,9 @@ export default function EnvironmentsPage() {
   const items = answer?.items ?? []
   usePeriodicRefresh(list.refresh, items.some(runsNow) ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS)
   const chosen = chosenOf(items, asked)
+  const [shown, setShown] = useState(LISTED_AT_FIRST)
+  const [text, setText] = useState('')
+  const listed = listedOf(items, shown, chosen, text.trim() !== '')
   const mayManage = answer?.mayManage ?? false
   const mayWrite = mayManage && answer !== null && answer.supported && usesAi
   const { refresh } = list
@@ -99,7 +108,7 @@ export default function EnvironmentsPage() {
               type="button"
               aria-current={e.id === chosen?.id ? 'true' : undefined}
               className={`rounded-sm text-left font-semibold [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${e.id === chosen?.id ? 'text-accent' : ''}`}
-              onClick={() => { setNotice(null); show(e.id) }}
+              onClick={() => { setNotice(null); show(e.id); bringIntoView() }}
               data-environment-open={e.id}
               {...nameProps(name)}
             />
@@ -136,7 +145,7 @@ export default function EnvironmentsPage() {
     },
     { key: 'size', header: t('web.settings.environments.columnSize'), cell: e => (e.used?.bytes ? <>{inline(t('web.settings.environments.columnSize'))}{formatBytes(e.used.bytes, locale)}</> : null) },
   ]
-  const snapshot: PagedListSnapshot<EnvironmentView> = { status: 'ready', items, hasMore: false, loadingMore: false, error: null, page: null }
+  const snapshot: PagedListSnapshot<EnvironmentView> = { status: 'ready', items: listed, hasMore: listed.length < items.length, loadingMore: false, error: null, page: null }
 
   return (
     <SettingsColumn>
@@ -171,7 +180,8 @@ export default function EnvironmentsPage() {
             rowKey={(e: EnvironmentView) => e.id}
             rowLabel={environmentName}
             emptyText={<ListEmpty icon={Package} title={t('web.settings.environments.empty')}>{t(mayManage ? 'web.settings.environments.emptyHelp' : 'web.settings.environments.emptyAsk')}</ListEmpty>}
-            onLoadMore={() => {}}
+            onLoadMore={() => setShown(n => n + LISTED_MORE)}
+            filter={items.length > LISTED_AT_FIRST ? { label: t('web.settings.environments.search'), match: isFound, onSearch: setText } : undefined}
             onRetry={list.reload}
             className={TABLE_LAYOUT}
           />

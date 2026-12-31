@@ -165,7 +165,7 @@ A description that a pull request changes is not built before it is merged: only
 
 Settings, **Environments** shows each environment: the state of its newest version, the version that new workspaces start from, its age, how long it
 took and how much of a disk it needs. Below the table stands the chosen one with one of its versions; the address of the page names it, so a link opens
-the same one.
+the same one. The table begins with ten, **Load more** shows the next 25, and from eleven on a field finds one by its name or its repository.
 
 - **Add an environment** takes a repository of the Git connections, and a folder of it if it is large, or a text for several repositories. A mistake in
   the text is told with its line before anything is saved. The size of the machine and the time zone of its nights can be changed later.

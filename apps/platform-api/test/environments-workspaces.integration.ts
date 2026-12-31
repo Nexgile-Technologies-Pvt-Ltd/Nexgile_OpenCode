@@ -206,6 +206,8 @@ describe('Start fresh', () => {
     const [member, viewer] = [mia.userId, people().viewer.userId]
     await call(eddie(), 'PUT', `/workspaces/${id}/access/${member}`, { role: 'editor' })
     await call(eddie(), 'PUT', `/workspaces/${id}/access/${viewer}`, { role: 'viewer' })
+    // A row that is left over from somebody who is not in the organisation: neither counted nor taken along
+    await e.w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by) values (${id}, ${A}, ${e.ctx.members.B.owner.userId}, 'editor', ${eddie().userId})`
     const secret = (name: string, value: string, livesMs?: number) =>
       e.w.t.db.withOrg(A, (tx) =>
         e.w.deps.keys.secrets.put(tx, { userId: eddie().userId, requestId: name, ip: '127.0.0.1', userAgent: null }, { scope: 'workspace', workspaceId: id }, name, { value, kind: 'env', ...(livesMs ? { expiresAt: new Date(e.w.clock.now + livesMs).toISOString() } : {}) }))

@@ -74459,6 +74459,7 @@
   "web.settings.environments.row.waiting": "Not started yet",
   "web.settings.environments.save": "Save",
   "web.settings.environments.saving": "Saving…",
+  "web.settings.environments.search": "Search by name, repository or folder",
   "web.settings.environments.showThere": "Show it",
   "web.settings.environments.sizeHint": "The machine that builds it. A workspace that starts from it has at least this disk.",
   "web.settings.environments.state.building": "Building",

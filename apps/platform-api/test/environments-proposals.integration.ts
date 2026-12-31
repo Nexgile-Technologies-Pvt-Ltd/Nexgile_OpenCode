@@ -569,6 +569,23 @@ describe('who may', () => {
     expect((await call('POST', '', { repositoryId: r.id }, e.who(B), B)).status).toBe(404)
   })
 
+  test('where the Git host decides who reads a repository, an admin without access asks for no description of it, and sees none', async () => {
+    const r = await repository()
+    const id = await begin(r.id)
+    await e.w.t.admin`
+      insert into org_git_settings (org_id, agent_reads_person_access, updated_at) values (${A}, true, now()) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      const { admin } = e.ctx.members.A
+      const refused = await call('POST', '', { repositoryId: r.id, folder: 'services/api' }, admin)
+      expect([refused.status, refused.body.error.details]).toEqual([403, { reason: 'repository_not_open' }])
+      expect((await call('GET', '', undefined, admin)).body.items).toEqual([])
+      for (const [method, tail] of [['GET', `/${id}`], ['POST', `/${id}/stop`], ['DELETE', `/${id}`]] as const) expect([tail, (await call(method, tail, undefined, admin)).status]).toEqual([tail, 404])
+    } finally {
+      await e.w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
+    }
+    expect((await call('GET', `/${id}`)).status).toBe(200)
+  })
+
   test('refused before anything is asked: no model, a plain Git server, a repository that is gone', async () => {
     const gone = await e.repository(A, { isRemoved: true })
     expect((await call('POST', '', { repositoryId: gone.id })).status).toBe(404)

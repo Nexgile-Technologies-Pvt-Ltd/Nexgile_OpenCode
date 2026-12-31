@@ -102,7 +102,7 @@ export function EnvironmentBuild({ environment, version, mayManage, supported, o
     : t(environment.onChange ? 'web.settings.environments.whenChange' : 'web.settings.environments.whenNever')
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]" data-environment={environment.id} ref={card}>
+    <div className="grid scroll-mt-4 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]" data-environment={environment.id} ref={card}>
       <SettingsCard
         id="settings-environment"
         icon={Package}
