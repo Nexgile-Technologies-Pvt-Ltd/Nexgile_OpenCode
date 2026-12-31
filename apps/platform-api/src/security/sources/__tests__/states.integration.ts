@@ -107,6 +107,24 @@ describe('what is said here stands there', () => {
     expect([issue.ignore, theirs.ignore?.type]).toEqual([null, 'temporary-ignore'])
   })
 
+  test('it is paused, or writing is switched off, between the word of a person and the writing: nothing is written until it goes on', async () => {
+    const { id, issue, finding } = await sonar({ writesBack: true })
+    const set = async (body: object) => {
+      const { version } = (await s.ask(P().admin, 'GET', '/sources')).body.items[0]
+      expect((await s.ask(P().admin, 'PUT', `/sources/${id}`, { version, ...body })).status).toBe(200)
+    }
+    await say(finding, 'not_a_problem', 'No.')
+    await set({ isPaused: true })
+    await later()
+    expect([issue.resolution, s.server.seen.filter(({ path }) => path.includes('do_transition')).length]).toEqual([null, 0])
+    await set({ writesBack: false, isPaused: false })
+    await later()
+    expect(issue.resolution).toBe(null)
+    await set({ writesBack: true })
+    expect(await s.jobs()).toEqual([])
+    expect(issue.resolution).toBe('FALSE-POSITIVE')
+  })
+
   test('nothing is written while nobody switched it on; what was said before is written when somebody does', async () => {
     const { id, issue, finding } = await sonar({})
     await say(finding, 'not_a_problem', 'No.')
