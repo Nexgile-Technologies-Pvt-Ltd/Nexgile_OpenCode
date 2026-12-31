@@ -1,20 +1,9 @@
 /** The values that somebody types for the example (TLK-3), in place of the made-up ones: what they have written so far, and what the example gets of it. */
 import { useMemo, useState } from 'react'
-import { type CodeFacts, type CodeWish, jsonOf, treeOf } from '@nexgile/agent-spec/program-code'
+import { type Chosen, type CodeFacts, type CodeWish, jsonOf, treeOf, withoutFiles } from '@nexgile/agent-spec/program-code'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { type Draft, draftOf, filesIn, inputOf } from '../starts/input.ts'
-import type { Chosen } from './chosen.ts'
+import { type Draft, draftOf, inputOf } from '../starts/input.ts'
 
-/** The same fields without those for a file, however deep. */
-export function withoutFiles(schema: ObjectData): ObjectData {
-  const properties: Record<string, ObjectData['properties'][string]> = {}
-  for (const [name, one] of Object.entries(schema.properties)) {
-    if (filesIn(one)) continue
-    const inside = one.type === 'object' ? withoutFiles(one) : one.type === 'array' && one.items.type === 'object' ? { ...one, items: withoutFiles(one.items) } : one
-    Object.defineProperty(properties, name, { value: inside, enumerable: true, configurable: true, writable: true })
-  }
-  return { ...schema, properties, required: schema.required?.filter((name) => Object.hasOwn(properties, name)) } as ObjectData
-}
 /** What stands in the example now, as somebody would have typed it. */
 export const sampleOf = (schema: ObjectData): Draft => draftOf(schema, jsonOf(treeOf(schema).tree, () => '')) ?? {}
 

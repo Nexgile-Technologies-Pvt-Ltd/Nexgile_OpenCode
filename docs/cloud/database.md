@@ -2535,6 +2535,8 @@ The base tables:
   `pull_request_own_reviews` and `pull_request_drafts`: the review that one person writes about one pull request, and its comments, until they stand at the Git host, with how
   far the sending is. `pull_request_questions`: what they asked, and the answer. `pull_request_repairs`: which thread repairs a comment or a check. The first three go with
   the person's membership, all of them with the pull request. `org_git_settings.approve_own`, off by default: people may approve their own pull requests. Expand only.
+- `0721_studio_programs_of_areas.sql` (TLK-3, [ready code in Studio](../agents/ready-code.md#in-studio)) adds `programs` to `studio_runtime_areas`: which parts programs can use in
+  an area, and which workflows and agents they may ask for there, as the Runtime said last. Null where it says nothing, or where Studio may not know its address. Expand only: a new column.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

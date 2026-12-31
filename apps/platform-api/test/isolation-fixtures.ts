@@ -9512,6 +9512,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.pipeline.check': studioProjectFixture({ body: packageForm(SMALL_PACKAGE) }),
   'studio.pipeline.tests': studioTestRunFixture({ stop: true }),
   'studio.pipeline.release': studioReleaseFixture({ ofRelease: true }),
+  'studio.pipeline.places': studioProjectFixture(),
   'studio.projects.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { title: 'Made by B' } }, ids: [] }) },
   'studio.projects.get': studioProjectFixture(),
   'studio.projects.update': studioProjectFixture({ body: { title: 'Renamed by B' } }),

@@ -4,7 +4,7 @@
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
 import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
-import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -84,6 +84,8 @@ export interface StudioLinkOptions {
   proofs?: Pick<AreaProofs, 'isOn' | 'look' | 'forStudio' | 'countDays'>
   /** The models of an area that judge by rules in words: what they cost and how often they were right (GRD-4). Null: the area has no such rules. Left out: nothing of it is told. */
   judgesOf?(area: string, asked: { withCost: boolean }): Promise<StudioLinkJudge[] | null>
+  /** What programs can use in an area (TLK-3). Null: it lacks the part `programs`. Asked only where `console` says where this Runtime is. Left out: nothing of it is told. */
+  programsOf?(area: string): Promise<StudioLinkPrograms | null>
   /** Is told when people trust another key on a page (FIN-6): rules that were refused for their key are looked at again. */
   trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
@@ -600,7 +602,7 @@ export class StudioLink {
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
-        ...(await this.judgesOf(id)),
+        ...(await this.judgesOf(id)), ...(await this.programsOf(id)),
         ...(this.use && { use: this.use.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
@@ -624,6 +626,12 @@ export class StudioLink {
   private async judgesOf(area: string): Promise<Pick<StudioLinkAreaNow, 'judges'>> {
     const judges = this.keptBack.has('quality') ? null : await this.options.judgesOf?.(area, { withCost: !this.keptBack.has('cost') })
     return judges ? { judges } : {}
+  }
+
+  /** Without the address of this Runtime there is no code to show, so nothing of it is told. */
+  private async programsOf(area: string): Promise<Pick<StudioLinkAreaNow, 'programs'>> {
+    const programs = this.options.console ? await this.options.programsOf?.(area) : null
+    return programs ? { programs } : {}
   }
 
   /** The ready sets for laws in the version that holds here. Null: it has none, or the settings keep back what proves them. */

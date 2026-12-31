@@ -8,6 +8,7 @@
  * POST   /package/check                    studio.pipeline.check     studio.package.edit   the same check, and nothing is kept
  * GET    /test-runs/:testRunId             studio.pipeline.tests     studio.project.view   a run of the tests, with its report; `wait` waits for it
  * GET    /releases/:releaseId/progress     studio.pipeline.release   studio.project.view   how far a release is, and which Runtimes work with it
+ * GET    /places                           studio.pipeline.places    studio.project.view   where the package works now, and what a program needs to call it there (TLK-3)
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -27,6 +28,8 @@ export const STUDIO_PIPELINE_LIMITS = {
   left: 100,
   /** Areas of Runtimes in one answer. */
   places: 500,
+  /** Workflows and agents of an area that others may ask over A2A, as `STUDIO_LINK_OPEN_MOST` of `@nexgile/agent-spec` says. */
+  open: 500,
 } as const
 const L = STUDIO_PIPELINE_LIMITS
 
@@ -151,6 +154,33 @@ export const StudioReleaseProgress = z.strictObject({
 })
 export type StudioReleaseProgress = z.infer<typeof StudioReleaseProgress>
 
+/** Parts of an area that decide what a program can do there, as `STUDIO_LINK_PROGRAM_PARTS` of `@nexgile/agent-spec` says. */
+export const STUDIO_PROGRAM_PARTS = ['chat', 'files', 'a2a'] as const
+/** An area in which a release of the project is active now. */
+export const StudioPlaceForPrograms = z.strictObject({
+  runtime: z.strictObject({ id: Id, name: z.string() }),
+  /** False: it has said nothing for a while, so this is what it said last. */
+  isThere: z.boolean(),
+  area: z.string(),
+  isTest: z.boolean(),
+  /** The name of the package there, and the number of its release. */
+  package: z.string(),
+  version: z.string(),
+  /** Where the files of this release are: a version of the project, or of one of its branches. */
+  files: z.strictObject({ projectId: Id, version: Version }),
+  /** Where the Runtime is, for people and programs. Null: its settings do not let Studio know it (`studio.tellsConsole`). */
+  address: z.string().nullable(),
+  /** What programs can use there. `open`: the workflows and agents of this package that others may ask over A2A. Null: the area has nothing for programs, or the Runtime does not say it. */
+  programs: z.strictObject({
+    has: z.array(z.enum(STUDIO_PROGRAM_PARTS)),
+    open: z.array(z.strictObject({ kind: z.enum(['workflow', 'agent']), name: z.string(), address: z.string() })).max(L.open),
+  }).nullable(),
+})
+export type StudioPlaceForPrograms = z.infer<typeof StudioPlaceForPrograms>
+/** Those with real work come first. */
+export const StudioPlacesForPrograms = z.strictObject({ places: z.array(StudioPlaceForPrograms).max(L.places) })
+export type StudioPlacesForPrograms = z.infer<typeof StudioPlacesForPrograms>
+
 const PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId'
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 /** A `.tar.gz`, a `.tar` or a `.zip`, as `tar -czf` and `zip -r` make them. */
@@ -171,4 +201,5 @@ export const STUDIO_PIPELINE_ROUTES = {
   'studio.pipeline.release': defineRoute({
     ...studioRelease, id: 'studio.pipeline.release', ...WAITS, method: 'GET', path: `${PROJECT}/releases/:releaseId/progress`, params: z.strictObject({ orgId: Id, projectId: Id, releaseId: Id }), query: StudioReleaseProgressQuery, response: StudioReleaseProgress,
   }),
+  'studio.pipeline.places': defineRoute({ ...studioRead, id: 'studio.pipeline.places', method: 'GET', path: `${PROJECT}/places`, params: ofProject, response: StudioPlacesForPrograms }),
 } as const

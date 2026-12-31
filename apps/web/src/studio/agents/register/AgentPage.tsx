@@ -15,6 +15,8 @@ import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { ShellLink } from '../../../shell/ShellLink'
+import { UseItLink } from '../../programs/UseItLink'
+import { SECONDARY_BUTTON_CLASS } from '../../../pages/page-parts'
 import { useShellTitle } from '../../../shell/titles'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { LINK, Problem } from '../../changes/parts'
@@ -223,7 +225,10 @@ export function OpenAgent({ client, projectId, agent }: { client: StudioClient; 
           <span className="min-w-0 text-secondary wrap-anywhere">{t('studio.agents.ofProject')} <ShellLink href={studioProjectPath(org.slug, projectId)} dir="auto" className={`${LINK} inline-flex min-h-6 items-center`} data-agent-project={projectId}>{written(item.agent.project.title)}</ShellLink></span>
         </>}
       >
-        {item && <ShellLink href={pathOfAgent(org.slug, item.agent, mayEdit && !item.onlyLooks)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-background px-4 py-1.5 text-label font-semibold hover:bg-fill-hover" data-open-agent="">{t(!item.agent.inNewest ? 'studio.registry.page.toVersions' : mayEdit && !item.onlyLooks && !item.agent.isBroken ? 'studio.registry.page.toForm' : 'studio.registry.page.toFile')}</ShellLink>}
+        {item && <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {item.agent.inNewest && !item.agent.isBroken && <UseItLink projectId={projectId} kind="agent" id={agent} className={`${SECONDARY_BUTTON_CLASS} gap-1.5`} />}
+          <ShellLink href={pathOfAgent(org.slug, item.agent, mayEdit && !item.onlyLooks)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-background px-4 py-1.5 text-label font-semibold hover:bg-fill-hover" data-open-agent="">{t(!item.agent.inNewest ? 'studio.registry.page.toVersions' : mayEdit && !item.onlyLooks && !item.agent.isBroken ? 'studio.registry.page.toForm' : 'studio.registry.page.toFile')}</ShellLink>
+        </div>}
       </Header>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.registry.page.loading')} />}

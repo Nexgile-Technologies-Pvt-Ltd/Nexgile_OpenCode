@@ -133,7 +133,7 @@
   display: grid;
   gap: .5rem;
 
-  & b { color: var(--text-primary); }
+  & b { color: var(--foreground); }
 }
 .value-change-code {
   display: flex;

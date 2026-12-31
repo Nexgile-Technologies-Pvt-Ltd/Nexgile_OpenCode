@@ -5,7 +5,7 @@ import { Eye, TriangleAlert } from 'lucide-react'
 import type { TableDraft } from '@nexgile/agent-spec/tables'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../../shell/ShellLink'
-import { FOCUS } from '../../changes/parts'
+import { FOCUS, SaidHere } from '../../changes/parts'
 import { FIELD } from '../../tests/parts'
 import type { Part } from './edits'
 import { countWords, isFound } from './words'
@@ -49,7 +49,7 @@ export function VariantsCard({ draft, part, newsOf, hrefOf, mayEdit, onChoice, o
         {words.trim() === '' && <Entry href={hrefOf(null)} isShown={part === null} title={t('studio.tables.variants.basis')} says={t('studio.tables.rows', { count: draft.rows.length })} news={newsOf(null)} name="basis" />}
         {found.map((one) => <Entry key={one.id} href={hrefOf(one.id)} isShown={part === one.id} title={one.title.trim() || one.id} says={countWords(t, one)} news={newsOf(one.id)} name={one.id} />)}
       </ul>
-      <p role="status" className="text-secondary empty:hidden">{found.length === 0 ? t('studio.tables.variants.noneFound') : ''}</p>
+      <SaidHere>{found.length === 0 && <p className="text-secondary">{t('studio.tables.variants.noneFound')}</p>}</SaidHere>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary" data-when-none={whenNone}>
         {t(whenNone === 'refuse' ? 'studio.tables.variants.refuses' : 'studio.tables.variants.basisHolds')}
         {mayEdit && <button type="button" onClick={onChoice} aria-label={t('studio.tables.variants.changeNone')} className={`rounded-sm font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`} data-change-when-none="">{t('studio.tables.variants.change')}</button>}
