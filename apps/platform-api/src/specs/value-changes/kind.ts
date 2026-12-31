@@ -17,6 +17,7 @@ import { wholeProject, type OrgTx } from '@nexgile/db'
 import { VALUE_CHANGE_LIMITS } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { inTurn, nearRule, type NearRule } from '@nexgile/spec-model/decided-rules'
+import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS, type RuleMeaningAnswer, type RuleMeaningInput, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
 import { likeness, stemsIn } from '@nexgile/spec-model/value-places'
 import { buildValueMeaningPrompt, parseValueMeaningReply, VALUE_MEANING_LIMITS, type MeaningPlace } from '@nexgile/spec-model/value-meaning'
@@ -151,9 +152,11 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
             if (asked.length + more.length === 0) return { suggestionCount: 0, skippedCount: 0 }
             context.places = new Map(asked.map((p, i) => [`P${i + 1}`, p]))
             const unknown = new Map(more.map((p, i) => [`P${asked.length + i + 1}`, p]))
+            // the meeting changed a value in it, and it still has a word of the old rule: then it is asked about, and is no decision to be right with
+            const isAskedAbout = (text: string) => old.some((p) => more.includes(p) && likeness(stemsIn(splitRuleRef(p.found.written).rest), stemsIn(text)) >= 0.95)
             const input: RuleMeaningInput = {
               rules: now.changes.map((c, i) => ({ key: `C${i + 1}`, was: c.was, now: c.now, on: onOf(c, now.origins) })),
-              also: now.also,
+              also: now.also.filter((text) => !isAskedAbout(text)),
               places: [...context.places, ...[...unknown].map(([key, p]) => [key, p.found] as const)].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, isName: p.foundOn === 'title' || p.field === 'title', oldWords: oldWords(p.written) })),
               language: EARS_LANGUAGES[language].englishName,
             }

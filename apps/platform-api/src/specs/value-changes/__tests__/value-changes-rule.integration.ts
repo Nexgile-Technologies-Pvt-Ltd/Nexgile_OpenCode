@@ -356,6 +356,26 @@ describe('several rules of one meeting', () => {
     expect(cost!.usd).toBeCloseTo(x.agent.costUsd, 6)
   })
 
+  test('a sentence in which the meeting changed the value alone, and which still tells the old rule, is asked about and is no decision', async () => {
+    const e = await set()
+    const [before, after] = ['5,000', '10,000'].map((n) => `An invoice of up to ${n} euros keeps its approval valid when it changes.`) as [string, string]
+    const [place, right] = [`REQ-LED-003: ${after}`, 'REQ-LED-003: An invoice of up to 10,000 euros is approved again when it changes.']
+    await x.edit(e.ledger.id, 'The ledger is a system of another company.', `${KEPT}\n- REQ-LED-003: ${before}`)
+    await x.settle()
+    answers({ [place]: right })
+    const [a, b] = [await x.suggestion(e.ledger.id, KEPT, AGAIN), await x.suggestion(e.ledger.id, before, after)]
+    const file = await x.meeting(e.s, a.id, 692, { kind: 'change', was: KEPT, text: AGAIN, documentId: e.ledger.id })
+    await x.point(e.s, file, b.id, { kind: 'change', was: before, text: after, documentId: e.ledger.id })
+    expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/documents/${e.ledger.id}/suggestions/decide`, { decision: 'accept' })).status).toBe(200)
+    await x.saved(e.ledger.id, (md) => md.includes(AGAIN) && md.includes(after))
+    await x.settle()
+    const { prompt } = x.agent.requests.find((q) => q.prompt.includes('old-rule'))!
+    expect(prompt).not.toContain(`<untrusted_decision>${after}`)
+    expect(markedOf(prompt).map((p) => p.sentence)).toContain(place)
+    const rule = (await x.list(e.s)).find((c) => c.kind === 'rule' && c.was === KEPT)!
+    expect((await x.get(e.s, rule.id)).places.map((p) => [p.sentence, p.nowText, p.means])).toEqual([[place, right, 'same']])
+  })
+
   test('no answer about them: each is left to people', async () => {
     const e = await set()
     x.agent.script = ({ prompt }) => (prompt.includes('old-rule') ? 'Hm.' : undefined)
