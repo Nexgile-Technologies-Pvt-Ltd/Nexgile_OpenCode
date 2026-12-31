@@ -62,7 +62,7 @@ again. Where it is on already, it stays on.
 
 ## Switch it on, and off
 
-- **For one organisation.** Enter its short name. It is on within a few seconds. Beside it stands what came since then, of the last 7 days: how many
+- **For one organisation.** Enter its address, the part after `/o/`. It is on within a few seconds. Beside it stands what came since then, of the last 7 days: how many
   arrived, how many failed, how many came late.
 - **For all.** After the numbers of the first organisation look right. The page asks once more before.
 - **Off** works at any time, for one organisation or for all, without a proof. What arrived stays, and people read that the connection is turned off.

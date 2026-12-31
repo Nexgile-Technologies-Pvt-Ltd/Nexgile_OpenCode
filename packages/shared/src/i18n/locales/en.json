@@ -71646,7 +71646,7 @@
   "web.settings.connections.mcp.toolsUnseen": "The system says it as soon as somebody signs in there.",
   "web.settings.connections.mcp.unsaid": "Does not say whether it only reads",
   "web.settings.connections.mcp.writes": "Changes something there",
-  "web.settings.connections.meetings.apisOff": "The Google Meet REST API or the Google Calendar API is not turned on in the Google Cloud project of the app. Whoever made the app turns both on there. Google may need a few minutes after that.",
+  "web.settings.connections.meetings.apisOff": "The Google Meet REST API or the Google Calendar API is not turned on in Google Cloud for the app. Whoever made the app turns both on there. Google may need a few minutes after that.",
   "web.settings.connections.meetings.app": "The address your IT needs",
   "web.settings.connections.meetings.appHelp": "People sign in there with their own account and come back to this address. Send it to your IT together with the guide.",
   "web.settings.connections.meetings.blocked": "A rule of your company at Microsoft keeps programs out. Your Microsoft administrator can allow it.",
