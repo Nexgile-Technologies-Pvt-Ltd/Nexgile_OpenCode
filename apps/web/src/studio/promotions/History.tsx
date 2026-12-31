@@ -15,7 +15,7 @@ import { useKept } from '../tests/use-kept'
 import { whoWords } from '../who'
 import { SELECT } from './Bring'
 import type { Params } from './use-look'
-import { BADGE, bringPath, standingOf, STANDINGS } from './words'
+import { BADGE, bringPath, endedAtHost, standingOf, STANDINGS } from './words'
 
 const PAGE = 50
 /** After a person stops typing for this long, the service is asked. */
@@ -25,12 +25,19 @@ const MANY = 8
 type State = NonNullable<StudioPromotionsQuery['state']> | ''
 const STATES: ReadonlyArray<readonly [State, string]> = [['', 'studio.promotions.history.all'], ['waits', 'studio.promotions.history.waits'], ['done', 'studio.promotions.history.done'], ['undone', 'studio.promotions.history.undone']]
 
-function Entry({ promotion: p, orgSlug, projectId, isOpen }: { promotion: StudioPromotion; orgSlug: string; projectId: string; isOpen: boolean }) {
+const ENDS = {
+  back: 'studio.promotions.history.back', came: 'studio.promotions.history.came', mergedAt: 'studio.promotions.history.mergedAt',
+  ended: 'studio.promotions.history.ended', closedAt: 'studio.promotions.history.closedAt',
+} as const
+
+function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: StudioPromotion; orgSlug: string; projectId: string; host: string; isOpen: boolean }) {
   const { t } = useTranslation()
   const standing = standingOf(p)
   const { label, look } = STANDINGS[standing]
   const nobody = t('studio.releases.somebody')
   const end = p.undone ?? p.ended
+  const isAtHost = !p.undone && endedAtHost(p)
+  const how = p.undone ? 'back' : p.state === 'done' ? (isAtHost ? 'mergedAt' : 'came') : isAtHost ? 'closedAt' : 'ended'
   return (
     <li className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-t border-border py-2.5 text-label-sm first:border-t-0 @2xl:grid-cols-[minmax(0,1.4fr)_9.5rem_minmax(0,1.2fr)_5.5rem] ${isOpen ? '-mx-2 rounded-md bg-fill-selected px-2' : ''}`} data-promotion={p.id} data-state={standing}>
       <span className="min-w-0 @max-2xl:col-start-1">
@@ -40,14 +47,14 @@ function Entry({ promotion: p, orgSlug, projectId, isOpen }: { promotion: Studio
       <span className="@max-2xl:col-start-2 @max-2xl:row-start-1"><span className={`${BADGE} ${look}`}>{t(label)}</span></span>
       <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)}>
         {t('studio.promotions.history.asked', { name: whoWords(t, p.asked.by, nobody), when: formatRelative(p.asked.at) })}
-        {end && ` ${t(p.undone ? 'studio.promotions.history.back' : p.state === 'done' ? 'studio.promotions.history.came' : 'studio.promotions.history.ended', { name: whoWords(t, end.by, nobody), when: formatRelative(end.at) })}`}
+        {end && ` ${t(ENDS[how], { host, name: whoWords(t, end.by, nobody), when: formatRelative(end.at) })}`}
       </span>
       <span className="text-secondary @max-2xl:col-span-2">{p.target.version !== null && t('studio.changes.version', { version: p.target.version })}</span>
     </li>
   )
 }
 
-export function History({ client, params, orgSlug, open, news }: { client: StudioClient; params: Params; orgSlug: string; /** The one that is open beside the list. */ open: string | null; /** Another text when something was done. */ news: string }) {
+export function History({ client, params, orgSlug, host, open, news }: { client: StudioClient; params: Params; orgSlug: string; /** The name of the Git host. */ host: string; /** The one that is open beside the list. */ open: string | null; /** Another text when something was done. */ news: string }) {
   const { t } = useTranslation()
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')
@@ -98,7 +105,7 @@ export function History({ client, params, orgSlug, open, news }: { client: Studi
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {!page && error === null && <LoadingRows label={t('studio.promotions.history.reading')} />}
       {page && page.total === 0 && !isFiltered && <p className="text-label" data-history-empty="">{t('studio.promotions.history.empty')}</p>}
-      {items.length > 0 && <ul ref={list} role="list" className="min-w-0">{items.map((promotion) => <Entry key={promotion.id} promotion={promotion} orgSlug={orgSlug} projectId={params.projectId} isOpen={promotion.id === open} />)}</ul>}
+      {items.length > 0 && <ul ref={list} role="list" className="min-w-0">{items.map((promotion) => <Entry key={promotion.id} promotion={promotion} orgSlug={orgSlug} projectId={params.projectId} host={host} isOpen={promotion.id === open} />)}</ul>}
       {failed !== null && <Problem error={failed} onRetry={() => void showMore()} reading={busy} />}
       {next !== null && page && <button type="button" aria-disabled={busy} onClick={goOn(() => void showMore())} className={`${LINK} min-h-8 w-fit aria-disabled:opacity-60`} data-more-promotions="">{t('studio.branches.moreOf', { number: formatNumber(Math.min(PAGE, page.total - items.length)) })}</button>}
     </section>
