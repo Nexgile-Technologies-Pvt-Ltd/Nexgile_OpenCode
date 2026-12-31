@@ -764,9 +764,12 @@ test.describe('the four tabs beside a document', () => {
     await page.setViewportSize(NARROW)
     await openShown(page, team, one.url(), ready(page))
     const list = page.getByRole('tablist', { name: en('specs.frame.panel') })
-    await expect(list.getByRole('tab')).toHaveCount(4)
+    // DPH-6: the cases of its requirements have a tab before the four
+    const isDeep = await isInDepth(team)
+    const front = isDeep ? 'depth' : 'agent'
+    await expect(list.getByRole('tab')).toHaveCount(isDeep ? 5 : 4)
     await tab(page, 'agent').focus()
-    for (const [key, name] of [['ArrowRight', 'comments'], ['ArrowRight', 'connections'], ['ArrowRight', 'history'], ['ArrowRight', 'agent'], ['End', 'history'], ['Home', 'agent'], ['ArrowLeft', 'history'], ['ArrowLeft', 'connections']] as const) {
+    for (const [key, name] of [['ArrowRight', 'comments'], ['ArrowRight', 'connections'], ['ArrowRight', 'history'], ['ArrowRight', front], ['End', 'history'], ['Home', front], ['ArrowLeft', 'history'], ['ArrowLeft', 'connections']] as const) {
       await page.keyboard.press(key)
       await expect.poll(() => focused(page)).toBe(`tab ${name}`)
       await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true')
