@@ -245,14 +245,14 @@ export interface CaseFilter {
 }
 
 /**
- * Only cases in which every one of these words stands, in one of its forms. The names of the fields are no words of a case. The cases are read
+ * Only cases in which every one of these words stands, in one of its forms. The names of the fields are no words of a case, and its id is one, for the way from a test report to a run. The cases are read
  * as text, because `jsonb` refuses some texts that `json` keeps. `offset 0`: the text of a case is made once, and not for each word again.
  */
 const casesWithWords = (tx: OrgTx, words: CaseFilter['words']) => (words.length === 0 ? tx.fragment`` : tx.fragment`
   and exists (
     select 1 from (
       select lower(regexp_replace(normalize(translate(regexp_replace(
-        concat_ws(chr(10), c.input::text, c.start::text, regexp_replace(c.said::text, '"times":[0-9]+', '', 'g'), c.right_answer::text, to_char(c.day, 'YYYY-MM-DD'), to_json(c.note)::text, (c.run#>'{test,title}')::text, (c.run->'note')::text),
+        concat_ws(chr(10), c.case_id, c.input::text, c.start::text, regexp_replace(c.said::text, '"times":[0-9]+', '', 'g'), c.right_answer::text, to_char(c.day, 'YYYY-MM-DD'), to_json(c.note)::text, (c.run#>'{test,title}')::text, (c.run->'note')::text),
         '"(?:[^"\\\\]|\\\\.)*":', chr(10), 'g'), ${APOSTROPHES}::text, ''), NFKD), '[\\u0300-\\u036f]', '', 'g')) as text offset 0) as said
     where not exists (
       select 1 from jsonb_array_elements((${{ words }}::jsonb)->'words') word

@@ -72,7 +72,7 @@ const linkOf = (work: Work): number => ((work.do === 'groups' && work.groups.sig
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',
-  tests: 'The locked cases of this project are too large: one order',
+  tests: 'The locked cases of this project and its rows of real runs are too large: one order',
   judge: 'The answers are too large: one measurement',
   tables: 'These entries of the map are too large: one check',
   fields: 'This question is too large: one',

@@ -23,7 +23,7 @@ import { Needs, Warnings } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep } from './parts'
 import type { ReleasesPlace } from './place'
 import { ProposeFix } from './ProposeFix'
-import { Report } from './Report'
+import { Report, rowHrefOf } from './Report'
 import { TestRuns } from './TestRuns'
 import { nameOf, stateWords } from './words'
 
@@ -163,7 +163,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
       </div>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
-        {report ? <Report orgId={params.orgId} report={report} wish={wish} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+        {report ? <Report orgId={params.orgId} report={report} wish={wish} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} rowHref={rowHrefOf(orgSlug, params.projectId)} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         {may.addReport && <AddReport client={client} params={params} onAdded={() => { onSay(t('studio.releases.done.reportAdded')); onChanged() }} />}
       </Part>
       {may.askForTests && !waits(true) && (
