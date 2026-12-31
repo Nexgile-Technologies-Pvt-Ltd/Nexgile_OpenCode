@@ -131,4 +131,18 @@ describe('the command', () => {
   })
 })
 
+test('whoever stops it in the middle leaves nothing there', async () => {
+  const service = await startMemory(EXAMPLE_IN_TYPESCRIPT)
+  try {
+    const { exit } = await cli.call(['check-memory', service.address], { ...withKey, started: (child) => {
+      // it has written its long list by then
+      const looks = setInterval(() => { if (service.kept().length > 40) { clearInterval(looks); child.kill('SIGINT') } }, 5)
+      child.on('exit', () => clearInterval(looks))
+    } })
+    expect({ hasEnded: exit !== 0, kept: service.kept() }).toEqual({ hasEnded: true, kept: [] })
+  } finally {
+    service.close()
+  }
+})
+
 test('the guide is there', () => expect(existsSync(page)).toBe(true))

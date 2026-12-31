@@ -2,7 +2,8 @@
  * Made-up MCP servers with tools for a memory (REM-2), none of which was written for the Runtime: each one calls its tools, its fields and its answers
  * otherwise, and none of them knows areas, versions or whose an entry is. `ledger`: with everything, and pages by a mark. `notes`: nothing but writing,
  * listing and deleting, numbers as ids, and JSON in a text. `keys`: a name that the writer gives is the id. `facts`: always for one customer, one text
- * for each fact, and pages that begin with 0.
+ * for each fact, and pages that begin with 0. `subjects`: names that nobody would guess, 20 on a page whatever anybody asks for, and what leads to the
+ * next page stands in an answer only when there is one.
  */
 import { createHash } from 'node:crypto'
 import { type Json, type JsonObject } from '../contracts/index.ts'
@@ -12,7 +13,7 @@ import { leadsTo, serve, WithMore } from './made-up-cloud-sign-in.ts'
 import type { Given, MadeUpTool } from './made-up-mcp-server.ts'
 import { refuseUnless } from './made-up-sessions.ts'
 
-export const MEMORY_TOOL_STYLES = ['ledger', 'notes', 'keys', 'facts'] as const
+export const MEMORY_TOOL_STYLES = ['ledger', 'notes', 'keys', 'facts', 'subjects'] as const
 export type MemoryToolStyle = (typeof MEMORY_TOOL_STYLES)[number]
 const KEY = 'made-up-key-of-a-server'
 const HOST = 'tools.acme.example'
@@ -73,6 +74,15 @@ const TOOLS: Record<MemoryToolStyle, MadeUpTool[]> = {
     tool('remove_facts', 'Removes facts.', { fact_ids: { type: 'array', items: text, minItems: 1 } }, ['fact_ids']),
     tool('clear_customer', 'Removes every fact about a customer.', { customer_id: text }, ['customer_id']),
   ],
+  subjects: [
+    tool('store_fact', 'Stores a fact about a subject.', { subject: text, fact: text, labels: { type: 'array', items: text } }, ['subject', 'fact']),
+    tool('browse_facts', 'Lists the facts about a subject, the newest first, 20 on a page.', { subject: text, cursor: text }, [], READS),
+    tool('look_up', 'Finds facts that fit a question.', { subject: text, query: text, top: count(50, 5) }, ['query'], READS),
+    tool('edit_fact', 'Gives a fact another text.', { factId: { type: 'integer' }, fact: text }, ['factId', 'fact']),
+    tool('drop_fact', 'Deletes a fact for good.', { factId: { type: 'integer' } }, ['factId'], { destructiveHint: true }),
+    tool('drop_subject', 'Deletes every fact about a subject.', { subject: text }, ['subject'], { destructiveHint: true }),
+    tool('count_facts', 'Says how many facts there are.', {}, [], READS),
+  ],
 }
 
 const digestOf = ({ name, description = null, inputSchema }: MadeUpTool): string => `sha256:${createHash('sha256').update(canonicalJson({ name, description, inputSchema, outputSchema: null } as Json)).digest('hex')}`
@@ -111,6 +121,14 @@ const JOINS: Record<MemoryToolStyle, () => JsonObject> = {
     delete: joined('facts', 'remove_facts', { fact_ids: ['{id}'] }),
     find: joined('facts', 'find_facts', { customer_id: '{share}', question: '{question}', top_k: '{most}' }, { entries: '', text: 'fact', likeness: 'relevance' }),
   }),
+  subjects: () => ({
+    write: joined('subjects', 'store_fact', { subject: '{owner}', fact: '{text}' }),
+    list: joined('subjects', 'browse_facts', { subject: '{owner}', cursor: '{next}' }, { entries: 'facts', text: 'body', id: 'factId' }),
+    delete: joined('subjects', 'drop_fact', { factId: '{id}' }),
+    find: joined('subjects', 'look_up', { subject: '{owner}', query: '{question}', top: '{most}' }, { entries: 'facts', text: 'body', likeness: 'relevance' }),
+    change: joined('subjects', 'edit_fact', { factId: '{id}', fact: '{text}' }),
+    forget: joined('subjects', 'drop_subject', { subject: '{owner}' }),
+  }),
 }
 
 class SaysNo extends Error {}
@@ -123,11 +141,12 @@ export interface MemoryTools {
 export function memoryTools(kept: Kept, options: MadeUpToolsOptions): MemoryTools {
   const { style = 'ledger' } = options
   let last = 100
+  const idWith = (number: number): string => (style === 'notes' || style === 'subjects' ? String(number) : `${style}-${number}`)
   const add = (place: string, owner: string | null, given: string, name: string | null = null): KeptThere => {
     if (kept.does.isFull) throw new SaysNo('No space is left.')
     do last += 1
-    while (kept.all.has(style === 'notes' ? String(last) : `${style}-${last}`))
-    return kept.add(style === 'notes' ? String(last) : `${style}-${last}`, { text: given, place, metadata: { owner, name } })
+    while (kept.all.has(idWith(last)))
+    return kept.add(idWith(last), { text: given, place, metadata: { owner, name } })
   }
   const one = (id: string): KeptThere => {
     const found = kept.one(id)
@@ -143,6 +162,8 @@ export function memoryTools(kept: Kept, options: MadeUpToolsOptions): MemoryTool
   const asMemory = (some: KeptThere): Record<string, unknown> => ({ id: some.id, [field]: kept.textOf(some), user_id: some.metadata.owner, created_at: iso(some.at) })
   const asFact = (some: KeptThere): Record<string, unknown> => ({ fact_id: some.id, customer: some.place, fact: kept.textOf(some) })
   const asEntry = (some: KeptThere): Record<string, unknown> => ({ key: some.metadata.name, value: { text: kept.textOf(some), bytes: kept.textOf(some).length } })
+  const asBody = (some: KeptThere): Record<string, unknown> => ({ factId: Number(some.id), subject: some.place, body: kept.textOf(some), storedAt: iso(some.at) })
+  const ofSubject = (subject: unknown) => (some: KeptThere): boolean => subject === undefined || some.place === subject
   /** One text for each. */
   const texts = (all: Array<Record<string, unknown>>, none: string): JsonObject => ({ content: (all.length === 0 ? [none] : all.map((some) => JSON.stringify(some))).map((some) => ({ type: 'text', text: some })) })
   const ofUser = ({ user_id: user = null, namespace = 'default' }: JsonObject) => (some: KeptThere): boolean => some.place === namespace && (user === null || some.metadata.owner === user)
@@ -217,6 +238,28 @@ export function memoryTools(kept: Kept, options: MadeUpToolsOptions): MemoryTool
       ;[...kept.all.values()].filter((some) => some.place === customer).forEach((some) => kept.remove(some))
       return said('Cleared.')
     },
+
+    store_fact: ({ subject, fact }) => structured({ factId: Number(add(subject as string, null, fact as string).id) }),
+    browse_facts: ({ subject, cursor }) => {
+      const all = listed(ofSubject(subject)).toReversed()
+      const until = Number(cursor ?? 0) + 20
+      return structured({ facts: all.slice(until - 20, until).map(asBody), ...(until < all.length && { nextCursor: String(until) }) })
+    },
+    look_up: ({ subject, query, top = 5 }) => structured({ facts: kept.near(ofSubject(subject), query as string).slice(0, top as number).map(({ one: some, likeness }) => ({ ...asBody(some), relevance: Math.max(0, Math.min(1, likeness)) })) }),
+    edit_fact: ({ factId, fact }) => {
+      kept.change(one(String(factId)), fact as string)
+      return structured({ factId: factId! })
+    },
+    drop_fact: ({ factId }) => {
+      remove(one(String(factId)))
+      return structured({ dropped: true })
+    },
+    drop_subject: ({ subject }) => {
+      const all = [...kept.all.values()].filter(ofSubject(subject))
+      all.forEach((some) => kept.remove(some))
+      return structured({ dropped: all.length })
+    },
+    count_facts: () => structured({ count: kept.all.size }),
   }
 
   return {

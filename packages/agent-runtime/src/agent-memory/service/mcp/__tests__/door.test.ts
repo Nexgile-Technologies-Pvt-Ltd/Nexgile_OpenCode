@@ -5,36 +5,19 @@ import type { JsonObject } from '../../../../contracts/index.ts'
 import { fastClock } from '../../__tests__/world.ts'
 import { NoRoomThere, ServiceProblem } from '../../service.ts'
 import { doorOf, doorWithKeys, lineOf, type WholeJoin } from '../door.ts'
-import { filled, type JoinedTool, type JoinValues, mostIn } from '../join.ts'
-import { McpMemoryServer, OtherTool, ToolError } from '../server.ts'
+import { OtherTool, ToolError } from '../server.ts'
+import { Scripted, tool, type Tools } from './scripted.ts'
 
 const AREA = 'nexgile-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001'
 const [OWNER, OTHER] = ['a'.repeat(40), 'b'.repeat(40)]
 const MEMORY = 'memory-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000'
 const clock = { now: () => new Date('2027-03-01T10:00:00Z') }
 const signal = new AbortController().signal
-const digest = `sha256:${'0'.repeat(64)}`
 
 type Kept = { id: unknown; text: unknown }
-/** What a tool does with its input. */
-type Tools = Record<string, (input: JsonObject, turn: number) => unknown>
-/** A server that has these tools, with everything that the Runtime keeps about one. Nothing goes over a network. */
-class Scripted extends McpMemoryServer {
-  readonly turns: string[] = []
-  constructor(private readonly does: Tools) {
-    super({ address: 'https://tools.acme.example/mcp', key: 'a-made-up-key' }, { fetch: () => Promise.reject(new Error('Nobody asks')), clock })
-  }
-  override async listed({ tool, give }: JoinedTool, values: JoinValues): Promise<{ got: unknown; most: number }> {
-    const input = filled(give, values, {})
-    this.turns.push(tool)
-    await Bun.sleep(1)
-    return { got: this.does[tool]!(input, this.turns.filter((one) => one === tool).length), most: mostIn(give, input) }
-  }
-}
 const entry = (number: number, { owner = OWNER, stamp = 1, text = `Text ${number}.`, id = `t-${number}` as unknown, behind = '' } = {}): Kept => ({ id, text: `${text}\n${lineOf(AREA, `${MEMORY}/${number}`, owner, stamp)}${behind}` })
 const many = (count: number): Kept[] => Array.from({ length: count }, (_, number) => entry(number + 1))
 const idOf = (number: number, owner = OWNER): string => `${owner}.${MEMORY}/${number}`
-const tool = (name: string, give: JsonObject): JoinedTool => ({ tool: name, digest, give })
 const JOIN: WholeJoin = {
   write: tool('add', { text: '{text}', user: '{owner}' }),
   list: { ...tool('list', { user: '{owner}', limit: '{most}' }), entries: 'items', id: 'id', text: 'text' },
@@ -90,6 +73,20 @@ describe('a list that has more than it shows', () => {
     expect([await door.all(), door.server.turns.length]).toEqual([['Text 1.', 'Text 2.', 'Text 3.'], 2])
     const full = doorWith({ list: () => ({ items: many(100) }) }, listing({ page: '{page}' }))
     await expect(full.all()).rejects.toThrow('Its list ends after 100 entries')
+  })
+  test('what leads to the next page is found by its name when nobody has said where it stands, also when only a full page has it', async () => {
+    const pages = (named: (next: string | null, now: string) => object) => doorWith({ list: ({ cursor = '1' }) => ({ items: [entry(Number(cursor), { text: 'Text {"next":"p-9"}' })], ...named(Number(cursor) < 3 ? String(Number(cursor) + 1) : null, String(cursor)) }) }, listing({ cursor: '{next}' }))
+    const NAMES: Array<[what: string, named: (next: string | null, now: string) => object]> = [
+      ['left out on the last page', (next) => (next === null ? {} : { nextCursor: next })],
+      ['null on the last page', (next) => ({ next })],
+      ['empty on the last page', (next) => ({ next_page_token: next ?? '' })],
+      ['in a part of its own', (next) => ({ paging: { more: next !== null, after: 'x', next } })],
+      ['called like the mark of this page', (next) => ({ cursor: next })],
+      ['beside the mark of this page', (next, now) => ({ cursor: now, ...(next !== null && { nextCursor: next }) })],
+    ]
+    for (const [what, named] of NAMES) expect([what, (await pages(named).all()).length]).toEqual([what, 3])
+    // under a name that nobody knows it is not found
+    expect(await pages((next) => ({ bookmark: next })).all()).toHaveLength(1)
   })
   test('a list that names two pages in turn again and again ends with a word about it', async () => {
     const door = doorWith({ list: ({ cursor }) => (cursor === 'p-2' ? { items: [entry(2)], more: 'p-1' } : { items: [entry(1)], more: 'p-2' }) }, listing({ cursor: '{next}' }, { next: 'more' }))
@@ -188,5 +185,56 @@ describe('the trial, with the key, with a wrong one and with none', () => {
     await expect(never.read()).rejects.toThrow('It asks for patience.')
     await expect(full.read()).rejects.toThrow('It takes no new entries.')
     expect([never.servers.right.turns.length, full.servers.right.turns.length]).toEqual([9, 1])
+  })
+})
+
+describe('a tool that does not take a text', () => {
+  const until = '2027-04-01T10:00:00.000Z'
+  const body = (number: number, text: string): JsonObject => ({ key: `${MEMORY}/${number}`, owner: OWNER, memory: MEMORY, text, at: '2027-03-01T10:00:00.000Z', until })
+  /** A server that keeps what it is given, unless `refuses` says no to the text. */
+  function keeping(refuses: (text: string) => string | null, join = JOIN, begin: Kept[] = []) {
+    const kept = [...begin]
+    let last = 100
+    const take = (text: unknown): string => { const no = refuses(text as string); if (no !== null) throw new ToolError('add', no); return text as string }
+    return {
+      kept,
+      texts: () => kept.map(({ text }) => (text as string).split('\n')[0]),
+      ...doorWith({
+        add: ({ text }) => { kept.push({ id: `t-${++last}`, text: take(text) }); return { ok: true } },
+        edit: ({ id, text }) => { kept.find((one) => one.id === id)!.text = take(text); return { ok: true } },
+        list: () => ({ items: kept }),
+        delete: ({ id }) => { kept.splice(kept.findIndex((one) => one.id === id), 1); return { ok: true } },
+      }, join),
+    }
+  }
+  const caught = async (work: Promise<unknown>) => (await work.catch((error: unknown) => error)) as ServiceProblem & { said?: string }
+
+  test('and takes another one: this entry alone stays with the Runtime, and nothing of the trial is left there', async () => {
+    const door = keeping((text) => (text.startsWith('Secret') ? 'Not this one.' : null))
+    const error = await caught(door.ask('write', {}, body(1, 'Secret.')))
+    expect([error.code, error.message, error.said, door.kept]).toEqual(['refused', 'It answers an error to "add".', 'Not this one.', []])
+    // a made-up text was given and taken away again
+    expect(door.server.turns).toEqual(['add', 'add', 'list', 'delete'])
+    expect((await door.ask('write', {}, body(2, 'Has a dog.'))).status).toBe(200)
+    expect(door.texts()).toEqual(['Has a dog.'])
+  })
+  test('and none at all: it has no room, and nobody takes that for a mistake of one entry', async () => {
+    const error = await caught(keeping(() => 'The plan is over.').ask('write', {}, body(1, 'Has a dog.')))
+    expect(error).toBeInstanceOf(NoRoomThere)
+    expect([error.code, error.message, error.waitMs]).toEqual(['busy', 'Its tool "add" answers an error to every text, so it takes no new entries.', 600_000])
+  })
+  test('the same when an entry gets another text: the one before stays there until then', async () => {
+    const join: WholeJoin = { ...JOIN, change: tool('edit', { id: '{id}', text: '{text}' }) }
+    const door = keeping((text) => (text.startsWith('Secret') ? 'Not this one.' : null), join, [entry(1)])
+    const error = await caught(door.ask('change', { id: idOf(1) }, { text: 'Secret.', until }))
+    expect([error.code, door.texts()]).toEqual(['refused', ['Text 1.']])
+  })
+  test('an entry that stands there twice is one after it was changed, with a tool that changes and without one', async () => {
+    const twice = [entry(1, { text: 'Has a dog.' }), entry(1, { text: 'Has a cat.', stamp: 5, id: 't-9' }), entry(2)]
+    for (const join of [JOIN, { ...JOIN, change: tool('edit', { id: '{id}', text: '{text}' }) }]) {
+      const door = keeping(() => null, join, twice.map((one) => ({ ...one })))
+      expect((await door.ask('change', { id: idOf(1) }, { text: 'Has two cats.', until })).status).toBe(200)
+      expect(door.texts().toSorted()).toEqual(['Has two cats.', 'Text 2.'])
+    }
   })
 })

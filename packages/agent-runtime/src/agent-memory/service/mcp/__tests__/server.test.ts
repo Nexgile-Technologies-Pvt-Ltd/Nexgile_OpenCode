@@ -1,7 +1,7 @@
 /** What the Runtime keeps about an MCP server that is a memory (REM-2): its tools, the last lists, and for how long they hold. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readTool } from '@nexgile/agent-spec/mcp'
-import { NEWER } from '../../../../connectors/mcp/settings.ts'
+import { NEWER, OLDER } from '../../../../connectors/mcp/settings.ts'
 import { type Asked, MadeUpServer, type MadeUpTool } from '../../../../testing/made-up-mcp-server.ts'
 import type { JoinedTool } from '../join.ts'
 import { McpMemoryServer, McpMemoryServers, type ServerPlace } from '../server.ts'
@@ -14,10 +14,10 @@ afterEach(async () => {
   for (const one of open.splice(0)) await one.close()
 })
 /** `says`: what the tool answers instead of a result, as its own error. Empty: it does its work. */
-async function world(place: Partial<ServerPlace> = {}) {
+async function world(place: Partial<ServerPlace> = {}, protocol: typeof NEWER | typeof OLDER = NEWER) {
   const has: { says: string } = { says: '' }
   const made = await new MadeUpServer({
-    protocol: NEWER,
+    protocol,
     tools: [NOTE],
     run: () => ({ result: has.says === '' ? { content: [], structuredContent: { ok: true } } : { isError: true, content: [{ type: 'text', text: has.says }] } }),
   }).open()
@@ -81,6 +81,18 @@ describe('the tools of the server', () => {
     await expect(first).rejects.toThrow()
     expect([...(await second).keys(), loads()]).toEqual(['note', 2])
   })
+})
+
+test('a session that is over before the call has done nothing: the call goes once more, in a new one', async () => {
+  const { made, call } = await world({}, OLDER)
+  await call()
+  made.sessions.clear()
+  await call()
+  expect(made.callsOf('tools/call').map(({ headers }) => headers['mcp-session-id'])).toEqual(['session-1', 'session-1', 'session-2'])
+  // and one that never lasts is not begun again and again
+  made.instead = ({ method }: Asked) => { if (method === 'tools/call') made.sessions.clear(); return false }
+  await expect(call()).rejects.toThrow('The session at the server is over, so the call was not done.')
+  expect(made.callsOf('tools/call')).toHaveLength(5)
 })
 
 describe('a list that two ask for', () => {

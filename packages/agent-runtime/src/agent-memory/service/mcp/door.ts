@@ -111,8 +111,10 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
       const seen = { ...(share !== undefined && { share }), ...(beginsWith !== undefined && { first: beginsWith }) }
       if (uses(join.list, 'page')) return all.length === 0 ? null : { ...seen, page: page + 1 }
       if (uses(join.list, 'offset')) return all.length === 0 ? null : { ...seen, offset: offset + all.length }
-      if (join.list.next === undefined || !uses(join.list, 'next')) return whole()
-      const more = at(got, join.list.next)
+      if (!uses(join.list, 'next')) return whole()
+      const place = join.list.next ?? nextPlaceIn(got, join.list.entries)
+      if (place === null) return whole()
+      const more = at(got, place)
       return (typeof more === 'string' || typeof more === 'number') && more !== '' ? { ...seen, next: more } : null
     })()
     const isWithin = ({ owner: of, key }: Shown): boolean => isOfAll || (owner === undefined || of === owner) && (memory === undefined || key.startsWith(`${memory}/`))
@@ -318,6 +320,22 @@ export function elementsIn(got: unknown, path: string, none: string | null | und
   if (path === '' && typeof all === 'object' && all !== null && none !== saidIn(got)) return [all]
   if (all === null || none === null || (none !== undefined && none === saidIn(got))) return []
   throw otherForm('The list of the entries')
+}
+type Leaf = { path: string[]; value: string | number }
+const MOST_LEVELS = 8
+/** Every text and number of an answer, also of JSON that stands in a text of it. */
+export function* leaves(value: unknown, path: string[] = []): Generator<Leaf> {
+  const read = opened(value)
+  if (typeof read === 'string' || typeof read === 'number') yield { path, value: read }
+  else if (typeof read === 'object' && read !== null && path.length < MOST_LEVELS) for (const [name, one] of Object.entries(read)) if (!/[.{}]/.test(name)) yield* leaves(one, [...path, name])
+}
+/** One that says "next" holds before one that can also be the mark of this page. */
+const NEXT = [/(^|\.)next(_?-?(cursor|page|page_?token|token|key|offset))?$/i, /(^|\.)(cursor|continuation(_?token)?)$/i]
+/** Where the answer says how the list goes on, by its usual names, and not in one of the entries. Null: nowhere, as on many a last page. */
+export function nextPlaceIn(got: unknown, entries: string): string | null {
+  if (entries === '') return null
+  const places = [...leaves(got)].filter(({ value }) => value !== '').map(({ path }) => path.join('.')).filter((place) => !place.startsWith(`${entries}.`))
+  return NEXT.flatMap((form) => places.find((place) => form.test(place)) ?? [])[0] ?? null
 }
 /** An answer as one text. */
 export const saidIn = (got: unknown): string => {

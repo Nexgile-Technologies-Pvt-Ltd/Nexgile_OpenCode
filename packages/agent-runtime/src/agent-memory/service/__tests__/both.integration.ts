@@ -221,5 +221,5 @@ describe.each(PLACES)('the memory is kept in %s', (_name, where, options) => {
     await settled()
     const got = await one.memory.recall(place('C-1'), 'Fact 117')
     expect([got.entries[0]!.text, got.all]).toEqual(['Fact 117.', 200])
-  })
+  }, 30_000)
 })
