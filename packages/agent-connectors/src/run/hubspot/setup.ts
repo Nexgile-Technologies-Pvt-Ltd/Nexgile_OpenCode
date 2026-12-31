@@ -62,9 +62,9 @@ const fieldOf = async ({ ask }: Asks, object: string, field: string): Promise<Pr
 async function groupFor({ ask }: Asks, object: string, asked: Json | undefined): Promise<string> {
   const { value } = await ask({ method: 'GET', path: `${FIELDS}/{object}/groups` }, { object })
   const all = (value as unknown as { results: Array<{ name: string; label: string; displayOrder?: number; archived?: boolean }> }).results.filter(({ archived }) => archived !== true)
-  const found = isText(asked) ? all.find(({ name, label }) => name === asked.trim() || label.toLowerCase() === asked.trim().toLowerCase()) : (all.find(({ name }) => /^[a-z_]*information$/.test(name)) ?? all[0])
-  if (!found) throw new BadInput(isText(asked) ? `HubSpot has no group "${asked}" of fields here. There ${all.length === 1 ? 'is' : 'are'} ${all.map(({ label }) => `"${label}"`).slice(0, 10).join(', ')}.` : 'HubSpot has no group of fields for this kind of record.')
-  return found.name
+  const found = isText(asked) ? all.find(({ name, label }) => name === asked.trim() || label?.toLowerCase() === asked.trim().toLowerCase()) : (all.find(({ name }) => /^[a-z_]*information$/.test(name)) ?? all[0])
+  if (!found) throw new BadInput(isText(asked) ? `HubSpot has no group "${asked}" of fields here. There ${all.length === 1 ? 'is' : 'are'} ${all.flatMap(({ label }) => (isText(label) ? [`"${label}"`] : [])).slice(0, 10).join(', ')}.` : 'HubSpot has no group of fields for this kind of record.')
+  return inAnswer(found.name, 'the name of the group')
 }
 const makeField: AppFunction = async (parts) => {
   const { input, ask } = parts
@@ -123,9 +123,10 @@ const changeField: AppFunction = async (parts) => {
   const { object, there } = await fieldToChange(parts, input)
   const changes = changesFor(there, input)
   if (Object.keys(changes).length === 0) throw new BadInput('Say what to change: the input has nothing beside the field.')
-  const again = await fieldOf(parts, object, there.name)
+  const name = inAnswer(there.name, 'the name of the field')
+  const again = await fieldOf(parts, object, name)
   if (JSON.stringify(again?.options ?? []) !== JSON.stringify(there.options ?? [])) throw new ChangedThere('Somebody is changing the choices of this field at the moment. Look at it again.')
-  const { value } = await ask({ method: 'PATCH', path: `${FIELDS}/{object}/{field}`, body: '${input.changes}' }, { object, field: there.name, changes })
+  const { value } = await ask({ method: 'PATCH', path: `${FIELDS}/{object}/{field}`, body: '${input.changes}' }, { object, field: name, changes })
   return fieldFrom(value as unknown as Property)
 }
 const changedField: AppFunction = async (parts) => {
@@ -165,7 +166,7 @@ async function pipelineIn(parts: Asks, input: JsonObject): Promise<{ object: str
   const object = objectOf(input.object)
   const all = await pipelinesOf(parts, object)
   const pipeline = isText(input.pipeline) ? all.find(({ id }) => id === input.pipeline) : all.length === 1 ? all[0] : undefined
-  if (!pipeline) throw new BadInput(`${isText(input.pipeline) ? `HubSpot has no pipeline "${input.pipeline}" for ${object}` : 'Say in "pipeline" which one'}. There ${all.length === 1 ? 'is' : 'are'} ${all.map(({ id, label }) => `"${label}" (${id})`).join(', ')}.`)
+  if (!pipeline) throw new BadInput(`${isText(input.pipeline) ? `HubSpot has no pipeline "${input.pipeline}" for ${object}` : 'Say in "pipeline" which one'}. There ${all.length === 1 ? 'is' : 'are'} ${all.flatMap(({ id, label }) => filled`"${label}" (${id})` ?? []).join(', ')}.`)
   return { object, pipeline }
 }
 function metadataFor(object: string, { percent, isClosed: closed }: JsonObject, isNew: boolean): JsonObject | undefined {
@@ -192,7 +193,7 @@ function placeFor(stages: readonly Stage[], after: Json | undefined): { order: n
 }
 const STAGE = `${PIPELINES}/{object}/{pipeline}/stages/{stage}`
 const move = async ({ ask }: Asks, object: string, pipeline: string, stages: readonly Stage[]): Promise<void> => {
-  for (const { id, displayOrder = 0 } of stages) await ask({ method: 'PATCH', path: STAGE, body: { displayOrder: '${input.order}' } }, { object, pipeline, stage: id, order: displayOrder + 1 }, { prepares: true })
+  for (const { id, displayOrder = 0 } of stages) await ask({ method: 'PATCH', path: STAGE, body: { displayOrder: '${input.order}' } }, { object, pipeline, stage: inAnswer(id, 'the number of a stage'), order: displayOrder + 1 }, { prepares: true })
 }
 const makeStage: AppFunction = async (parts) => {
   const { input, ask, turn } = parts

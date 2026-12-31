@@ -221,7 +221,7 @@ async function videoToCome(parts: ShowParts, wanted: JsonObject, mustBe: JsonObj
     names.includes('forChildren') && `Made for children: ${next.forChildren === true ? 'yes' : 'no'}`,
   ].filter(isText)
   const isNew = (name: string): boolean => names.includes(name as (typeof FACTS)[number]) && !isSameJson(before[name], next[name])
-  const shown: ShownPart[] = [{ title: textOrNull(rest.title), text: String(rest.text ?? ''), raw: { video: video.id, body, before, now: next } }]
+  const shown: ShownPart[] = [{ ...(isText(rest.title) && { title: rest.title }), text: String(rest.text ?? ''), raw: { video: video.id, body, before, now: next } }]
   if (more.length > 0) shown.push({ title: 'What else it says', text: more.join('\n') })
   if (isNew('title') || isNew('text')) shown.push({ title: 'This stood there before', text: [isNew('title') && String(before.title), isNew('text') && (String(before.text ?? '') || 'No text.')].filter(isText).join('\n\n') })
   return {

@@ -154,7 +154,7 @@ const renameFolder: AppFunction = async (parts) => {
     if (known === null) parts.note('It had this name already, so nothing was changed.')
     return { ...shownFolder(folder), before }
   }
-  if ((await within(parts, box, folder.parentFolderId!)).some((one) => one.id !== folder.id && sameName(one.displayName, name))) throw taken(name)
+  if ((await within(parts, box, inAnswer(folder.parentFolderId, 'the folder above it'))).some((one) => one.id !== folder.id && sameName(one.displayName, name))) throw taken(name)
   if (known === null) await writeDown({ folder: folder.id, before })
   const { value } = await sent(parts, 'PATCH', `${box.path}/mailFolders/{folder}`, { values: { ...box.values, folder: folder.id }, body: { displayName: name }, how: { mayRepeat: true } })
   return { ...shownFolder({ ...folder, ...(value as unknown as Folder) }), before }
@@ -162,7 +162,7 @@ const renameFolder: AppFunction = async (parts) => {
 /** With everything in it, to the deleted ones, or back from there. */
 async function movedFolder(parts: FunctionParts, box: Box, folder: Folder, to: string): Promise<JsonObject> {
   const { known, writeDown } = parts
-  const from = isText(known?.from) ? known.from : folder.parentFolderId!
+  const from = isText(known?.from) ? known.from : inAnswer(folder.parentFolderId, 'the folder above it')
   if (folder.parentFolderId !== to) {
     if ((await within(parts, box, to)).some((one) => sameName(one.displayName, folder.displayName))) throw new BadInput(`There is a folder "${folder.displayName}" where it would go. Rename this one first.`)
     if (known === null) await writeDown({ folder: folder.id, from })
@@ -195,8 +195,9 @@ const shownFolderThatGoes: Show = async (parts) => {
   const folder = all.find((one) => one.id === id)
   // a name of Outlook itself, and the action says so
   if (!folder) return { parts: [{ title: id }] }
-  const below = all.filter(({ path }) => path.startsWith(`${folder.path}/`))
-  return { parts: [{ title: folder.path, ...(below.length > 0 && { text: below.map(({ path }) => path).join('\n') }) }], records: [folder, ...below].reduce((sum, { totalItemCount = 0 }) => sum + totalItemCount, 0) }
+  const title = inAnswer(folder.path, 'the name of a folder')
+  const below = all.filter(({ path }) => inAnswer(path, 'the name of a folder').startsWith(`${title}/`))
+  return { parts: [{ title, ...(below.length > 0 && { text: below.map(({ path }) => path).join('\n') }) }], records: [folder, ...below].reduce((sum, { totalItemCount = 0 }) => sum + totalItemCount, 0) }
 }
 
 // ── Files into the case ───────────────────────────────────────────────────────────────

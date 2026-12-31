@@ -111,7 +111,7 @@ function shownColumn(column: Column): JsonObject {
   const kind = text ? (text.allowMultipleLines === true ? 'long_text' : 'text') : number ? (number.decimalPlaces === 'none' ? 'whole_number' : 'number') : currency ? 'amount' : column.boolean ? 'yes_no'
     : dateTime ? (dateTime.format === 'dateOnly' ? 'day' : 'time') : choice ? (choice.displayAs === 'checkBoxes' ? 'choices' : 'choice') : personOrGroup ? 'person' : lookup ? 'lookup' : calculated ? 'calculated' : 'other'
   return {
-    column: id, name: displayName ?? name, field: fieldsOf(column)[0]?.name ?? fieldNameOf(name), kind, about: isText(description) ? description : null, isNeeded: required === true, isUnique: column.enforceUniqueValues === true,
+    column: id, name: displayName ?? name, field: fieldsOf(column)[0]?.name ?? (isText(name) ? fieldNameOf(name) : null), kind, about: isText(description) ? description : null, isNeeded: required === true, isUnique: column.enforceUniqueValues === true,
     choices: choice?.choices ?? [], currency: currency === undefined ? null : (Object.entries(LOCALES).find(isLocale(currency.locale ?? ''))?.[0] ?? null), isFixed: column.readOnly === true || calculated !== undefined || column.isSealed === true,
   }
 }

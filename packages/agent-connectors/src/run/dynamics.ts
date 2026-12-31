@@ -613,7 +613,7 @@ const listFiles: AppFunction = async (parts) => {
   const notes = await rowsOf(parts, { set: 'annotations', select: 'annotationid,filename,mimetype,filesize,createdon', filter: `_objectid_value eq ${id} and isdocument eq true`, order: 'createdon desc' }, parts.limit)
   const mails = await rowsOf(parts, { set: 'emails', select: 'activityid,createdon', filter: `${REGARDING} eq ${id} and attachmentcount gt 0`, order: 'createdon desc' }, MOST_MAILS)
   if (mails.length > MOST_MAILS) parts.note(`This record has very many mails: only the files of the newest ${MOST_MAILS} with one are here.`)
-  const at = new Map(mails.slice(0, MOST_MAILS).map((one) => [inAnswer(one.activityid, 'the number of a mail'), one.createdon!]))
+  const at = new Map(mails.slice(0, MOST_MAILS).map((one) => [inAnswer(one.activityid, 'the number of a mail') as Json, one.createdon!]))
   const came = at.size === 0 ? [] : await rowsOf(parts, { set: 'activitymimeattachments', select: 'activitymimeattachmentid,filename,mimetype,filesize,_objectid_value', filter: `Microsoft.Dynamics.CRM.In(PropertyName='objectid',PropertyValues=[${[...at.keys()].map((one) => `"${String(one)}"`).join(',')}])` }, parts.limit)
   if (notes.length + came.length === 0) await parts.ask({ method: 'GET', path: '/{set}({id})', query: { $select: 'createdon' } }, { set: kind, id })
   const files = [

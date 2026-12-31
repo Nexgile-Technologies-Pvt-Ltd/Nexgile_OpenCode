@@ -565,5 +565,5 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   'orders-made': ordersMade, 'orders-cancelled': ordersCancelled, 'refunds-made': refundsMade,
 }
 export const CHOICES: ChoicesOf = {
-  location: async (parts) => (await locationsOf(parts, 2_000)).map(({ id, name }) => ({ value: keyOf(id), title: String(name) })),
+  location: async (parts) => (await locationsOf(parts, 2_000)).flatMap(({ id, name }) => (isText(name) ? [{ value: keyOf(id), title: name }] : [])),
 }

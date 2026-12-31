@@ -117,7 +117,7 @@ const writeDown = (kind: string): AppFunction => async (parts) => {
   const { value } = await ask({ method: 'POST', path: `${CRM}/{many}`, body: { properties: '${input.values}', associations: '${input.associations}' } }, {
     many, values: eventValues(kind, input, run, true), associations: records.map(([name, id]) => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: on[name] }] })),
   })
-  return { kind, event: String((value as JsonObject).id) }
+  return { kind, event: textOrNull((value as JsonObject).id) }
 }
 /** Ours has the thousandth of our attempt, is younger than it, and has the same title. */
 const wroteDown = (kind: string): AppFunction => async (parts) => {
@@ -219,7 +219,7 @@ const readList: AppFunction = async (parts) => {
   for (let after: string | undefined; ;) {
     const { value } = await ask({ method: 'GET', path: `${LISTS}/{list}/memberships`, query: { limit: 250, after: '${input.after}' } }, { list, ...(after !== undefined && { after }) })
     const { results, paging } = value as unknown as { results: Array<{ recordId: string; membershipTimestamp: string }>; paging?: { next?: { after?: string } } }
-    for (const { recordId, membershipTimestamp } of results) found.set(String(recordId), membershipTimestamp)
+    for (const { recordId, membershipTimestamp } of results) found.set(String(inAnswer(recordId, 'the number of a record')), membershipTimestamp)
     after = paging?.next?.after
     if (after === undefined || found.size > limit) break
   }
@@ -339,7 +339,7 @@ const joinedNow: AppFunction = async (parts) => {
   for (const some of inParts(rows.map(({ id }) => id))) {
     const { value } = await ask({ method: 'POST', path: '/crm/associations/2026-09/{object}/{toObject}/batch/read', body: { inputs: '${input.inputs}' } }, { object, toObject, inputs: some.map((id) => ({ id })) }, QUESTION)
     for (const { from, to, paging } of (value as unknown as { results: Array<{ from: { id: string }; to: Array<{ toObjectId: string | number }>; paging?: { next?: unknown } }> }).results)
-      pairs[from.id] = [...new Set(paging?.next ? (await joinedTo(parts, object, from.id, toObject)).map(({ id }) => id) : to.map(({ toObjectId }) => String(toObjectId)))]
+      pairs[inAnswer(from.id, 'the number of a record')] = [...new Set(paging?.next ? (await joinedTo(parts, object, from.id, toObject)).map(({ id }) => id) : to.map(({ toObjectId }) => String(inAnswer(toObjectId, 'the number of a record'))))]
   }
   const before = isObject(remembered) ? (remembered as unknown as { at: string; pairs: Record<string, string[]> }) : null
   const at = now().toISOString()

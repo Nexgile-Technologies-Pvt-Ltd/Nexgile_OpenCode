@@ -291,7 +291,7 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
     if (of === undefined) throw new BadInput('This workbook has no sheet.')
     return cells === null ? areaOfSheet(book, of) : whole ? { sheet: of, ...cells } : inUse(book, { sheet: of, ...cells })
   }
-  const range = await askedFor<{ address?: string }>(book, '/names/{name}/range', { name: wanted }, 'address')
+  const range = await askedFor<{ address?: string }>(book, '/names/{name}/range', { name: inAnswer(wanted, 'the name of a range') }, 'address')
   if (!isText(range?.address)) throw new BadInput(`This workbook has no sheet and no named range "${wanted.slice(0, 100)}". Its sheets are ${named(sheets.map((one) => one.name))}. Cells are written such as "April!C5:C7".`)
   const its = placeAt(range.address)
   if (its === null) throw new BadInput(`"${wanted.slice(0, 100)}" names several places at once. Name one of them, such as "April!C5:C7".`)

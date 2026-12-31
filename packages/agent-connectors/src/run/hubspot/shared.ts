@@ -118,7 +118,7 @@ export async function joinedTo({ ask }: Asks, object: string, id: string, to: st
   for (let after: string | undefined; ;) {
     const { value } = await ask({ method: 'GET', path: `${CRM}/{object}/{id}/associations/{to}`, query: { limit: 500, after: '${input.after}' } }, { object, id, to, ...(after !== undefined && { after }) })
     const { results, paging } = value as unknown as { results: Array<{ toObjectId: string | number; associationTypes: Array<{ category: string; typeId: number; label: string | null }> }>; paging?: { next?: { after?: string } } }
-    found.push(...results.map(({ toObjectId, associationTypes: types }) => ({ id: String(toObjectId), types })))
+    found.push(...results.map(({ toObjectId, associationTypes: types }) => ({ id: String(inAnswer(toObjectId, 'the number of a record')), types })))
     after = paging?.next?.after
     if (after === undefined) return found
   }

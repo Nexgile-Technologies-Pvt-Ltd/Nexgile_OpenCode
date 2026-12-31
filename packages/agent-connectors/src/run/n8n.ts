@@ -254,7 +254,8 @@ function endOf({ data }: Run, note: (words: string) => void): JsonObject {
   if (items.length === 0) return {}
   const files = items.reduce((all, { binary }) => all + (isObject(binary) ? Object.keys(binary).length : 0), 0)
   if (files > 0) note(`The run has made ${files === 1 ? 'a file' : `${files} files`} too. n8n gives no files of a run to anybody but people.`)
-  const found = items.map(({ json }) => withoutSignIn(json))
+  const found = items.flatMap(({ json }) => (json === undefined ? [] : [withoutSignIn(json)]))
+  if (found.length === 0) return {}
   const text = JSON.stringify(found.length === 1 ? found[0] : found)
   if (text.length > LONGEST_RESULT) note(`The result has ${text.length} signs, and only the first ${LONGEST_RESULT} stand here.`)
   const [first] = found

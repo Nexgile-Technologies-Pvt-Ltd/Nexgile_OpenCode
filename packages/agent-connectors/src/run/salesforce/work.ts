@@ -36,7 +36,7 @@ export const TASK: Kind = {
 }
 /** Which state says that a task is done, each company has set up itself. */
 export async function stateDone(parts: Pick<PrepareParts, 'ask'>, wanted?: Json): Promise<string> {
-  const states = (await rowsOf(parts, 'SELECT ApiName FROM TaskStatus WHERE IsClosed = true ORDER BY SortOrder ASC')).map(({ ApiName }) => String(ApiName))
+  const states = (await rowsOf(parts, 'SELECT ApiName FROM TaskStatus WHERE IsClosed = true ORDER BY SortOrder ASC')).flatMap(({ ApiName }) => (isText(ApiName) ? [ApiName] : []))
   if (states.length === 0) throw new BadInput('Salesforce has no state here that says that a task is done.')
   if (wanted === undefined) return states[0]!
   if (!states.includes(String(wanted))) throw new BadInput(`A task that is done has one of these states: ${states.map((one) => `"${one}"`).join(', ')}.`)

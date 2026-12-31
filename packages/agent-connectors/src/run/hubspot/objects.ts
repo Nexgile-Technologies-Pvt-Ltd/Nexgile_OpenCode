@@ -83,7 +83,7 @@ const make: AppFunction = async (parts) => {
   const object = kindToWrite(parts.input.object)
   const values = await wanted(parts, object, true)
   const { value } = await parts.ask({ method: 'POST', path: `${CRM}/{object}`, body: { properties: '${input.values}' } }, { object, values: { ...values, [HUBSPOT_MARK]: parts.run.attempt! } })
-  return { record: String((value as JsonObject).id) }
+  return { record: textOrNull((value as JsonObject).id) }
 }
 const made: AppFunction = async (parts) => {
   const object = kindToWrite(parts.input.object)

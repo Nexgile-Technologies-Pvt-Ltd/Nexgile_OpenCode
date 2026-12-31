@@ -217,7 +217,7 @@ async function ourOf(parts: FunctionParts, same: readonly Task[], { there, all }
     if (!(await isOurs(parts, task.createdBy))) continue
     const isSame = (['bucketId', 'priority'] as const).every((name) => body[name] === undefined || task[name] === body[name]) && (['startDateTime', 'dueDateTime'] as const).every((name) => dayOf(task[name]) === dayOf(body[name] as string | null | undefined)) &&
       Object.keys((body.assignments as JsonObject | undefined) ?? {}).toSorted().join() === peopleOn(task).toSorted().join()
-    if (isSame) return task
+    if (isSame) return withId(task, 'the number of the task')
     throw new BadInput(`Nobody can say whether the task is there: this account has made one with this title meanwhile (${task.id}), which says something else. Look into the plan.`)
   }
   return null

@@ -136,7 +136,7 @@ export function kindOfProperty({ type, fieldType, options = [] }: Property): Fie
 function fieldOf(property: Property): RecordField {
   const { name, label, type, description, options = [], calculated, modificationMetadata } = property
   const kind = kindOfProperty(property)
-  const safe = fieldNameOf(name)
+  const safe = isText(name) ? fieldNameOf(name) : ''
   return {
     name: safe, ...(safe !== name && { key: name }), title: label, type: kind,
     ...((kind === 'choice' || kind === 'choices') && { choices: options.filter(({ hidden }) => hidden !== true).map(({ value, label: title }) => ({ value, title })) }),
