@@ -39,6 +39,7 @@ import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
 import { asksTables, TableOfTool, tableIn } from './TableOfTool'
 import { lineOf, memoryWhy, modelWords, proposedWhy, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+import { WrittenFiles } from './WrittenFiles'
 
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2, pinned: Pin }
 
@@ -55,6 +56,8 @@ export interface StepCardProps {
   againHref: string | null
   /** What was tried. Null while the try runs: then nothing of it can be pinned. */
   start: StudioTryStart | null
+  /** Where the runs of the try are in the Console of its Runtime. Null: Studio does not know it. */
+  runsAt: string | null
   onMove(): void
 }
 
@@ -83,7 +86,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
 }
 
-export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, start, onMove }: StepCardProps) {
+export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, start, runsAt, onMove }: StepCardProps) {
   const { t } = useTranslation()
   const id = useId()
   /** Null: the person has not said, and the page opens what is of interest. */
@@ -95,6 +98,7 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
   const title = stepTitle(t, name)
   const line = isShown ? null : lineOfStep(t, { step, name, model })
   const Arrow = isShown ? ChevronDown : ChevronRight
+  const written = filesBeside(step)
   return (
     <li className="min-w-0" style={{ marginInlineStart: `${Math.min(name.depth, 4) * 0.75}rem` }} data-try-step={step.key} data-step-state={step.state}>
       <div className={`flex min-w-0 flex-col rounded-md border ${step.state === 'failed' ? 'border-destructive/40' : 'border-border'}`}>
@@ -112,18 +116,22 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
                 {took !== null && <span data-step-time="">{tookWords(t, took)}</span>}
                 {Number(step.costUsd) > 0 && <span data-step-cost="">{dollars(step.costUsd)}</span>}
                 {step.sentences && step.sentences.claims > 0 && <span data-step-held="">{t('studio.sentences.done', { held: formatNumber(step.sentences.held), claims: formatNumber(step.sentences.claims) })}</span>}
+                {written !== undefined && written.length > 0 && <span data-step-files="">{t('studio.try.step.written.count', { count: written.length })}</span>}
               </span>
               {line && <span dir="auto" className="truncate text-label-sm font-normal text-secondary" data-step-line="">{line}</span>}
             </span>
           </button>
         </h3>
-        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, start, onMove, id }} />}
+        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, start, runsAt, onMove, id }} />}
       </div>
     </li>
   )
 })
 
-function Details({ tryId, step, name, model, said, onSay, againHref, start, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
+/** What an agent wrote on its computer or its workbench stands there already. */
+const filesBeside = ({ written, computer, workbench }: TryStep): TryStep['written'] => (computer || workbench ? undefined : written)
+
+function Details({ tryId, step, name, model, said, onSay, againHref, start, runsAt, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
   const { t } = useTranslation()
   const fields = fieldsOfStep(model, name)
   const isOne = step.kind === 'read' || step.kind === 'action'
@@ -176,6 +184,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />
         : <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />}
+      <WrittenFiles files={filesBeside(step)} runsAt={runsAt} />
       {step.sentences && <Held sentences={step.sentences} />}
       {step.proposed && <Proposed found={step.proposed} />}
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} step={name.step} said={said} onSay={null} />)}

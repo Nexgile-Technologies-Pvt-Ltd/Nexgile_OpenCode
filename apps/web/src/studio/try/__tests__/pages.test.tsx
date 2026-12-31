@@ -216,7 +216,7 @@ describe('the form of the input', () => {
 const nameOf = namesOf(MODEL, START)
 const card = (more: Parameters<typeof step>[0], over: Partial<ComponentProps<typeof StepCard>> = {}) => {
   const one = step(more)
-  return whole(html(<ul><StepCard tryId={TRY} step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} start={null} onMove={nothing} {...over} /></ul>))
+  return whole(html(<ul><StepCard tryId={TRY} step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} start={null} runsAt={null} onMove={nothing} {...over} /></ul>))
 }
 
 /** What a Runtime says about the sentences of an answer (SAF-5). */
@@ -230,6 +230,14 @@ const HELD = {
 } as const
 
 describe('a step', () => {
+  test('that wrote files says how many while it is closed, and lists them when it is open; those of a computer stand there with the computer', () => {
+    const written = [{ run: 'run-1', file: 'file-7', name: 'turnover-2026-12.json' }]
+    const shown = (more: object = {}, state: 'running' | 'done' = 'done') => card({ key: 'read-letter', kind: 'agent', state, written, ...more } as never, { runsAt: 'https://agents.acme.test/areas/try-out/runs' })
+    expect(shown()).toMatch(/data-step-files=""[^>]*>1 file</)
+    expect(shown({ written: [...written, ...written] })).toMatch(/data-step-files=""[^>]*>2 files</)
+    expect(shown({}, 'running')).toContain('href="https://agents.acme.test/areas/try-out/runs/run-1/files/file-7"')
+    for (const none of [{ written: [] }, { written: undefined }]) expect(shown(none, 'running')).not.toMatch(/data-step-files|data-step-written/)
+  })
   test('whose answer was held against what the agent has read shows each sentence with its source', () => {
     const open = (more: object = {}, state: 'running' | 'done' = 'running') => card({ key: 'read-letter', kind: 'agent', state, sentences: { ...HELD, ...more } as never })
     expect(words(open({}, 'done'))).toContain('2 of 3 sentences have a source.')

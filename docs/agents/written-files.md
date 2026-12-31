@@ -400,6 +400,8 @@ Below the field stands what the template needs: each value, what the template us
 
 The arrow beside the field opens the template by itself, with its name in the files. **All parts** lists the templates of the project.
 
+**To see what comes of it**, [try the draft](try-a-draft.md): each step names the files that it wrote, or that its agent wrote, and leads to them in the Console.
+
 The [assistant](assistant.md) writes such steps too. It hears what the places of a template need and fills them. It writes and changes templates of HTML and XML as well. It cannot make or change a file of Word, Excel or PowerPoint: when no template fits, it writes the text in `content`, and a person makes the template.
 
 ## Without a template

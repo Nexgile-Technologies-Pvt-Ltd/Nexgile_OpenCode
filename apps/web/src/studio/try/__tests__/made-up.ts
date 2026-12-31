@@ -33,7 +33,7 @@ export const runtime = (more: object = {}): StudioRuntime => StudioRuntime.parse
   id: RUNTIME, name: 'Berlin', state: 'connected', createdAt: AT, createdBy: OLIVIA, codeExpiresAt: null, pairedAt: AT, takenBackAt: null, lastSeenAt: AT, version: '1.2.0', clockBehindMs: null, takes: ['releases', 'try'], health: null, areas: [area()], ...more,
 })
 export const tried = (more: object = {}): StudioTry => StudioTry.parse({
-  id: TRY, group: TRY, version: 3, start: START, model: null, runtime: { id: RUNTIME, name: 'Berlin' }, area: 'try-out', from: null, startedBy: OLIVIA, startedAt: AT, takenAt: AT, endedAt: null, state: 'running', costUsd: '0.0042', pins: 0, ...more,
+  id: TRY, group: TRY, version: 3, start: START, model: null, runtime: { id: RUNTIME, name: 'Berlin', console: null }, area: 'try-out', from: null, startedBy: OLIVIA, startedAt: AT, takenAt: AT, endedAt: null, state: 'running', costUsd: '0.0042', pins: 0, ...more,
 })
 export const DONE = { state: 'done', endedAt: LATER } as const
 export const step = ({ key, ...more }: Partial<TryStep> & { key: string }): TryStep => TryStep.parse({
