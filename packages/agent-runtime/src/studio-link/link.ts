@@ -597,12 +597,15 @@ export class StudioLink {
     const told: StudioLinkAreaNow[] = []
     const held = this.setsToProve()
     const facts = new Map<string, FactsNow>()
+    const programs = new Map<string, string>()
     for (const { id } of areas.slice(0, L.areas)) {
       this.over.signal.throwIfAborted()
+      const forPrograms = await this.programsOf(id)
+      programs.set(id, JSON.stringify(forPrograms))
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
-        ...(await this.judgesOf(id)), ...(await this.programsOf(id)),
+        ...(await this.judgesOf(id)), ...forPrograms,
         ...(this.use && { use: this.use.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
@@ -614,6 +617,7 @@ export class StudioLink {
       const { costCounts = false } = await link.client.tellNow({ keepsBack: [...this.keptBack], areas: told, ...(console && { console }) }, this.over.signal)
       this.now.told = { text, at: now }
       this.now.facts = facts
+      this.now.programs = programs
       const counts = this.keptBack.has('cost') && costCounts
       if (counts && !this.now.costCounts) say({ event: 'studio_cost_counts' })
       this.now.costCounts = counts
@@ -632,6 +636,16 @@ export class StudioLink {
   private async programsOf(area: string): Promise<Pick<StudioLinkAreaNow, 'programs'>> {
     const programs = this.options.console ? await this.options.programsOf?.(area) : null
     return programs ? { programs } : {}
+  }
+
+  /** Somebody opens a workflow for programs or turns a part on, and whoever has its code open in Studio sees it soon. */
+  async lookAtPrograms(): Promise<void> {
+    const { areas, clock, console, programsOf } = this.options
+    if (!console || !programsOf || Math.abs(clock.now().getTime() - this.now.unknownAt) < SAY_AGAIN_MS || !(await this.open())) return
+    for (const { id } of areas.slice(0, L.areas)) {
+      this.over.signal.throwIfAborted()
+      if (JSON.stringify(await this.programsOf(id)) !== (this.now.programs.get(id) ?? '{}')) return await this.tellNow()
+    }
   }
 
   /** The ready sets for laws in the version that holds here. Null: it has none, or the settings keep back what proves them. */
@@ -669,11 +683,14 @@ export class StudioLink {
   }
 
   private async lookAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
-    const { clock, onError, proofs } = this.options
+    const { clock, onError, proofs, console, programsOf } = this.options
     const { signal } = this.over
-    while (proofs && !signal.aborted) {
+    while ((proofs || (console && programsOf)) && !signal.aborted) {
       try {
-        if (teller.isTaken) await this.lookAtFacts()
+        if (teller.isTaken) {
+          await this.lookAtFacts()
+          await this.lookAtPrograms()
+        }
       } catch (err) {
         if (signal.aborted) return
         if (!(err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request'))) onError(err)
@@ -731,8 +748,8 @@ export class StudioLink {
   private readonly counted = new Map<string, { of: string; at: number; proofs: StudioLinkProofs }>()
 
   /** `costCounts`: the settings keep back the cost, and a budget of a unit counts it all the same (`StudioLinkNowTold`). */
-  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean; /** Of each area, as Studio has them. */ facts: Map<string, FactsNow>; /** The one that tells now. */ turn: Promise<void> } =
-    { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false, facts: new Map(), turn: Promise.resolve() }
+  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean; /** Of each area, as Studio has them. */ facts: Map<string, FactsNow>; /** Of each area what programs can use there, in the same way. */ programs: Map<string, string>; /** The one that tells now. */ turn: Promise<void> } =
+    { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false, facts: new Map(), programs: new Map(), turn: Promise.resolve() }
 
   /**
    * Tells what each agent did and whether it answers. A Studio that is older than this message is asked again after an hour. The numbers of one

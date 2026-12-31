@@ -63,7 +63,7 @@ Studio has the same page for whoever builds a package, with the same examples. *
 
 A key and a try are not in Studio: it cannot do anything in a Runtime. **Make a key and try it in the Console** opens the same page of the Console with the same example, in a new tab. There somebody signs in and does what they may do there. Without the address of the Runtime the page says where it is in the Console.
 
-Studio asks no Runtime for this. It shows what each one has said last, and says so when one has been silent for a while.
+Studio asks no Runtime for this. It shows what each one has said last, and says so when one has been silent for a while. What somebody opens or turns on in an area stands in Studio a quarter of a minute later.
 
 ## A key for one example
 

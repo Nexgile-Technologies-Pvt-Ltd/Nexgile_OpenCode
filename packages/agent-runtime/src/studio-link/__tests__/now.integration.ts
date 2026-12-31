@@ -236,8 +236,12 @@ test('what programs can use goes to Studio only with the address of this Runtime
   const one = program([], { programsOf, console: 'https://agents.example.com' })
   await pass(MINUTE)
   expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
+  // somebody who has the page open in Studio waits for it, so it does not wait for the next round of five minutes
+  const before = asked
+  await pass(MINUTE)
+  expect(asked).toBeGreaterThan(before)
   open.push({ ...open[0]!, name: 'close', address: 'refunds-close' })
-  await pass(6 * MINUTE)
+  await pass(20_000)
   expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
   expect(one.errors).toEqual([])
 }, 60_000)
