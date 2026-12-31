@@ -9,12 +9,18 @@ const steady = (value: unknown): string =>
   JSON.stringify(value, (_, inner: unknown) => (typeof inner === 'object' && inner !== null && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => byText(a, b))) : inner))
 const digestOf = (text: string): Promise<string> => sha256(new TextEncoder().encode(text))
 
-/** A case of a test set. A locked one is not in the package: the people who improve the agent do not see it (EVL-4). */
+/**
+ * A case of a test set. `locked`: it is not in the package, and a report has only its number. The people who improve the agent do not see such a case
+ * (EVL-4), or it is a real run that is a row of a test set (EVA-6), which they do see.
+ */
 export interface SetCase {
   test: PackageTest
   locked: boolean
 }
 export const casesOf = (pkg: Pick<AgentPackage, 'tests'>, locked: readonly PackageTest[] = []): SetCase[] => [...Object.values(pkg.tests).map((test) => ({ test, locked: false })), ...locked.map((test) => ({ test, locked: true }))]
+
+/** The number of each case that is not in the package. It follows from the ids alone, so it is the same in both versions and in the next report. */
+export const numbersOutside = (ids: Iterable<string>): Map<string, string> => new Map([...ids].sort().map((id, index) => [id, `#${index + 1}`]))
 
 /**
  * Stands for every word of every case, for which of them are locked, and for what the judges of the package ask. The order of the cases

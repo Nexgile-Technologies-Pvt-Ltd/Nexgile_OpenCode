@@ -7,6 +7,7 @@ import type { PackageTest } from '@nexgile/agent-spec/schema'
 import type { StudioFileInput } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { reportOf, type ReportOptions } from '../../releases/__tests__/releases-world.ts'
+import { idOf, row, withRealRuns } from '../../tests/__tests__/sets-world.ts'
 import { assistantWorld, edited, REFUND, WORKFLOW, type AssistantWorld, type ToolSaid } from './assistant-world.ts'
 
 setDefaultTimeout(60_000)
@@ -87,6 +88,32 @@ describe('the report', () => {
     expect(result).toMatchObject({ version: 1, isNewest: false, notPassed: 1 })
     expect(text).toContain('so what went wrong is still there')
     expect(text).not.toContain('Again.')
+  })
+
+  test('shows a real run that is a row of a test set: what went in, what has to come out and what went wrong, and none of what only a number says', async () => {
+    const id = await world.project()
+    const { admin } = world.c.members.A
+    const sets = `${studio()}/${id}/tests`
+    const call = (who: 'editor' | 'admin', method: string, rest: string, body?: unknown) => world.w.call(who === 'admin' ? admin : editor, method, `${sets}${rest}`, body)
+    const set = await withRealRuns(call, [row(1), row(2), row(3)])
+    expect((await call('admin', 'POST', `/sets/${set}/locks`, { cases: [idOf(3)], locked: true })).status).toBe(200)
+    const outside = (await Promise.all(['open', 'locked'].map(async (part) => (await call('admin', 'GET', `/files?part=${part}`)).body.tests as PackageTest[]))).flat()
+    expect(outside.map((one) => one.id)).toEqual([1, 2, 3].map((n) => `row-${idOf(n)}`))
+    await addReport(id, { locked: outside, failed: [`row-${idOf(2)}`, `row-${idOf(3)}`] })
+
+    const { result, text } = await said(id, 'read_test_report')
+    expect(result).toEqual({ version: 1, isNewest: true, notPassed: 1, locked: 1, shown: [`row-${idOf(2)}`] })
+    expect(text).toContain('- A real run, which is a row of a test set and no file: "A refund of 102.00 euros". It has to pass before a release, and passed in 2 of 3 runs.\n  - In 1 of 3 runs:\n    - result: Something came out that the case does not expect.')
+    expect(text).toContain('    input: { invoiceId: INV-2, letter: The lamp of order 2 arrived broken. Ella Winter }\n    expect:\n      result: booked\n')
+    expect(text).toContain('1 locked case did not pass either.')
+    expect(text).toContain(`with one call of read_package:\n- ${WORKFLOW}\n- `)
+    for (const word of ['INV-1\n', 'INV-3', '103.00', '#2', '#3']) expect([word, text.includes(word)]).toEqual([word, false])
+
+    // with other cases than now nobody knows who a number is
+    expect((await call('admin', 'POST', `/sets/${set}/cases/${idOf(1)}`, { revision: (await call('admin', 'GET', `/sets/${set}/cases`)).body.cases.find((one: { id: string }) => one.id === idOf(1)).revision, who: 'nobody' })).status).toBe(200)
+    const later = await said(id, 'read_test_report')
+    expect(later.result).toMatchObject({ notPassed: 0, locked: 2, shown: [] })
+    expect(later.text).toContain('2 cases did not pass either, and the report has only their numbers: a locked case, which neither you nor whoever writes the package may know, or a real run of a test set.')
   })
 
   test('says of locked cases only how many did not pass: no id, no title, no input and no answer', async () => {

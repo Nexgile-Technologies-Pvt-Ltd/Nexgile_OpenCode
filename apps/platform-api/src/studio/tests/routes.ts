@@ -49,8 +49,9 @@ export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS
     'studio.tests.files': {
       authz: VIEW, rateLimit: PAGES, audit: { none: 'reading the locked cases writes studio.tests.locked_read; reading the others changes nothing' },
       handle(ctx, { params, query }) {
-        if (query.part === 'locked' && !readsLocked(ctx) && memberAllows(standingIn(ctx), 'studio.entry.approve')) throw noProjectRight('studio.entry.approve', params.projectId)
-        if (query.part === 'locked' && !readsLocked(ctx)) throw new AuthzRefusal('studio.entry.approve', 'role', 'forbidden', { message: 'These cases are locked. Only Owners, Admins and Studio approvers read them, so that the people who improve the agent do not know them.' })
+        const hasLocked = query.part !== 'open'
+        if (hasLocked && !readsLocked(ctx) && memberAllows(standingIn(ctx), 'studio.entry.approve')) throw noProjectRight('studio.entry.approve', params.projectId)
+        if (hasLocked && !readsLocked(ctx)) throw new AuthzRefusal('studio.entry.approve', 'role', 'forbidden', { message: 'These cases are locked. Only Owners, Admins and Studio approvers read them, so that the people who improve the agent do not know them.' })
         return testFiles(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, query.part)
       },
     },
