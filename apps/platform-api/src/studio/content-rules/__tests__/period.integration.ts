@@ -6,13 +6,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { answerOfPoint, dayAfter, daysBetween, findLawSet, howItStands, type LawSetId, pointsOfSet, readRulesFile, seenOutside, type SetInUse, stateOfRule, switchedOff, switchedOn, withSets, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_LIMITS, STUDIO_LINK_PROOF_DAYS } from '@nexgile/agent-spec/studio-link'
 import { type STUDIO_RULE_SETS_ROUTES, type STUDIO_RULES_PERIOD_ROUTES, StudioRuleSetsSeen, StudioRulesPeriod, type StudioPeriodRule } from '@nexgile/platform-client'
+import type { JSONContent } from '@tiptap/core'
 import { strFromU8, unzipSync } from 'fflate'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { translator } from '../../../specs/doc-files/words.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import type { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { STUDIO_RUNTIMES_JOB, watchRuntimes } from '../../runtimes/jobs.ts'
+import { periodPdf } from '../period-pdf.ts'
 import { NOTHING_YET, rulesWorld, type RulesWorld } from './rules-world.ts'
 
 setDefaultTimeout(120_000)
@@ -86,6 +89,16 @@ async function report(query = `from=${day(30)}&to=${day(1)}`, who: Person = A.ow
   const answer = await ask(query, who)
   expect([answer.status, answer.text.slice(0, 600)]).toEqual([200, expect.any(String)])
   return StudioRulesPeriod.parse(answer.body)
+}
+const long = (one: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${one}T12:00:00.000Z`))
+/** The words of the PDF from this heading to the next one that begins like the second. */
+function printed(made: StudioRulesPeriod, first: string, until: string): string {
+  const words = (node: JSONContent): string => node.text ?? (node.content ?? []).map(words).join(node.type === 'paragraph' || node.type === 'heading' ? '' : '\n')
+  const blocks = (periodPdf(made, translator(), 'UTC').document.text as { json: JSONContent }).json.content!
+  const at = blocks.findIndex((block) => block.type === 'heading' && words(block) === first)
+  const end = blocks.findIndex((block, i) => i > at && block.type === 'heading' && words(block).startsWith(until))
+  expect([first, at >= 0, until, end > at]).toEqual([first, true, until, true])
+  return blocks.slice(at, end).map(words).join('\n')
 }
 const ruleOf = (made: StudioRulesPeriod, id: string, set = 0): StudioPeriodRule => made.sets[set]!.rules.find((rule) => rule.id === id)!
 const ruleWith = (id: LawSetId, by: string, fact?: string): string => findLawSet(id).rules.find(({ held }) => held.by === by && (fact === undefined || ('fact' in held && held.fact === fact)))!.id
@@ -233,6 +246,12 @@ describe('the report for a time', () => {
     expect(ruleOf(made, ruleWith('soc2', 'fact', 'idle_minutes'))).toMatchObject({ verdict: 'broken' })
     const mild = await report(`from=${day(30)}&to=${day(10)}`)
     expect(ruleOf(mild, ruleWith('pci-dss', 'fact', 'idle_minutes'), 1)).toMatchObject({ verdict: 'held' })
+    // beside "Did not hold" stands what an exception would be, and that others may have changed it before
+    const said = printed(made, 'What did not hold, and what nobody has proven', 'Who approved what')
+    expect(said).toContain('Exceptions (by another settings file, without the name of a person): 0')
+    expect(said).toContain('by Dana Osei, in the settings file. The page “Evidence” of its Console has those before it.')
+    expect(said).not.toContain('0 exceptions')
+    expect(said).not.toContain('more rules held on every day')
     // the points that stand on it did not hold either
     for (const point of strict.points) expect(made.sets[1]!.points.find(({ id }) => id === point)!.verdict).toBe('broken')
   })
@@ -243,7 +262,15 @@ describe('the report for a time', () => {
     const made = await report()
     expect(made.areas[0]).toMatchObject({ days: 28, missing: [{ from: day(13), to: day(12) }] })
     expect(made.sets[0]!.counts).toMatchObject({ held: 0, broken: 0 })
-    for (const rule of made.sets[0]!.rules) if (rule.held_by !== 'person') expect([rule.id, rule.verdict, rule.why]).toEqual([rule.id, 'not_proven', 'Nobody told of every day in: Plant, finance. What nobody told is not proven.'])
+    for (const rule of made.sets[0]!.rules) if (rule.held_by !== 'person') expect([rule.id, rule.verdict, rule.why]).toEqual([rule.id, 'not_proven', 'It held on every day of which somebody told. Nobody told of every day in: Plant, finance.'])
+    // the document names the days once, and then every rule that misses nothing else
+    const open = printed(made, 'What did not hold, and what nobody has proven', 'SOC 2')
+    const held = made.sets[0]!.rules.filter(({ verdict }) => verdict === 'not_proven')
+    expect(open).toContain(`${held.length} more rules held on every day of which somebody told.`)
+    expect(open.split(`Plant, finance: ${long(day(13))} to ${long(day(12))}`)).toHaveLength(2)
+    for (const { title } of held) expect(open).toContain(title)
+    expect(printed(made, 'Summary', 'What did not hold')).toContain(`${held.length} of them held on every day of which somebody told`)
+    expect(printed(made, 'The rules', 'The points of the standard')).toContain(`2 days of which nobody told: ${long(day(13))} to ${long(day(12))}`)
   })
 
   test('whoever pairs the Runtime anew does not make the days go away of which nobody told', async () => {

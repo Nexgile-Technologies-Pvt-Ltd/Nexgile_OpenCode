@@ -179,6 +179,10 @@ stands in the audit log.
 - It judges each day by the sets, the answers and the numbers of your own that held **at the end of the time**, and by the versions of the content rules that each area really had on that day.
 - A set counts from the day on which its first version was signed. The report names that day.
 - A day that is still going on shows how it stands until now, and proves nothing yet.
+- **A day that is missing in one area** makes every rule of the time "Not proven". The report says how many of these rules held on every day of which somebody told. The PDF names the missing days once and then these rules, so
+  that what did not hold does not drown among them.
+- Beside the number of the [exceptions](#what-proves-a-rule) stands what an exception of this kind is. Of the changes of a setting the report names only the last one until today. The others are on the page [Evidence](#the-evidence-of-an-area) of the
+  Console.
 - **Requests of people** stand below the rules, for the CCPA, the GDPR, HIPAA and the PDPA: each [request](requests-of-people.md) with its number, what was asked, by which law, **the day it came, the day it was due and the day it was done**, and what the
   answer was. Those that are late stand first. The report has no name and no word of the request: a Runtime tells Studio [only these days](requests-of-people.md#what-studio-sees).
 - Studio keeps these days for 800 days. The days of a Runtime that somebody removes from Studio go with it, and so do those that a Runtime keeps back with `proofs` in `studio.keepsBack`. Save the reports before.

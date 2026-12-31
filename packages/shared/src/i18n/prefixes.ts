@@ -885,6 +885,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.reach.problem.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.review.not.*': 'apps/web/src/studio/content-rules/Draft.tsx',
   'studio.contentRules.sets.can.*': 'packages/agent-spec/src/content-rules/sets/points.ts',
+  'studio.contentRules.sets.exceptionOf.*': 'apps/platform-api/src/studio/content-rules/period-json.ts',
   'studio.contentRules.sets.facts.*': 'packages/agent-spec/src/content-rules/sets/fact-words.ts',
   'studio.contentRules.sets.laws.by.*': 'apps/web/src/studio/content-rules/laws.ts',
   'studio.contentRules.sets.laws.tab.*': 'apps/web/src/studio/content-rules/LawsPage.tsx',
