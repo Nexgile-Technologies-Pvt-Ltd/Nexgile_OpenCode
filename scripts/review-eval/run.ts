@@ -4,7 +4,9 @@
  * them with a known mistake (`cases.ts`). It makes an organisation, a repository with the small programs in `repository/`,
  * opens the pull requests and waits for the reviews in real workspace containers.
  *
- *   bun scripts/review-eval/run.ts [--only=<id>,<id>] [--width=3]
+ *   bun scripts/review-eval/run.ts [--only=<id>,<id>] [--width=3] [--lines=200]
+ *
+ * With `--lines` each pull request is that long at least, to measure the time; the count of findings means little then.
  *
  * The stack must run with containers (`NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach`), and the recorder beside it
  * (`bun run oss:harness up`): it holds DEEPSEEK_API_KEY, counts what is spent and stops at NEXGILE_OSS_BUDGET_USD. Docs:
@@ -22,7 +24,7 @@ import { writeJson } from '../oss-harness/coverage.ts'
 import { readState, spentUsd } from '../oss-harness/recorder.ts'
 import { connectModels } from '../oss-harness/start.ts'
 import { CASES, type Case } from './cases.ts'
-import { atTheMistake, filesOf, lineOf, numbersOf, REPOSITORY, type Result } from './judge.ts'
+import { atTheMistake, filesOf, lineOf, longerFilesOf, numbersOf, REPOSITORY, type Result } from './judge.ts'
 
 const OWNER = 'owner@acme.test'
 const FLAG = 'cloud.auto_review'
@@ -60,7 +62,7 @@ async function publish(account: string, name: string): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const [wanted, width] = [cases(), Number(option('width') ?? 3)]
+  const [wanted, width, lines] = [cases(), Number(option('width') ?? 3), Number(option('lines') ?? 0)]
   const { request } = await signedInRequestContext(OWNER)
   const github = fakeGithubHelpers()
   const suffix = Date.now().toString(36).slice(-6)
@@ -86,7 +88,7 @@ async function main(): Promise<void> {
       const answer = await fetch(`${GITHUB}/_dev/pulls/${repository}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ title: change.title, body: change.body, head: `change/${change.id}`, files: filesOf(change) }),
+        body: JSON.stringify({ title: change.title, body: change.body, head: `change/${change.id}`, files: lines > 0 ? longerFilesOf(change, lines) : filesOf(change) }),
       })
       if (!answer.ok) throw new Error(`${change.id}: the fake GitHub answered ${answer.status}: ${(await answer.text()).slice(0, 200)}`)
       const { number } = (await answer.json()) as { number: number }

@@ -1,5 +1,5 @@
 /** Whether a review found the known mistake of a made-up pull request, and the numbers of a whole run. */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Case } from './cases.ts'
 
@@ -33,6 +33,27 @@ export function filesOf(change: Pick<Case, 'id' | 'edits'>, root = REPOSITORY): 
     const parts = text.split(edit.old)
     if (parts.length !== 2) throw new Error(`${change.id}: ${JSON.stringify(edit.old.slice(0, 60))} stands ${parts.length - 1} times in ${edit.file}`)
     files[edit.file] = parts.join(edit.new)
+  }
+  return files
+}
+
+/**
+ * The same change, made longer: whole new files beside it, copies of the small programs in its language, until at least
+ * `lines` lines are new. It measures how long a review of a usual pull request takes; what is found in the copies says nothing.
+ */
+export function longerFilesOf(change: Case, lines: number, root = REPOSITORY): Record<string, string> {
+  const files = filesOf(change, root)
+  // the programs of a language stand in a folder with its name
+  const folder = change.language
+  const programs = (readdirSync(join(root, folder), { recursive: true }) as string[]).filter((f) => /\.(ts|py|go|java)$/.test(f)).sort()
+  let added = 0
+  for (let copy = 1; added < lines && programs.length > 0; copy++) {
+    for (const program of programs) {
+      if (added >= lines) break
+      const text = readFileSync(join(root, folder, program), 'utf8')
+      files[`${folder}/next${copy}/${program}`] = text
+      added += text.split('\n').length - 1
+    }
   }
   return files
 }

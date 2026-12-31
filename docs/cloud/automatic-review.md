@@ -110,7 +110,8 @@ Everything is in `apps/platform-api/src/review`. A code host is one implementati
 - **How good it is.** `scripts/review-eval` holds 60 made-up pull requests in TypeScript, Python, Go and Java, 40 of them with one known mistake
   (`cases.ts`). `bun run oss:harness up` starts the stack with real workspaces and a real model (`DEEPSEEK_API_KEY`), and
   `bun scripts/review-eval/run.ts` opens the pull requests, waits for the reviews and says how many mistakes were found, how much was written on the clean
-  ones, how long it took and what it cost. All 60 take about 12 minutes and less than 1 US dollar; `--only=ts-merged,py-folder` runs some of them.
+  ones, how long it took and what it cost. All 60 take about 12 minutes and less than 1 US dollar; `--only=ts-merged,py-folder` runs some of them,
+  and `--lines=200` makes each one that long, to measure the time.
 - **Try it.** The made-up GitHub (`infra/dev/fake-github`) opens a pull request with files, pushes to it, answers under a comment and closes a conversation
   (`dev-pulls.ts` and `reviews.ts` list the addresses).
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { CASES, type Case } from '../review-eval/cases.ts'
-import { atTheMistake, filesOf, lineOf, numbersOf, p95, type Found, type Result } from '../review-eval/judge.ts'
+import { atTheMistake, filesOf, lineOf, longerFilesOf, numbersOf, p95, type Found, type Result } from '../review-eval/judge.ts'
 
 const found = (path: string, line: number, startLine: number | null = null): Found => ({ path, line, startLine, severity: 'must', certainty: 'sure', title: 'Something', reason: 'Because.' })
 const result = (id: string, findings: Found[], status = 'completed', seconds = 10): Result => ({ id, status, findings, seconds, costUsd: 0.01 })
@@ -21,6 +21,17 @@ describe('the 60 made-up pull requests that measure the automatic review', () =>
       const files = filesOf(change)
       expect(Object.keys(files).length).toBeGreaterThan(0)
       if (change.mistake) expect(lineOf(change, files)).toBeGreaterThan(0)
+    }
+  })
+
+  test('can be made as long as a usual pull request, with the change itself as it was', () => {
+    for (const language of ['ts', 'py', 'go', 'java']) {
+      const change = CASES.find((c) => c.language === language)!
+      const [short, long] = [filesOf(change), longerFilesOf(change, 200)]
+      expect(long).toMatchObject(short)
+      const added = Object.entries(long).filter(([path]) => !(path in short)).reduce((n, [, text]) => n + text.split('\n').length - 1, 0)
+      expect(added).toBeGreaterThanOrEqual(200)
+      expect(added).toBeLessThan(400)
     }
   })
 
