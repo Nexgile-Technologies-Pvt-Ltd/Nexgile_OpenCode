@@ -305,7 +305,7 @@ test('another answer to an earlier question; the one that is open goes away; a m
   })
 })
 
-test('several questions on one card come one after the other, by keyboard alone, and go to the agent once', async ({ browser, specsTeam, scriptedModel }) => {
+test('several questions on one card come one after the other, by keyboard alone, and go to the agent once', async ({ browser, browserName, specsTeam, scriptedModel }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, people)
   const target = await setUp(team, await scriptedModel(silent, { reply: 'ok' }), { [EDDIE]: 'editor' })
@@ -319,7 +319,10 @@ test('several questions on one card come one after the other, by keyboard alone,
   const before = page.viewportSize()!
   await page.setViewportSize({ width: before.width, height: 640 })
   await page.keyboard.press('1')
-  for (const [key, n] of [['ArrowDown', 2], ['ArrowUp', 1], ['ArrowUp', card[0]!.kind === 'choice' ? card[0]!.options.length : 0], ['ArrowDown', 1]] as const) {
+  const last = card[0]!.kind === 'choice' ? card[0]!.options.length : 0
+  // from the first answer Up leads to the last one; Safari has no way round, so there it goes the whole way down and up again
+  const way = browserName === 'webkit' ? ([['ArrowDown', 2], ['ArrowDown', last], ['ArrowUp', 2], ['ArrowUp', 1]] as const) : ([['ArrowUp', last], ['ArrowDown', 1]] as const)
+  for (const [key, n] of [['ArrowDown', 2], ['ArrowUp', 1], ...way] as const) {
     await page.keyboard.press(key)
     await isFocused(option(page, n).getByRole('radio'))
     await isUncovered(option(page, n), `answer ${n} after ${key}`)

@@ -329,12 +329,20 @@ test.describe('the features on the map', () => {
       // the two say something at once: the second is told, and sees what is there now
       await card(eddie).locator('[data-map-place]').click()
       await tick(eddie, 'Payment gateway').uncheck()
+      // Eddie's page hears of it by itself too: here it does only after the press, else there is nothing to be told
+      let pressed = () => {}
+      const press = new Promise<void>((resolve) => { pressed = resolve })
+      await eddie.route('**/design-map/features', async (route) => {
+        await press
+        await route.continue()
+      })
       await card(page).locator('[data-map-place]').click()
       await tick(page, 'Web shop').check()
       await dialog(page).locator('[data-place-save]').click()
       await expect(dialog(page)).toHaveCount(0)
       team.people[EDDIE]!.consoleGuard.allow(/status of 409/)
       await dialog(eddie).locator('[data-place-save]').click()
+      pressed()
       await expect(dialog(eddie).locator('[data-place-said="stale"]')).toBeVisible()
       await expect(tick(eddie, 'Web shop')).toBeChecked()
       await expect(tick(eddie, 'Payment gateway')).not.toBeChecked()
