@@ -92,3 +92,14 @@ These channels are local (`packages/protocol/src/routing.ts`): a workspace in th
 ## What is kept, and for how long
 
 An entry stays for as long as its workspace has the chat. The last words go 30 days after the last change of the chat, on the runner and on the platform (`runner.control_cleanup`, daily). The rows of a deleted workspace go with the same job. No line of a log holds a word of an entry.
+
+## Measured, and tested
+
+On 31 December 2026, on the built web app with a database of the machine: 300 entries of 12 workspaces stood after 0.09 s in the median and 0.55 s at p95, 1,000 entries after 0.10 s and 0.17 s. A question of a workspace stood in the list of a desktop app 5.8 s after it was asked.
+
+| Test | What it looks at |
+|---|---|
+| `apps/web/e2e/all-work.e2e.ts` | the page in all its states, with made-up entries; `@speed` measures it |
+| `apps/web/e2e/all-work-runner.e2e.ts` | two real workspaces, one of them asleep (`NEXGILE_DEV_RUNNERS=provider`) |
+| `apps/electron/e2e/all-work.e2e.ts`, `all-work-live.e2e.ts` | the desktop app with a made-up cloud, and with a real workspace |
+| `apps/platform-api/test/all-work.integration.ts` | rights, tokens, lost calls, what is deleted and when |
