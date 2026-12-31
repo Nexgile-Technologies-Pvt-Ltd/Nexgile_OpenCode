@@ -43,6 +43,10 @@ export class BranchService {
       this.over = name === 'specs.recovery.pause' ? { state: 'paused', pause: 'person', allowed: ['continue', 'stop'] } : {}
       return this.now
     }
+    if (name === 'specs.recovery.setBudget') {
+      this.over = { ...this.over, budgetUsd: body.budgetUsd as number }
+      return this.now
+    }
     // what else the page reads is not of this test
     if (name !== 'specs.recovery.updateArea') return new Promise(() => {})
     await this.before()

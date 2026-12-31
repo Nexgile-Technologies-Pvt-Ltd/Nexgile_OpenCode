@@ -230,10 +230,33 @@ describe('the money of six branches (WHL-3)', () => {
     expect(kept.length).toBeGreaterThan(20)
     expect(kept.every((d) => d.markdown.length > 0)).toBe(true)
 
+    // WLK-2: what is left is too little for the next part, so it is not begun, and nobody is told once more
+    const least = half.leastBudgetUsd!
+    expect(least).toBeGreaterThan(half.budgetUsd!)
+    expect(least).toBeLessThan(half.budgetUsd! + 0.5)
+    const told = async () => ((await b.w.t.admin`select count(*)::int as n from notifications where payload->>'runId' = ${ids.runId}`) as unknown as Array<{ n: number }>)[0]!.n
+    const messages = await told()
+    for (const budgetUsd of [half.budgetUsd!, least - 0.01]) {
+      b.ok(await b.call(b.people.editor, 'specs.recovery.setBudget', ids, { budgetUsd }))
+      const refused = await b.call(b.people.editor, 'specs.recovery.continue', ids)
+      expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'recovery_budget_spent', leastBudgetUsd: least }])
+      expect(await b.run(ids)).toMatchObject({ state: 'paused', pause: 'budget' })
+    }
+    expect(await told()).toBe(messages)
+    // with exactly that much it writes one part more, and pauses again
+    b.ok(await b.call(b.people.editor, 'specs.recovery.setBudget', ids, { budgetUsd: least }))
+    b.ok(await b.call(b.people.editor, 'specs.recovery.continue', ids))
+    await b.go(ids)
+    const more = await b.run(ids)
+    expect(more).toMatchObject({ state: 'paused', pause: 'budget' })
+    expect(more.spentUsd).toBeGreaterThan(half.spentUsd)
+
     b.ok(await b.call(b.people.editor, 'specs.recovery.setBudget', ids, { budgetUsd: 30 }))
     b.ok(await b.call(b.people.editor, 'specs.recovery.continue', ids))
     await b.go(ids)
-    expect(await b.run(ids)).toMatchObject({ state: 'done' })
+    const whole = await b.run(ids)
+    expect(whole).toMatchObject({ state: 'done' })
+    expect(whole.leastBudgetUsd).toBeUndefined()
     await isWhole(ids, features)
     expect(timesAccepted().every((n) => n === 1)).toBe(true)
   })

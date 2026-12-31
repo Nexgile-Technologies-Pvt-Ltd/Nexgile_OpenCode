@@ -128,6 +128,7 @@ import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
 import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
+import { registerRecoveryPushes } from './specs/recovery/pushes.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { registerFlagsJob } from './specs/flags/job.ts'
@@ -1619,6 +1620,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTreeReadJobs(registry, treeReadDeps(deps))
     // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
+    // WLK-2: and once more after a push
+    const removeRecoveryPushes = registerRecoveryPushes({ bus: deps.git.bus, db: deps.db, enabled: (orgId) => recoveryPlanEnv(deps).recoveryEnabled(orgId) && deps.flags.isEnabled('specs.full_depth', { orgId }) })
+    deps.lifecycle.onShutdown('specs.recovery.pushes', async () => removeRecoveryPushes())
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
     registerReportJobs(registry, () => weighEnv(deps))
     // SOU-2: the flags of a page that Create could not finish

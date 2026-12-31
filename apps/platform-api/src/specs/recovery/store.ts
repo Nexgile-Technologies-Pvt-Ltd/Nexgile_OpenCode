@@ -147,6 +147,17 @@ export async function readActiveRun(tx: OrgTx, projectId: string): Promise<RunRo
   return run ?? null
 }
 
+/** Of each project that has the Git repository: the newest run that ended, when it finished an area there. */
+export async function lastEndedRuns(tx: OrgTx, gitRepositoryId: string): Promise<string[]> {
+  const rows = await tx.named('specs.recovery.last_ended')<{ id: string }>`
+    select r.id from spec_project_repositories c
+    cross join lateral (select id from recovery_runs where org_id = c.org_id and project_id = c.project_id and ended_at is not null and started_at is not null order by created_at desc, id desc limit 1) r
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+      and exists (select 1 from recovery_areas a where a.org_id = c.org_id and a.run_id = r.id and a.state = 'done' and a.commit_sha is not null)
+    group by r.id order by r.id`
+  return rows.map((r) => r.id)
+}
+
 /** A run by its id; `projectId` absent: of any project (a job). The lock does not hold up an area that adds a document to the run's list. */
 export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: string; lock?: boolean } = {}): Promise<RunRow | null> {
   const [run] = await tx.named('specs.recovery.run')<RunRow>`

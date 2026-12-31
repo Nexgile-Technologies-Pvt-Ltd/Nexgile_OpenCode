@@ -516,6 +516,9 @@ So the three words differ, and the page shows the new range as soon as somebody 
 An area waits, is worked on, is done, failed, or is left out. When a run has ended, each area that is done says **how many of
 its files changed** since the run read them: changed, new or gone. Nothing is said when the host cannot tell.
 
+With the switch `specs.full_depth` this is counted once more after each push to the default branch of a repository that the project has, for the newest run that
+ended (`recovery/pushes.ts`). So whoever comes back a day after the report reads what is true then.
+
 ## How the agent works on it
 
 **Nobody has to say "continue".** The areas are worked on in the order of the plan, at most two at the same time and each of those
@@ -748,7 +751,7 @@ a quarter of an hour after somebody raised it. That is apart from the daily limi
 
 | | |
 | --- | --- |
-| `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on |
+| `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on. A run of a tree says the smallest budget with which it goes on (`leastBudgetUsd`), and its page has **Raise the budget** in place of **Continue**: one press allows more and has it go on. With less, `continue` answers `recovery_budget_spent` with that amount, so the run does not pause a second time at once, and nobody is told again |
 | `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
 | `model_away` | a model that the next step needs is not allowed any more, or did not answer for six hours ([which model does what](#which-model-does-what)). It goes on by itself once the model is allowed again. Choose another word or allow a weaker model to go on before |
 | `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on. Of branches it is seven times, and those that worked at the same time count once: a model that answers nothing is waited for about twenty minutes |

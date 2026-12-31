@@ -258,6 +258,15 @@ test('WLK-2: an existing product, from its code through one approval to the repo
     await expect(owner.locator('[data-recovery-changed]')).toHaveAttribute('data-recovery-changed', '1')
   })
 
+  await test.step('somebody pushes after the report: the run says it, and the next one begins with what is new', async () => {
+    await fakeGithub.pushCommit(repository.fullName, { [placing.file]: `// ${placing.name}.\n${placing.line}\nexport const IS_WRAPPED = true\n` }, 'An order can be wrapped')
+    await openShown(owner, team, `${home}/recovery?run=${runId}`, run(owner, 'done'))
+    await expect(owner.locator('[data-recovery-changed]')).toHaveAttribute('data-recovery-changed', '2')
+    await owner.locator('[data-recovery-go-on]').click()
+    await expect(owner.locator('[data-start-form]')).toBeVisible()
+    await expect(owner.locator('[data-recovery-intro]')).toContainText('What it wrote stays. This one looks for what is new since then')
+  })
+
   await test.step('the same on a phone', async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     const phone = await context.newPage()
