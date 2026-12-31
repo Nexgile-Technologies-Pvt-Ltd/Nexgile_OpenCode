@@ -23,7 +23,7 @@ export class FakeWorkCloud {
   constructor(readonly orgId = '01a2273d-97a2-7000-9e62-918f72541c91', readonly workspace = { id: '01a2273d-97a2-7000-9e62-918f72541c92', name: 'shop' }) {}
 
   readonly fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const request = new Request(input, init)
+    const request = input instanceof Request ? input : new Request(String(input), init)
     const url = new URL(request.url)
     this.asked.push(`${request.method} ${url.pathname}`)
     if (!this.isReachable) throw new TypeError('fetch failed')
