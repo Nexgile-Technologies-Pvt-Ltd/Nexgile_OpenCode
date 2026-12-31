@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { COUNT_THE_SAME, doTurn, findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, LONG_FILES, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
+import { COUNT_THE_SAME, doTurn, findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, LONG_FILES, OTHER_FILE, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
 import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
@@ -70,6 +70,13 @@ describe('test:platform runner', () => {
     expect(listed.stdout.trim().split('\n')).toEqual(shards[1]!)
   })
 
+  test('--without: the two halves of Cloud CI are all files, and none is in both', async () => {
+    const [runtime, others] = [await run({}, ['--list', 'agent-runtime']), await run({}, ['--list', '--without=agent-runtime'])].map((listed) => listed.stdout.trim().split('\n'))
+    expect([...runtime!, ...others!].sort()).toEqual(findIntegrationTests())
+    expect(others!.filter((file) => file.includes('agent-runtime'))).toEqual([])
+    expect(others!.length).toBeGreaterThan(900)
+  })
+
   test('--shard: the longest files are divided first, so that no part takes much longer than another', () => {
     const files = findIntegrationTests()
     // a file that was renamed or taken away leaves the list too
@@ -78,8 +85,7 @@ describe('test:platform runner', () => {
     for (const part of parts) expect(part).toEqual(files.filter((file) => part.includes(file)))
     const longest = Object.entries(LONG_FILES).sort(([, a], [, b]) => b - a).slice(0, 8).map(([file]) => file)
     expect(parts.map((part) => part.filter((file) => longest.includes(file)).length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
-    // the other files take 14 seconds on average
-    const minutes = parts.map((part) => part.reduce((sum, file) => sum + (LONG_FILES[file] ?? 14), 0) / 60)
+    const minutes = parts.map((part) => part.reduce((sum, file) => sum + (LONG_FILES[file] ?? OTHER_FILE), 0) / 60)
     expect(Math.max(...minutes) - Math.min(...minutes)).toBeLessThan(1)
   })
 

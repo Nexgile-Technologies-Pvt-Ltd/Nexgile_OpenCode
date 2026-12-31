@@ -32,9 +32,7 @@ on:
       - "package.json"
       - "bun.lock"
       - ".github/workflows/web-e2e.yml"
-  push:
-    branches:
-      - main
+  # Not on a push to main: Cloud CI calls it there, and the same 38 jobs ran twice for each commit
   workflow_call:
   workflow_dispatch:
 
