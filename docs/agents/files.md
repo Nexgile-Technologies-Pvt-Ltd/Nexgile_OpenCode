@@ -125,7 +125,7 @@ An administrator does it on the page **Files**, in the card **Larger files by a 
 ```yaml
 areas:
   engineering:
-    features: [files]
+    features: [files, connections] # "connections" is for the sign-in of AWS
     connections:
       plans-store: { kind: http, settings: { url: "https://plans.s3.eu-central-1.amazonaws.com", sign_in: { aws: { region: eu-central-1, service: s3, access: machine } } } }
     linkPlaces:
