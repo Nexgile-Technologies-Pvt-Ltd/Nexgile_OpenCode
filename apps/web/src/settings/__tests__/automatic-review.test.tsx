@@ -120,7 +120,9 @@ describe('the table', () => {
 
   test('has the settings of each repository, a switch and one button', () => {
     const html = card()
-    expect(textOf(html)).toContain('shop-demo GitHub · acme 1 line proposed for the rules of acme/shop-demo Each new commit Must and should $40 $12.30 used Change')
+    // on a phone, where three columns have no room, the same stands under the time; a wide screen hides it there
+    const narrow = 'Must and should Holds a merge $40 a month $12.30 used'
+    expect(textOf(html)).toContain(`shop-demo GitHub · acme 1 line proposed for the rules of acme/shop-demo Each new commit ${narrow} Must and should $40 $12.30 used Change`)
     expect(textOf(html)).toContain('website GitHub · acme Off Switch on')
     expect(html).toContain('aria-label="Change: acme/shop-demo"')
     expect(html).toContain('aria-label="Switch on: acme/website"')
