@@ -176,7 +176,7 @@ const CHANGES = ROUTES.filter(({ id, method }) => method !== 'GET' && !['worker'
 let t: TestInstallation
 let program: Program
 beforeAll(async () => {
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n') + 'proxies: 1\n')
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n') + 'proxies: 1\n', undefined, { off: 'as-written' })
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
 })

@@ -85,6 +85,6 @@ test('the test is red when the rule is taken out, and says at which answer', asy
 test('in an area without the part nothing runs, and the reason says which part is off', async () => {
   // one process has one program at a time
   await bench.close()
-  bench = world.bench({ rooms: 1 }, settingsFor(world))
+  bench = world.bench({ rooms: 1 }, settingsFor(world, undefined, ['organization_rules']))
   for (const rules of [RULES.replace(/ {2}sense:.*\n/, ''), 'content_rules:\n  sense: {}\n']) expect(await run(TALK, rules)).toMatchObject({ result: 'could_not_run', problem: { code: 'not_active', message: expect.stringContaining('"organization_rules"') } })
 })
