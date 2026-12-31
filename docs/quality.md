@@ -421,6 +421,8 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, which the browser loads
+behind the first page (`apps/web/src/paper-styles.ts`).
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end
