@@ -123,6 +123,9 @@ const QUESTION = 'question'
 /** Before the anchor of a requirement, where a finding is about all of it. */
 const REQUIREMENT = '@'
 
+/** An answer with more pages than this wrote the product; one with fewer wrote a part of it. */
+const PAGES_OF_A_PART = 2
+
 /** What the notes are read for: with a large handbook and one changed requirement, reading it all would cost more than the page did. */
 const readsAllSources = (parts: number, requirements: number): boolean => parts <= Math.min(DEPTH_READS_MAX, 10 + 10 * requirements)
 
@@ -181,7 +184,8 @@ async function placedNotes(work: DepthWork, pages: readonly Page[], ask: (prompt
   if (notes.length === 0) return []
   const shown = pages.map((p, i) => ({ key: `P${i + 1}`, title: p.now.title, requirements: p.requirements.map((r, j) => ({ key: `P${i + 1}.R${j + 1}`, title: r.title || r.anchor })) }))
   const others = work.otherPages.slice(0, 100).map((title, i) => ({ key: `P${pages.length + i + 1}`, title, requirements: [] }))
-  const placing = { notes, pages: [...shown, ...others] }
+  // somebody who asked for one page is not asked about the whole product
+  const placing = { notes, pages: [...shown, ...others], isPart: pages.length <= PAGES_OF_A_PART }
   const reply = await ask(buildDepthPlacePrompt(placing))
   const at = reply === null ? null : parseDepthPlace(reply, placing)
   return [...(at ?? [])].flatMap(([n, key]) => {

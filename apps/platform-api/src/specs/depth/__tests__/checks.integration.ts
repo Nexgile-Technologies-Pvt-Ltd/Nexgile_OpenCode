@@ -14,6 +14,7 @@ import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, Docum
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { depthAgent, depthPromptKind, type DepthPlay } from '../../../../test/helpers/scripted-depth.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
@@ -860,6 +861,13 @@ describe('who may', () => {
     expect(agent.requests).toEqual([])
     expect((await w.t.admin`select depth_check from spec_agent_chat_messages where id = ${a.messageId}`) as unknown[]).toEqual([{ depth_check: null }])
     expect((await start(documentId, P.sam)).status).toBe(404)
+    // a guest has a role on the project, and hears nothing of its code and its files
+    const { userId } = await guestRows(w.t.admin, { orgId: A, projectId: p.id, by: P.owner.userId, email: `gaps-guest-${p.id.slice(-8)}@b.test`, role: 'editor', now: w.clock.now })
+    const of = await answered(p.id, [card('p1', pageOf(VOUCHERS))], { who: { userId } as Person })
+    expect(await startForAnswer(depthCheckEnv(agent.deps), A, of.messageId)).toBeNull()
+    await settle()
+    expect(agent.requests).toEqual([])
+    expect(await checksOf(p.id)).toEqual([])
   })
 
   test('while the switch is off nothing begins, nothing shows, and what works still is stopped', async () => {

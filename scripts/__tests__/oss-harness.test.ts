@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
@@ -218,6 +218,10 @@ describe('the recorder', () => {
       expect(sent(question)).toEqual({ type: 'disabled' })
       expect(sent([{ type: 'text', text: question }])).toEqual({ type: 'disabled' })
     }
+    // DPH-5: every question of a check of depth, by its first line
+    const own = ['depth-check.ts', 'depth-sources.ts'].flatMap((file) => [...readFileSync(join(import.meta.dir, '../../packages/spec-model/src', file), 'utf8').matchAll(/'(# Specs agent job: [^']+)',/g)].map((m) => m[1]!))
+    expect(own).toHaveLength(6)
+    for (const line of own) expect(sent(`${line}\n\nThe page:`)).toEqual({ type: 'disabled' })
     // an agent with tools, such as a chat in which somebody quotes such a question, thinks as before
     expect(sent(questions[0], { tools: [{ type: 'function' }] })).toBeUndefined()
     expect(sent('Write the page about returns.', { tools: [] })).toBeUndefined()

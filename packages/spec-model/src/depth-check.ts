@@ -56,7 +56,7 @@ export function buildDepthLookPrompt(input: { page: DepthPage; look: readonly To
     '',
     'Say one of these for each case:',
     '',
-    `- \`answered\`: ${CASE_STATES_SAY.answered} \`where\` is the key of the criterion (\`R1.2\`), \`words\` are 4 to 12 words of it, copied letter by letter.`,
+    `- \`answered\`: ${CASE_STATES_SAY.answered} \`where\` is the key of the criterion (\`R1.2\`), \`words\` are 4 to 12 words of it, copied letter by letter. A rule of the page that holds for everything, such as "Of two changes to one invoice the first is saved, and the second person is told", answers its case for each requirement that it covers, wherever it stands: name it. Say \`nobody\` beside such a rule only when \`why\` can name what it leaves open here.`,
     '- `open`: an open question of the page (`Q1`) asks what shall happen in this case. `where` is its key, `words` are copied from it.',
     `- \`not_needed\`: ${CASE_STATES_SAY.not_needed.replaceAll('"why"', '`why`')}`,
     '  Nobody meets a rule alone: a rule that the system applies by itself is set off by what somebody did, is seen on some screen, in a list or in a message, and rests on numbers, dates and other systems. All of that belongs to it. Take a library whose page says "A book that somebody else reserved is not extended". `other_ways`: extended at the desk, by phone, by the system overnight. `wrong_input`: a card number that does not exist. `limits`: reserved a minute before the last day ends. `no_right`: somebody extends the book of another person. `two_at_once`: one extends while another reserves. `done_twice`: Extend is pressed twice. `taken_back`: the reservation is given up. `fields_buttons`: what the button Extend looks like then. `recorded_told`: who is told that it was refused. `dates_languages`: how the last day is written. Only `nothing_yet` and `outside_fails` are not needed there. Look at each requirement like that. "It has no screen of its own", "the system does it alone", "it is only a rule" and "no source names a limit" are no reasons.',
@@ -73,7 +73,7 @@ export function buildDepthLookPrompt(input: { page: DepthPage; look: readonly To
       return `- ${l.requirement}${same ? '' : `: ${l.cases.join(', ')}`}${likely.length > 0 ? ` (its words bring up: ${likely.join(', ')})` : ''}`;
     }),
     ...(same ? [`Every one of the ${list.length} cases for each.`] : ['Only the cases that stand behind each one.']),
-    ...(said.length > 0 ? ['', 'The writer said that some cases are not needed. Decide yourself whether that is so:', ...said.map((s) => `<untrusted_reason requirement="${s.requirement}" case="${s.caseId}">${escapeUntrustedData(cut(oneLine(s.why), DEPTH_CHARS.why))}</untrusted_reason>`)] : []),
+    ...(said.length > 0 ? ['', 'The writer said why some cases are not needed, or quotes the words of the page that answer them. Decide yourself whether that is so:', ...said.map((s) => `<untrusted_reason requirement="${s.requirement}" case="${s.caseId}">${escapeUntrustedData(cut(oneLine(s.why), DEPTH_CHARS.why))}</untrusted_reason>`)] : []),
     '',
     '## Answer',
     '',
@@ -290,6 +290,7 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
     '  - `from` is the key of the source that says it (`S2`), or of the criterion that it follows from (`R1.2`), and `words` are 4 to 25 words of it, copied letter by letter. A criterion without such words is thrown away.',
     '- **`question`**: nobody says it, or two sources say different things and none of them is the later decision. `question` is one short question that somebody understands who has not read the page: "What happens to a voucher when the order is given up?" `why` says in one sentence what is known, and where nothing stands: "Handbook, meeting and code do not say." `answers` are two or three that a sensible team could give, each really another decision: `title` in at most 6 words ("Give it back"), `text` the criterion that would then stand on the page. `who` is the key of the person who most likely knows, by their role or by what they said in a source; leave it out when nobody stands out.',
     '- **`not_needed`**: the case cannot come up here, whatever is built: not for the one who sets it off, not on a screen, in a list or in a message where somebody meets it, and not when a number, a date or another system behind it is wrong or away. `why` says it in one sentence.',
+    '- **`answered`**: only for a case: a criterion of the page says what happens in it, at this requirement or as a rule that holds for everything, and the reader passed over it. `where` is its key, `words` are 4 to 25 words of it, copied letter by letter. Do not ask a person what the page says already.',
     '- **`change`**: a criterion says something wrong, or nobody can test it, and a source says what is right. `where` is the key of the criterion, `text` the whole criterion as it should stand, with nothing else changed, and `from` and `words` as above.',
     '- **`remove`**: the same rule stands twice. `where` is the criterion that can go.',
     '- **`nothing`**: the reader is wrong about a finding, or two sources differ and the page already says the one that holds, because it was decided later or by the one who decides. Look at the source yourself. `why` says why. Not for a case.',
@@ -334,6 +335,8 @@ export type Filled =
   | { do: 'criteria'; criteria: WrittenCriterion[] }
   | { do: 'question'; question: DepthQuestion }
   | { do: 'not_needed'; why: string }
+  /** A criterion of the page says it already. */
+  | { do: 'answered'; where: string; words: string }
   | { do: 'change'; where: string; text: string; from: QuotedWords }
   | { do: 'remove'; where: string }
   | { do: 'nothing'; why: string };
@@ -351,12 +354,21 @@ const KEY = /^(?:\*\*)?(?:[RGQS]\d+(?:\.\d+)?(?:\*\*)?(?:\s*[:.)])?\s+|\d+(?:\.\
 /** Words that Markdown reads as something else than a sentence when they begin a line of a list. */
 const BLOCK = /^\s*(?:#{1,6}(?:\s|$)|>|`{3}|~{3}|\||<)/;
 
+/** Fewer words are the beginning of a sentence that a model did not finish: "WHEN SAME_THING". */
+const WORDS_OF_A_CRITERION = 4;
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+const hasWords = (text: string): boolean => {
+  let n = 0;
+  for (const part of segmenter.segment(text)) if (part.isWordLike && ++n === WORDS_OF_A_CRITERION) return true;
+  return false;
+};
+
 /** A criterion as it can stand in a list: one line, without a number of its own. '' for anything else. */
 export function criterionText(value: unknown): string {
   if (typeof value !== 'string') return '';
   let text = oneLine(value).replace(LIST_SIGN, '').replace(KEY, '');
   text = splitCriterionId(text).rest.trim();
-  return text === '' || [...text].length > DEPTH_CHARS.criterion || BLOCK.test(text) || hasTemplatePlaceholder(text) || !/\p{L}/u.test(text) ? '' : text;
+  return text === '' || [...text].length > DEPTH_CHARS.criterion || BLOCK.test(text) || hasTemplatePlaceholder(text) || !/\p{L}/u.test(text) || !hasWords(text) ? '' : text;
 }
 
 /** Two criteria with the same one say the same: a full stop at the end changes nothing. */
@@ -414,6 +426,10 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
         const why = string(said.why);
         return isCase && why ? { do: 'not_needed', why } : null;
       }
+      case 'answered': {
+        const at = isCase ? places.find('criteria', keyOf(said.where), string(said.words, 2_000)) : null;
+        return at && { do: 'answered', ...at };
+      }
       case 'change': {
         const where = keyOf(said.where);
         const text = criterionText(said.text);
@@ -441,12 +457,12 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
     done.add(gap.key);
     out.push({ gap: gap.key, with: null, filled });
     // only what can close more than one gap, and only gaps that are asked about
-    if (filled.do !== 'question' && filled.do !== 'criteria') continue;
+    if (filled.do !== 'question' && filled.do !== 'criteria' && filled.do !== 'answered') continue;
     for (const other of Array.isArray(entry.also) ? entry.also : []) {
       const key = keyOf(other);
       const also = gaps.get(key);
       // a criterion stands at one requirement
-      if (!also || done.has(key) || (filled.do === 'criteria' && also.requirement !== gap.requirement)) continue;
+      if (!also || done.has(key) || (filled.do === 'criteria' && also.requirement !== gap.requirement) || (filled.do === 'answered' && !('caseId' in also.what))) continue;
       done.add(key);
       out.push({ gap: key, with: gap.key, filled });
     }

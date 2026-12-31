@@ -305,7 +305,8 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
 
-The writing agent then closes what they found, with a new criterion or with the reason why none is needed, and the first reader looks again at what is new.
+The writing agent then closes what they found, with a new criterion, with the words of the page that say it already, or with the reason why none is needed, and
+the first reader looks again at what is new. A rule of the page that holds for everything ("of two changes the first is saved") answers its case for each requirement.
 That happens three times at most.
 
 **What becomes of it.**
@@ -315,6 +316,7 @@ That happens three times at most.
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
   [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again.
 - When the two agents do not agree, the question says what each of them thinks.
+- After an answer with one page or two, nobody is asked about another part of the product that the sources leave open: that has its turn with the page about it.
 - What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both.
 - The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.
 
