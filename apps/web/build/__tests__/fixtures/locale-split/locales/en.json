@@ -13,5 +13,6 @@
   "web.title": "The shell",
   "web.titles.settings.ai": "AI",
   "web.titles.settings.members": "Members",
-  "web.security.area": "The page Security"
+  "web.security.area": "The page Security",
+  "web.settings.area": "The settings"
 }

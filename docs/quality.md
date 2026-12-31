@@ -386,14 +386,15 @@ that is not in its part.
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
 23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web
-build splits it in five (WEB-12, `apps/web/build/locale-split.ts`):
+build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`), Cowork's page Security and the shared app's mount modules. A key counts as named when a string in the code equals it, or
-  starts it in a template or a concatenation; then every key under that prefix
-  goes in.
+  (`apps/web/src/studio/routes.tsx`), Cowork's page Security, the settings and
+  the account, and the shared app's mount modules. A key counts as named when a
+  string in the code equals it, or starts it in a template or a concatenation;
+  then every key under that prefix goes in.
 - `locale-en-specs-<hash>.js`, the other keys the Specs area names. It loads
   together with the area's page (`apps/web/src/shell/routes.tsx`).
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails
@@ -401,6 +402,9 @@ build splits it in five (WEB-12, `apps/web/build/locale-split.ts`):
   (`studioAtStart` in `apps/web/build/guards.ts`).
 - `locale-en-security-<hash>.js`, the same for Cowork's page Security
   (`SECURITY_BOUNDARIES`; the page is loaded with `withSecurityStrings`).
+- `locale-en-settings-<hash>.js`, the same for the settings of an organisation
+  and the account (`SETTINGS_BOUNDARIES`; loaded with `withSettingsStrings`). A
+  new page among the settings is named in that list.
 - `locale-en-app-<hash>.js`, the rest, and what the shared app has in common
   with the areas. The workspace page loads it before it mounts the shared
   app (`apps/web/src/app-strings.ts`).

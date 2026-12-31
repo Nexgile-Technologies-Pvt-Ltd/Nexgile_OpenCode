@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withSecurityStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withSecurityStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -112,7 +112,7 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
   return { name, pattern, page, signIn, area, owner, ...(flag ? { flag } : {}) }
 }
 
-const AccountLayout = lazy(() => import('../account/AccountLayout'))
+const AccountLayout = lazy(withSettingsStrings(i18n, () => import('../account/AccountLayout')))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const loadHome = () => import('../home/HomePage')
@@ -246,7 +246,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettingsHome', pattern: '/o/:orgSlug/settings', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgSettingsRedirect }))), signIn: true, area: 'settings' },
-  { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
+  { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(withSettingsStrings(i18n, () => import('../settings/OrgSettingsPage'))), signIn: true, area: 'settings' },
   // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
   // STU-1's Studio area: the rest of the address is the area's own (studio/routes.tsx)

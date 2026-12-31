@@ -14,6 +14,8 @@ globalThis.fixture = {
   studioStrings: () => import('virtual:nexgile-locale-en-studio').then(module => module.default),
   security: () => import('./security.js').then(module => module.area),
   securityStrings: () => import('virtual:nexgile-locale-en-security').then(module => module.default),
+  settings: () => import('./settings.js').then(module => module.area),
+  settingsStrings: () => import('virtual:nexgile-locale-en-settings').then(module => module.default),
   app: () => import('./app.js').then(module => module.only),
   appStrings: () => import('virtual:nexgile-locale-en-app').then(module => module.default),
 }
