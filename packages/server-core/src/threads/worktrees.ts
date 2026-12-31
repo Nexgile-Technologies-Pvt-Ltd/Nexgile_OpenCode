@@ -31,6 +31,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -708,7 +709,7 @@ export class ThreadWorktrees {
    */
   async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
     mkdirSync(this.base, { recursive: true })
-    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}.index`)
+    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(worktree, ['read-tree', 'HEAD'], { env })

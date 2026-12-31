@@ -15,6 +15,7 @@
 
 import { existsSync, mkdirSync, lstatSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -137,7 +138,9 @@ export class ThreadReviewGit {
    */
   async stateTree(top: string, key: string): Promise<string> {
     mkdirSync(this.scratch, { recursive: true })
-    const indexFile = join(this.scratch, `.review-${key}-${process.pid}-${Date.now()}.index`)
+    // A name of its own for each read. With a shared one, the read that ends first removes the file, and git writes an empty tree
+    // for the other: every file of the repository as deleted, in Review changes and in what Apply to my folder brings over
+    const indexFile = join(this.scratch, `.review-${key}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(top, ['read-tree', 'HEAD'], { env })
@@ -502,7 +505,7 @@ export class ThreadReviewGit {
   private async treeWith(top: string, tree: string, entries: ReadonlyMap<string, TreeEntry>, key: string): Promise<string> {
     if (entries.size === 0) return tree
     mkdirSync(this.scratch, { recursive: true })
-    const indexFile = join(this.scratch, `.apply-${key}-${process.pid}-${Date.now()}.index`)
+    const indexFile = join(this.scratch, `.apply-${key}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(top, ['read-tree', tree], { env })
@@ -516,7 +519,7 @@ export class ThreadReviewGit {
   /** Applies `from..to` (read in `source`) to the checkout at `target`, as uncommitted changes. */
   private async applyDiff(source: string, from: string, to: string, target: string): Promise<{ ok: true } | { ok: false; detail: string }> {
     mkdirSync(this.scratch, { recursive: true })
-    const file = join(this.scratch, `.apply-${process.pid}-${Date.now()}.patch`)
+    const file = join(this.scratch, `.apply-${randomUUID()}.patch`)
     try {
       // The patch goes to its file as git writes it: read as text here, it would lose the bytes that are not UTF-8 (a
       // Latin-1 source file) and end at the buffer's limit. `diff-tree` also ignores the person's diff settings (noprefix, textconv),
@@ -580,7 +583,7 @@ export class ThreadReviewGit {
     const files = saved.files.filter(f => !since.has(f.path) && !(f.status === 'added' && isFolder(join(top, f.path))))
     if (files.length === 0) return all
     mkdirSync(this.scratch, { recursive: true })
-    const list = join(this.scratch, `.move-${process.pid}-${Date.now()}.paths`)
+    const list = join(this.scratch, `.move-${randomUUID()}.paths`)
     const inHead = files.filter(f => f.status !== 'added').map(f => f.path)
     try {
       writeFileSync(list, files.map(f => f.path).join('\0') + '\0')
