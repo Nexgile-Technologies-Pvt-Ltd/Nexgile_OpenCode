@@ -150,6 +150,12 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_improve_decisions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_model_tries', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_model_tries')`
+      delete from studio_model_tries where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_model_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_finding_events', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_finding_events')`
       delete from studio_finding_events where org_id = ${tx.orgId} and ctid = any(array(

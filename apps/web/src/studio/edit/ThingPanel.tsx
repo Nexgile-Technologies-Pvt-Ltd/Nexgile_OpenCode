@@ -17,6 +17,7 @@ import { type OnNew, ThingForm } from './ThingForm'
 import { partWord, placeOfThing, titleOfThing, valueOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
 
+const ProposeModel = lazy(() => import('../pick-model/ProposeModel'))
 const TemplateOfFile = lazy(() => import('./TemplateOfFile').then(({ TemplateOfFile: template }) => ({ default: template })))
 
 export interface ThingPanelProps {
@@ -77,6 +78,9 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
       )}
       {own.length > 0 && <Repairs count={own.length} data-thing-findings={own.length}>{own.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}</Repairs>}
       {thing.part === 'agents' && <AllowIt editing={editing} who={{ part: 'agents', id: thing.id }} tools={toolsOfAgent(files, thing.id)} />}
+      {thing.part === 'agents' && editing.groupsOn.has('mdl') && (
+        <Suspense fallback={null}><ProposeModel client={editing.client} projectId={editing.project.id} agent={thing.id} version={editing.project.version} /></Suspense>
+      )}
       {mapHref && (
         <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border bg-sunken p-3 text-label-sm" data-approval="">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />

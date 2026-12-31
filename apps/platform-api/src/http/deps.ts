@@ -63,6 +63,7 @@ import { hostedHeard } from '../studio/hosted/real/heard.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
 import { newsTeller } from '../studio/improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
+import { keepersWithTries } from '../studio/pick-model/keeper.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
 import { systemsKeeper } from '../studio/systems/service.ts'
 import { tablesKeeper } from '../studio/tables/service.ts'
@@ -434,10 +435,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       places: packagePlaces,
       objects: () => objects,
       keepers: {
-        tests: reportKeeper(studioEnv({ auditSink, db: ownDb, flags, now })),
-        judge: measurementKeeper({
-          ...studioEnv({ auditSink, db: ownDb, flags, now }),
-          encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+        ...keepersWithTries({ now }, {
+          tests: reportKeeper(studioEnv({ auditSink, db: ownDb, flags, now })),
+          judge: measurementKeeper({
+            ...studioEnv({ auditSink, db: ownDb, flags, now }),
+            encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+          }),
         }),
         simulate: roundKeeper,
         groups: groupsKeeper({

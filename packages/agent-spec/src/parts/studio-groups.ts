@@ -58,10 +58,10 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   mdl: {
     title: 'More models',
-    does: 'Choose between the models of more makers by price and by your own tests, and say which one steps in when another is away.',
-    needs: A_RUNTIME, parts: ['models'],
-    tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.' },
-    off: 'No form offers what an agent does when a model is away, and the page of a Runtime no longer leads to a chat that compares two models.',
+    does: 'Choose between the models of more makers by price and by your own tests, let Studio propose one for an agent, and say which one steps in when another is away.',
+    needs: A_RUNTIME, parts: ['models', 'model_choice'],
+    tried: { with: 'made_up', on: '2026-12-31', how: 'With made-up vendors that fail in each way that the real ones document, and with made-up models of different strength. Not with two real accounts yet.' },
+    off: 'No form offers what an agent does when a model is away or proposes a model for it, and the page of a Runtime no longer leads to a chat that compares two models.',
     guide: 'models',
   },
   saf: {

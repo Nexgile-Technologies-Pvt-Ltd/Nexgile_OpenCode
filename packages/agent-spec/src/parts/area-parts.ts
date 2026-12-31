@@ -143,6 +143,14 @@ export const AREA_PARTS = {
     tried: { with: 'program', on: '2026-12-28', how: { en: 'With the real Runtime and its database. The memory service outside was a made-up one.', de: 'Mit der echten Runtime und ihrer Datenbank. Der Gedächtnisdienst außerhalb war ein nachgebauter.' } },
     guide: 'kept-values',
   },
+  model_choice: {
+    title: { en: 'Models for new agents', de: 'Modelle für neue Agenten' },
+    does: { en: 'Studio proposes which model of this area fits a new agent, with what it costs. For an area for tests.', de: 'Studio schlägt vor, welches Modell dieses Bereichs zu einem neuen Agenten passt, und sagt, was es kostet. Für einen Bereich für Tests.' },
+    needs: [{ kind: 'studio', must: true, why: { en: 'because the proposal is made there', de: 'weil der Vorschlag dort entsteht' } }],
+    leaves: { to: 'studio', what: { en: 'Of each model of the area: its price, how much it reads and writes, what it can do, the labels of its connection, and how soon it begins. Also the exchange rates of the area. No address, no key and no text.', de: 'Von jedem Modell des Bereichs: sein Preis, wie viel es liest und schreibt, was es kann, die Merkmale seiner Verbindung und wie bald es beginnt. Dazu die Wechselkurse des Bereichs. Keine Adresse, kein Schlüssel und kein Text.' } },
+    tried: { with: 'program', on: '2026-12-31', how: { en: 'With the real Studio and the real Runtime on one machine, and made-up models.', de: 'Mit dem echten Studio und der echten Runtime auf einem Rechner und nachgebauten Modellen.' } },
+    guide: 'models',
+  },
   models: {
     title: { en: 'Several models for each role', de: 'Mehrere Modelle für jede Rolle' },
     does: { en: 'A list of tested models that step in when one is away, and temperature and top-p for each role.', de: 'Eine Liste getesteter Modelle, die einspringen, wenn eines ausfällt, und Temperatur und Top-p für jede Rolle.' },

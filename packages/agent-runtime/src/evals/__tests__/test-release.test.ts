@@ -129,6 +129,13 @@ describe('the runs before a release', () => {
       expect(JSON.stringify(report)).not.toContain('secret-open')
     })
 
+    test('whoever only wants to know one model does not pay for the one agent (BLD-2)', async () => {
+      const bench = new MemoryBench({ model: () => reader })
+      const report = await release(version('1.1.0', tests, isTeam), null, { benches: [{ bench, models: () => ({ main: { name: 'made-up-large-2', version: null } }) }], againstOneAgent: false })
+      expect([bench.rooms.length, report.one_agent!.outcome]).toEqual([6, 'not_compared'])
+      expect(mainPart(report).cases.map(({ id, runs }) => [id, runs.map(({ result }) => result)])).toEqual(['small', 'open-invoice'].map((id) => [id, ['passed', 'passed', 'passed']]))
+    })
+
     test('one agent cannot do it: nothing runs twice, and the report says why', async () => {
       const bench = new MemoryBench({ model: () => reader })
       const pkg = version('1.1.0', tests, (it) => {

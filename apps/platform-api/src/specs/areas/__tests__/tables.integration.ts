@@ -53,6 +53,7 @@ const WITHOUT: Record<string, string> = {
   studio_wrong_looks: 'the same: what goes wrong most in the work of its agents (QUA-5)',
   studio_improvements: 'the same: a change for it that a Runtime tries (QUA-5)',
   studio_improve_decisions: 'the same: what people said to these changes (QUA-5)',
+  studio_model_tries: 'the same: which models its agents were tried with, and what the tests said of them (BLD-2)',
   studio_agent_watches: 'the same: how often the work of its agents is looked at by itself (EVA-7)',
   studio_watch_months: 'the same: what that has cost in a month (EVA-7)',
   studio_try_days: 'the same: how many tries and tests a person had on a day, and what they cost (SEE-4)',

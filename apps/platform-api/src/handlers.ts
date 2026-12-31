@@ -133,6 +133,7 @@ import { studioHostedHandlers } from './studio/hosted/real/routes.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
 import { studioAllFindingsHandlers } from './studio/improve/all/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
+import { studioModelChoiceHandlers } from './studio/pick-model/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioPackagesHandlers } from './studio/packages/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
@@ -299,6 +300,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioRoundHandlers(deps),
       ...studioImproveHandlers(deps),
       ...studioAllFindingsHandlers(deps),
+      ...studioModelChoiceHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
       ...studioHostedHandlers(deps),

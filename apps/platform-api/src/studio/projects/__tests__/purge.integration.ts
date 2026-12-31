@@ -157,6 +157,8 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_finding_events (org_id, id, finding_id, project_id, at, what) select ${org}, gen_random_uuid(), ${finding}, ${id}, ${at}, 'opened' from generate_series(1, ${n('studio_finding_events')}::int) i`
   await s`insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_at)
     select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'finance', gen_random_uuid(), 'refused', 'x', ${at} from generate_series(1, ${n('studio_improve_decisions')}::int)`
+  await s`insert into studio_model_tries (org_id, id, set_id, kind, project_id, project_version, agent, work, runtime, area, role, created_at)
+    select ${org}, gen_random_uuid(), gen_random_uuid(), 'tests', ${id}, 1, 'refund', repeat('a', 64), 'Finance', 'try-out', 'main', ${at} from generate_series(1, ${n('studio_model_tries')}::int)`
   await s`insert into studio_answer_marks (org_id, id, project_id, tool_hash, is_right, about, said_encrypted, version, at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), true, '{}', 'x', 1, ${at} from generate_series(1, ${n('studio_answer_marks')}::int) i`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)

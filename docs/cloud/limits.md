@@ -2202,6 +2202,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.map.serviceFile` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/service-file) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.source` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/source) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.modelChoice.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/agents/:agent/model/ask) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-2 |
+| `studio.modelChoice.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/agents/:agent/model) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-2 |
+| `studio.modelChoice.hints` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/model-hints) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-2 |
+| `studio.modelChoice.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/agents/:agent/model/tries/:setId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-2 |
+| `studio.modelChoice.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/agents/:agent/model/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-2 |
+| `studio.modelChoice.try` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/agents/:agent/model/tries) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-2 |
 | `studio.notes.people` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/notes/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-8 |
 | `studio.packages.get` (GET /api/v1/orgs/:orgId/studio/packages/:name) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-5 |
 | `studio.packages.list` (GET /api/v1/orgs/:orgId/studio/packages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-5 |

@@ -5618,6 +5618,32 @@ function studioRoundFixture(request: { of?: 'project' | 'talk'; body?: unknown }
   }
 }
 
+/** BLD-2: a fixture of a route about the model of an agent of A, with a Runtime that has models and one try. */
+function studioModelChoiceFixture(request: { of?: 'project' | 'try'; body?: object } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [setId, orderId, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const name = `a-secret-studio-runtime-${++n}`
+      const db = ctx.world.t.admin
+      const { userId } = ctx.members.A.editor
+      const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
+      const files = [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a\ntitle: A secret title\nrole: You read secret letters.\ninstructions: Say a secret sentence.\nmodel: main\ntools: []\ninput: { type: object, properties: {} }\noutput: { type: object, properties: { said: { type: string } } }\nbudget: { money: { amount: "0.10", currency: EUR } }\nmax_model_calls: 2\nmax_tool_calls: 1\ntimeout: 1m\n' }]
+      await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => saveStudioVersion(studioEnv(ctx.world.deps), tx, actor, p.projectId, { base: 2, message: '', files, deleted: [] }), { userId })
+      const said = { takes: ['tests'], health: { ready: true, parts: [], troubles: [] }, areas: [{ id: 'secret-test-area', isTest: true, open: 0, active: [], models: [{ role: 'main', model: 'secret-model' }, { role: 'small', model: 'secret-small-model' }] }], releases: null }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, link, last_seen_at, said) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', 14, now(), ${said})`
+      await db`
+        insert into studio_model_tries (org_id, id, set_id, kind, project_id, project_version, agent, work, runtime, area, role, model, state, tests, passed, runs, message, created_by, created_at, ended_at)
+        values (${A(ctx)}, ${orderId}, ${setId}, 'tests', ${p.projectId}, 3, 'secret-of-a', ${'a'.repeat(64)}, ${name}, 'secret-test-area', 'main', 'secret-model', 'failed', 1, 0, 3, 'a secret message', ${userId}, now(), now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { agent: 'secret-of-a' }), ...(request.of === 'try' && { setId }) },
+        ...(request.body && { body: { version: 3, runtimeId, area: 'secret-test-area', ...request.body } }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, setId, orderId, runtimeId, name, 'secret-test-area', 'secret-of-a', 'A secret title', 'secret-model', 'secret-small-model', 'a secret message'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** QUA-5: a fixture of a route about what goes wrong in the work of a project of A, and about its one change or its one decision. `startsWith`: the rest of a request for a change of its one group. */
 function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | 'decision' | 'finding' | 'organisation' | 'chat' | 'limit'; body?: unknown; startsWith?: object } = {}): IsolationFixture {
   return {
@@ -9457,6 +9483,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.findings.tryChat': studioImproveFixture({ of: 'chat' }),
   'studio.watches.list': studioImproveFixture({ of: 'project' }),
   'studio.watches.set': studioImproveFixture({ of: 'project', body: { runtimeId: Bun.randomUUIDv7(), area: 'finance', agent: 'secret-of-a', isOn: false, every: 'day', afterLow: null, monthUsd: '20', proposeFrom: null, version: 0 } }),
+  'studio.modelChoice.ask': studioModelChoiceFixture({ body: {} }),
+  'studio.modelChoice.get': studioModelChoiceFixture(),
+  'studio.modelChoice.hints': studioModelChoiceFixture({ of: 'project' }),
+  'studio.modelChoice.stop': studioModelChoiceFixture({ of: 'try' }),
+  'studio.modelChoice.take': studioModelChoiceFixture({ body: { role: 'small', reserve: null } }),
+  'studio.modelChoice.try': studioModelChoiceFixture({ body: { roles: ['main'] } }),
   'studio.improve.allow': studioImproveFixture({ of: 'decision' }),
   'studio.improve.get': studioImproveFixture(),
   'studio.improve.look': studioImproveFixture({ of: 'project', body: { runtimeId: Bun.randomUUIDv7(), area: 'finance', days: 14, usd: '1.00' } }),

@@ -4,7 +4,7 @@
  */
 export { CLOCK_FINE_MS, newStudioKey, StudioAway, StudioClient, type StudioClientOptions, type StudioKey, StudioRefused } from './client.ts'
 export { dayCounter } from './days.ts'
-export { clockWords, StudioLink, type StudioLinkOptions, type StudioSaying } from './link.ts'
+export { clockWords, type FactsOfModels, StudioLink, type StudioLinkOptions, type StudioSaying } from './link.ts'
 export { OrderFailed, OrderLeft, type OrderInput, type OrderTalk, type OrderRunner, type OrderRunners } from './orders.ts'
 export { clientOf, leaveStudio, pairRuntime, type PairingOptions, type PairResult } from './pairing.ts'
 export { AreaProofs, type AreaProofsOptions, type FactsNow, type SettingFacts } from './proofs.ts'
