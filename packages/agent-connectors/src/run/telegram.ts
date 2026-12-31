@@ -246,12 +246,13 @@ const remove: AppFunction = async ({ input, known, writeDown, ask }) => {
   const [chat, message] = [chatIn(input.chat), messageIn(input.message)]
   if (!known) await writeDown({ begun: true })
   const request = { method: 'POST', path: '/deleteMessage', body: { chat_id: '${input.chat}', message_id: '${input.message}' } } as const
-  const { status, value } = await ask(request, { chat, message }, { takes: [400], mayRepeat: true })
+  // it does not go again by itself: then "not there" would come from a message that this has deleted, and nobody would know
+  const { status, value } = await ask(request, { chat, message }, { takes: [400] })
   // only when it was asked for before, "not there" is what we want
   if (status !== 400 || (known && /not found/i.test(said(value)))) return {}
   // "A message can only be deleted if it was sent less than 48 hours ago", https://core.telegram.org/bots/api#deletemessage
   if (/can't be deleted/i.test(said(value))) throw new BadInput('Telegram does not delete this message. It deletes the messages of the last 48 hours, and those of others only when the bot is an administrator of the group.')
-  await ask(request, { chat, message }, { mayRepeat: true })
+  await ask(request, { chat, message })
   return {}
 }
 

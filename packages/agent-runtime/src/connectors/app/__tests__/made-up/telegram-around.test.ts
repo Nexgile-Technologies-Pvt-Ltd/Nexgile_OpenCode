@@ -11,7 +11,7 @@ const [MIA, GROUP, BEFORE, NOBODY] = [who('mia'), '-1001700000001', '-700000001'
 const CHATS = { chat: [MIA, GROUP, NOBODY] }
 const CHANGES = ['send-message', 'send-file', 'send-picture', 'send-place', 'change-message', 'delete-message', 'pin-message', 'unpin-message', 'send-poll', 'end-poll', 'send-choices', 'make-invitation', 'end-invitation']
 const world = madeUpWorld({ app: 'telegram', service: 'telegram', secretOf: () => DEV_TELEGRAM_BOT.token, person: 'mia', only: { ...Object.fromEntries(CHANGES.map((name) => [name, CHATS])), 'forward-message': { ...CHATS, from: CHATS.chat } } })
-const { read, notRead, done, notDone, later, state, call } = world
+const { read, notRead, done, notDone, later, state, call, untilDone } = world
 const meddle = (command: string, input: JsonObject): Promise<any> => Promise.resolve(world.apps.do('telegram', command, input))
 const inGroup = async (): Promise<void> => { await meddle('group', { person: 'mia', add: true }) }
 const sent = (id: string): any => state().messages.find((one: any) => String(one.id) === id)
@@ -254,7 +254,7 @@ describe('when the line breaks', () => {
     for (const [action, input, more] of all) {
       later(4_000)
       const before = [ours().length, state().invitations.length]
-world.apps.fault({ fault: 'lost_answer', service: 'telegram', path: METHODS[action]! })
+      world.apps.fault({ fault: 'lost_answer', service: 'telegram', path: METHODS[action]! })
       const wants = call(action, input, more)
       expect([action, (await world.connector.write(wants)).kind]).toEqual([action, 'not_known'])
       expect([action, await world.connector.findWrite!(wants)]).toEqual([action, null])
@@ -278,6 +278,18 @@ world.apps.fault({ fault: 'lost_answer', service: 'telegram', path: METHODS[acti
     }
     expect([ours().length, sent(message).text]).toEqual([1, 'Number 48'])
   }, 60_000)
+  test('a message that is deleted, and nobody hears it, is no message that was never there', async () => {
+    await inGroup()
+    const messages = [(await done('send-message', { chat: GROUP, text: 'Gate 4 is closed.' })).message, (await done('send-poll', { chat: GROUP, question: 'When?', choices: ['a', 'b'] })).message]
+    for (const fault of ['lost_answer', 'error_500'] as const) {
+      const message = messages.pop()!
+      world.apps.fault({ fault, service: 'telegram', path: '/deleteMessage' })
+      await untilDone(call('delete-message', { chat: GROUP, message }, { key: `run-1/${fault}` }))
+      expect(sent(message).deleted).toBe(true)
+    }
+    // a poll goes with its message
+    expect(state().polls).toEqual({})
+  })
   test('Telegram asks for a pause, with the seconds in its answer, and gets it', async () => {
     await inGroup()
     world.apps.fault({ fault: 'limit_429', service: 'telegram', retry_after: 1 })

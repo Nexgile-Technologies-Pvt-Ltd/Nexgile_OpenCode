@@ -90,7 +90,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
   'confluence-data-center': {
     service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host },
-    person: (apps, does) => apps.do('confluence_data_center', 'comment', { page: `${markOf(does)} a page`, words: /mark the word "(\w+)"/.exec(does.words.en)![1]!, text: `${markOf(does)} a note in the text`, person: 'eddie' }),
+    person: (apps, does) => apps.do('confluence_data_center', 'comment', { page: /^Open the page "(.+?)"/.exec(does.words.en)![1]!, words: /mark the word "(\w+)"/.exec(does.words.en)![1]!, text: `${markOf(does)} a note in the text`, person: 'eddie' }),
   },
   freshdesk: { secret: deskToken('freshdesk', 'mia'), fields: { site: 'acme' } },
   intercom: {

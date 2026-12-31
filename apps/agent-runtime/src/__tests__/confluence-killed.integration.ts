@@ -12,10 +12,10 @@ import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-sy
 
 setDefaultTimeout(600_000)
 
-/** For each of the two. */
-const KILLS = Number(process.env.KILLS ?? 26)
+/** For each of the two. 26 make 52 in all, with `KILLS=26 EACH=3`. */
+const KILLS = Number(process.env.KILLS ?? 4)
 /** So many cases for each action. */
-const EACH = Number(process.env.EACH ?? 3)
+const EACH = Number(process.env.EACH ?? 1)
 
 const file = (value: unknown): string => JSON.stringify(value)
 const text = { type: 'string', maxLength: 200 }

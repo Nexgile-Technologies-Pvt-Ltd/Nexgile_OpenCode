@@ -182,6 +182,8 @@ test('the whole way: a space, three pages and a post are made, a page is closed,
   const plan = await pageCalled(bench, titles[0]!)
   await go(page, bench, 'change-page')
   await field(page, /^Number of the page/).fill(plan.id)
+  // the example adds a line, and this puts one word in the place of another
+  await field(page, /^Text to add at the end/).fill('')
   await field(page, /^A piece of the text/).fill('**Monday**')
   await field(page, /^What comes in its place/).fill('**Tuesday**')
   await done(page)

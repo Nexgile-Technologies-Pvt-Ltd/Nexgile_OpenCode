@@ -27,9 +27,11 @@ async function doors({ account, read, change, part }: Here, page: any): Promise<
 /** A note at a word of the text: its answer, and in the cloud its end. */
 async function notes({ system, read, change, start, person, part, name }: Here, space: any, page: any): Promise<void> {
   await part(async () => {
+    // as it is called by now: what was to change its name before may not have been allowed
+    const { title } = await read('read-page', { page })
     const words = {
-      en: `Open the page "${name('a page')}", mark the word "${MARKED}" and write this comment about it: ${name('a note in the text')}`,
-      de: `Öffnen Sie die Seite „${name('a page')}“, markieren Sie das Wort „${MARKED}“ und schreiben Sie dazu diesen Kommentar: ${name('a note in the text')}`,
+      en: `Open the page "${title}", mark the word "${MARKED}" and write this comment about it: ${name('a note in the text')}`,
+      de: `Öffnen Sie die Seite „${title}“, markieren Sie das Wort „${MARKED}“ und schreiben Sie dazu diesen Kommentar: ${name('a note in the text')}`,
     }
     // a data center lets no program mark words
     const { note } = system === 'confluence' ? await change('mark-words', { page, text: name('a note in the text') }) : await person('note', { words })

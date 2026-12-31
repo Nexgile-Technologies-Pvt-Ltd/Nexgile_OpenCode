@@ -345,6 +345,12 @@ export function createTelegram(around: Around): AppService {
     if (!found) throw bad(`message to ${what} not found`)
     return found
   }
+  const pollOf = (message: TgMessage): string | undefined => (message.other?.poll as { id: string } | undefined)?.id
+  /** A poll goes with its message. */
+  const pollsThere = (): Record<string, unknown> => Object.fromEntries(messages.flatMap(message => {
+    const id = message.deleted ? undefined : pollOf(message)
+    return id === undefined ? [] : [[id, pollShown(id)]]
+  }))
   /** "True: the poll needs to be anonymous, defaults to True": then nobody is told who has chosen what. */
   function pollShown(id: string): Record<string, unknown> {
     const poll = polls.get(id)!
@@ -519,7 +525,7 @@ export function createTelegram(around: Around): AppService {
     },
     stoppoll(args) {
       const message = ownMessage(args, 'edit')
-      const id = (message.other?.poll as { id: string } | undefined)?.id
+      const id = pollOf(message)
       if (id === undefined) throw bad('message with poll to stop not found')
       if (pollShown(id).is_closed === true) throw bad('poll has already been closed')
       polls.get(id)!.isClosed = true
@@ -710,7 +716,7 @@ export function createTelegram(around: Around): AppService {
       ended = true
       return refusal(new No(401, 'Unauthorized'))
     },
-    state: () => ({ webhook: { url: hook.url, has_secret: hook.secret !== '', allowed_updates: hook.allowed, last_error: hook.lastError }, waiting_updates: waitingNow().length, chats: Object.fromEntries([...chats].map(([id, c]) => [`${id}`, { person: personAt(id)!.key, ...c }])), group: { ...GROUP, before: GROUP_BEFORE, ...group }, polls: Object.fromEntries([...polls.keys()].map(id => [id, pollShown(id)])), invitations: [...links.keys()].map(linkShown), messages: messages.map(m => ({ ...m, file: m.file === null ? null : files.get(m.file)!.name })), files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.bytes.byteLength, ...(f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })), actions, drafts: Object.fromEntries(drafts), commands, answered: [...queries.values()].filter(q => q.answered).length }),
+    state: () => ({ webhook: { url: hook.url, has_secret: hook.secret !== '', allowed_updates: hook.allowed, last_error: hook.lastError }, waiting_updates: waitingNow().length, chats: Object.fromEntries([...chats].map(([id, c]) => [`${id}`, { person: personAt(id)!.key, ...c }])), group: { ...GROUP, before: GROUP_BEFORE, ...group }, polls: pollsThere(), invitations: [...links.keys()].map(linkShown), messages: messages.map(m => ({ ...m, file: m.file === null ? null : files.get(m.file)!.name })), files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.bytes.byteLength, ...(f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })), actions, drafts: Object.fromEntries(drafts), commands, answered: [...queries.values()].filter(q => q.answered).length }),
     signIns: () => ({ bot: DEV_TELEGRAM_BOT, api: `${at('api.telegram.org')}/bot<token>/<method>`, files: `${at('api.telegram.org')}/file/bot<token>/<file_path>`, group: GROUP, people: Object.fromEntries(people().map(p => [p.key, telegramUser(p)])) }),
     guide: {
       follows: ['https://core.telegram.org/bots/api', 'https://core.telegram.org/bots/webhooks', 'https://core.telegram.org/bots/faq'],
@@ -780,7 +786,7 @@ export function createTelegram(around: Around): AppService {
           onlyFields(input, 'person', 'message_id', 'choices')
           const from = telegramUser(personOf(input.person))
           const message = messages.find(m => m.id === Number(input.message_id) && (m.chat === from || m.chat === GROUP.id) && !m.deleted)
-          const id = (message?.other?.poll as { id: string } | undefined)?.id
+          const id = message && pollOf(message)
           if (id === undefined) throw new BadCommand('this message has no poll for this person')
           const poll = polls.get(id)!
           const { choices } = input
