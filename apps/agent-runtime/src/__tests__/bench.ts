@@ -1961,6 +1961,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await until('the look is over', () => over(number))
     return (await memoryRepairs.now(area, { roles: ['operator'] })).open
   },
+  /** The model has not answered: the look of the night rests, and nobody goes on with it before then. */
+  async lookRests({ area = REPAIR_AREA, until }) {
+    await installation.owner`update agent_memory_looks set began_at = now(), step = 'ask', rests = 2, held_by = null, held_until = ${new Date(until)} where area_id = ${area}`
+    return {}
+  },
   /** What an agent of a package has kept that is in use no more, nor in a run that is still open. Gives the id of the memory. */
   async leftBehind({ area = REPAIR_AREA, value, field = 'customer_id', texts, days = 0 }) {
     const { store, clock, content, settings } = program!.runtime

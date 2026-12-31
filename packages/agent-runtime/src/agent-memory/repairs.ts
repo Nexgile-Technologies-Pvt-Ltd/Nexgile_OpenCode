@@ -25,6 +25,8 @@ export interface MemoryHealthNow {
   /** Why the last one did not ask the model about all pairs. */
   why: NotAskedAll | null
   isLooking: boolean
+  /** The model has not answered, and the look goes on then. */
+  restsUntil: Date | null
   /** Null: nobody looks in this area. */
   nextAt: Date | null
   /** What the settings of the area say. Null: nobody looks. */
@@ -70,7 +72,7 @@ export class MemoryRepairs {
       const look = await getMemoryLook(tx)
       return {
         open: await countMemoryFindings(tx, { without: this.hiddenFrom(areaId, viewer), now }), undecided: await countPairsToAsk(tx, now),
-        lookedAt: look?.lastEndedAt ?? null, why: look?.lastWhy ?? null, isLooking: look?.beganAt != null, nextAt: health === null ? null : (look?.nextAt ?? null), rules: health,
+        lookedAt: look?.lastEndedAt ?? null, why: look?.lastWhy ?? null, isLooking: look?.beganAt != null, restsUntil: look?.restsUntil ?? null, nextAt: health === null ? null : (look?.nextAt ?? null), rules: health,
       }
     }, 'memory.health')
   }

@@ -137923,6 +137923,18 @@
                     "isLooking": {
                       "type": "boolean"
                     },
+                    "restsUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "nextAt": {
                       "anyOf": [
                         {
@@ -137972,6 +137984,7 @@
                     "lookedAt",
                     "why",
                     "isLooking",
+                    "restsUntil",
                     "nextAt",
                     "rules",
                     "timeZone"
@@ -138945,7 +138958,7 @@
     "/api/v1/areas/{area}/memory-health/look": {
       "post": {
         "operationId": "memory.look",
-        "summary": "Looks for what is wrong now, and not only in the night. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off.",
+        "summary": "Looks for what is wrong now, and not only in the night; a look that rests goes on at once. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off.",
         "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {

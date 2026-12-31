@@ -10223,6 +10223,7 @@
   "memoryRepair.look.now": "The Runtime is looking at this moment. What it finds appears here by itself.",
   "memoryRepair.look.off": "Nobody looks at what is remembered here: the settings of this area have switched it off (memory.health).",
   "memoryRepair.look.over": "The Runtime has looked at everything.",
+  "memoryRepair.look.rests": "The look rests, because the model does not answer. It is asked again at {{time}}.",
   "memoryRepair.look.soon": "The Runtime begins to look in a moment.",
   "memoryRepair.neverRead": "never read",
   "memoryRepair.no_source": "Nobody keeps it up to date",

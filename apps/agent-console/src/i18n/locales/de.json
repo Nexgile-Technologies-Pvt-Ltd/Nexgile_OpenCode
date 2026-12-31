@@ -10223,6 +10223,7 @@
   "memoryRepair.look.now": "Die Runtime sieht gerade alles durch. Was sie findet, erscheint hier von selbst.",
   "memoryRepair.look.off": "Niemand sieht durch, was hier gemerkt ist: Die Einstellungen dieses Bereichs haben es abgeschaltet (memory.health).",
   "memoryRepair.look.over": "Die Runtime hat alles durchgesehen.",
+  "memoryRepair.look.rests": "Die Durchsicht ruht, weil das Modell nicht antwortet. Es wird um {{time}} Uhr wieder gefragt.",
   "memoryRepair.look.soon": "Die Runtime beginnt gleich mit dem Durchsehen.",
   "memoryRepair.neverRead": "nie gelesen",
   "memoryRepair.no_source": "Niemand hält es aktuell",

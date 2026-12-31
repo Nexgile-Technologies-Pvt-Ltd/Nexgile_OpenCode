@@ -28,12 +28,15 @@ export interface MemoryLook {
   afterMemory: string | null
   comparedBy: string | null
   rests: number
+  /** The model has not answered: it is asked again then. */
+  restsUntil: Date | null
   usd: Decimal
   lastBeganAt: Date | null
   lastEndedAt: Date | null
   lastWhy: NotAskedAll | null
 }
-const lookColumns = (tx: AreaTx) => partOf(tx)`number, next_at as "nextAt", said_by as "saidBy", began_at as "beganAt", step, after_memory as "afterMemory", compared_by as "comparedBy", rests, usd::text as usd,
+const lookColumns = (tx: AreaTx) => partOf(tx)`number, next_at as "nextAt", said_by as "saidBy", began_at as "beganAt", step, after_memory as "afterMemory", compared_by as "comparedBy", rests,
+  case when began_at is not null and rests > 0 and held_by is null then held_until end as "restsUntil", usd::text as usd,
   last_began_at as "lastBeganAt", last_ended_at as "lastEndedAt", last_why as "lastWhy"`
 
 /** Null: no night has been said yet for this area. */
@@ -48,11 +51,12 @@ export async function planMemoryLook(tx: AreaTx, { nextAt, saidBy }: { nextAt: D
     on conflict (area_id) do update set next_at = excluded.next_at, said_by = excluded.said_by where agent_memory_looks.said_by <> excluded.said_by`
 }
 
-/** Somebody does not wait for the night. False: a look is under way. */
+/** Somebody does not wait for the night, or until the model is asked again: then it also looks at what is new since it began. False: a look is under way. */
 export async function askForMemoryLook(tx: AreaTx, { now, saidBy }: { now: Date; saidBy: string }): Promise<boolean> {
   return (await sqlOf(tx)`
     insert into agent_memory_looks as l (area_id, next_at, said_by) values (${tx.area}, ${now}, ${saidBy})
-    on conflict (area_id) do update set next_at = least(l.next_at, excluded.next_at), said_by = excluded.said_by where l.began_at is null returning number`).length > 0
+    on conflict (area_id) do update set next_at = case when l.began_at is null then least(l.next_at, excluded.next_at) else l.next_at end, said_by = case when l.began_at is null then excluded.said_by else l.said_by end,
+      step = case when l.began_at is not null then 'compare' end, after_memory = null, rests = 0, held_until = null where l.began_at is null or (l.rests > 0 and l.held_by is null) returning number`).length > 0
 }
 
 /** The look of this area for this program: the one that is under way and that nobody holds, or a new one when its time has come. */

@@ -17104,6 +17104,7 @@ export interface ApiRoutes {
       lookedAt: string | null
       why: "no_money" | "no_price" | "no_model" | "away" | null
       isLooking: boolean
+      restsUntil: string | null
       nextAt: string | null
       rules: {
         at: string
@@ -17217,7 +17218,7 @@ export interface ApiRoutes {
       left: number
     }
   }
-  /** Looks for what is wrong now, and not only in the night. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off. */
+  /** Looks for what is wrong now, and not only in the night; a look that rests goes on at once. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off. */
   'memory.look': {
     params: {
       area: string

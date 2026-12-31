@@ -258,15 +258,34 @@ describe('the model', () => {
     for (const [seconds, end] of [[1, 'rests'], [4, 'rests'], [16, 'done']] as const) {
       one.w.clock.at += seconds * 1000 - 1
       expect(await health.look('finance', signal)).toBeNull()
+      expect(await one.repairs().now('finance', OPERATOR)).toMatchObject({ isLooking: true, restsUntil: new Date(one.w.clock.at + 1) })
       one.w.clock.at += 1
       expect([seconds, await health.look('finance', signal)]).toEqual([seconds, end])
     }
     const now = await one.repairs().now('finance', OPERATOR)
-    expect(now).toMatchObject({ why: 'away', isLooking: false, open: { against: 2 } })
+    expect(now).toMatchObject({ why: 'away', isLooking: false, restsUntil: null, open: { against: 2 } })
     one.model.fails = null
     expect(await night(health)).toBe('done')
     expect(one.model.pairs).toBe(now.undecided)
     expect(await one.repairs().now('finance', OPERATOR)).toMatchObject({ why: null, undecided: 0, open: { same: 5, against: 5 } })
+  })
+
+  test('is there again before the look asks it: whoever does not wait presses once, and what is new since then is looked at too', async () => {
+    await one.fillSet(FIRST_HALF)
+    one.model.fails = 'away'
+    const health = one.health()
+    expect(await night(health)).toBe('rests')
+    const { nextAt } = await one.repairs().now('finance', OPERATOR)
+    one.model.fails = null
+    let pressed: unknown
+    one.model.writes = async (pairs) => (pressed ??= await one.repairs().lookNow('finance'), rightAnswer(pairs))
+    await one.fill({ subject: 'C-new' }, ['Invoices by email.', 'invoices by email'])
+    expect(await one.repairs().lookNow('finance')).toBe('done')
+    expect(await one.repairs().now('finance', OPERATOR)).toMatchObject({ isLooking: true, restsUntil: null, nextAt, open: { against: 2 } })
+    expect(await health.look('finance', signal)).toBe('done')
+    // nobody begins another one while this one is at work
+    expect(pressed).toBe('looking')
+    expect(await one.repairs().now('finance', OPERATOR)).toMatchObject({ why: null, undecided: 0, nextAt, open: { same: 6, against: 5 } })
   })
 
   test('costs no more than a night may: the rest is asked in the next ones, and no pair twice', async () => {
