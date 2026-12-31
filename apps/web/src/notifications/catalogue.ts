@@ -164,10 +164,13 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
   return label && host && !label.includes(host) ? `${label} · ${host}` : null
 }
 
-/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither. */
+/** Work that an agent goes on with while nobody looks (TIM-1, RPO-7): several of them end at about the same time, in the same words. */
+const endsByItself = (type: string) => type === 'specs.agent_work.ended' || type.startsWith('specs.recovery_run.')
+
+/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither, and with work of the agent. */
 export function linesOf(item: { type: string; payload: unknown; name?: string | undefined; comment?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words) ?? (item.comment ? { key: 'web.notifications.inbox.comment', values: { text: item.comment } } : null)
-  const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
+  const project = item.payload && typeof item.payload === 'object' && (!detail || (endsByItself(item.type) && !('projectKey' in detail.values))) ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
   const subject = gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document, item.name ?? null) ?? project
   const more = moreOf(item.payload)
   return { subject: subject && more > 0 ? words.andMore(subject, more) : subject, detail }
