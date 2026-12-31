@@ -200,6 +200,7 @@ Scopes: `settings_secrets:read` and `settings_secrets:write`.
 | --- | --- | --- | --- | --- |
 | `secrets` | Variables and secrets of all workspaces. Values can be written and never read (several) | read, make, change, delete | `value` | nothing |
 | `cloud-sign-ins` | For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key (several) | read, make, change, delete | nothing | The page also shows what to enter in the cloud, and tries it. |
+| `personal-secrets` | Whether people may have secrets of their own, for which names, and whose value counts when both have the name | read, change | nothing | nothing |
 
 ### Network
 

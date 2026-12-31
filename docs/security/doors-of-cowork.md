@@ -399,6 +399,18 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Tried:** nobody yet
 - **Open:** nothing
 
+### Secrets of one person
+
+- **Addresses:** `/api/v1/orgs/:orgId/personal-secrets/*`, `/api/v1/orgs/:orgId/personal-secret-rules/*`, `POST /internal/v1/runner/personal-secrets`
+- **Switch:** `cloud.personal_secrets`
+- **Who may come:** each person who works in workspaces, for their own secrets alone. Whoever manages the secrets of an organisation sees names and people, never a value. The runner of a workspace asks for the secrets of one person.
+- **What is behind it:** passwords and keys of single people, as variables of their commands.
+- **The worst:** somebody else in the workspace, an administrator, or a runner that was taken over gets a value.
+- **What holds it:** no route answers a value but the one for runners. The platform reads the workspace from the runner's token and looks at each question whether the person works there now, or did in the last 24 hours, and what the organisation allows. Each value is bound to its row.
+- **Tests:** [`delivery.integration.ts`](../../apps/platform-api/src/modules/personal-secrets/__tests__/delivery.integration.ts), [`personal-secrets.integration.ts`](../../apps/platform-api/src/modules/personal-secrets/__tests__/personal-secrets.integration.ts)
+- **Tried:** nobody yet
+- **Open:** the workspace's part is not built yet (#2388)
+
 ### Machines of threads
 
 - **Addresses:** `GET /internal/v1/runner/thread-machines`, `POST /internal/v1/runner/thread-machines/start`, `POST /internal/v1/runner/thread-machines/rest`, `POST /internal/v1/runner/thread-machines/call`, `POST /internal/v1/runner/thread-home`

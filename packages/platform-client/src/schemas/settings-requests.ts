@@ -70,6 +70,7 @@ export const SETTING_REQUESTS = {
   'message-rules': ['messageRules.update', 'messageRules.delete'],
   'message-rules-for-all': ['messageRules.forAll'],
   'cloud-sign-ins': ['cloudSignIns.update', 'cloudSignIns.delete'],
+  'personal-secrets': ['personalSecrets.setRules'],
   'personal-data': ['orgs.personalData.set'],
   'secret-files': ['orgs.refuseSecretFiles.set'],
   recordings: ['orgs.keepRecordings.set'],

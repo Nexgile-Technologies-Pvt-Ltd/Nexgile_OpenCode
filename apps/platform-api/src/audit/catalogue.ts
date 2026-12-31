@@ -81,6 +81,7 @@ import {
   RecommendedEntryId,
   KNOWLEDGE_CONNECTION_KINDS,
   PERSON_SOURCE_KINDS,
+  PERSONAL_SECRET_WINNERS,
   PERSON_SOURCE_MODES,
   CHAT_MOVE_FAILURES,
   PREVIEW_AUDIENCES,
@@ -734,6 +735,7 @@ const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'view
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const SignInName = z.string().max(60)
 const SignInDetails = { sign_in: SignInName, cloud: z.enum(CLOUDS), minutes: z.number().int(), outside: z.boolean(), repositories: z.number().int(), rule_sets: z.number().int() }
+const OwnSecretDetails = { label: z.string().max(128), everywhere: z.boolean(), workspaces: z.number().int(), repositories: z.number().int(), ends: z.boolean(), new_value: z.boolean() }
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
 const MessageRuleName = z.string().min(1).max(MESSAGE_RULE_LIMITS.name)
 const MessageRuleSays = { kind: z.enum(MESSAGE_RULE_KINDS), then: z.enum(MESSAGE_RULE_ACTIONS).nullable(), on: z.boolean(), set: Uuid.nullable() }
@@ -8397,6 +8399,40 @@ export const AUDIT_ACTIONS = {
     sample: { set: 'Strict', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
   },
   // MCH-13: the sign-in to a cloud account (docs/cloud/cloud-sign-in.md): names, for which cloud and whom, never a token, and nothing that the cloud answered
+  // CTL-8: a person's own secrets (docs/cloud/personal-secrets.md): the name of one, never a value or a part of it
+  'personal_secret.created': {
+    targetType: 'personal_secret',
+    details: z.strictObject(OwnSecretDetails),
+    description: 'A person made a [secret of their own](personal-secrets.md): its name, whether it is for `everywhere` they work or for how many workspaces and repositories, and whether it ends.',
+    sample: { label: 'STAGING_API_TOKEN', everywhere: false, workspaces: 1, repositories: 0, ends: true, new_value: true },
+  },
+  'personal_secret.changed': {
+    targetType: 'personal_secret',
+    details: z.strictObject(OwnSecretDetails),
+    description: 'A person changed a secret of their own. `new_value`: they replaced its value too.',
+    sample: { label: 'STAGING_API_TOKEN', everywhere: true, workspaces: 0, repositories: 0, ends: false, new_value: false },
+  },
+  'personal_secret.deleted': {
+    targetType: 'user',
+    details: z.strictObject({ label: z.string().max(128).optional(), reason: z.enum(['person', 'administrator', 'left']), count: Count }),
+    description: "The own secret of the person who is the target was deleted: by themselves, by an `administrator`, or all of theirs (`count`: how many) because they `left` the organisation.",
+    sample: { label: 'STAGING_API_TOKEN', reason: 'administrator', count: 1 },
+  },
+  'personal_secret.rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({
+      allowed: z.boolean(), patterns: z.array(z.string().max(128)).max(50), wins: z.enum(PERSONAL_SECRET_WINNERS),
+      allowed_was: z.boolean(), patterns_were: z.array(z.string().max(128)).max(50), wins_was: z.enum(PERSONAL_SECRET_WINNERS),
+    }),
+    description: 'Somebody chose whether people may have secrets of their own, for which names (`patterns`; none: every name), and whose value counts when the organisation has the name too.',
+    sample: { allowed: true, patterns: ['MY_*'], wins: 'person', allowed_was: true, patterns_were: [], wins_was: 'person' },
+  },
+  'personal_secret.delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, count: Count, names: z.array(z.string().max(128)).max(100) }),
+    description: 'A workspace got the own secrets of a person who works in it, for their commands alone; once for each runner and each change of them. The names, never the values.',
+    sample: { user_id: '0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f', count: 1, names: ['STAGING_API_TOKEN'] },
+  },
   'cloud_sign_in.created': {
     targetType: 'cloud_sign_in',
     details: z.strictObject(SignInDetails),

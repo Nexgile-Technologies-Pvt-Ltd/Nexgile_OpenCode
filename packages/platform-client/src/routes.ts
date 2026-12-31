@@ -71,6 +71,7 @@ import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
+import { PERSONAL_SECRET_ROUTES } from './schemas/personal-secrets.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
@@ -491,6 +492,7 @@ export const ROUTES = {
   ...OWN_MACHINE_ROUTES,
   ...NETWORK_ROUTES,
   ...PERSON_SOURCE_ROUTES,
+  ...PERSONAL_SECRET_ROUTES,
   // CTL-4: from which addresses the organisation is reached
   ...ADDRESS_LIST_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,

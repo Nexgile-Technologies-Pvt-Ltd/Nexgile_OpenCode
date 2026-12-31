@@ -86,6 +86,7 @@ Ways in without a column, because nothing that a company forbids can be had ther
 - [Machines of a customer](doors-of-cowork.md#machines-of-a-customer): A machine connects from inside of the customer. No person comes through it.
 - [Databases of a customer](doors-of-cowork.md#databases-of-a-customer): Sources of an agent ask them, for a thread that a door has let in.
 - [Sign-in to a customer's cloud account](doors-of-cowork.md#sign-in-to-a-customers-cloud-account): A workspace asks for it, for a thread or a terminal that a door has let in.
+- [Secrets of one person](doors-of-cowork.md#secrets-of-one-person): A workspace asks for them, for the commands of somebody who is at work in it. What an outside event started gets none.
 - [The Runtime of an agent at a customer](doors-of-cowork.md#the-runtime-of-an-agent-at-a-customer): Agents of Studio, which run at the customer. No thread of Cowork begins there.
 - [Addresses that a customer writes down and we call](doors-of-cowork.md#addresses-that-a-customer-writes-down-and-we-call): A way out, not a way in.
 - [Calls that the platform makes for itself](doors-of-cowork.md#calls-that-the-platform-makes-for-itself): A way out, not a way in.

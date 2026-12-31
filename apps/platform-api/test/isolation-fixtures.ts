@@ -4379,6 +4379,19 @@ async function aRuleSet(ctx: TwoOrgContext) {
   return { setId, placeId, repositoryId, ids: [setId, placeId, name, 'what a secret set of A is for'] }
 }
 
+/** A person's own secret in A, for one of its workspaces and that one's repository. */
+async function aPersonalSecret(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const { id: workspaceId, repoId: repositoryId } = await aWorkspace(ctx)
+  const [secretId, name, now] = [Bun.randomUUIDv7(), `ISO_OWN_${++n}`, new Date(ctx.world.clock.now)]
+  await admin`delete from personal_secrets where org_id = ${A(ctx)}`
+  await admin`insert into personal_secrets (org_id, id, user_id, name, value_encrypted, value_bytes, everywhere, created_at, updated_at) values (${A(ctx)}, ${secretId}, ${ctx.members.A.owner.userId}, ${name}, '\\x01'::bytea, 1, false, ${now}, ${now})`
+  await admin`insert into personal_secret_places (org_id, secret_id, workspace_id) values (${A(ctx)}, ${secretId}, ${workspaceId})`
+  await admin`insert into personal_secret_places (org_id, secret_id, repository_id) values (${A(ctx)}, ${secretId}, ${repositoryId})`
+  await admin`insert into personal_secret_rules (org_id, allowed, names, wins, updated_at) values (${A(ctx)}, true, '["ISO_OWN_*"]', 'person', ${now}) on conflict (org_id) do nothing`
+  return { secretId, name, workspaceId, repositoryId, ids: [secretId, name, workspaceId, repositoryId, 'ISO_OWN_*'] }
+}
+
 /** A sign-in of A to a cloud account, for one of its repositories. */
 async function aCloudSignIn(ctx: TwoOrgContext) {
   const { admin } = ctx.world.t
@@ -6916,6 +6929,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.runFilms.picture': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.part': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.complete': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
+  'runner.personalSecrets': { exempt: "a runner's session token names its workspace and organisation; for a person who does not work in that workspace there is nothing (src/modules/personal-secrets/__tests__/delivery.integration.ts)" },
   'runner.identityTokens': { exempt: "a runner's session token names its workspace and organisation; a repository or a person of another one is nothing there, and the tokens name that organisation alone (src/modules/cloud-sign-ins/__tests__/tokens.integration.ts)" },
   'runner.rules': { exempt: "a runner's session token names its workspace and organisation; takes no id, and answers with the sets of that organisation alone (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
   'runner.rulesHeld': { exempt: "a runner's session token names its workspace and organisation; takes no id, and writes one row for that workspace (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
@@ -8691,6 +8705,30 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) }, query: { ruleId } }, ids: [...ids, hitId], mixed: { params: { orgId: B(ctx) }, query: { ruleId } } }
     },
   },
+  // CTL-8: people's own secrets. An intruder neither reads, makes, changes nor ends one of another organisation, nor has one for a workspace or repository there
+  'me.secrets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aPersonalSecret(ctx)).ids }) },
+  'me.secrets.put': {
+    setup: async (ctx) => {
+      const { name, workspaceId, repositoryId, ids } = await aPersonalSecret(ctx)
+      const body = { value: guardedValue(), everywhere: false, workspaceIds: [workspaceId], repositoryIds: [repositoryId], endsAt: null, expectedVersion: null }
+      return { input: { params: { orgId: A(ctx), name }, body }, ids, mixed: { params: { orgId: B(ctx), name }, body } }
+    },
+  },
+  'me.secrets.delete': {
+    setup: async (ctx) => {
+      const { name, ids } = await aPersonalSecret(ctx)
+      return { input: { params: { orgId: A(ctx), name } }, ids, mixed: { params: { orgId: B(ctx), name } } }
+    },
+  },
+  'personalSecrets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aPersonalSecret(ctx)).ids }) },
+  'personalSecrets.end': {
+    setup: async (ctx) => {
+      const { secretId, ids } = await aPersonalSecret(ctx)
+      return { input: { params: { orgId: A(ctx), secretId } }, ids, mixed: { params: { orgId: B(ctx), secretId } } }
+    },
+  },
+  'personalSecrets.rules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aPersonalSecret(ctx)).ids }) },
+  'personalSecrets.setRules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { allowed: false, names: [], wins: 'person', expectedVersion: 0 } }, ids: (await aPersonalSecret(ctx)).ids }) },
   // CTL-6: sets of rules. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nothing there one
   'cloudSignIns.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aCloudSignIn(ctx)).ids }) },
   'cloudSignIns.create': {

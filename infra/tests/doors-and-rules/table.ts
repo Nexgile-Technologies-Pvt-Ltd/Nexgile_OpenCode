@@ -91,6 +91,7 @@ export const NO_COLUMN: Readonly<Record<string, string>> = {
   'Machines of a customer': 'A machine connects from inside of the customer. No person comes through it.',
   'Databases of a customer': 'Sources of an agent ask them, for a thread that a door has let in.',
   "Sign-in to a customer's cloud account": 'A workspace asks for it, for a thread or a terminal that a door has let in.',
+  'Secrets of one person': 'A workspace asks for them, for the commands of somebody who is at work in it. What an outside event started gets none.',
   'The Runtime of an agent at a customer': 'Agents of Studio, which run at the customer. No thread of Cowork begins there.',
   'Addresses that a customer writes down and we call': 'A way out, not a way in.',
   'Calls that the platform makes for itself': 'A way out, not a way in.',
@@ -143,7 +144,7 @@ export const NO_ROW: ReadonlyArray<{ why: string; kinds: readonly string[] }> = 
   },
   {
     why: 'It says what a workspace starts with or can reach. The same holds for everybody in it, whichever door they came through, and the suite for breaking out of a runner tries it.',
-    kinds: ['network', 'network-systems', 'containers', 'file-limit', 'secrets', 'secret-files', 'environments', 'machine-pools', 'repository-templates', 'repository-names', 'data-connections', 'real-test-data', 'cloud-sign-ins'],
+    kinds: ['network', 'network-systems', 'containers', 'file-limit', 'secrets', 'secret-files', 'environments', 'machine-pools', 'repository-templates', 'repository-names', 'data-connections', 'real-test-data', 'cloud-sign-ins', 'personal-secrets'],
   },
   { why: 'It connects a service, or takes it away. Without it the door is not there.', kinds: ['git', 'git-connections', 'repositories', 'signing-keys', 'chat-programs', 'chat-rooms', 'ticket-answers', 'ticket-starts', 'comment-commands', 'incident-agents', 'knowledge-connections', 'knowledge-sources', 'publish-targets', 'skills-library'] },
   { why: 'It says which models and helpers there are. The same holds for every thread in the organisation, whichever door it came through.', kinds: ['ai-connections', 'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'helpers', 'web-search', 'agent-limits'] },

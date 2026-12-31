@@ -71,6 +71,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'message-rules': { title: 'What is looked for in messages, files and results before they go to a model', why: 'the secret of a service of your own is shown once, to the person who makes a new one on the page' },
   'message-rules-for-all': { title: 'What holds for all rules for messages: whom to ask, and what everybody may read' },
   'cloud-sign-ins': { title: 'For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key', why: 'the page also shows what to enter in the cloud, and tries it' },
+  'personal-secrets': { title: 'Whether people may have secrets of their own, for which names, and whose value counts when both have the name' },
   'rule-places': { title: 'Where such a set holds: a repository, a group, a workspace and others', why: 'a place does not change: take the set away there and give it to another place' },
   'personal-data': { title: 'What happens to personal data in files that are read' },
   'secret-files': { title: 'Whether a file that holds a secret is refused' },

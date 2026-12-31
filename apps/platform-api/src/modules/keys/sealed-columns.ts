@@ -44,6 +44,16 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
 
 export const SEALED_COLUMNS: readonly SealedColumn[] = [
   {
+    // CTL-8: a person's own secret
+    name: 'personal_secrets.value_encrypted',
+    label: 'personal-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_personal_secret_read')<SealedRow>`
+      select id::text as id, value_encrypted as value from personal_secrets
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(value_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_personal_secret_write')`
+      update personal_secrets set value_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and value_encrypted = ${r.value}`,
+  },
+  {
     // NXT-1: a person's own token of a connected system
     name: 'outside_action_accounts.credential_encrypted',
     label: 'outside-action-account',

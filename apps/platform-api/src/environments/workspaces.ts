@@ -17,6 +17,7 @@ import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { notifyAccess } from '../modules/runners/access.ts'
 import { createWorkspace, type WorkspaceAsker } from '../modules/runners/create.ts'
 import { getWorkspace, lockWorkspace, workspaceView, type WorkspaceView } from '../modules/runners/store.ts'
+import { copyPlaces } from '../modules/personal-secrets/store.ts'
 import { chooseBuildOf } from './choose.ts'
 import { environmentNameOf, readBuildRow, repositoriesOfEnvironments, uuids, type BuildRow } from './store.ts'
 import { buildJson, namesOf } from './view.ts'
@@ -137,6 +138,7 @@ export async function startFresh(deps: AppDeps, tx: OrgTx, who: Standing, asker:
     await notifyAccess(tx, id, userId, role)
   }
   await deps.keys.secrets.copyToWorkspace(tx, { userId: asker.userId, requestId: asker.requestId ?? '', ip: asker.ip ?? '', userAgent: asker.userAgent }, workspaceId, id)
+  await copyPlaces(tx, workspaceId, id)
   await tx.named('environments.fresh_skills')`
     insert into library_skill_installs (id, org_id, skill_id, workspace_id, installed_by)
     select gen_random_uuid(), i.org_id, i.skill_id, ${id}, ${asker.userId} from library_skill_installs i where i.org_id = ${tx.orgId} and i.workspace_id = ${workspaceId} on conflict do nothing`

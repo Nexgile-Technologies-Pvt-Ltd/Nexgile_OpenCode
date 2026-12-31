@@ -78,6 +78,8 @@ export const FLAG_KEYS = [
   'cloud.languages',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
+  // CTL-8: secrets of one person in a shared workspace
+  'cloud.personal_secrets',
   'cloud.previews',
   // SHW-4: one chat shared with people of the organisation, to read or to work in
   'cloud.shared_chats',

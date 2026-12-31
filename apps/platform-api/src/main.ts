@@ -51,6 +51,8 @@ import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/per
 import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
+import { registerPersonalSecretHooks } from './modules/personal-secrets/hooks.ts'
+import { registerOwnSecretsExportPart } from './modules/personal-secrets/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
@@ -793,6 +795,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     removePersonSources()
     await deps.personSources.told()
   })
+  // CTL-8: the record says that their own secrets went with them, and what was for a workspace that they left is for nothing any more
+  deps.lifecycle.onShutdown('personal_secrets.hooks', once(registerPersonalSecretHooks))
   const studioRegistryOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.lib', { orgId })
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
@@ -1617,6 +1621,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerInnerSystemsExportPart()
     // CTL-7: where a person signed in with their own account
     registerSourceSignInsExportPart()
+    // CTL-8: the names of the person's own secrets
+    registerOwnSecretsExportPart()
     registerAddressListsExportPart()
     registerMessageRulesExportPart()
     registerEditorSettingsExportPart(deps.keys)

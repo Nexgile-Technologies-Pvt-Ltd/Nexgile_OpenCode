@@ -126,6 +126,7 @@ import {
 } from './thread-line.ts'
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { IDENTITY_TOKENS_ROUTE, RunnerIdentityTokens, RunnerIdentityTokensRequest } from './cloud-sign-ins.ts'
+import { PERSONAL_SECRETS_ROUTE, RunnerPersonalSecrets, RunnerPersonalSecretsRequest } from './personal-secrets.ts'
 import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
@@ -717,6 +718,17 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${IDENTITY_TOKENS_ROUTE}`,
     body: RunnerIdentityTokensRequest,
     response: RunnerIdentityTokens,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CTL-8: the own secrets of one person who works in the workspace, for their commands alone (internal/personal-secrets.ts).
+  'runner.personalSecrets': defineRoute({
+    id: 'runner.personalSecrets',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSONAL_SECRETS_ROUTE}`,
+    body: RunnerPersonalSecretsRequest,
+    response: RunnerPersonalSecrets,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

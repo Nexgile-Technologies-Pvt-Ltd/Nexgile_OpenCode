@@ -75,6 +75,7 @@ import {
 } from './credentials.ts'
 import { secretsOf } from '../rule-sets/hold.ts'
 import { cloudSignInsVersion } from '../cloud-sign-ins/tokens.ts'
+import { personalSecretsVersion } from '../personal-secrets/delivery.ts'
 import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
@@ -400,6 +401,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const containers = await o.containers?.(tx)
         const rules = await rulesVersion(tx, row.homeWorkspaceId)
         const cloudSignIns = await cloudSignInsVersion(tx, row.homeWorkspaceId)
+        const personalSecrets = await personalSecretsVersion(tx, row.homeWorkspaceId, o.now())
         const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
         return {
           answer: {
@@ -412,6 +414,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             ...(containers ? { containers } : {}),
             ...(rules !== undefined ? { rulesVersion: rules } : {}),
             ...(cloudSignIns !== undefined ? { cloudSignInsVersion: cloudSignIns } : {}),
+            ...(personalSecrets !== undefined ? { personalSecretsVersion: personalSecrets } : {}),
           },
         }
       },
@@ -502,7 +505,9 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const rules = await rulesVersion(tx, p.homeWorkspaceId)
         // MCH-13: the runner takes its tokens for clouds away, or asks for them again, when it differs
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        // CTL-8: the same for the own secrets of the people who work here
+        const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, personalSecrets, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -527,6 +532,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
       ...(out.rules !== undefined ? { rulesVersion: out.rules } : {}),
       ...(out.cloudSignIns !== undefined ? { cloudSignInsVersion: out.cloudSignIns } : {}),
+      ...(out.personalSecrets !== undefined ? { personalSecretsVersion: out.personalSecrets } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
       ...(out.people ? { people: out.people } : {}),
     }

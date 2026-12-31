@@ -121,6 +121,8 @@ export const RunnerRegisterResponse = z.object({
   rulesVersion: z.string().min(1).max(64).optional(),
   /** MCH-13: as in the heartbeat's answer, so that the first command can sign in too. */
   cloudSignInsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-8: as in the heartbeat's answer, so that the first command and the first terminal have them. */
+  personalSecretsVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -208,6 +210,8 @@ export const RunnerHeartbeatResponse = z.object({
   rulesVersion: z.string().min(1).max(64).optional(),
   /** MCH-13: another one when a sign-in to a cloud account that can count here changed (cloud-sign-ins.ts); absent: the switch is off. */
   cloudSignInsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-8: another one when somebody's own secrets that can count here changed (personal-secrets.ts); absent: the switch is off, or the organisation wants none. */
+  personalSecretsVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
   /**
