@@ -91,6 +91,7 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/answers/<id>'                 a question that several models answered, and how they judged each other (NXT-2)
  *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
  *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
@@ -294,6 +295,8 @@ export type SpecsRoute =
   | { page: 'ruleReasons'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
+  /** NXT-2: a question that several models answered, by its id (a UUID). */
+  | { page: 'severalAnswers'; key: string; severalId: string }
   | { page: 'differences'; key: string }
   | { page: 'difference'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
@@ -570,6 +573,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'answers') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'severalAnswers', key, severalId: third.toLowerCase() } : NOT_FOUND
   if (second === 'differences') {
     if (third === undefined) return { page: 'differences', key }
     return fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
@@ -1219,6 +1223,11 @@ export function ruleCheckProgressPath(orgSlug: string, key: string): string {
 /** RUL-5: the questions to one person, for who may edit the project's documents. */
 export function expertInterviewPath(orgSlug: string, key: string, interviewId: string): string {
   return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
+}
+
+/** NXT-2: a question that several models answered. */
+export function severalAnswersPath(orgSlug: string, key: string, severalId: string): string {
+  return `${projectPath(orgSlug, key)}/answers/${enc(severalId)}`
 }
 
 /** All differences between code and documents (DFT-6); `search` as `listSearchOf` writes it. */

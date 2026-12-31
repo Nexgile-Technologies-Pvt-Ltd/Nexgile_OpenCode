@@ -448,6 +448,7 @@ describe('what the report reads', () => {
     depth_check_requirements: 'page_key anchor text_sha',
     page_take_pages: 'proposal_id document_type state problem stays drawn',
     spec_agent_chat_helpers: 'state reason',
+    several_answers: 'state reason models sources_sha',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',
     agent_jobs: 'kind target source status base_versions runner_session_id model model_word answer_model error_code base_commit',

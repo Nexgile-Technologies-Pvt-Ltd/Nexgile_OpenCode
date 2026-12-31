@@ -111,6 +111,9 @@ import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
 import { depthCheckEnv, startDepthChecks } from './specs/depth/check-env.ts'
 import { registerDepthCheckResolver } from './specs/depth/check-routes.ts'
 import { registerDepthCheckJobs } from './specs/depth/check-watch.ts'
+import { severalEnvOf, startSeveralAnswers } from './specs/several-answers/env.ts'
+import { registerSeveralAnswersJobs } from './specs/several-answers/kind.ts'
+import { registerSeveralAnswersResolver } from './specs/several-answers/routes.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
@@ -561,6 +564,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerCommentResolvers()
   // DPH-5: a check of depth resolves to its project (idempotent)
   registerDepthCheckResolver()
+  // NXT-2: a question to several models resolves to its project; whose chat it is in, the routes ask (idempotent)
+  registerSeveralAnswersResolver()
   // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
   registerWorkItemResolver()
   // SPC-11: a person who leaves the organisation loses their personal saved views (idempotent)
@@ -930,6 +935,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // DPH-5: a second agent looks whether a page is complete
     const stopDepthChecks = startDepthChecks(deps)
     deps.lifecycle.onShutdown('specs.depth_checks', async () => stopDepthChecks())
+    // NXT-2: several models answer a question and judge each other
+    const stopSeveralAnswers = startSeveralAnswers(deps)
+    deps.lifecycle.onShutdown('specs.several_answers', async () => stopSeveralAnswers())
     deps.lifecycle.onShutdown('specs.recovery_reading', async () => stopReading())
     const stopWordChanges = startWordChanges(deps)
     deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
@@ -1547,6 +1555,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPageTakesJob(registry, () => pageTakesEnv(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
+    registerSeveralAnswersJobs(registry, () => severalEnvOf(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)

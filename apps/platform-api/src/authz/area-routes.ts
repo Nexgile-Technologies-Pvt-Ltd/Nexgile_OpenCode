@@ -278,6 +278,9 @@ const ROUTES = [
   'specs.agentChats.readAttachment',
   'specs.agentChats.createAttachment',
   'specs.agentChats.deleteAttachment',
+  'specs.severalAnswers.offer',
+  'specs.severalAnswers.get',
+  'specs.severalAnswers.again',
   // TRC-9: what waits for the person who asked, and the mark of a document
   'specs.heldTexts.list',
   'specs.heldTexts.decide',

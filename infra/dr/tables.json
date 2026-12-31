@@ -1289,6 +1289,9 @@
   "setup_handovers": {
     "optional": true
   },
+  "several_answers": {
+    "optional": true
+  },
   "shared_requirement_versions": {
     "optional": true
   },

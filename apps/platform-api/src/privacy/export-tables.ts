@@ -744,6 +744,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'answer_model', 'context', 'refs', 'questions', 'taken', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'written_pages', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
     spec_agent_chat_steps: ['org_id', 'message_id', 'position', 'kind', 'tool', 'target_kind', 'target_id', 'target_path', 'target_line', 'target_commit', 'state', 'helper', 'started_at', 'ended_at'],
     spec_agent_chat_helpers: ['org_id', 'message_id', 'position', 'title', 'state', 'reason', 'cost_usd', 'result', 'stopped_by', 'started_at', 'ended_at'],
+    several_answers: ['id', 'org_id', 'message_id', 'state', 'reason', 'models', 'cost_usd', 'sources', 'course', 'created_at', 'ended_at'],
     // studio-chats.json (STU-3): the person's chats with Studio's assistant that are not deleted, with what it proposes in them
     studio_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'created_at', 'updated_at'],
     studio_chat_messages: ['id', 'role', 'status', 'text', 'questions', 'proposals', 'answers', 'note', 'model', 'cost_usd', 'created_at'],

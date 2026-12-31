@@ -59,6 +59,8 @@ import { stepsPage } from './steps.ts'
 import { correctSummary, goOnInNewChat, readMemory } from './summary.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
+import { severalEnvOf, type SeveralEnv } from '../several-answers/env.ts'
+import { askSeveral } from '../several-answers/start.ts'
 
 /** Step 11's route rules. */
 export const AGENT_CHAT_STARTS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
@@ -101,6 +103,7 @@ const chatActor = (actor: ReturnType<typeof actorOf>): ChatActor => ({ userId: a
 export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CHAT_ROUTES & Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'>> {
   // main.ts configures the process's environment (with the runner side); an app built without it uses its own deps
   let own: AgentChatEnv | null = null
+  let severalEnv: SeveralEnv | null = null
   const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
   const streams = new AgentChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.specsAgentChatSseConnections })
   let changesEnv: ChatChangesEnv | null = null
@@ -190,11 +193,10 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params, body }) {
         if (body.answers) await keepTakenPictures(deps, params.orgId, actorOf(ctx), params.chatId, body.answers, ctx.log)
-        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
-          context: body.context,
-          references: body.references,
+        const about = { context: body.context, references: body.references, attachmentIds: body.attachmentIds }
+        const sent = body.several ? await askSeveral((severalEnv ??= severalEnvOf(deps)), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', about, body.several.models) : await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
+          ...about,
           ...(body.answers ? { answers: body.answers } : {}),
-          attachmentIds: body.attachmentIds,
           skillId: body.skillId,
           delivery: body.delivery,
           planOnly: body.planOnly,

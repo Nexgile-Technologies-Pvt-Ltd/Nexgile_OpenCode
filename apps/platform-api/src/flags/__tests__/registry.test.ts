@@ -69,6 +69,8 @@ describe('the registry', () => {
       ['specs.arriving_meetings', false, '2027-06-25'],
       // #2219: "Specs in full depth", off until WLK-5
       ['specs.full_depth', false, '2027-06-25'],
+      // NXT-2: several models answer one question, off until the owner turns it on
+      ['specs.several_answers', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
@@ -871,6 +873,9 @@ describe('the registry', () => {
       'workspaces.line.ask': 'specs.full_depth',
       'specs.projects.workspaceLine': 'specs.full_depth',
       'specs.agentChats.changeWaiting': 'specs.full_depth',
+      // NXT-2: what was answered before stays readable
+      'specs.severalAnswers.offer': 'specs.several_answers',
+      'specs.severalAnswers.again': 'specs.several_answers',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']

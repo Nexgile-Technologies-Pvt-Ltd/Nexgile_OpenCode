@@ -1592,6 +1592,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.sentPages.people` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `specs.sentPages.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `specs.sentPages.take` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages/:messageId/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.severalAnswers.again` (POST /api/v1/orgs/:orgId/spec-several-answers/:severalId/again) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | NXT-2 |
+| `specs.severalAnswers.get` (GET /api/v1/orgs/:orgId/spec-several-answers/:severalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-2 |
+| `specs.severalAnswers.offer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/several-answers/offer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-2 |
 | `specs.shared.answer` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/shared-answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
 | `specs.shared.available` (GET /api/v1/orgs/:orgId/documents/:documentId/shared-requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
 | `specs.shared.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements/:sharedId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
@@ -2713,6 +2716,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.sentPages.send` | request | 256 KiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.sentPages.take` | request | 1 MiB | — | 413 `payload_too_large` | BIG-3 |
+| A request body of `specs.severalAnswers.offer` | request | 512 KiB | — | 413 `payload_too_large` | NXT-2 |
 | A request body of `specs.signing.start` | request | 1 MiB | — | 413 `payload_too_large` | SGN-11 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.suggestions.write` | request | 256 KiB | — | 413 `payload_too_large` | SPC-04 |

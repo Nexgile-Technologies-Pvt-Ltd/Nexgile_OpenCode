@@ -2938,6 +2938,31 @@ function agentChatHelperFixture(): IsolationFixture {
   }
 }
 
+/** NXT-2: a question in A's chat that several models answered, with what each of them said. */
+function severalAnswersFixture(make: (r: { projectId: string; severalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await anAgentChat(ctx)
+      const severalId = Bun.randomUUIDv7()
+      const said = (n: number) => ({ said: { headline: `A secret headline ${n}`, points: [], text: `A secret opinion ${n}` }, reason: null, costUsd: 0.1 })
+      const judged = { said: { places: { A: 1, B: 2 }, why: 'A secret judgement', wrong: [], nobody: [] }, reason: null, costUsd: 0.05 }
+      const course = {
+        answers: { A: said(1), B: said(2) }, judgements: { A: judged, B: judged },
+        result: { said: { recommendation: 'A secret recommendation', agree: [], differ: [], nobody: [], risks: [], lines: {} }, reason: null, costUsd: 0.05 },
+      }
+      const models = ['A', 'B'].map((key) => ({ key, connection: 'a-secret-connection', connectionName: 'A secret connection', model: `a-secret-model-${key}` }))
+      await ctx.world.t.admin`
+        insert into several_answers (id, org_id, project_id, message_id, question_id, requested_by, state, models, max_cost_usd, sources, course, ended_at)
+        select ${severalId}, m.org_id, ${r.projectId}, m.id, q.id, ${ctx.members.A.owner.userId}, 'done', ${JSON.stringify(models)}::text::jsonb, 1,
+               ${JSON.stringify({ list: [{ key: 'S1', name: 'A secret source', marker: null }], leftOut: 0 })}::text::jsonb, ${JSON.stringify(course)}::text::jsonb, now()
+        from spec_agent_chat_messages m join spec_agent_chat_messages q on q.org_id = m.org_id and q.chat_id = m.chat_id and q.role = 'person'
+        where m.org_id = ${ctx.orgA.id} and m.id = ${r.messageId}`
+      const input = make({ projectId: r.projectId, severalId }, ctx)
+      return { input, ids: [...r.ids, severalId, 'A secret headline 1', 'A secret opinion 2', 'A secret judgement', 'A secret recommendation', 'A secret source', 'a-secret-model-A'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /**
  * AGT-4.2: a ready file that A's owner attached to their chat and has not sent yet (its object and row, with a name of
  * A's), with the chat's ids.
@@ -7859,6 +7884,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // NXT-2: a question of A's chat that several models answered (404 for everybody but its person)
+  'specs.severalAnswers.offer': severalAnswersFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { text: 'Written by B' } })),
+  'specs.severalAnswers.get': severalAnswersFixture((p, ctx) => ({ params: { orgId: A(ctx), severalId: p.severalId } })),
+  'specs.severalAnswers.again': severalAnswersFixture((p, ctx) => ({ params: { orgId: A(ctx), severalId: p.severalId }, body: {} })),
   // DPH-3: A's list of cases (B's caller is not A's member), its project's, and what A said about a requirement (B gets 404 for them)
   'specs.depthCheck.ofDocument': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
   'specs.depthCheck.start': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId }, body: {} })),

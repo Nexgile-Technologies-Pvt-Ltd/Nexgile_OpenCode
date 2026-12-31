@@ -52,6 +52,7 @@ import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag, useSetFlag } from '../../../shell/flags'
+import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
@@ -91,7 +92,10 @@ import { ConnectionTrouble } from './ConnectionTrouble'
 import { useLineInChat, type LineInChat } from './LineInChat'
 import { askAgain } from './ask-again'
 import { useAssigneesApart } from './assignees-apart'
-import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
+import { AskSeveral, type AskSeveralProps } from '../several/AskSeveral'
+import { SeveralCard, useSeveralWords } from '../several/SeveralCard'
+import { mayConnect } from '../missing-ai'
+import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, SEVERAL_FLAG, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
@@ -151,6 +155,8 @@ export interface AskAgentViewProps {
   onDraft(text: string): void
   /** AGT-9: `delivery` while an answer streams (Queue, Steer). */
   onSend(delivery?: AgentChatDelivery): void
+  /** NXT-2: several models may be asked, and what that needs; absent while it is switched off. */
+  several?: Pick<AskSeveralProps, 'client' | 'orgId' | 'projectId' | 'settingsHref' | 'onAsk'> & { context(): SendOptions['context'] }
   onCancel(): void
   onAskDelete(chatId: string | null): void
   onDelete(chatId: string): void
@@ -942,11 +948,13 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const { t } = useTranslation()
   if (message.role === 'person') return <PersonMessage message={message} props={props} />
   const streaming = message.status === 'streaming'
-  const problem = endedEarly(message) === null ? answerProblemKey(message) : null
+  // NXT-2: the card of several models says how it ended, and its page asks them again
+  const { several } = message
+  const problem = endedEarly(message) === null && !several ? answerProblemKey(message) : null
   const note = toolsNoteKey(message)
   // TIM-1: a request to write says itself why it ended, and has its own way on
   const isEarly = endedEarly(message) !== null
-  const again = props.onAskAgain && !props.setup && !isEarly ? questionToAskAgain(props.state.messages, message.id) : null
+  const again = props.onAskAgain && !props.setup && !isEarly && !several ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
   const lineCard = streaming && isInLine(message) ? props.line?.own : null
@@ -970,16 +978,17 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   return (
     <li className={`flex flex-col gap-1.5 ${lineCard && !hasProgress ? '' : 'rounded-md border border-border px-2 py-1.5'}`} data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
+      {several && <SeveralCard line={several} place={props.place} locale={props.locale} busy={props.state.busy} onStop={streaming && !props.setup ? props.onCancel : undefined} onFollow={props.onFollow} />}
       {props.progress && hasProgress && (
         <AnswerProgress message={message} messages={props.state.messages} hasText={text.trim() !== ''} progress={props.setup ? { ...props.progress, onGoOn: undefined } : props.progress} place={props.place} busy={props.state.busy} locale={props.locale} onFollow={props.onFollow} />
       )}
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
-      ) : streaming && !gettingCode && !props.progress ? (
+      ) : streaming && !gettingCode && !props.progress && !several ? (
         <AnswerWaiting since={begunAt(message)} />
       ) : null}
-      {isEmptyAnswer(message) && !isEarly && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
-      {message.status === 'canceled' && !problem && !isEarly && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
+      {isEmptyAnswer(message) && !isEarly && !several && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
+      {message.status === 'canceled' && !problem && !isEarly && !several && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && (
         <p className="text-label-sm text-destructive" data-answer-problem={message.errorCode ?? ''}>
           {t(problem)}
@@ -1183,7 +1192,8 @@ export function AskAgentView(props: AskAgentViewProps) {
   // LIV-6: a question closes the summary, so one that is being corrected is kept or left first
   const isCorrecting = props.memory != null && props.memory.draft !== null && shownSummary(state.messages)?.isOpen === true
   const canSend = !state.busy && (!streaming || (queuing && !queueFull)) && state.draft.trim().length > 0 && !tooLong && !waiting && !failed && !gone && !isCorrecting
-  const canSteer = canSend && queuing && steerable(state)
+  // NXT-2: nothing goes into what several models read alike
+  const canSteer = canSend && queuing && steerable(state) && !streaming?.several
   // AGT-4.3: files dropped anywhere on the chat (not only on the box): a drop beside it would open the file instead
   const [dropping, setDropping] = useState(false)
   const takesFiles = !!props.onAddFiles && props.filesOn !== false && !props.setup
@@ -1299,6 +1309,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const keepsPlace = useKeepPlace(props.progress !== undefined)
   const linesDone = useAnswerProgressWords(state.messages, props.progress !== undefined)
   const minutes = useWorkWords(state.messages, props.locale)
+  const severalSteps = useSeveralWords(state.messages)
   const fileInput = useRef<HTMLInputElement>(null)
   const refsOn = !!props.onOpenPicker && props.referencesOn !== false
   const filesOn = !!props.onAddFiles && props.filesOn !== false
@@ -1338,7 +1349,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   // TIM-4: the card of an answer that waits in line has the way to end it
   const inLine = streaming !== null && isInLine(streaming) && !!props.line?.own
   // TIM-1: the card of longer work says it, with its own Stop right above the box. Once there is text under the card it may have scrolled away
-  const isSaidOnCard = streaming !== null && workNow(streaming) !== null && isProgressShown(streaming) && props.progress?.onStop !== undefined && streaming.text === '' && !props.progress.connectingAgain
+  const isSaidOnCard = streaming !== null && ((workNow(streaming) !== null && isProgressShown(streaming) && props.progress?.onStop !== undefined && streaming.text === '') || streaming.several !== undefined) && !props.progress?.connectingAgain
   const working = streaming && !isSaidOnCard && !(inLine && !props.progress?.connectingAgain) && (
     <div className="flex items-center gap-2" data-chat-streaming="">
       <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
@@ -1461,7 +1472,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {linesDone}
       </p>
       <p className="sr-only" aria-live="polite" data-chat-work-live="">
-        {minutes}
+        {minutes || severalSteps}
       </p>
       <p className="sr-only" aria-live="polite" data-chat-code-live="">
         {/* the place in line is read out from beside its card */}
@@ -1543,6 +1554,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 ? t('specs.agent.chat.summary.queueHint')
                 : inLine
                 ? t('specs.agent.chat.line.queueHint')
+                : streaming?.several
+                ? t('specs.severalAnswers.queueHint')
                 : `${t('specs.agent.chat.queue.hint')}${!steerable(state) ? ` ${t('specs.agent.chat.queue.steerTextOnly')}` : ''}`}
             </p>
           )}
@@ -1552,7 +1565,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} aria-describedby={`${ids.hintId}-queue`} data-chat-queue="">
                   {t('specs.agent.chat.queue.queue')}
                 </PrimaryButton>
-                {!streaming?.summary && !inLine && (
+                {!streaming?.summary && !streaming?.several && !inLine && (
                   <SecondaryButton className="h-7 px-2 text-label-sm" disabled={!queue.canSteer} aria-describedby={`${ids.hintId}-queue`} onClick={() => props.onSend('steer')} data-chat-steer="">
                     {t('specs.agent.chat.queue.steer')}
                   </SecondaryButton>
@@ -1606,14 +1619,26 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 {t('specs.agent.chat.planFirst.label')}
               </label>
             )}
-            {props.models && props.onChooseModel && (
-              <div className="ml-auto min-w-0 max-w-full" data-chat-model-wrap="">
-                <ChatModelChoice
-                  offer={props.models}
-                  work={work}
-                  disabled={state.busy || state.opening || props.models.changing}
-                  onChoose={props.onChooseModel}
-                />
+            {((props.models && props.onChooseModel) || props.several) && (
+              <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-start justify-end gap-x-1" data-chat-model-wrap="">
+                {props.several && (
+                  <AskSeveral
+                    {...props.several}
+                    question={() => ({ text: state.draft, ...withContext(props.several!.context()), ...(state.references.length > 0 ? { references: state.references.map((r) => r.ref) } : {}) })}
+                    notNow={streaming ? t('specs.severalAnswers.ask.streaming') : state.draft.trim() === '' ? t('specs.severalAnswers.ask.noText') : tooLong ? t('specs.severalAnswers.ask.tooLong') : waiting || failed || gone ? t('specs.severalAnswers.ask.files') : isCorrecting ? t('specs.agent.chat.summary.editFirst') : null}
+                    leavesOut={state.skill !== null || state.planFirst === true}
+                    locale={props.locale}
+                    disabled={state.busy || state.opening}
+                  />
+                )}
+                {props.models && props.onChooseModel && (
+                  <ChatModelChoice
+                    offer={props.models}
+                    work={work}
+                    disabled={state.busy || state.opening || props.models.changing}
+                    onChoose={props.onChooseModel}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -1623,6 +1648,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
     </>
   )
 }
+
+const withContext = (context: SendOptions['context']) => (context === undefined ? {} : { context })
 
 /** The store's state for React. */
 function useChatState(store: ChatStore): ChatState {
@@ -1844,6 +1871,20 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   // BIG-2: a page arrives with its text
   const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
+  // NXT-2: Ask several
+  const hasSeveral = useSetFlag(SEVERAL_FLAG, pick?.orgId ?? null) && !!pick
+  const org = useOptionalCurrentOrg()
+  const several: AskAgentViewProps['several'] = hasSeveral
+    ? {
+        client: pick.client, orgId: pick.orgId, projectId: pick.projectId, settingsHref: org && mayConnect(org) ? `/o/${encodeURIComponent(org.slug)}/settings/ai` : null,
+        context: () => sendOptions?.().context,
+        onAsk: (asked) =>
+          void store.send({ ...sendOptions?.(), several: { models: asked } }).then((sent) => {
+            // the button that was pressed went with its list
+            if (sent) question.current?.focus()
+          }),
+      }
+    : undefined
   const look = useLookOfChat(store, state, withText ? changes?.client : undefined, changes?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
@@ -2103,6 +2144,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           })
         }
         queueOn={queueOn}
+        {...(several ? { several } : {})}
         {...(planOn ? { onPlanFirst: store.setPlanFirst } : {})}
         onRemoveQueued={(messageId) =>
           void store.removeQueued(messageId).then(() => {

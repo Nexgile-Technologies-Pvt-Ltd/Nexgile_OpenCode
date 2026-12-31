@@ -257,6 +257,8 @@ export const FLAG_KEYS = [
   'specs.word_changes',
   // #2219: the plan "Specs in full depth"
   'specs.full_depth',
+  // NXT-2: several models answer one hard question and judge each other
+  'specs.several_answers',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

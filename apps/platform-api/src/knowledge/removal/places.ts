@@ -123,7 +123,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'chat',
-    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls', 'depth_checks', 'page_take_pages'],
+    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls', 'depth_checks', 'page_take_pages', 'several_answers'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.chats')<ScanRow>`
       select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
@@ -135,7 +135,8 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(p.arguments, p.reason, p.result, p.note)) from automation_pending_calls p where p.org_id = c.org_id and p.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(k.pages, k.sources, k.notes, (select jsonb_agg(jsonb_build_array(r.title, r.course)) from depth_check_requirements r where r.org_id = k.org_id and r.check_id = k.id)))
           from spec_agent_chat_messages m join depth_checks k on k.org_id = m.org_id and k.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id),
-        (select jsonb_agg(jsonb_build_array(p.title, p.flag)) from spec_agent_chat_messages m join page_take_pages p on p.org_id = m.org_id and p.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id)) as text
+        (select jsonb_agg(jsonb_build_array(p.title, p.flag)) from spec_agent_chat_messages m join page_take_pages p on p.org_id = m.org_id and p.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(s.sources, s.course)) from spec_agent_chat_messages m join several_answers s on s.org_id = m.org_id and s.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id)) as text
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {

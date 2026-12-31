@@ -502,6 +502,7 @@ describe('bun run db:migrate', () => {
       'security_settings',
       'security_takes',
       'setup_handovers',
+      'several_answers',
       'shared_requirement_versions',
       'shared_requirements',
       'sign_in_attempts',

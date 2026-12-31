@@ -2424,6 +2424,11 @@ The base tables:
   database with its account, its secret encrypted with the organisation's key, what of it may be seen and what a question may take; `data_connection_people`, who may ask it
   where it is not everybody; `data_tables`, the names of its tables, views and columns as they were read last, and no value; and `data_questions`, the record of what was
   asked, for 180 days and without the rows. Expand only: new tables.
+- `0675_several_answers.sql` (NXT-2, [ask several](../specs/ask-the-agent.md#ask-several)) adds `several_answers` on the tenant convention with `area_limit`:
+  a question that several models answer, with the answer (`message_id`) and the question of its chat, the models under the letters A to D, what it would cost
+  and what it cost, the names of what they read with a digest of it (`sources_sha`), and what was said: each answer, each judgement and what was left
+  (`course`, at most 1 MB). `spec_agent_chat_messages` gets `several_answers`: how that stands, as the chat shows it. Both go with the chat. Expand only: a new
+  table and a column that may be empty; the code of before shows such an answer as any other.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

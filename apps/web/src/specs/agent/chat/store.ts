@@ -287,7 +287,7 @@ export interface ChatStore {
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
   /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. `about`: HLP-2, what it is for and which page. */
-  ask(text: string, about?: { task: AgentChatTask; context?: AgentChatMessageContext }): Promise<boolean>
+  ask(text: string, about?: { task?: AgentChatTask; context?: AgentChatMessageContext }): Promise<boolean>
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat). */
   setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
@@ -355,6 +355,8 @@ export interface SendOptions {
    * chat is started on it (without a document's selected passage, which belongs to the question).
    */
   context?: AgentChatMessageContext | null
+  /** NXT-2: these models answer it together, in place of the one of the chat. The skill, Plan first and what a button asked for stay behind. */
+  several?: { models: AgentChatModelChoice[] }
 }
 
 /** A chat's context from a question's: a document's without the selected passage. */
@@ -414,6 +416,8 @@ interface DeltaData {
   /** TIM-1: of a request to write: how far it is, and what it proposed so far. */
   work?: AgentChatMessage['work']
   proposals?: AgentChatMessage['proposals']
+  /** NXT-2: how far several models are that answer together. */
+  several?: AgentChatMessage['several']
 }
 
 function parse(data: string): unknown {
@@ -735,6 +739,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // TIM-1: how far a request to write is, and what it made so far
         ...(data.work && Array.isArray(data.work.pages) ? { work: data.work } : {}),
         ...(Array.isArray(data.proposals) ? { proposals: data.proposals } : {}),
+        // NXT-2: how many answered, and how many judged
+        ...(data.several && typeof data.several.step === 'string' ? { several: data.several } : {}),
       })
       if (isChanged) void open(chatId)
       return
@@ -1347,7 +1353,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const text = state.draft
       // AGT-9: while an answer streams, a question waits for it or goes into it, at most 3 waiting
       const streaming = streamingAnswer(state.messages) !== null
-      if (state.busy || stopped || !text.trim() || (streaming && !delivery)) return false
+      const { several } = opts
+      if (state.busy || stopped || !text.trim() || (streaming && (!delivery || several))) return false
       if (streaming && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat) return false
       const steer = streaming && delivery === 'steer'
       // LIV-6: nothing goes into a summary that is being written
@@ -1358,11 +1365,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ busy: true, problem: null })
       let chatId = state.chatId
       const refs = state.references
-      const skill = state.skill
+      const skill = several ? null : state.skill
       // GRN-7: Plan first goes with a question (queued too) while the switch and its kill switch are on; never a steer
-      const planOnly = !steer && state.planFirst === true && o.planOn?.() !== false
+      const planOnly = !steer && !several && state.planFirst === true && o.planOn?.() !== false
       // a button's request that the person changed into another question is that question
-      const asked = !steer && task && text.trimStart().startsWith(task.request) ? task : null
+      const asked = !steer && !several && task && text.trimStart().startsWith(task.request) ? task : null
       try {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
@@ -1378,6 +1385,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
               ...(streaming && delivery ? { delivery } : {}),
               ...(planOnly ? { planOnly: true } : {}),
               ...(asked ? { task: asked.task } : {}),
+              ...(several ? { several } : {}),
             }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
@@ -1389,7 +1397,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           filesOf(chatId).filter((f) => !taken.has(f.key)),
         )
         // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next, as do words
-        set({ draft: writtenSince(text, state.draft), references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
+        set({ draft: writtenSince(text, state.draft), references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(skill && state.skill?.id === skill.id ? { skill: null } : {}) })
         // the question as it was stored: personal data in it may have been hidden on the way
         added(chatId, sent, chatTitleOf(sent.question.text))
         return true

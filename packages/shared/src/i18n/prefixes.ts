@@ -353,6 +353,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   programmes: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).
+  // NXT-2: several models answer a question and judge each other.
+  severalAnswers: 'specs',
   security: 'specs',
   urgentFixes: 'specs',
   overlaps: 'specs',

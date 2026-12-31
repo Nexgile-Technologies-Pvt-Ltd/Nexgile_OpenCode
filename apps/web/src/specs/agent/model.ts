@@ -197,6 +197,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   report_change: 'specs.agent.panel.kindPageChange',
   // MAP-4: the design of a feature follows a finished spec
   design_update: 'specs.agent.panel.kindDesignUpdate',
+  // NXT-2: several models answer a question of a chat, and judge each other
+  several_answers: 'specs.agent.panel.kindSeveralAnswers',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
