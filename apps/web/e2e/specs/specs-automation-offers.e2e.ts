@@ -299,6 +299,8 @@ test('SWI-1: who starts a run over the whole code ticks what keeps its documents
   // one of the two that are ticked meets a server that is away
   consoleGuard.allow(/automation-lines\/design|ERR_NETWORK_CHANGED/)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  // a run that is planned without the switch waits for its start, and reads nothing before
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const client = clientOf(team)
   await connectModel(team, await scriptedModel(() => undefined, { reply: 'ok' }), { inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2 })
   const demo = await demoOf(team, fakeGithub)
@@ -315,7 +317,6 @@ test('SWI-1: who starts a run over the whole code ticks what keeps its documents
   const ticks = dialog.locator('[data-first-week-choose]')
 
   // switched off, the dialog is the one from before
-  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await openShown(page, team, url, page.locator('[data-recovery-run-state="planned"]'))
   await start.click()
   await expect(dialog).toContainText('$5.00')
