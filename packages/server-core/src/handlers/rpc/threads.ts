@@ -586,7 +586,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (!isThreadPrButton(action)) throw new Error(`Not a pull request button: ${String(action)}`)
-    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal))
+    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal), authorOf(ctx.principal))
   })
 
   // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.

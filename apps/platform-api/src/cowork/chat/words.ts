@@ -253,7 +253,7 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
   const left = pr ? `Pull request #${pr.number} ${PULL_REQUEST[pr.state]}.` : t.branch && t.state !== 'finished' ? `What was done until then is in the branch ${said(t.branch, 200)}.` : ''
   const buttons: Button[] = [
     ...(pr ? [{ label: `Open pull request #${pr.number}`, link: pr.url, isMain: true }] : []),
-    { label: t.state === 'finished' && files && files.count > 0 ? 'Review changes' : 'Open in Cowork', link: t.link },
+    t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
   const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
   if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }

@@ -73,6 +73,8 @@ export interface ChannelEvent {
   /** Of the kind `added`: this person has put the bot into their own chats, and waits for its first word. */
   isWaitingForWords?: true
   text: string
+  /** What it is about, for a list of tasks, where `text` says it in other words. */
+  title?: string
   files: ReceivedFile[]
   /** When it was written, where the chat program brings also what is older. ISO 8601 */
   writtenAt?: string

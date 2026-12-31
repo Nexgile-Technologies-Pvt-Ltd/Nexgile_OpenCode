@@ -1,4 +1,4 @@
-/** The routes of the threads from chat programs (DOR-4, `CHAT_PROGRAM_ROUTES`). While `cloud.chat_programs` is off they are 404, and so is the address for a chat program. */
+/** The routes of the threads from chat programs (DOR-4, `CHAT_PROGRAM_ROUTES`). While `cloud.chat_programs` or `cloud.start_outside` is off they are refused, and the address for a chat program is 404. */
 import type { CHAT_PROGRAM_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { deniedError, orgScope } from '../../authz/authorize.ts'
@@ -10,8 +10,9 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { actorOf, READS } from '../../specs/http.ts'
+import { START_OUTSIDE_FLAG } from '../threads/service.ts'
 import { claimLink, lookAtLink } from './accounts.ts'
-import type { ChatEnv } from './env.ts'
+import { CHAT_PROGRAMS_FLAG, type ChatEnv } from './env.ts'
 import { hearProgram } from './hear.ts'
 import { connectProgram, finishInstall, prepareProgram } from './installs.ts'
 import { chatPeople, chatPrograms, chatRoom, chatRooms, checkProgram, programProblems, removeProgram, type Run, unlink, updateProgram, updateRoom } from './settings.ts'
@@ -30,7 +31,9 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
   }
   const mayChange = (ctx: RequestContext): boolean => memberAllows(orgScope(ctx).standing, 'knowledge.connect')
   const on = (orgId: string): void => {
-    if (!env.enabled(orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'cloud.chat_programs' } })
+    if (env.enabled(orgId)) return
+    // two switches carry it: the one that is off is named
+    throw new ApiError('feature_disabled', undefined, { details: { flag: deps.flags.isEnabled(CHAT_PROGRAMS_FLAG, { orgId }) ? START_OUTSIDE_FLAG : CHAT_PROGRAMS_FLAG } })
   }
   // a chat program is asked between two transactions: the right is looked at in each of them
   const runOf = (ctx: RequestContext, orgId: string): Run => async <T>(work: (tx: OrgTx) => Promise<T>): Promise<T> => {
