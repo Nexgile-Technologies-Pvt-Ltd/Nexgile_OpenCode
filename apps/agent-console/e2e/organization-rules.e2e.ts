@@ -93,11 +93,11 @@ for (const [locale, words] of Object.entries(WORDS)) {
 
 test('a service of a cloud that the organization does not name is off, and nobody can switch it on or send it a text', async ({ browser, bench }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' })
-  await bench.signInAs(context, 'Ada', { levee: ['administrator'] })
-  await bench.tell('settings', { area: 'levee', by: 'person-1', changes: [{ name: 'checks', value: { personal: { places: ['input'], away: 'stop', found: 'ask' } }, reason: 'For a test' }] })
+  await bench.signInAs(context, 'Ada', { floodgate: ['administrator'] })
+  await bench.tell('settings', { area: 'floodgate', by: 'person-1', changes: [{ name: 'checks', value: { personal: { places: ['input'], away: 'stop', found: 'ask' } }, reason: 'For a test' }] })
   await bench.tell('rules', { number: 8, rules: RULES, isTaken: true })
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/levee/overview`)
+  await page.goto(`${bench.address}/areas/floodgate/overview`)
   const clouds = page.getByRole('region', { name: 'Check of your cloud' })
   const [personal, amazon] = ['Azure AI Language', 'Amazon Bedrock Guardrails'].map((name) => clouds.getByRole('listitem').filter({ hasText: name })) as [Locator, Locator]
   // what the area has chosen stays, to be taken out or to hold again
