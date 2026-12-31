@@ -377,6 +377,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
   const large = await largeProduct(team, 'BIGS', 1_000)
   const { home } = large
   const deepest = (await treeNow(team, large)).find((n) => n.level === 5)!
+  const design = (await clientOf(team).call('specs.projectDocs.list', { params: large.params, query: { kind: 'system_design' } })).items.find((d) => d.design?.featureId === deepest.id)!
   const pages: ReadonlyArray<readonly [name: string, address: string]> = [
     ['Home', home],
     ['Requirements', `${home}/requirements`],
@@ -386,7 +387,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
     ['Contents', `${home}/contents`],
     ['Designs: the map', `${home}/design`],
     ['Designs: the texts', `${home}/design?view=text`],
-    ['A design', `${home}/design/how-${deepest.name}-works`],
+    ['A design', `${home}/design/${design.name}`],
     ['Search', `${specsPaths.home(team.orgSlug)}/search?q=${encodeURIComponent('project:BIGS customer')}`],
     ['Work', `${home}/items`],
     ['Tests', `${home}/tests`],
