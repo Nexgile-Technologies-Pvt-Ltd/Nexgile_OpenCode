@@ -276,6 +276,10 @@ test('ten thousand cases, the most that a project has: as a table and as JSON li
     const other = await w.project(`From ${as}`)
     expect(await timed(`${as} looked at and taken in`, () => w.keep(other, file, { title: 'All of them' }))).toMatchObject({ added: 10_000 })
     expect((await w.set(other)).cases.ready).toBe((await w.page(project)).sets[0]!.cases.ready)
+    if (as === 'csv') continue
+    const [one] = file.split('\n') as [string]
+    const { seen: ofOne, added } = await w.look(other, one)
+    expect([added, refusal(await w.tests(other, '/saved', 'POST', { content: packed(one), seen: ofOne, title: 'One more' }))]).toEqual([1, [422, 'limit_reached', null]])
   }
   console.log(JSON.stringify({ tenThousandCases: took }))
   for (const ms of Object.values(took)) expect(ms).toBeLessThan(30_000)

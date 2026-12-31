@@ -58637,6 +58637,7 @@
   "studio.tests.saved.new": "Take in a saved set",
   "studio.tests.saved.noCase": "The file has no case that can be read.",
   "studio.tests.saved.nothing": "The file changes nothing. Everything in it is in the set already.",
+  "studio.tests.saved.nothingUsed": "The file changes nothing. What it says and nobody can use is below.",
   "studio.tests.saved.onlyShown_one": "{{number}} change is not taken over, because its column only shows something",
   "studio.tests.saved.onlyShown_other": "{{number}} changes are not taken over, because their columns only show something",
   "studio.tests.saved.otherwise_one": "{{number}} cell was only written in another way by a spreadsheet. It counts as the same.",

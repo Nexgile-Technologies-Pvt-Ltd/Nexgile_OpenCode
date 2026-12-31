@@ -4,6 +4,7 @@
  * nothing of another one.
  */
 import { MadeUpNames } from './names.ts'
+import { FormsOfNumbers } from './numbers.ts'
 import type { ReplacerState } from './replace.ts'
 
 export class SharedValues {
@@ -16,6 +17,8 @@ export class SharedValues {
   readonly owners = new Map<string, string>()
   /** The whole numbers of fields, in the order of the real ones. */
   readonly inOrder = new Map<string, string>()
+  /** How the numbers of customers, orders and letters look in these cases. */
+  readonly forms = new FormsOfNumbers()
   private readonly counts = new Map<string, { all: Map<string, number>; most: number }>()
 
   constructor(states: Iterable<Pick<ReplacerState, 'names' | 'counts' | 'phones'>> = []) {

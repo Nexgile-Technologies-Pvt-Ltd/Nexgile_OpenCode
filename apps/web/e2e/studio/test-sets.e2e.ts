@@ -220,6 +220,10 @@ test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken i
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. Everything in it is in the set already.')
   await expect(page.locator('[data-keep]')).toHaveCount(0)
+  // it changes nothing because nobody can use what it says, and that is something else
+  await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text.replace(',open,', ',perhaps,')))
+  await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. What it says and nobody can use is below.')
+  await expect(page.locator('[data-saved-list="problems"]').getByRole('listitem')).toHaveCount(1)
 
   // a person has said in the spreadsheet that two are right and one is not
   const [head, ...cells] = csv.text.replace('\ufeff', '').trimEnd().split('\r\n')

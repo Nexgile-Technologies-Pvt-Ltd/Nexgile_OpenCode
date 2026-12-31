@@ -198,7 +198,7 @@ function WhatComes({ looked, isNew }: { looked: StudioSavedLooked; isNew: boolea
     <>
       <p data-saved-cases={file.cases}>{say('cases', file.cases)}</p>
       {lines.length > 0 && <ul className="flex list-disc flex-col gap-1 ps-5" data-saved-counts="">{lines.map(([key, count]) => <li key={key} data-saved-count={key}>{say(key, count)}</li>)}</ul>}
-      {looked.seen === null && <p className="font-medium" data-nothing-changes="">{t(file.cases === 0 ? 'studio.tests.saved.noCase' : 'studio.tests.saved.nothing')}</p>}
+      {looked.seen === null && <p className="font-medium" data-nothing-changes="">{t(file.cases === 0 ? 'studio.tests.saved.noCase' : looked.allProblems > 0 ? 'studio.tests.saved.nothingUsed' : 'studio.tests.saved.nothing')}</p>}
       <Some all={looked.allProblems} shown={looked.problems.length} title={say('problems', looked.allProblems)} name="problems" isOpen>
         {looked.problems.map(({ place, column, message }, index) => <li key={index} dir="auto" className="wrap-anywhere">{t(column === null ? 'studio.tests.saved.line' : 'studio.tests.saved.lineColumn', { line: formatNumber(place), column })} {written(message)}</li>)}
       </Some>
