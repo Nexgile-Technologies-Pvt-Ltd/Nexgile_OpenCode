@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../tree-approval.browser.test.ts, and the page with the made-up tree to look at: the run view with a service in memory.
- * `?plan=areas`: the dialog that plans a run with `specs.full_depth` off, `?plan=check` the one of a check; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?paged`: of one whose first pages were there before its code, `?paged=all` of one with a page of each feature, `?paged=designs` with four pages of the system's design to write; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
+ * `?plan=areas`: the dialog that plans a run with `specs.full_depth` off, `?plan=check` the one of a check; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?paged`: of one whose first pages were there before its code, `?paged=all` of one with a page of each feature, `?compares=2`: with so many new files and tickets, `?paged=designs` with four pages of the system's design to write; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -26,6 +26,7 @@ const isApproved = query.has('approved')
 const budget = query.get('budget')
 const first = {
   ...(size > 0 ? bigTree(size) : query.has('new') ? newTree() : query.has('paged') ? plannedTree(query.get('paged') !== '') : tree()),
+  ...(query.has('compares') ? { toCompare: Number(query.get('compares')) } : {}),
   ...(budget === null ? {} : { budgetUsd: budget === '' ? null : Number(budget) }),
   ...(as === 'viewer' ? { allowed: [], approvers: ['Eddie Editor', 'Olivia Owner'] } : as === 'editor' ? { allowed: ['change', 'ask', 'approve'] as never, approvers: ['Olivia Owner'] } : {}),
 }

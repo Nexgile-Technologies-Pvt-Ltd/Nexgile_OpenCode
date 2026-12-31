@@ -126,6 +126,8 @@ export interface WhatItWillBeProps {
   kept: number
   /** Nothing else is to write than so many pages of the system's design; null: features are. */
   designsOnly: number | null
+  /** #2420: files and tickets that are new since the pages were written, where every feature has one: they are laid beside these. */
+  compares: number
   /** The field for the most it may cost; null for who may not say it. */
   amount: { id: string; typed: string; fault: string | null; onType(typed: string): void } | null
   /** The budget is not enough: what can be done about it. */
@@ -134,7 +136,7 @@ export interface WhatItWillBeProps {
   children?: ReactNode
 }
 
-export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
+export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, compares, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
   const { t } = useTranslation()
   const { estimate: e, within } = plan
   const time = timeRoughly(e.minutes)
@@ -151,7 +153,11 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]
-  const rows = designsOnly === null ? all : designsOnly === 0 ? [] : [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly)] as const]
+  const only: Array<[string, string, string]> = [
+    ...((designsOnly ?? 0) > 0 ? [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly!)] as [string, string, string]] : []),
+    ...(compares > 0 ? [['compares', t('specs.recovery.tree.will.compares'), formatNumber(compares)] as [string, string, string]] : []),
+  ]
+  const rows = designsOnly === null ? all : only
   return (
     <Card title={t(isWhole ? 'specs.recovery.tree.will.title' : 'specs.recovery.tree.will.titlePart')} data-tree-card="will">
       {rows.length > 0 && <dl className="flex min-w-0 flex-col divide-y divide-border text-label-sm" aria-live="polite">
@@ -163,7 +169,7 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
         ))}
       </dl>}
       {kept > 0 && <p className="text-label-sm" data-tree-kept={kept}>{t('specs.recovery.tree.built.kept', { count: kept, number: formatNumber(kept) })}</p>}
-      {isUnpriced && designsOnly !== 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
+      {isUnpriced && rows.length > 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
       {!isUnpriced && designsOnly === null && <p className="text-label-sm text-secondary" data-tree-basis={tree.rates.basis}>{t(tree.rates.basis === 'measured' ? 'specs.recovery.tree.will.measured' : 'specs.recovery.tree.will.assumed')}</p>}
       {designsOnly === null && e.pages > 0 && <p className="text-label-sm text-secondary" data-tree-proposed="">{t('specs.recovery.tree.will.proposed')}</p>}
       {tree.spentUsd > 0 && <p className="text-label-sm text-secondary" data-tree-spent={tree.spentUsd}>{t('specs.recovery.tree.will.spent', { spent: money(tree.spentUsd) })}</p>}

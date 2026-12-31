@@ -332,6 +332,11 @@ export const RecoveryTree = z.strictObject({
   needs: z.array(z.string().min(1).max(L.questionChars)).max(L.needs).optional(),
   /** WLK-2: absent: none was found. */
   orders: z.array(RecoveryOrder).max(L.orders).optional(),
+  /**
+   * Every feature has a page, and so many files and tickets came or changed since the last run compared them: the run lays them beside these pages, so
+   * the approval needs an amount. Absent: none, and a run that has nothing to write ends with the approval.
+   */
+  toCompare: Count.optional(),
   count: RecoveryTreeCount,
   rates: RecoveryTreeRates,
   factors: RecoveryTreeFactors,

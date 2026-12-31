@@ -4,7 +4,7 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { SPECS_RECOVERY_ROUTES, type RecoveryRun, type RecoverySources } from '@nexgile/platform-client'
+import { SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, type RecoveryRun, type RecoverySources } from '@nexgile/platform-client'
 import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { asksForDesigns, designsAsked, designText } from '../../../../test/helpers/design-answers.ts'
@@ -69,6 +69,8 @@ export interface FileRows {
   languages?: string[]
 }
 
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES }
+
 export class SourcesWorld {
   readonly people = {} as Record<Who, Person>
   readonly turns: Turn[] = []
@@ -87,7 +89,7 @@ export class SourcesWorld {
     readonly w: OrgsWorld,
     readonly app: WorldApp,
     readonly c: TwoOrgContext,
-    private readonly sctx: SpecsContext,
+    readonly sctx: SpecsContext,
   ) {
     const stamp = Date.now().toString(36)
     this.names = { shop: `acme-${stamp}/shop`, mail: `acme-${stamp}/mail` }
@@ -326,8 +328,8 @@ export class SourcesWorld {
     }
   }
 
-  async call(who: Person | null, name: keyof typeof SPECS_RECOVERY_ROUTES, params: Record<string, string>, body?: unknown, query = ''): Promise<Answer> {
-    const r = SPECS_RECOVERY_ROUTES[name]
+  async call(who: Person | null, name: keyof typeof ROUTES, params: Record<string, string>, body?: unknown, query = ''): Promise<Answer> {
+    const r = ROUTES[name]
     const path = r.path.replace(/:(\w+)/g, (_, k: string) => (k === 'orgId' ? this.orgId : params[k]!))
     const a = await this.app.call(who, r.method, path + query, body)
     if (a.status < 300) r.response.parse(a.body)

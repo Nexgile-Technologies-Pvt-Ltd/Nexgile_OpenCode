@@ -37,7 +37,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { codeAddresses } from './code-addresses.ts'
-import type { ReportPage } from './report-pages.ts'
+import { flaggedEarlier, type ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
 import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
 import type { FlagAt } from './report-waiting.ts'
@@ -479,7 +479,7 @@ export interface LinesFor {
 /** Everything that a run left for people to decide, as this person may see it; in the order in which it was found. */
 export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], { areas, only }: LinesFor = {}): Promise<RunLines> {
   const whole = <T>(read: () => Promise<T>) => (only ? wholeProject(tx, read) : read())
-  const { flags: said, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages)
+  const { flags: said, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages, only ? undefined : await flaggedEarlier(tx, run))
   const features = run.treeVersion === 0 ? [] : (await whole(() => readFeatures(tx, run.id))).filter((f) => f.state === 'in')
   const flags = asTheTreeSays(said, features)
   const found = await whole(async () => [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, features, flags, pages)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(only ? [] : await merges(tx, run, pages))])

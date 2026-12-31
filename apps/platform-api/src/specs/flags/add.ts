@@ -20,12 +20,13 @@ const isLoose = (anchor: string) => anchor === '' || anchor.startsWith('#')
 
 /**
  * Whether two flags are about the same difference: at one line, with the same words of the same place, or the same question. One that stands
- * at a heading with words that another one has at a criterion of the page is that one.
+ * at a heading with words that another one has at a criterion of the page is that one. Of two runs only the same words are: the same question about
+ * a handbook that says 10 days today, and said 14 when somebody decided it, is another difference.
  */
 export function sameFlag(a: ProposalFlag, b: ProposalFlag): boolean {
   const isOneOther = a.other !== null && b.other !== null && JSON.stringify(keyOf(a.other, true)) === JSON.stringify(keyOf(b.other, true))
   if (a.anchor !== b.anchor) return isOneOther && (isLoose(a.anchor) || isLoose(b.anchor))
-  return isOneOther || alike(a.question, b.question)
+  return isOneOther || (a.run === b.run && alike(a.question, b.question))
 }
 
 const moreWaiting = (applied: AgentChatApplied, n: number): AgentChatApplied => ({ ...applied, flags: { made: 0, known: 0, ...applied.flags, waiting: (applied.flags?.waiting ?? 0) + n } })

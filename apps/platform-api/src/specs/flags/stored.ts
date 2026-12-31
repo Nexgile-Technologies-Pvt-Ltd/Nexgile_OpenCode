@@ -19,6 +19,8 @@ export interface ProposalFlag {
   other: StoredPlace | null
   /** TRC-9: restricted files that the answer had read which added it to the page of another answer: Create asks about them too. */
   rests?: string[]
+  /** #2420: the later run whose answer found it on a page of a run before (`recovery/earlier-pages.ts`): its report has it too. */
+  run?: string
   /** WHL-4: a person decided it while the page waited (`recovery/report-waiting.ts`). It is no open flag any more, and keeps its place in the list. */
   settled?: SettledFlag
 }
