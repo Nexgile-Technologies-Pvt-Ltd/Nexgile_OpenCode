@@ -9,6 +9,7 @@
  * nobody can put one text in the place of another.
  */
 import { z } from 'zod'
+import { COMPARED_LANGUAGES } from '../content-rules/compared.ts'
 import { RuleToMeasureSchema } from '../content-rules/judged/measured.ts'
 import { TRIED_LIMITS, TriedBeforeSchema } from '../content-rules/tried.ts'
 import { TRIED_SENTENCES_LIMITS } from '../content-rules/tried-sentences.ts'
@@ -37,6 +38,8 @@ export const TextToTry = z.object({
   read: z.string().max(TRIED_SENTENCES_LIMITS.readChars).optional(),
   /** No text is looked at: how often is the model of the area right about the rules in words (GRD-4)? An older Runtime looks at the text, which is empty then. */
   measure: RuleToMeasureSchema.optional(),
+  /** No text of a person is looked at: what do the services of clouds that are set up there find beside our own check, in a made-up text of this language (GRD-7)? An older Runtime looks at the text, which is empty then. */
+  compare: z.object({ language: z.enum(COMPARED_LANGUAGES) }).optional(),
 })
 export type TextToTry = z.infer<typeof TextToTry>
 

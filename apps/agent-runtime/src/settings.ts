@@ -594,7 +594,7 @@ function schemas({ folder, env }: SettingsSource) {
       }),
       z.strictObject({ kind: z.literal('nemo-guardrails'), name: OwnName.optional(), ...target, url: target.url.unwrap(), seconds, ...nemoCheck }),
       ...cloudChecks({ web: Web, common: { name: OwnName.optional(), seconds } }),
-    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
+    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, azure-ai-language, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
     // the address of a cloud is looked at above: it is never without encryption
     .refine((server) => !('requireTls' in server) || isAddress(server), { path: ['url'], message: NO_WEB_TARGET })
     .refine(isPair, NO_PAIR)

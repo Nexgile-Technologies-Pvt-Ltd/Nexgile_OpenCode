@@ -1,6 +1,7 @@
 /**
  * What of other companies may be used beside the Runtime and its own boxes, for all areas: left to them, nothing, or only some by name. Where agents
- * remember (REM-1, docs/agents/memory.md), and where their code and browsers run (APP-4, docs/agents/outside-places.md).
+ * remember (REM-1, docs/agents/memory.md), where their code and browsers run (APP-4, docs/agents/outside-places.md), and which services of clouds may read
+ * texts to check them (GRD-7, docs/agents/cloud-checks.md).
  */
 import { useTranslation } from 'react-i18next'
 import { Card, type CardProps, Choice, Fact } from './parts'
@@ -50,4 +51,9 @@ export function Memory(props: CardProps) {
 export function RunsOutside(props: CardProps) {
   const { t } = useTranslation()
   return <Listed {...props} part="outside" name="runs" title={t('studio.contentRules.runs.title')} about={t('studio.contentRules.runs.about')} where={t('studio.contentRules.runs.where')} />
+}
+
+export function Clouds(props: CardProps) {
+  const { t } = useTranslation()
+  return <Listed {...props} part="clouds" name="clouds" title={t('studio.contentRules.clouds.title')} about={t('studio.contentRules.clouds.about')} where={t('studio.contentRules.clouds.where')} />
 }

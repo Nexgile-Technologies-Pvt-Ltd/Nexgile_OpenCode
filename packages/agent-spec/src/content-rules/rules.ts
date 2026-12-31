@@ -54,6 +54,14 @@ export const OrganizationOutsideSchema = z.strictObject({
   places: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id of a place outside: small letters, digits and "-", at most 63')).max(50).refine(isEachOnce, 'names a place twice'),
 })
 
+/**
+ * Which services of clouds may get the texts of agents to check them (docs/agents/cloud-checks.md): their ids in the settings file of a Runtime, or their
+ * kinds, such as `azure-ai-language`. An empty list: none, and no text leaves the network for a check. Without this part, each area decides.
+ */
+export const OrganizationCloudsSchema = z.strictObject({
+  services: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id or the kind of a service: small letters, digits and "-", at most 63')).max(CHECKS_MOST).refine(isEachOnce, 'names a service twice'),
+})
+
 /** The parts of the rules, for whoever puts something beside them. */
 export const ORGANIZATION_RULES_FIELDS = {
   content: OrganizationContentSchema.optional(),
@@ -61,6 +69,7 @@ export const ORGANIZATION_RULES_FIELDS = {
   models: OrganizationModelsSchema.optional(),
   memory: OrganizationMemorySchema.optional(),
   outside: OrganizationOutsideSchema.optional(),
+  clouds: OrganizationCloudsSchema.optional(),
 }
 export const OrganizationRulesSchema = z
   .strictObject(ORGANIZATION_RULES_FIELDS)
@@ -79,6 +88,9 @@ export function allowsModel({ names }: NonNullable<OrganizationRules['models']>,
 export const allowsMemoryService = (memory: OrganizationRules['memory'] | null, service: string): boolean => !memory || memory.services.includes(service)
 /** Whether code or a browser of an agent may run in this place outside. */
 export const allowsOutsidePlace = (outside: OrganizationRules['outside'] | null, place: string): boolean => !outside || outside.places.includes(place)
+
+/** Whether a text may go to this service of a cloud to be checked. */
+export const allowsCloudCheck = (clouds: OrganizationRules['clouds'] | null, { id, kind }: { id?: string; kind: string }): boolean => !clouds || clouds.services.includes(kind) || (id !== undefined && clouds.services.includes(id))
 
 export interface HeldRules {
   /** What this program knows of them. */

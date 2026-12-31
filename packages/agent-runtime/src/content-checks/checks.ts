@@ -97,8 +97,8 @@ export interface ContentChecksOptions {
 /** What the rules did something with in one text. */
 export interface SeenText {
   place: ContentPlace
-  /** `words`: as it stands in the text; of `value`, two spellings can be the same. */
-  values: ReadonlyArray<{ kind: ContentShape; value: string; words: string }>
+  /** `words`: as it stands in the text, from `start` to `end`; of `value`, two spellings can be the same. `sure`: as in `ContentHit`. */
+  values: ReadonlyArray<{ kind: ContentShape; value: string; words: string; start: number; end: number; sure?: number }>
   own: ReadonlyArray<{ name: string; value: string }>
   /** What servers of the company want hidden. */
   servers?: ReadonlyArray<{ name: string; kind: FoundKind; value: string }>
@@ -201,13 +201,13 @@ function* shapesIn(text: string, reading: Reading, words: string, asked: Asked):
 }
 
 /** Places in `words + reading.read` as places in the text. */
-function inText(finds: ReadonlyArray<Pick<ContentHit, 'kind' | 'start' | 'end'> & { value?: string }>, words: string, reading: Reading, text: string): ContentHit[] {
+function inText(finds: ReadonlyArray<Pick<ContentHit, 'kind' | 'start' | 'end' | 'sure'> & { value?: string }>, words: string, reading: Reading, text: string): ContentHit[] {
   const hits: ContentHit[] = []
-  for (const { kind, start, end, value } of finds) {
+  for (const { kind, start, end, value, sure } of finds) {
     if (end <= words.length) continue
     const [from, to] = [Math.max(0, start - words.length), end - words.length]
     const [first, last] = reading.read === text ? [from, to] : [reading.startOf(from), reading.endOf(to)]
-    hits.push({ kind, start: first, end: last, value: start >= words.length && value !== undefined ? value : reading.read.slice(from, to) })
+    hits.push({ kind, start: first, end: last, value: start >= words.length && value !== undefined ? value : reading.read.slice(from, to), ...(sure !== undefined && { sure }) })
   }
   return hits
 }
@@ -333,7 +333,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       const { words, reading } = one.toRead!
       const whole = words + reading.read
       const more = (found[all.length + i] ?? []).filter((find) => find.kind === 'name' && namesSomebody(find, others[i]!.slice(find.start, find.end), true))
-      const finds = [...found[i]!.filter((find) => asked.has(find.kind) && (noNames?.from !== 'nowhere' || find.kind !== 'name' || namesSomebody(find, whole.slice(find.start, find.end), false))), ...more.map(({ kind, start, end }) => ({ kind, start: start + words.length, end: end + words.length }))]
+      const finds = [...found[i]!.filter((find) => asked.has(find.kind) && (noNames?.from !== 'nowhere' || find.kind !== 'name' || namesSomebody(find, whole.slice(find.start, find.end), false))), ...more.map((find) => ({ ...find, start: find.start + words.length, end: find.end + words.length }))]
       if (finds.length > 0) one.hits = withMore(one.text, one.hits, aroundSigns(one.text, inText(finds, words, reading, one.text)), asked)
     }
   }
@@ -502,11 +502,11 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       if (looked.pictures > 0) gaps.add('picture', path, looked.pictures)
       for (const name of looked.tooLong) failed('own_check_failed', name, path)
       const hits = looked.hits.filter((hit) => !goesThrough(hit.kind)).flatMap((hit) =>
-        readable.restOf(looked.text, hit).map(({ start, end }) => (start === hit.start && end === hit.end ? hit : { kind: hit.kind, start, end, value: looked.text.slice(start, end) })),
+        readable.restOf(looked.text, hit).map(({ start, end }) => (start === hit.start && end === hit.end ? hit : { ...hit, start, end, value: looked.text.slice(start, end) })),
       )
       for (const hit of hits) found.add(hit.kind, path)
       for (const { rule } of looked.own) found.add('own', path, 1, rule.name)
-      sees?.({ place, values: hits.map(({ kind, value, start, end }) => ({ kind, value, words: looked.text.slice(start, end) })), own: looked.own.map(({ rule, start, end }) => ({ name: rule.name, value: looked.text.slice(start, end) })) })
+      sees?.({ place, values: hits.map(({ kind, value, start, end, sure }) => ({ kind, value, words: looked.text.slice(start, end), start, end, ...(sure !== undefined && { sure }) })), own: looked.own.map(({ rule, start, end }) => ({ name: rule.name, value: looked.text.slice(start, end) })) })
       pieces.push({ path, text: looked.text, hits: together(looked.text, hits.filter(({ kind }) => isHiddenBy(rules[kind])), looked.own.filter(({ rule }) => isHiddenBy(rule.places[place]))), ...(number ? { number } : {}) })
       return looked.hits.length + looked.own.length === 0
     }
@@ -561,7 +561,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const waitsFor: string[] = []
     const askOther = (other: OutsideCheck) => {
       const now = texts
-      return ask(other, { areaId, caseId, place, policy, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, ofPackage: notForHarm, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
+      return ask(other, { areaId, caseId, place, policy, letsThrough: goesThrough, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, ofPackage: notForHarm, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
     }
     // what goes too deep is refused in any case, and nobody gets it
     const asks = tooDeep ? [] : others.filter((other) => texts.length > 0 || other.takesValues)

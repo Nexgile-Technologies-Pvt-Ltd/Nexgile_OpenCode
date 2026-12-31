@@ -37,12 +37,13 @@ import { OwnRules, Readable, Topics } from './Lists'
 import { JudgedCard } from './JudgedCard'
 import { JudgedPage } from './JudgedPage'
 import { LawsPage } from './LawsPage'
-import { Memory, RunsOutside } from './Listed'
+import { Clouds, Memory, RunsOutside } from './Listed'
 import { Models } from './Models'
 import { Others } from './Others'
 import type { CardProps } from './parts'
 import { placeOf, Refused, SMALL_BUTTON } from './parts'
 import { PersonalData } from './PersonalData'
+import { PersonalPage } from './PersonalPage'
 import { SetPage } from './SetPage'
 import { setIn, Sets, SetsAdd } from './Sets'
 import { fitRulesOf, rulesOf, withFit } from './rules'
@@ -64,7 +65,7 @@ const fitCard = ({ rules, edit }: CardProps): FitCardProps => ({
 const Rules = ({ slug, ...props }: CardProps & { slug: string | null }) => (
   <div className="flex min-w-0 flex-col gap-4">
     <SetsAdd rules={props.rules} />
-    <PersonalData {...props} />
+    <PersonalData {...props} slug={slug} />
     <Harmful {...props} />
     <JudgedCard rules={props.rules} slug={slug} />
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
@@ -79,6 +80,7 @@ const Rules = ({ slug, ...props }: CardProps & { slug: string | null }) => (
       <Sources {...props} />
       <Memory {...props} />
       <RunsOutside {...props} />
+      <Clouds {...props} />
     </div>
     <Others {...props} />
   </div>
@@ -131,11 +133,12 @@ interface ViewProps {
   /** The person may open and save the report for a time. */
   mayReport?: boolean
 }
-export type LawsView = 'sets' | 'report' | 'models'
+export type LawsView = 'sets' | 'report' | 'models' | 'personal'
 const VIEWS: Record<LawsView, { title: string; intro: string }> = {
   sets: { title: 'studio.contentRules.sets.laws.title', intro: 'studio.contentRules.sets.noAdvice' },
   report: { title: 'studio.contentRules.sets.time.title', intro: 'studio.contentRules.sets.time.intro' },
   models: { title: 'studio.contentRules.judged.title', intro: 'studio.contentRules.judged.intro' },
+  personal: { title: 'studio.contentRules.personal.title', intro: 'studio.contentRules.personal.intro' },
 }
 const isView = (word: string | null): word is LawsView => word !== null && Object.hasOwn(VIEWS, word)
 
@@ -193,6 +196,13 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}
       {page && older !== null && !isKeyOpen && <Older key={older} number={older} {...steps} page={page} />}
       {page && !isSide && view === 'report' && <TimeReportPage client={client} orgId={orgId} slug={slug} page={page} asked={asked} mayReport={mayReport} />}
+      {page && !isSide && view === 'personal' && (
+        <>
+          <Note page={page} slug={slug} />
+          <Refused error={notSaved} />
+          <PersonalPage rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} isSaving={isSaving} />
+        </>
+      )}
       {page && !isSide && view === 'models' && (
         <>
           <Note page={page} slug={slug} />

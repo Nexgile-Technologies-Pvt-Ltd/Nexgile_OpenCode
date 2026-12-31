@@ -13,7 +13,7 @@ import { triedWords } from './judged-words'
 import { JudgedFinds } from './JudgedFinds'
 import { Card, Choice, Refused } from './parts'
 import { endWords, foundLines, TEXT_FIELD, tryProblem } from './try-words'
-import type { JudgingPlace } from './use-judging'
+import type { AskedPlace } from './use-places'
 import { type Asked, isSameQuestion, useTry } from './use-try'
 
 export interface TryJudgedProps {
@@ -22,7 +22,7 @@ export interface TryJudgedProps {
   slug: string
   rules: StudioWhichRules
   revision: string
-  place: JudgingPlace | null
+  place: AskedPlace | null
   projectId: string | null
   /** False: no rule in words is in this version yet. */
   asks: boolean

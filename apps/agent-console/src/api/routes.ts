@@ -378,11 +378,13 @@ export interface ApiRoutes {
         checks: Array<{
           id: string
           name: string
-          kind: "http" | "opa" | "azure-content-safety" | "bedrock-guardrail" | "model-armor" | "nemo-guardrails"
+          kind: "http" | "opa" | "azure-content-safety" | "azure-ai-language" | "bedrock-guardrail" | "model-armor" | "nemo-guardrails"
           isAsked: boolean
+          isForbidden: boolean
           places: Array<"input" | "from_outside" | "to_model" | "to_system">
           away: "go_on" | "ask" | "stop"
           found: "note" | "ask" | "refuse" | null
+          finds: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
           ms: number | null
         }>
         organization: {
@@ -9731,10 +9733,16 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        clouds: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
+        why: "not_known" | "no_server" | "no_places" | "not_allowed" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -9795,10 +9803,16 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        clouds: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
+        why: "not_known" | "no_server" | "no_places" | "not_allowed" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -9862,10 +9876,16 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        clouds: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
+        why: "not_known" | "no_server" | "no_places" | "not_allowed" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -21521,6 +21541,45 @@ export interface ApiRoutes {
       harmful: Array<string>
     } | {
       isAnswered: false
+      why: string
+    }
+  }
+  /** Sends a made-up text with one value of many kinds to a service that finds personal data, looks at it with the check of the Runtime too, and says for each value how sure each of the two is and what this area does with it. Nothing of a case is in the text, and nothing is changed. */
+  'checks.compare': {
+    params: {
+      area: string
+      check: string
+    }
+    query: undefined
+    body: {
+      language: "en" | "de"
+    }
+    answer: {
+      isAnswered: true
+      compared: {
+        name: string
+        service: string
+        region: string | null
+        hasNoKey: boolean
+        least: number | null
+        text: string
+        rows: Array<{
+          kind: string
+          as: string | null
+          words: string
+          ours: number | null
+          theirs: {
+            sure: number | null
+            counts: boolean
+          } | null
+          then: "let_through" | "note" | "hide" | "ask" | "refuse"
+        }>
+        tookMs: number
+      }
+    } | {
+      isAnswered: false
+      name: string
+      service: string
       why: string
     }
   }
@@ -34861,6 +34920,7 @@ models.list ~/models boua
 .look_again +~/models/connections/{connection}/look a
 .try_model +~/models/try-unsaved a
 checks.test +~/checks/{check}/test a
+.compare +~/checks/{check}/compare a
 tools.list_changes ~/tool-changes
 .get_change ~/tool-changes/{package}/{kind}/{entry}
 .confirm_change +~/tool-changes/{package}/{kind}/{entry}/confirm

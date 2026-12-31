@@ -2263,6 +2263,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.begin` (POST /api/v1/orgs/:orgId/studio/content-rules/beginnings/:beginning) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.changeExample` (PUT /api/v1/orgs/:orgId/studio/content-rules/examples/:exampleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.compare` (POST /api/v1/orgs/:orgId/studio/content-rules/compare) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.deleteExample` (DELETE /api/v1/orgs/:orgId/studio/content-rules/examples/:exampleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.discard` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.examples` (GET /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |

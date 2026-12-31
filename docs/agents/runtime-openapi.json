@@ -3483,12 +3483,16 @@
                                   "http",
                                   "opa",
                                   "azure-content-safety",
+                                  "azure-ai-language",
                                   "bedrock-guardrail",
                                   "model-armor",
                                   "nemo-guardrails"
                                 ]
                               },
                               "isAsked": {
+                                "type": "boolean"
+                              },
+                              "isForbidden": {
                                 "type": "boolean"
                               },
                               "places": {
@@ -3526,6 +3530,44 @@
                                   }
                                 ]
                               },
+                              "finds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "card",
+                                    "iban",
+                                    "us_ssn",
+                                    "email",
+                                    "phone",
+                                    "secret",
+                                    "name",
+                                    "address",
+                                    "birth_date",
+                                    "user_name",
+                                    "tax_id",
+                                    "national_id",
+                                    "health_id",
+                                    "passport",
+                                    "driving_licence",
+                                    "number_plate",
+                                    "bank_code",
+                                    "ip_address",
+                                    "mac_address",
+                                    "location",
+                                    "link",
+                                    "date",
+                                    "time",
+                                    "age",
+                                    "device_number",
+                                    "town",
+                                    "country",
+                                    "region",
+                                    "organisation",
+                                    "job"
+                                  ]
+                                }
+                              },
                               "ms": {
                                 "anyOf": [
                                   {
@@ -3544,9 +3586,11 @@
                               "name",
                               "kind",
                               "isAsked",
+                              "isForbidden",
                               "places",
                               "away",
                               "found",
+                              "finds",
                               "ms"
                             ],
                             "additionalProperties": false
@@ -82164,6 +82208,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "clouds": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "services": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "services"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -82178,7 +82257,8 @@
                             "through",
                             "models",
                             "memory",
-                            "outside"
+                            "outside",
+                            "clouds"
                           ],
                           "additionalProperties": false
                         },
@@ -82201,6 +82281,7 @@
                               "not_known",
                               "no_server",
                               "no_places",
+                              "not_allowed",
                               "no_judge",
                               "no_part"
                             ]
@@ -82651,6 +82732,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "clouds": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "services": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "services"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -82665,7 +82781,8 @@
                             "through",
                             "models",
                             "memory",
-                            "outside"
+                            "outside",
+                            "clouds"
                           ],
                           "additionalProperties": false
                         },
@@ -82688,6 +82805,7 @@
                               "not_known",
                               "no_server",
                               "no_places",
+                              "not_allowed",
                               "no_judge",
                               "no_part"
                             ]
@@ -83178,6 +83296,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "clouds": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "services": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "services"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -83192,7 +83345,8 @@
                             "through",
                             "models",
                             "memory",
-                            "outside"
+                            "outside",
+                            "clouds"
                           ],
                           "additionalProperties": false
                         },
@@ -83215,6 +83369,7 @@
                               "not_known",
                               "no_server",
                               "no_places",
+                              "not_allowed",
                               "no_judge",
                               "no_part"
                             ]
@@ -178561,6 +178716,363 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/checks/{check}/compare": {
+      "post": {
+        "operationId": "checks.compare",
+        "summary": "Sends a made-up text with one value of many kinds to a service that finds personal data, looks at it with the check of the Runtime too, and says for each value how sure each of the two is and what this area does with it. Nothing of a case is in the text, and nothing is changed.",
+        "description": "Needs the role administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "check",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 63
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de"
+                    ]
+                  }
+                },
+                "required": [
+                  "language"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "isAnswered": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "compared": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "maxLength": 300
+                            },
+                            "service": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z][a-z0-9_-]*$"
+                            },
+                            "region": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "hasNoKey": {
+                              "type": "boolean"
+                            },
+                            "least": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 2000
+                            },
+                            "rows": {
+                              "maxItems": 200,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z][a-z0-9_-]*$"
+                                  },
+                                  "as": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "words": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  "ours": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "theirs": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "sure": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number",
+                                                "minimum": 0,
+                                                "maximum": 1
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "counts": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "sure",
+                                          "counts"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "as",
+                                  "words",
+                                  "ours",
+                                  "theirs",
+                                  "then"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "tookMs": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "service",
+                            "region",
+                            "hasNoKey",
+                            "least",
+                            "text",
+                            "rows",
+                            "tookMs"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "isAnswered",
+                        "compared"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "isAnswered": {
+                          "type": "boolean",
+                          "const": false
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "service": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z][a-z0-9_-]*$"
+                        },
+                        "why": {
+                          "type": "string",
+                          "maxLength": 2000
+                        }
+                      },
+                      "required": [
+                        "isAnswered",
+                        "name",
+                        "service",
+                        "why"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
             "content": {
               "application/json": {
                 "schema": {

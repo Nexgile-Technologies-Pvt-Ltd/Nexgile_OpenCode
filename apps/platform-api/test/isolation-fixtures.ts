@@ -10291,6 +10291,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.runExamples': studioContentRulesFixture({ body: () => ({ rules: 'newest', after: null }) }),
   'studio.contentRules.setsSeen': studioContentRulesFixture(),
   'studio.contentRules.measures': studioContentRulesFixture({ query: { rules: 'newest' } }),
+  'studio.contentRules.compare': studioContentRulesFixture({ body: () => ({ rules: 'newest', projectId: NOBODYS_ID, runtimeId: NOBODYS_ID, area: 'b', language: 'en' }) }),
   'studio.contentRules.measure': studioContentRulesFixture({ body: () => ({ rules: 'newest', projectId: NOBODYS_ID, runtimeId: NOBODYS_ID, area: 'b', rule: 'promises-return' }) }),
   'studio.contentRules.setReport': studioContentRulesFixture({ set: true, query: { format: 'json' } }),
   'studio.contentRules.timeReport': studioContentRulesFixture({ query: today() }),

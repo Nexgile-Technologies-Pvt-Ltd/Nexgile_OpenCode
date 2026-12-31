@@ -15,14 +15,16 @@ interface Base {
   secrets: AreaSecrets
   network: Pick<Network, 'fetch'>
   env: Environment
+  /** Why the rules of the organisation let no text go to this service of a cloud. Null: they do. */
+  whyNot(id: string): string | null
   /** Of the machine: the signatures of a request hold for some minutes of the real time. */
   clock: Clock
   log: Log
 }
 
-export const createChecks = ({ settings: { checks, folder }, checksOf, store, secrets, network, env, clock, log }: Base): CompanyChecks =>
+export const createChecks = ({ settings: { checks, folder }, checksOf, store, secrets, network, env, whyNot, clock, log }: Base): CompanyChecks =>
   createCompanyChecks({
-    servers: checks, checksOf, send: network.fetch, store, clock, log, env,
+    servers: checks, checksOf, send: network.fetch, store, clock, log, env, whyNot,
     own: localSecrets(env, folder),
     readKey: (area, { id, name }, place) => secrets.readPlace(area, `checks.${id}`, referenceOf(place, folder), `the check "${name}" cannot be asked`),
   })

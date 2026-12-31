@@ -4697,6 +4697,20 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, written, words: 'We pay for it already', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
     },
   },
+  'what a service of the cloud finds beside the Runtime': {
+    route: 'checks.compare',
+    hears: /^Both together found \d+ values\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'overview', ['administrator'])
+      const times = async (): Promise<number> => (await bench.tell('cloudTests', {})).compared
+      const before = await times()
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByText('Where they are asked, and a test').click()
+      await settled(page)
+      return { page, button: () => card.getByRole('button', { name: 'Compare “Azure AI Language” with the check of the Runtime' }), shows: says(page, 'Both together found'), count: async () => Number((await times()) > before) }
+    },
+  },
   'a test of a service of the cloud': {
     route: 'checks.test',
     hears: /^It answered in \d+ ms\./,

@@ -270,6 +270,7 @@ public final class Api {
         models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
         models.connection GET /api/v1/areas/{area}/models/connections/{connection}
         checks.test POST /api/v1/areas/{area}/checks/{check}/test
+        checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
         tools.list_changes GET /api/v1/areas/{area}/tool-changes
         tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
         starts.list GET /api/v1/areas/{area}/starts

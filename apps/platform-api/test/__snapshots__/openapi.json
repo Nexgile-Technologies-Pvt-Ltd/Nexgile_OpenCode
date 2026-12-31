@@ -127253,6 +127253,382 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/studio/content-rules/compare": {
+      "post": {
+        "operationId": "studio.contentRules.compare",
+        "summary": "What the services of clouds of a connected Runtime find beside our own check, in a made-up text. It costs what the services cost.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "signed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "services": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "isAnswered": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "compared": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "service": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "hasNoKey": {
+                                    "type": "boolean"
+                                  },
+                                  "least": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "rows": {
+                                    "maxItems": 200,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string"
+                                        },
+                                        "as": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "words": {
+                                          "type": "string"
+                                        },
+                                        "ours": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 1
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "theirs": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "sure": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "number",
+                                                      "minimum": 0,
+                                                      "maximum": 1
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "counts": {
+                                                  "type": "boolean"
+                                                }
+                                              },
+                                              "required": [
+                                                "sure",
+                                                "counts"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "then": {
+                                          "type": "string",
+                                          "enum": [
+                                            "let_through",
+                                            "note",
+                                            "hide",
+                                            "ask",
+                                            "refuse"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "as",
+                                        "words",
+                                        "ours",
+                                        "theirs",
+                                        "then"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "tookMs": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "service",
+                                  "region",
+                                  "hasNoKey",
+                                  "least",
+                                  "text",
+                                  "rows",
+                                  "tookMs"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "isAnswered",
+                              "compared"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "isAnswered": {
+                                "type": "boolean",
+                                "const": false
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "service": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "isAnswered",
+                              "name",
+                              "service",
+                              "why"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "services"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "rules": {
+                    "number": 3,
+                    "state": "draft"
+                  },
+                  "services": [
+                    {
+                      "isAnswered": true,
+                      "compared": {
+                        "name": "refund",
+                        "service": "refund",
+                        "region": "refund",
+                        "hasNoKey": false,
+                        "least": 1,
+                        "text": "Only a paid invoice can be refunded.",
+                        "rows": [
+                          {
+                            "kind": "refund",
+                            "as": "refund",
+                            "words": "A lower limit for refunds.",
+                            "ours": 1,
+                            "theirs": {
+                              "sure": 1,
+                              "counts": false
+                            },
+                            "then": "let_through"
+                          }
+                        ],
+                        "tookMs": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "newest",
+                          "draft"
+                        ]
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000
+                      }
+                    ]
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "runtimeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de"
+                    ]
+                  }
+                },
+                "required": [
+                  "rules",
+                  "projectId",
+                  "runtimeId",
+                  "area",
+                  "language"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "rules": "newest",
+                "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                "area": "finance",
+                "language": "en"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/studio/content-rules/examples": {
       "get": {
         "operationId": "studio.contentRules.examples",
@@ -130842,6 +131218,9 @@
                                   },
                                   "number": {
                                     "type": "string"
+                                  },
+                                  "shown": {
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
@@ -132074,6 +132453,9 @@
                                     "type": "string"
                                   },
                                   "number": {
+                                    "type": "string"
+                                  },
+                                  "shown": {
                                     "type": "string"
                                   }
                                 },

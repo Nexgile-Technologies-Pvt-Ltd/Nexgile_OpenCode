@@ -29,6 +29,8 @@ interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 
   search: SearchInProgram
   network: OpenNetwork
   env: Environment
+  /** Why the rules of the organisation let no text go to this service of a cloud. Null: they do. */
+  whyNotCloud(id: string): string | null
   now: ConnectorsBase['now']
   memory: SecretDeskOptions['memory']
   pages: SecretTestsOptions['pages']
@@ -41,7 +43,7 @@ interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 
   channelsMadeUp?: ChannelsOf['madeUp']
 }
 
-export function createSecretDesk({ settings, areaSettings, store, stops, search, network, env, secrets, now, memory, pages, outsidePlaces, clock, machineClock, whyNot, office, documentsFetch, web, channelsMadeUp, log, ...more }: Base): SecretDesk {
+export function createSecretDesk({ settings, areaSettings, store, stops, search, network, env, secrets, now, memory, pages, outsidePlaces, clock, machineClock, whyNot, whyNotCloud, office, documentsFetch, web, channelsMadeUp, log, ...more }: Base): SecretDesk {
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const named = new NamedSecrets({ store, clock, keys: settings.encryptionKeys, secrets, services: servicesOf({ settings, network, env, clock: machineClock }) })
   const own = localSecrets(env, settings.folder)
@@ -66,7 +68,7 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
         vectors: createVectorModels({ ...parts, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE] }),
       }
     },
-    checksWith: (trying) => createChecks({ settings, checksOf: (area) => areaSettings.of(area, 'checks'), store, secrets: trying, network, env, clock: machineClock, log }),
+    checksWith: (trying) => createChecks({ settings, whyNot: whyNotCloud, checksOf: (area) => areaSettings.of(area, 'checks'), store, secrets: trying, network, env, clock: machineClock, log }),
     botWith(trying, area, kind) {
       const all = areaSettings.of(area, 'channels')
       if (!Object.hasOwn(all, kind)) return null

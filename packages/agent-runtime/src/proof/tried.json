@@ -539,6 +539,22 @@
   },
   {
     "kind": "cloud-check",
+    "system": "azure-ai-language",
+    "title": "Azure AI Language",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 18,
+    "without": [
+      "finds hate",
+      "finds threats",
+      "finds sexual",
+      "finds self_harm",
+      "finds orders"
+    ]
+  },
+  {
+    "kind": "cloud-check",
     "system": "model-armor",
     "title": "Google Model Armor",
     "with": "made_up",

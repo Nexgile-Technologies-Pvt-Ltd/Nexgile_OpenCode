@@ -65,7 +65,8 @@ function filled(value: unknown): unknown {
   if (typeof value === 'string') return value.replace(/<tenant id>|<id of the application>|^…$/, 'made-up').replace('<43 signs>', 'A'.repeat(43))
   if (!isGroup(value)) return value
   return Object.fromEntries(Object.entries(value).map(([name, one]) => {
-    const isFile = name === 'file' || name === 'tokenFile'
+    // `fileSizes.file` is a number of MB
+    const isFile = (name === 'file' || name === 'tokenFile') && typeof one !== 'number'
     if (!isFile && name !== 'certificates' && !(name in LOOKS)) return [name, filled(one)]
     const path = join(folder, String(++files))
     if (name in LOOKS) {

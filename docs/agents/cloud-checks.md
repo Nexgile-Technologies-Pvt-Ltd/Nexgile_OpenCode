@@ -5,6 +5,7 @@ For whoever already pays for the filter of a cloud and wants the agents to use i
 | Kind | The service | It can find |
 | --- | --- | --- |
 | [`azure-content-safety`](#azure-ai-content-safety) | Azure AI Content Safety, with Prompt Shields | Hate, threats, sexual content, self-harm, words of your lists, hidden orders |
+| [`azure-ai-language`](#azure-ai-language) | Azure AI Language, its detection of personal data | Personal data: names, addresses, towns, numbers and more, and how sure it is of each |
 | [`bedrock-guardrail`](#amazon-bedrock-guardrails) | A guardrail of Amazon Bedrock, without a model | Hate, insults, threats, sexual content, your topics and words, personal data, hidden orders |
 | [`model-armor`](#google-model-armor) | Google Model Armor | Hate, threats, sexual content, personal data, dangerous links, hidden orders |
 | [`nemo-guardrails`](#nvidia-nemo-guardrails) | NVIDIA NeMo Guardrails, on a server of yours or in a cloud | What the rails of your configuration look for |
@@ -12,6 +13,7 @@ For whoever already pays for the filter of a cloud and wants the agents to use i
 - **It is off until you switch it on**, because texts leave the Runtime for this service, and each one costs money there.
 - **It only makes things stricter.** That a service finds nothing opens nothing: the rules of the area, the [policies](policies.md), the limits and the [approvals](approvals.md) hold as before.
 - **Our own checks look first.** Where the area hides names or card numbers, the service gets the sign that stands in their place, such as `[card 1 kfzqt]`.
+- **The organization can forbid it.** `clouds` in the [rules of the organization](content-rules.md) names the services that may get texts, or none. Another one is not asked from the moment on in which the version holds, not even with a made-up text, and the page of the area says why.
 - To look for harmful content without another company, use the [small model](harmful-content.md) that comes with the Runtime. Both can work together, and the stricter one holds.
 
 ## Switch it on
@@ -27,7 +29,7 @@ For whoever already pays for the filter of a cloud and wants the agents to use i
        access: machine
    ```
 
-2. Try it. An administrator of the area opens **Overview** in the Console, then **Check of your cloud**, **Where they are asked, and a test**, and presses **Test**. The service gets two made-up texts, a harmless and a harmful one, and the page says what it found in each. **Check everything** beside it asks each rule for itself, in English and in German, with a text that has to be found and one that only sounds like it ([Check everything](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts)).
+2. Try it. An administrator of the area opens **Overview** in the Console, then **Check of your cloud**, **Where they are asked, and a test**, and presses **Test**. The service gets two made-up texts, one in which it should find nothing and one in which it should find something, and the page says what it found in each. **Check everything** beside it asks each rule for itself, in English and in German, with a text that has to be found and one that only sounds like it ([Check everything](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts)).
 3. Switch it on with the switch beside its name, or in the settings file:
 
    ```yaml
@@ -81,6 +83,47 @@ Give the identity the role **Cognitive Services User** at the resource. In anoth
 | Severity 2, 4, 6 | low, medium, high |
 | A word of one of the `lists` | It is stopped |
 | `attackDetected` of Prompt Shields | The text [speaks to the model](content-checks.md) |
+
+## Azure AI Language
+
+```yaml
+personal-data:
+  kind: azure-ai-language
+  url: https://acme-language.cognitiveservices.azure.com
+  access: machine
+  region: West Europe                       # for people: it stands beside the results
+  categories: [Default, City, State, GPE]   # what it looks for, as Azure writes it
+  sure: 0.6
+```
+
+| Field | Without it | What it is |
+| --- | --- | --- |
+| `access` | needed | As for [Azure AI Content Safety](#azure-ai-content-safety). The identity needs the role **Cognitive Services User** or **Cognitive Services Language Reader** |
+| `categories` | what Azure looks for by itself | The [kinds of Azure](https://learn.microsoft.com/en-us/azure/ai-services/language-service/personally-identifiable-information/concepts/entity-categories), such as `Person`, `Organization` or `AUTaxFileNumber`. `Default` stands for what it looks for by itself, and `All` for everything. It finds towns, countries, dates of birth, passports and plates only when somebody names them: `City`, `State`, `GPE`, `Location`, `DateOfBirth`, `PassportNumber`, `LicensePlate` |
+| `sure` | 0.5 | From which sureness on a find counts, from 0 to 1 |
+| `language` | `auto` | The language of the texts, such as `de`. With `auto` the service sees for each text which one it is |
+| `region` | nothing | Where the resource is. The Runtime does not check it: the address of a resource does not say it |
+
+| It says | Here |
+| --- | --- |
+| A kind that we have, too, such as `Person`, `City` or `DETaxIdentificationNumber` | The rule of the area for this [kind](personal-data.md#what-is-found) holds, as if the Runtime had found it. A kind that the area lets through goes through, and a word that stays `readable` does, too |
+| `GPE`, `Location` or `Airport`, which does not say whether it is a town, a country or a region | The strictest rule of the three |
+| `URL`, where a [link](personal-data.md#how-a-hidden-date-or-link-looks) loses only the part with the person | Nothing: the Runtime knows where this part is |
+| A kind that we do not have, such as `BankAccountNumber` in some countries | It is hidden |
+| A find that is less sure than `sure` | Nothing. The comparison below shows it |
+| It did not look at the whole text (`DocumentTruncated`) | The text counts as [looked at in part](#while-the-service-is-away) |
+| It failed with some parts of a long text and not with others | These parts are asked once more. When one fails again, the service counts as away |
+
+It finds personal data and nothing else, so `found` has no meaning for it: what follows stands in the rules for each kind. The Runtime asks it not to keep the texts for finding mistakes (`loggingOptOut`).
+
+### What it finds beside ours
+
+In **Where they are asked, and a test**, press **Compare** under a service that finds personal data. A made-up text with one value of many kinds goes to the service, and the Runtime looks at the same text. The table has a line for each value: how sure the Runtime is, how sure the service is, and what this area does with it. What has a shape, such as an address in the network, is 1.00 here. The numbers of two programs do not mean the same, so compare what was found and not who has the larger number.
+
+Studio shows the same table for a connected Runtime, with the rules of the draft: on the page [**Personal data that is found**](personal-data.md#in-studio), press **Compare**. The Runtime has to have an area for tests that takes texts from Studio
+([connect-studio.md](connect-studio.md#a-text-that-somebody-tries)). No text of a person goes to the service for it.
+
+The stricter of the two holds in the work: what one of them finds is enough. So the service adds finds and never takes one away.
 
 ## Amazon Bedrock Guardrails
 
@@ -170,6 +213,7 @@ Each service has a limit for one request. A longer text is cut into parts that l
 | Service | Characters in one request |
 | --- | --- |
 | Azure AI Content Safety | 10,000 |
+| Azure AI Language | 22,000, in five parts of 5,000 |
 | Amazon Bedrock Guardrails | 12,000 |
 | Google Model Armor | 60,000 |
 | NVIDIA NeMo Guardrails | 10,000 |
@@ -200,4 +244,4 @@ The page shows beside each service how long it took lately: the one in the middl
 - It changes nothing in your account at the vendor: lists, guardrails, templates and configurations are made there.
 - It cannot know how good a service is in your language. Try it with your own texts, and see which languages the vendor names.
 - NVIDIA NeMo Guardrails was tried with its real open server (0.25.0, on 29 December 2026), with rails that need no model. `packages/agent-runtime/src/company-checks/clouds/__tests__/real-nemo.test.ts` says how.
-- The other three were tried with made-up ones that are as strict as the documents and the published libraries of their vendors of December 2026, and not yet with a real account.
+- The others were tried with made-up ones that are as strict as the documents and the published libraries of their vendors of December 2026, and not yet with a real account.

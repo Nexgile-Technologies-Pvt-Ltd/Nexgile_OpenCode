@@ -135,6 +135,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | OpenAI and compatible services | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
 | Amazon Bedrock Guardrails | check of texts | a made-up copy | 31 December 2026 | 3 | 19 | 4 |
 | Azure AI Content Safety | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
+| Azure AI Language | check of texts | a made-up copy | 31 December 2026 | it has none | 18 | 5 |
 | Google Model Armor | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
 | NVIDIA NeMo Guardrails | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
 <!-- end of tried -->
