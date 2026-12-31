@@ -130,6 +130,12 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
             var agent = Kept<Area>(w, "on").Agent(Text("agent")!);
             return TaskOf(w, Text("text") is { } text ? await agent.SendAsync(text, Text("messageId"), Text("contextId"), limit, token) : await agent.SendAsync(Native(w["data"])!, files, Text("messageId"), Text("contextId"), limit, token));
         }
+        case "begin":
+        {
+            var agent = Kept<Area>(w, "on").Agent(Text("agent")!);
+            var webhook = Text("webhook") is { } address ? new Uri(address) : null;
+            return TaskOf(w, Text("text") is { } text ? await agent.BeginAsync(text, webhook, null, Text("contextId"), limit, token) : await agent.BeginAsync(Native(w["data"])!, webhook, null, null, Text("contextId"), limit, token));
+        }
         case "task": return TaskOf(w, await Kept<Area>(w, "on").Agent(Text("agent")!).TaskAsync(Text("id")!, token));
         case "answer": return TaskOf(w, await Kept<AgentTask>(w, "of").AnswerAsync(Native(w["data"])!, token));
         case "approve": return TaskOf(w, await Kept<AgentTask>(w, "of").ApproveAsync(token));
@@ -139,6 +145,13 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         case "taskFile": return Encoding.UTF8.GetString(await Kept<Area>(w, "on").Agent(Text("agent")!).FetchFileAsync(Text("url") is { } url ? new TaskFile("x", null, new Uri(url)) : Kept<AgentTask>(w, "of").Files[0], token));
         case "talk": kept[Text("as")!] = Kept<Area>(w, "on").Agent(Text("agent")!).Talk(Text("contextId")); return null;
         case "say": return TaskOf(w, await Kept<Talk>(w, "of").SayAsync(Text("text")!, limit, token));
+        case "stream":
+        {
+            // an answer in pieces: how many came, what they are together, and what counts at the end
+            var (answer, pieces) = (Kept<Talk>(w, "of").StreamAsync(Text("text")!, limit: limit), new List<string>());
+            await foreach (var piece in answer.WithCancellation(token)) pieces.Add(piece);
+            return new { count = pieces.Count, together = string.Concat(pieces), text = answer.Text, task = TaskOf(w, answer.Task!) };
+        }
         case "remember": return Shown(await Kept<Area>(w, "on").Memory.PutAsync(RememberedOf(w["entry"]!), token));
         case "rememberAll": return (await Kept<Area>(w, "on").Memory.PutAllAsync(w["entries"]!.AsArray().Select(one => RememberedOf(one!)), token)).Select(Shown);
         case "entries":

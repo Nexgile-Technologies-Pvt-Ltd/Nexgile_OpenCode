@@ -2,7 +2,9 @@
 import { Runtime } from '@nexgile/runtime'
 
 const desk = new Runtime().area('finance').agent('refunds').talk()
-console.log((await desk.say('Is inv-1011 paid?')).text)
+const answer = desk.stream('Is inv-1011 paid?')
+for await (const piece of answer) process.stdout.write(piece)
+console.log('', answer.task.state)
 
 let said = await desk.say('Then please refund it.')
 if (said.approval) {

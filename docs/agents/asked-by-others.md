@@ -99,7 +99,7 @@ A message of a conversation is a task too. What has the same `contextId` is one 
 `SendMessage` answers when the task is over, when it asks its caller something, or after 50 seconds with the state of then. With `returnImmediately` it answers at once. After that there are three ways:
 
 1. **Ask again**, with `GetTask`.
-2. **An open line**, with `SendStreamingMessage` or `SubscribeToTask`: first the task, then each change, and at the end the result. A line ends after an hour, or with the token that opened it, and whoever still wants to hear opens another one.
+2. **An open line**, with `SendStreamingMessage` or `SubscribeToTask`: first the task, then each change, and at the end the result. A line ends after an hour, or with the token that opened it, and whoever still wants to hear opens another one. The answer of an agent with which people talk comes in pieces while it is written, where the area has the part `programs`: updates of the artifact `answer`, of which those with `append` go on with the text before them, and one without it is the whole text until then. The last one has `lastChunk` and the answer as it counts.
 3. **A call back** to an address of theirs, https only, on each change. An administrator first allows its host under **For programs**, and gives the other side the secret of this host. Then a call can be checked: it is signed as every other call of the Runtime ([programs.md](programs.md)), beside the `token` or the `authentication` that the caller gave. A call comes again when nobody took it, with the same `webhook-id`. A task whose result has more than 1 MB is called back without it. A caller that was taken off the list, or whose key has ended, hears nothing more.
 
 ## What an administrator sees
