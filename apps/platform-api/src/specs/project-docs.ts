@@ -160,12 +160,13 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
 // ---- reads ----
 
 /** The product and steering documents of a project, or the documents of one kind (`system_design` too); retired features only when asked for. */
-export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind, opts: { retired?: boolean } = {}): Promise<ProjectDocRow[]> {
+export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind, opts: { retired?: boolean; called?: string } = {}): Promise<ProjectDocRow[]> {
   const kinds = kind ? [kind] : [...PROJECT_DOC_KIND_LIST]
   return tx.named('specs.project_docs.list')<ProjectDocRow>`
     select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents
     where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and deleted_at is null and kind = any(${`{${kinds.join(',')}}`}::text[])
       ${opts.retired ? tx.fragment`` : tx.fragment`and retired_at is null`}
+      ${opts.called === undefined ? tx.fragment`` : tx.fragment`and (name = ${opts.called} or ${opts.called} = any(former_names))`}
     order by case kind when 'steering' then 0 else 1 end, name`
 }
 
@@ -805,7 +806,7 @@ export function projectDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const rows = await listProjectDocs(orgScope(ctx).tx, params.projectId, query.kind, { retired: query.retired === 'include' })
+        const rows = await listProjectDocs(orgScope(ctx).tx, params.projectId, query.kind, { retired: query.retired === 'include', called: query.called })
         return { items: rows.map(projectDocSummary) }
       },
     },

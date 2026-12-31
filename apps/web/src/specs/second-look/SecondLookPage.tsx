@@ -35,7 +35,7 @@ import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
-import { docCalled } from '../product-docs/project-doc'
+import { docCalled, MOST_NAME } from '../product-docs/project-doc'
 import { WorkWord } from '../recovery/WorkModel'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { alsoOf, failedKey, foundAgain, GROUP_WORDS, groupsOf, lookProblem, takesTogether } from './model'
@@ -257,7 +257,8 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
 
 function SecondLookOfName({ org, project, name, client }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient }) {
   const { t } = useTranslation()
-  const { state, reload } = useLoaded(`second-look:${project.id}:${name}`, async () => docCalled((await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: { kind: 'feature' } })).items, name) ?? null)
+  const { state, reload } = useLoaded(`second-look:${project.id}:${name}`, async () =>
+    name.length > MOST_NAME ? null : docCalled((await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: { kind: 'feature', called: name } })).items, name) ?? null)
   if (state.status === 'ready' && !state.data) return <NotFoundPage />
   const feature = state.status === 'ready' ? state.data : null
   return (

@@ -26,7 +26,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { designDocPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocScreen } from './ProjectDocScreen'
-import { docCalled, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
+import { docCalled, MOST_NAME, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
 import './product-document.css'
 // every tab, button and bar of a document
 import '../editor/document-parts'
@@ -84,9 +84,12 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       try {
         // a system design document (the Design tab) and a skill (the Skills tab) are listed by their kind; the others are the default list
         const kind = TAB_KIND[tab]
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' || kind === 'system_design' ? { kind, retired: 'include' } : kind ? { kind } : {} })
+        const listed = async (query: { called?: string }) =>
+          (await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' || kind === 'system_design' ? { kind, retired: 'include', ...query } : { ...(kind ? { kind } : {}), ...query } })).items
+        let found = projectDocOfName(name.length <= MOST_NAME ? await listed({ called: name }) : [], name, shownId.current)
+        // the one shown so far got so many other names since that this one is forgotten: the whole list still has it
+        if (!found && shownId.current && mine === round.current) found = projectDocOfName(await listed({}), name, shownId.current)
         if (mine !== round.current) return
-        const found = projectDocOfName(list.items, name, shownId.current)
         const place = !found && tab === 'design' && hasPlaces ? await placeCalled(client, { orgId: org.orgId, projectId: project.id, name }) : null
         if (mine !== round.current) return
         if (place && place.name !== name) return hold.leave('document', () => navigateShell(designDocPath(org.slug, project.key, place.name), { replace: true }))

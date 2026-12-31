@@ -121,6 +121,12 @@ export async function stagesOfPages(tx: OrgTx, projectId: string, ids: readonly 
   const live = await tx.named('specs.feature_work.free')<{ id: string; isFree: boolean }>`
     select id, lock = 'none' as "isFree" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`
+  return stagesOf(tx, projectId, live)
+}
+
+/** The same for live features that the caller has read. `isFree`: the page is not approved. */
+export async function stagesOf(tx: OrgTx, projectId: string, live: ReadonlyArray<{ id: string; isFree: boolean }>): Promise<Map<string, PageStage>> {
+  if (live.length === 0) return new Map()
   const changes = await changesOfFeatures(tx, projectId)
   const coded = await featuresWithCode(tx, projectId, live.map((r) => r.id))
   const past = await featuresFromPast(tx, projectId, live.map((r) => r.id))
