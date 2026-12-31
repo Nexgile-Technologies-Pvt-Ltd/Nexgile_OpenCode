@@ -81,7 +81,7 @@ function Row({ agent, orgSlug, asked, now }: Omit<RowsProps, 'agents'> & { agent
     <tr role="row" className="flex min-w-0 flex-col border-t border-border px-4 py-3 first:border-t-0 hover:bg-sunken @min-[60rem]:table-row @min-[60rem]:px-0" data-agent={keyOfAgent(agent)}>
       <th role="rowheader" scope="row" className="min-w-0 pb-1 text-start align-top font-normal @min-[60rem]:table-cell @min-[60rem]:ps-5 @min-[60rem]:pe-2.5 @min-[60rem]:py-3">
         <ShellLink href={agentFindingsPath(orgSlug, asked, agent)} dir="auto" className="flex min-h-6 w-fit max-w-full min-w-0 items-center text-label font-semibold wrap-anywhere outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-agent="">{nameOfAgent(t, agent)}</ShellLink>
-        <span dir="auto" className="block text-label-sm text-secondary wrap-anywhere" data-agent-of="">{[written(project.title), ...(hasUnits && unit ? [written(unit.name)] : []), ownerWords(t, owner)].join(' · ')}</span>
+        <span dir="auto" className="block text-label-sm text-secondary wrap-anywhere" data-agent-of="">{[written(project.title), ...(hasUnits && unit ? [written(unit.name)] : []), owner === null ? t('studio.findings.all.noOwner') : ownerWords(t, owner)].join(' · ')}</span>
         {!isThere && <span className={`${MARK} mt-1 bg-sunken text-secondary`} data-agent-gone="">{t('studio.findings.all.gone')}</span>}
       </th>
       <Cell name="open" label={t('studio.findings.all.column.open')}><Open agent={agent} /></Cell>

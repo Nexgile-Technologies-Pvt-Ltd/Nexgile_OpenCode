@@ -46,7 +46,7 @@ describe('the next release', () => {
   test('nothing is missing: one form asks for it, and each condition says that it is there', () => {
     const shown = show()
     contains(shown, [
-      'Next release: refund 1.4.0, from version 7 of the project', 'The last release for the real work is 1.3.0, made from version 4 of the project.', 'The check found no errors.', 'All 5 entries are approved.',
+      'Next release: refund 1.4.0, from version 7 of the project. The last release for the real work is 1.3.0, made from version 4 of the project.', 'The check found no errors.', 'All 5 entries are approved.',
       'The test report for exactly these files passes all rules.', 'The number 1.4.0 is free.', '2 people can approve it.', 'There is a key to sign with.', 'A place to run finance in Plant one', 'What should Olivia Owner know?', 'Ask Olivia Owner', 'There is no release yet.',
     ])
     expect(shown).toContain('data-ask-form="real"')
@@ -170,7 +170,7 @@ describe('the next release', () => {
   })
   test('other numbers and words of the conditions', () => {
     contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
-    contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
+    contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project.', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
     contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no rules of its own'])
     contains(show({ needs: needs() }), ['Somebody answers for each of its 2 agents.', '3 numbers gave their known answer on '])
     const known = (more: object) => show({ needs: needs().map((need) => (need.code === 'known_answers' ? { ...need, ...more } : need)) })
@@ -300,7 +300,7 @@ describe('the test report', () => {
   test('real runs of a test set (EVA-6): how many, and the way to one that did not pass', () => {
     const row = { setId: IDS.beta, caseId: 'c000000000000005' }
     const shown = show(report({ counts: { cases: 5, must: 0, locked: 1, runs: 5, rows: 3 }, notPassed: [{ id: '4', title: 'A refund of 105 euros', must: false, locked: false, passed: 0, runs: 1, why: 'It ended with another result.', row }] }))
-    contains(shown, ['One of the cases is locked.', '3 of the cases are real runs of test sets.', 'A refund of 105 euros (passed 0 of 1 runs)', 'Open the run', 'It ended with another result.'])
+    contains(shown, ['One of the cases is locked.', '3 of the cases are open ones of test sets.', 'A refund of 105 euros (passed 0 of 1 runs)', 'Open the run', 'It ended with another result.'])
     expect(shown).toMatch(new RegExp(`href="[^"]*/tests\\?set=${row.setId}&amp;cases=ready&amp;search=${row.caseId}"`))
     expect(show()).not.toContain('data-report-rows')
   })

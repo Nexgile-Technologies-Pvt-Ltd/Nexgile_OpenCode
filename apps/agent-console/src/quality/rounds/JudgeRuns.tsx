@@ -220,7 +220,7 @@ interface JudgesProps {
   usualName: string
 }
 
-function Judges({ area, look, isOld, asked: { which, agents, judges, most }, usualName }: JudgesProps) {
+function Judges({ area, look, isOld, asked: { which, agents, judges: wanted, most }, usualName }: JudgesProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client, address, voice } = useConsole()
@@ -234,7 +234,7 @@ function Judges({ area, look, isOld, asked: { which, agents, judges, most }, usu
   const [failure, setFailure] = useState<ApiError | Lost | null>(null)
   /** The Runtime makes one round of it, however often it hears of it. */
   const [round, setRound] = useState(newUuid)
-  const isOn = (judge: JudgeToChoose): boolean => judge.problem === null && (turned[judge.id] ?? isOnAtFirst(judge, judges))
+  const isOn = (judge: JudgeToChoose): boolean => judge.problem === null && (turned[judge.id] ?? isOnAtFirst(judge, wanted))
   const chosen = look.judges.filter(isOn)
   const expected = expectedOf(chosen)
   const enough = enoughFor(expected, look.money.left, look.runs)
@@ -289,7 +289,8 @@ function Judges({ area, look, isOld, asked: { which, agents, judges, most }, usu
           )
           // a long list of what hardly fits stays folded in, unless it is all there is
           return group === 'others' && groups.length > 1 ? (
-            <details key={group} className="text-label">
+            // one that is chosen at first is not hidden
+            <details key={group} open={judges.some((judge) => isOnAtFirst(judge, wanted)) || undefined} className="text-label">
               <summary className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('rounds.judges.others', { count: judges.length })}</summary>
               <div className="mt-1">{list}</div>
             </details>

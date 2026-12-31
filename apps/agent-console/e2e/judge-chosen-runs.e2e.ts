@@ -177,7 +177,9 @@ test('ticked runs, what is left out and why, fewer of them by lot, one agent alo
   // the same runs once more, with another judge, beside the round before
   await main(page).getByRole('link', { name: 'Judge them again' }).press('Enter')
   await expect(title(page, 'Judge these 3 runs')).toBeVisible()
-  await main(page).getByRole('switch', { name: 'Speaks with respect' }).press('Space')
+  // the judges of that round are on already, and no other one
+  await expect(main(page).getByRole('switch', { name: 'Speaks with respect' })).toBeChecked()
+  await expect(main(page).locator('[role=switch]:checked, [role=switch][aria-checked=true]')).toHaveCount(1)
   await main(page).getByRole('switch', { name: 'Is short' }).press('Space')
   await main(page).getByLabel('Name of this round').fill('Once more')
   await bench.tell('judgeFinds')

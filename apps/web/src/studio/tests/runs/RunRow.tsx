@@ -146,6 +146,8 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
   const text = main && placesIn(one.input).find(([at]) => at === main.id)?.[1]
   const others = placesIn(one.input).filter(([at, value]) => at !== main?.id && value !== '' && value !== null).slice(0, main ? 3 : 6)
   const titleOf = (at: string) => choices?.input.find((field) => field.id === at)
+  /** What people have said of it in the Runtime, and judges who did not find it good. */
+  const note = written(run.note ?? '').trim()
   const right = mark === 'wrong' && one.right ? otherLines(t, came, one.right, choices) : []
   return (
     <li className="grid min-w-0 gap-x-4 gap-y-2 border-t border-border py-3 md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(10.5rem,1.2fr)]" onKeyDown={keys} onClick={toKeys} data-run={one.id} data-run-mark={mark} data-run-locked={one.locked || undefined}>
@@ -171,6 +173,8 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
       <div className="flex min-w-0 flex-col gap-0.5 max-md:ps-5.5">
         <p className="text-label-sm text-secondary md:sr-only">{t('studio.tests.runs.column.result')}</p>
         <Lines lines={endLines(t, came, choices)} made={run.made} />
+        {/* what was wrong with it, in front of whoever has to say whether it was right */}
+        {mark === 'open' && note !== '' && <p dir="auto" className="text-label-sm text-secondary whitespace-pre-line wrap-anywhere" data-run-note=""><Marked text={cut(note)} words={run.made} /></p>}
       </div>
       <div className="flex min-w-0 flex-col items-start gap-1.5 max-md:ps-5.5">
         <p className="text-label-sm text-secondary md:sr-only">{t('studio.tests.runs.column.right')}</p>
@@ -213,7 +217,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
         <div id={`${id}-all`} className="flex min-w-0 flex-col gap-3 rounded-lg bg-sunken p-3 md:col-span-full" data-run-all="">
           <Values values={one.input} fields={choices?.input ?? []} marks={run.made} />
           {run.isCut && <p className="text-label-sm text-secondary" data-run-cut="">{t('studio.tests.runs.isCut')}</p>}
-          <AboutRun one={one} codeHref={codeHref} />
+          <AboutRun one={one} note={mark === 'open' && cut(note) === note ? '' : note} codeHref={codeHref} />
           {mayChange && (
             <div className="flex flex-wrap gap-2">
               {mark !== 'open' && mark !== 'right' && <SecondaryButton onClick={() => void say('right')} disabled={busy !== null} data-say="right">{t('studio.tests.runs.say.rightAfterAll')}</SecondaryButton>}
@@ -229,13 +233,13 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
 }
 
 /** Where the run was, what people said there and here, and where its test is now. */
-function AboutRun({ one, codeHref }: Pick<RunRowProps, 'one' | 'codeHref'>) {
+function AboutRun({ one, note, codeHref }: Pick<RunRowProps, 'one' | 'codeHref'> & { note: string }) {
   const { t } = useTranslation()
   const run = one.run!
   const says = ['confirmed', 'corrected', 'wrong', 'taken_back'].find((known) => known === run.says)
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm">
-      <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.tests.runs.about', { title: written(run.title), release: run.release })}{says && ` ${t(`studio.tests.runs.says.${says}`)}`}{run.note && ` ${t('studio.tests.case.note', { note: written(run.note) })}`}</p>
+      <p dir="auto" className="text-secondary whitespace-pre-line wrap-anywhere">{t('studio.tests.runs.about', { title: written(run.title), release: run.release })}{says && ` ${t(`studio.tests.runs.says.${says}`)}`}{note !== '' && ` ${t('studio.tests.case.note', { note })}`}</p>
       {one.lastTests && one.lastTests.passed === one.lastTests.runs && <LastTests tests={one.lastTests} />}
       {one.decidedAt && (
         <p dir="auto" className="text-secondary wrap-anywhere" data-run-decided="">
