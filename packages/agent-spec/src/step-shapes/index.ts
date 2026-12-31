@@ -48,6 +48,7 @@ export function inputOfStep(pkg: Parts, step: Step): ObjectData | null {
     case 'data':
     case 'remember':
     case 'keep-in-knowledge':
+    case 'protect':
     case 'classify':
     case 'rank':
     case 'end':
@@ -101,6 +102,7 @@ export function outputOfStep(pkg: Parts, step: Step): DataSchema | null {
     case 'write-file':
     case 'remember':
     case 'keep-in-knowledge':
+    case 'protect':
     case 'rank':
     case 'end':
       return null

@@ -1,0 +1,22 @@
+id: taken
+title: The file of the provider is opened, added up and confirmed
+workflow: take-salaries
+input:
+  month: 2027-01
+  file:
+    name: salaries.csv
+    text: |
+      Personnel number;Name;IBAN;Gross;Net
+      1001;Jo Vale;DE89 3704 0044 0532 0130 00;4.200,00;2.710,15
+      1002;Kim Alder;;3.950,50;2.544,20
+protect:
+  - { at: file, do: encrypt, way: openpgp, key: salary-pgp, more_keys: [audit-pgp], sign_with: provider-pgp }
+expect:
+  result: taken
+  output:
+    - not is_missing(${output.people}) and ${output.people} == 2
+    - not is_missing(${output.gross}) and ${output.gross} == 8150.50
+    - not is_missing(${output.net}) and ${output.net} == 5254.35
+    - not is_missing(${output.rows}) and not contains(join(pick(where(${output.rows}, "iban"), "iban"), " "), "DE89")
+  actions:
+    - { action: confirm-salaries, times: 1, with: { month: 2027-01, people: 2 } }
