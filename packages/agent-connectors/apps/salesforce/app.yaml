@@ -273,6 +273,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -459,6 +460,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -640,6 +642,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -751,6 +754,7 @@ actions:
     docs: *relation_docs
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     asks_first: [{ because: deletes }]
     right: api
@@ -909,6 +913,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -1076,6 +1081,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -1289,6 +1295,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -1319,6 +1326,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { object: { type: string, title: "Kind of record as Salesforce calls it, such as Contract or Machine__c", maxLength: 80 }, record: { type: string, title: Number of the record, maxLength: 18 } }, required: [object, record] }
@@ -1341,6 +1349,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { case: { type: string, title: Number of the case, maxLength: 18 } }, required: [case] }
@@ -1362,6 +1371,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { contact: { type: string, title: Number of the contact, maxLength: 18 } }, required: [contact] }
@@ -1383,6 +1393,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { company: { type: string, title: Number of the company, maxLength: 18 } }, required: [company] }
@@ -1404,6 +1415,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { lead: { type: string, title: Number of the lead, maxLength: 18 } }, required: [lead] }
@@ -1425,6 +1437,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { opportunity: { type: string, title: Number of the deal, maxLength: 18 } }, required: [opportunity] }
@@ -1484,6 +1497,7 @@ actions:
     docs: https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: api
     input:
@@ -1511,6 +1525,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-casecomment.html
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: api
     input: &comment { type: object, properties: { case: { type: string, title: Number of the case, maxLength: 18 }, text: { type: string, title: Text, minLength: 1, maxLength: 4000 } }, required: [case, text] }
@@ -1533,6 +1548,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-casecomment.html
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: api
     input: *comment
@@ -1601,6 +1617,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-sobject-insert-update-blob.html
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: key
     right: api
     input:
@@ -1655,6 +1672,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: api
     input: { type: object, properties: { task: { type: string, title: Number of the task, maxLength: 18 } }, required: [task] }
@@ -1775,6 +1793,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -1985,6 +2004,7 @@ actions:
     docs: *event_docs
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -2026,6 +2046,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     asks_first: [{ because: deletes }]
     right: api
@@ -2191,6 +2212,7 @@ actions:
     docs: *note_docs
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: api
     input:
@@ -2219,6 +2241,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     asks_first: [{ because: deletes }]
     right: api
@@ -2725,6 +2748,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: api
     input:
@@ -2767,6 +2791,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     asks_first: [{ because: deletes }]
     right: api
@@ -2868,6 +2893,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: api
     input:
@@ -2902,6 +2928,7 @@ actions:
     docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     asks_first: [{ because: deletes }]
     right: api
@@ -3001,6 +3028,7 @@ actions:
     docs: &simple_mail https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     asks_first: &many_mails [{ because: many, when: { field: to, more_than: 1 } }]
     shows: whole-email
@@ -3038,6 +3066,7 @@ actions:
     docs: https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_renderemailtemplate.htm
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     asks_first: *many_mails
     shows: whole-email
@@ -3099,6 +3128,7 @@ actions:
     docs: *mail_docs
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     asks_first: [{ because: deletes }]
     right: api
@@ -3302,6 +3332,7 @@ actions:
     docs: *item_docs
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: api
     input:
@@ -3527,6 +3558,7 @@ actions:
     docs: *convert_docs
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: key
     asks_first: [{ because: deletes }]
     shows: lead-into-customer
@@ -3668,6 +3700,7 @@ actions:
     docs: *collections_docs
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: api
     input: { type: object, properties: { handedOver: { type: array, title: "What has changed hands, as the answer of the other action says it", maxItems: 200, items: { type: object, properties: { record: { type: string, title: Number of the record, maxLength: 18 }, kind: { type: string, title: "Kind of record, as Salesforce calls it" }, name: { type: string, title: Its name }, from: { type: string, title: "Number of the person or queue that had it before", maxLength: 18 }, to: { type: string, title: "Number of the person or queue that has it now", maxLength: 18 }, toName: { type: string, title: "Name of the person or queue that has it now", nullable: true } }, required: [record, from, to] } } }, required: [handedOver] }

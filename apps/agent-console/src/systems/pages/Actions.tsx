@@ -257,6 +257,12 @@ function WhyFirst({ one: { asks_first: asks = [], input } }: { one: ActionDescri
   ))
 }
 
+/** Which action takes it back, or why nothing does. A description that a company has written itself can leave out the reason. */
+function WayBack({ app, one: { undo, no_way_back: why } }: { app: AppDescription; one: ActionDescription }) {
+  const { t, language } = useTexts()
+  return <p>{undo ? t('connections.actions.wayBack.by', { action: app.actions[undo]?.title[language] ?? undo }) : t(`connections.actions.wayBack.${why ?? 'none'}`, { system: app.name })}</p>
+}
+
 interface TableRow {
   id: string
   head: ReactNode
@@ -421,7 +427,12 @@ function Details({ heading, app, open, only = {}, isAllowed: isHere, missing }: 
         {kind === 'action' && <WhyFirst one={one} />}
       </div>
       <Fields title={t('connections.actions.needs')} of={one.input} none={t('connections.actions.needs.nothing')} />
-      {kind === 'action' && one.changes && <p>{t(`connections.actions.repeat.${one.repeat!}`)}</p>}
+      {kind === 'action' && one.changes && (
+        <div className="space-y-1">
+          <WayBack app={app} one={one} />
+          <p>{t(`connections.actions.repeat.${one.repeat!}`)}</p>
+        </div>
+      )}
       {limits.length > 0 && (
         <div>
           <h3 className="mb-1 font-semibold">{t('connections.actions.limits')}</h3>

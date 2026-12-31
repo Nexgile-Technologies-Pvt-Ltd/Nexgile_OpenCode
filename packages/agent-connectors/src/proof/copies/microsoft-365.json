@@ -466,6 +466,7 @@
   "take-message-back": ["done"],
   "take-reaction-back": ["done"],
   "take-right-away": ["done","not_with_this_sign_in"],
+  "take-rows-away": ["done"],
   "undo-check-out": ["done"],
   "unprotect-sheet": ["done"],
   "unpublish-page": ["done","not_with_this_sign_in"],

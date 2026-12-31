@@ -320,6 +320,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-content-resource/#api-rest-api-content-contentid-put
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: [write, read]
     input:
@@ -394,6 +395,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-content-labels/#api-rest-api-content-id-label-post
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write, read]
     input: { type: object, properties: { page: *page, labels: { type: array, title: Labels, items: { type: string, minLength: 1, maxLength: 255 }, minItems: 1, maxItems: 20 } }, required: [page, labels] }
@@ -414,6 +416,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-content-labels/#api-rest-api-content-id-label-delete
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write, read]
     input: { type: object, properties: { page: *page, label: { type: string, title: Label, minLength: 1, maxLength: 255 } }, required: [page, label] }
@@ -460,6 +463,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-content-resource/#api-rest-api-content-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [write, read]
     input: { type: object, properties: { comment: { type: string, title: Number of the comment, maxLength: 20 } }, required: [comment] }
@@ -499,6 +503,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-attachments/#api-rest-api-content-id-child-attachment-attachmentid-data-post
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: [write, read]
     input: { type: object, properties: { page: *page, file: *file, content: { type: string, title: File, format: file } }, required: [page, file, content] }
@@ -518,6 +523,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-attachments/#api-rest-api-content-id-child-attachment-attachmentid-delete
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [write, read]
     input: { type: object, properties: { page: *page, file: *file }, required: [page, file] }
@@ -560,6 +566,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-post
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     asks_first: [{ because: team }]
     shows: new-space
@@ -593,6 +600,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: [write, read]
     choices: { space: space }
@@ -815,6 +823,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: [write, read]
     input:
@@ -984,6 +993,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     asks_first: [{ because: team }]
     shows: versions-of-page

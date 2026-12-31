@@ -319,6 +319,7 @@ actions:
     docs: https://linear.app/developers/graphql#creating-and-editing-issues
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: &write write
     choices: { labels: label, addLabels: label, removeLabels: label, project: project, team: team }
@@ -358,6 +359,7 @@ actions:
     docs: https://linear.app/developers/graphql#creating-and-editing-issues
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *write
     choices: { to: state }
@@ -431,6 +433,7 @@ actions:
     docs: *api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *write
     input: { type: object, properties: { comment: { type: string, title: Number of the comment, minLength: 1, maxLength: 100 } }, required: [comment] }
@@ -467,6 +470,7 @@ actions:
     docs: https://linear.app/developers/attachments
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *write
     input: { type: object, properties: { number: { type: string, title: Number of the link, minLength: 1, maxLength: 100 } }, required: [number] }
@@ -503,6 +507,7 @@ actions:
     docs: https://linear.app/docs/issue-relations
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: *write
     input: { type: object, properties: { issue: *issue, relation: { type: string, title: Number of the relation, minLength: 1, maxLength: 100 } }, required: [issue, relation] }

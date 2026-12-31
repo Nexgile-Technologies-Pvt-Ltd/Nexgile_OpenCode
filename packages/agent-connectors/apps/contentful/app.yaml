@@ -260,6 +260,7 @@ actions:
     shows: what-changes
     # the words of before stand in what people see before their yes, and in the record: writing them again takes it back
     undo: null
+    no_way_back: before
     repeat: look
     right: content_management_manage
     choices: { environment: environment }

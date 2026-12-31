@@ -200,6 +200,7 @@ actions:
     docs: https://core.telegram.org/bots/api#editmessagetext
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: []
     input:
@@ -229,6 +230,7 @@ actions:
     docs: https://core.telegram.org/bots/api#deletemessage
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     right: []
     asks_first: [{ because: deletes }]
@@ -393,6 +395,7 @@ actions:
     docs: https://core.telegram.org/bots/api#stoppoll
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: never
     unseen: true
     right: []
@@ -632,6 +635,7 @@ actions:
     docs: https://core.telegram.org/bots/api#revokechatinvitelink
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: key
     right: []
     input: { type: object, properties: { chat: *chat, link: { type: string, title: Link of the invitation, minLength: 1, maxLength: 200 } }, required: [chat, link] }
