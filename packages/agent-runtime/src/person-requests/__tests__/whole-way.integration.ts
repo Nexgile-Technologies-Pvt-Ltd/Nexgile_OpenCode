@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { EDDIE } from '../../knowledge-bases/__tests__/world.ts'
 import { deleteOldPersonRequests, endLegalHold, putLegalHold } from '../../store/index.ts'
 import { type RequestRefusal, RequestRefused } from '../index.ts'
+import { todayIn } from '../times.ts'
 import { AREA, asAda, asOperator, DAY, PETRA, type RequestsWorld, requestsWorld } from './world.ts'
 
 let x: RequestsWorld
@@ -19,7 +20,8 @@ const refusal = async (work: Promise<unknown>): Promise<RequestRefusal | null> =
   return err.code
 }
 const ACTOR = PETRA
-const today = () => new Date(x.w.clock.now()).toISOString().slice(0, 10)
+/** The day where the area is (`world.ts`): between 22:00 or 23:00 and midnight in UTC it is another one there. */
+const today = () => todayIn('Europe/Berlin', new Date(x.w.clock.now()))
 const seen = async (number: number) => ({ version: await x.version(number) })
 const prove = async (number: number) => x.desk.prove(AREA, number, { ...(await seen(number)), how: 'known_contact' }, ACTOR)
 /** Says yes to everything that was found, in every place. */
