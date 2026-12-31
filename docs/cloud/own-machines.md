@@ -295,8 +295,8 @@ disks until somebody types `remove`.
 - Snapshots lie on the machine, and a disk that breaks takes them along. Nothing is copied to another region.
 - We see no figures and no logs of its runner beyond its state.
 - A person's own workspace of Cowork and the workspaces of agents of a project run in our cloud.
-- Systems inside your network that the relay names ([inner-systems.md](inner-systems.md)) are reached as from every workspace, through the relay. From a machine that stands in the same network the
-  direct way of `network.reach` is shorter.
+- Systems inside your network that a relay names ([inner-systems.md](inner-systems.md)) are not reached through us: `network.reach` and `network.only` of the machine say what is, and nothing goes around
+  them.
 
 ## Releasing a version
 

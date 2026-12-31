@@ -22,9 +22,11 @@ import type { WorkspaceRole } from '@nexgile/platform-client'
 import { isDbUnavailable } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { showsEdgeSecret } from '../../http/middleware/edge-secret.ts'
+import { NOT_REACHED_HEADER } from '../own-machines/loopback.ts'
 import { caFileReader } from '../runners/tls-ca-file.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
+import { proxyTo } from '../runners/provider.ts'
 import { readCookie } from '../identity/cookie.ts'
 import { nextIdleExpiry, type SessionTimes, sessionState, shouldTouch } from '../identity/session-expiry.ts'
 import { isFromElsewhere, toApp, toVisitor } from './headers.ts'
@@ -338,8 +340,7 @@ export class PreviewsDoor {
   /** What Bun's own `fetch` and `WebSocket` need to reach a runner. */
   connectOptions(base: string): { tls?: { ca: string; rejectUnauthorized: true }; proxy?: string } {
     const ca = base.startsWith('https:') ? this.tlsCa() : null
-    const { dialProxy } = this.o.deps.config.runners
-    return { ...(ca !== null && { tls: { ca, rejectUnauthorized: true as const } }), ...(dialProxy !== null && { proxy: dialProxy }) }
+    return { ...(ca !== null && { tls: { ca, rejectUnauthorized: true as const } }), ...proxyTo(base, this.o.deps.config.runners.dialProxy) }
   }
 
   /** Notes that something is open now; what it gives back says that it is over. */
@@ -388,6 +389,7 @@ export class PreviewsDoor {
             // On a connection that was used before, a request can go wrong after the app got it. What changes something is never sent twice.
             keepalive: isRead, ...this.connectOptions(way.base),
           } as RequestInit)
+          if (answer.headers.has(NOT_REACHED_HEADER) && !answer.headers.has(PREVIEW_CALL_RESULT_HEADER)) throw new Error("the customer's machine with this workspace is away, or its runner is")
           break
         } catch (err) {
           if (request.signal.aborted || ending.signal.aborted || round > 0 || !isRead) throw err
@@ -528,8 +530,11 @@ export class PreviewsDoor {
   }
 }
 
-/** The runner's WebSocket address is its HTTP address too. */
-const baseOf = ({ endpoint }: RunningRunner): string => new URL(endpoint.rpcUrl.replace(/^ws/, 'http')).origin
+/** The runner's WebSocket address is its HTTP address too. For a workspace on a customer's machine (MCH-9) the path before `/rpc` says which runner it is. */
+export function baseOf({ endpoint }: Pick<RunningRunner, 'endpoint'>): string {
+  const { origin, pathname } = new URL(endpoint.rpcUrl.replace(/^ws/, 'http'))
+  return origin + pathname.replace(/\/(?:rpc)?$/, '')
+}
 
 const namesOfCookies = (header: string | null): string[] => [...new Set((header ?? '').split(';').map((one) => one.slice(0, Math.max(0, one.indexOf('='))).trim()).filter((name) => /^[A-Za-z0-9_.-]{1,100}$/.test(name)))]
 

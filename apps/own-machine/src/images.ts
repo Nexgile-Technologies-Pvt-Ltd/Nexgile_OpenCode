@@ -6,8 +6,8 @@
  * machine no work. Everything is called by the image's id: a name can point somewhere else tomorrow.
  */
 import { createHash } from 'node:crypto'
-import { createWriteStream, mkdirSync, readFileSync, rmSync, statfsSync, statSync } from 'node:fs'
-import { once } from 'node:events'
+import { mkdirSync, readFileSync, rmSync, statfsSync, statSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
@@ -65,16 +65,17 @@ export async function fetchFile(way: Way, release: Release, name: string, to: st
     const from = there()
     let broke = 'the line broke'
     try {
-      const file = createWriteStream(to, { flags: 'a', mode: 0o600 })
+      // closed before anything else is done with it: a program that somebody still writes cannot be started
+      const file = await open(to, 'a', 0o600)
       try {
         let bytes = from
         for await (const part of (await fileOf(way, name, from, signal)) as unknown as AsyncIterable<Uint8Array>) {
           bytes += part.byteLength
           if (bytes > said.bytes) throw new Fetching('signature', `${name} is longer than the release says`)
-          if (!file.write(part)) await once(file, 'drain')
+          await file.appendFile(part)
         }
       } finally {
-        await new Promise<void>((resolve) => file.end(resolve))
+        await file.close()
       }
     } catch (err) {
       if (err instanceof Fetching || signal.aborted) throw err

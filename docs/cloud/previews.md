@@ -113,7 +113,8 @@ request that changes something is never sent to an app twice.
 
 ### Every place where runners run
 
-The way to the runner is the gateway's, so Docker, Kubernetes and Fly.io behave the same. With `RUNNER_DIAL_PROXY` (Fly.io from a developer's machine) requests go through that
+The way to the runner is the gateway's, so Docker, Kubernetes and Fly.io behave the same, and so does a [machine that a customer connected](own-machines.md): requests and
+WebSockets go through the connection that the machine opened. With `RUNNER_DIAL_PROXY` (Fly.io from a developer's machine) requests go through that
 relay too. A runner that runs commands without a sandbox (one on a developer's machine without bubblewrap) has no sockets of dev servers, so its apps have no address: making
 one answers that nothing listens on the port.
 

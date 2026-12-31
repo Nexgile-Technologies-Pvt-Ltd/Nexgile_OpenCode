@@ -4,7 +4,7 @@
  * what a runner asks the platform, the program's end and its return, and a machine that is removed.
  *
  * The runner that starts is the stand-in of the Docker provider's tests, put into the real image: the sandbox and the network gateway are the real ones, and it goes on
- * without a platform that knows it. With the real runner, from the web app's routes to a terminal: walk.integration.ts.
+ * without a platform that knows it. With the real runner, from the web app to a pull request: apps/web/e2e/machines.e2e.ts. Killed at random moments: kills.integration.ts.
  *
  * Skipped with a printed reason without Docker or without the image (`RUNNER_TEST_IMAGE`, default `nexgile/cloud-runner:dev`; `bun run runner:image`).
  */
@@ -183,7 +183,10 @@ describe('the program with a real container', () => {
     const began = JSON.parse((await docker('container', 'inspect', ref)).stdout)[0].State.StartedAt
     for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
       await r.program.stop(signal)
+      const before = r.program.lines.length
       r.program.start()
+      // killed, the part that works goes on for a moment until it sees that it is alone: that one is not meant
+      await heard(r.program, until(() => r.program.lines.slice(before).some((l) => l.event === 'line.connected'), 40_000, `the program is connected after ${signal}`))
       await heard(r.program, until(async () => (await healthOf(r.provider, ref).catch(() => null)) === 200, 40_000, `the runner is reached after ${signal}`))
     }
     expect(JSON.parse((await docker('container', 'inspect', ref)).stdout)[0].State.StartedAt).toBe(began)
