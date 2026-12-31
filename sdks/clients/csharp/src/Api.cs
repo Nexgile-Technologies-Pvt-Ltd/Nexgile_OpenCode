@@ -204,6 +204,10 @@ internal static class Api
         memory.get GET /api/v1/areas/{area}/memory/{memory}
         memory.growth GET /api/v1/areas/{area}/memory-growth
         memory.unused GET /api/v1/areas/{area}/memory-unused
+        memory.activity GET /api/v1/areas/{area}/memory-activity
+        memory.calls GET /api/v1/areas/{area}/memory-calls
+        memory.agents GET /api/v1/areas/{area}/memory-try
+        memory.try POST /api/v1/areas/{area}/memory-try
         memory.health GET /api/v1/areas/{area}/memory-health
         memory.findings GET /api/v1/areas/{area}/memory-findings
         memory_entries.put POST /api/v1/areas/{area}/memory-entries

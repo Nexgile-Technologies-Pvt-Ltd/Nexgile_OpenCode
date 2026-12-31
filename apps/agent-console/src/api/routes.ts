@@ -16584,6 +16584,163 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** How often something was kept, read, changed, deleted and refused in the memory of the area: in the last 24 hours by the hour, or in the last 7 or 30 days by the day, and by the agent whose memory it was. */
+  'memory.activity': {
+    params: {
+      area: string
+    }
+    query: {
+      period?: "day" | "week" | "month"
+    }
+    body: undefined
+    answer: {
+      times: Array<{
+        at: string
+        counts: {
+          kept: number
+          read: number
+          changed: number
+          deleted: number
+          refused: number
+        }
+      }>
+      all: {
+        kept: number
+        read: number
+        changed: number
+        deleted: number
+        refused: number
+      }
+      agents: Array<{
+        package: string
+        agent: string
+        counts: {
+          kept: number
+          read: number
+          changed: number
+          deleted: number
+          refused: number
+        }
+      }>
+      timeZone: string
+    }
+  }
+  /** The last calls to the memory of the area, the newest first, 50 at a time, for 35 days: who has done what in which run, and what was found. It keeps no text and no question of its own. */
+  'memory.calls': {
+    params: {
+      area: string
+    }
+    query: {
+      did?: "kept" | "read" | "changed" | "deleted" | "refused" | "known" | "waits"
+      by?: "agent" | "program" | "person" | "runtime"
+      package?: string
+      agent?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      calls: Array<{
+        id: string
+        at: string
+        by: "agent" | "program" | "person" | "runtime"
+        who: {
+          id: string
+          name: string | null
+        } | null
+        package: string
+        agent: string
+        run: string | null
+        case: string | null
+        did: "kept" | "read" | "changed" | "deleted" | "refused" | "known" | "waits"
+        why: string
+        count: number
+        entries: Array<{
+          is: "there" | "gone" | "not_yours"
+          memory: string | null
+          number: number | null
+          version: number | null
+          about: {
+            field: string
+            is: "plain" | "hidden" | "long"
+            value: string | null
+          } | null
+          text: string | null
+          kind: string | null
+        }>
+      }>
+      next: string | null
+      timeZone: string
+    }
+  }
+  /** The agents of the active packages that have a memory, for a try: `field` is the field of the input that says whose memory it is. */
+  'memory.agents': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        package: string
+        agent: string
+        title: string
+        field: string | null
+      }>
+    }
+  }
+  /** What an agent would get from its memory at this moment for this sentence, in this order, with the score of each entry and with what it does not get because of its rights. Nothing is kept by it, and nothing counts as read. */
+  'memory.try': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      agent: string
+      about?: string
+      case?: string
+      words?: string
+    }
+    answer: {
+      entries: Array<{
+        entry: {
+          memory: string
+          number: number
+          version: number
+          text: string
+          at: string
+          kind: string | null
+          program: {
+            source: string
+          } | null
+        } | null
+        by: string | null
+        score: {
+          score: number
+          fits: number | null
+          worth: number
+          age: number
+        }
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+        } | null
+      }>
+      all: number
+      without: string | null
+      leftOut: Array<{
+        kind: string | null
+        entries: number
+      }>
+    }
+  }
   /** What is wrong in the memory of the area, in numbers, and when the Runtime has looked for it. Without the kinds that the roles of whoever asks do not see. */
   'memory.health': {
     params: {
@@ -29377,6 +29534,10 @@ my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
 my_memory.object PUT ~/my-memory/objection -
 my_memory.end_objection DELETE ~/my-memory/objection -
+memory.activity GET ~/memory-activity operator,auditor
+memory.calls GET ~/memory-calls operator,auditor
+memory.agents GET ~/memory-try operator,auditor
+memory.try POST ~/memory-try operator,auditor
 memory.health GET ~/memory-health operator,auditor
 memory.findings GET ~/memory-findings operator,auditor
 memory.repair PUT ~/memory-findings/{finding} operator

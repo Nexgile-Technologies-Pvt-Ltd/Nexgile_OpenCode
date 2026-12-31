@@ -1068,6 +1068,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-kinds') },
   'memory.set_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/kind`, body: { version: 1, seen: { kind: null, importance: null, fades: null }, kind: 'preference', importance: 'high' } }) },
+  'memory.activity': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-activity?period=day') },
+  'memory.calls': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-calls') },
+  'memory.agents': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-try') },
+  // no agent of this package has a memory
+  'memory.try': { who: ['operator', 'auditor'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-try', body: { package: 'refund', agent: 'letter-reader', about: 'C-1', words: 'letters' } }) },
   'memory.health': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-health') },
   'memory.findings': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-findings?what=same') },
   'memory.repair': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory-findings/${await foundIn(program)}`, body: { does: 'delete' } }) },

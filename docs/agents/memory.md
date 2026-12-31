@@ -290,6 +290,28 @@ The model is the one of the role `search-draft`, and without it `main`. It gets 
 
 Two agents that each remember the same sentence are no mistake, because each of them reads only its own memory. Whoever may not have [entries of a kind](#who-may-have-entries-of-a-kind) does not see what was found about them, not even their number. When a program stops in the middle of a look, another one goes on where it was, and no pair is paid twice except those the model was looking at in that moment.
 
+### What was done lately
+
+With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the last calls.
+
+| What | Counts |
+| --- | --- |
+| Kept | New entries: by an agent, by a program, or after the yes of a person |
+| Read | Looks of an agent or a program, also those that have found nothing. One look counts once, however many entries it has given |
+| Changed | Entries that have got another text, another kind, or another importance or fading |
+| Deleted | Entries that a person or a program has deleted, whose time was over, or that belonged to a case whose data was deleted |
+| Refused | Entries that somebody wanted to keep and that were not kept, with the reason, such as a value that the area hides, or a full memory |
+
+Each line of the list has the time, who did it, the run and its case, and up to 20 entries as they stood there then. An entry that is deleted by now has no text there any more. An entry of a [kind that the roles of a person do not see](#who-may-have-entries-of-a-kind) has none for this person. The list also says when an agent wanted to keep something that stood there already, and when something began to wait for a yes. Tries of a package are not on it. When a step of a run is done again, it stays one line.
+
+The Runtime keeps the lines for 35 days. A line has no text, and not what an agent has asked. When the data of a case is deleted, nothing leads from its lines to its run any more. As an API: `GET /api/v1/areas/{area}/memory-activity?period=day`, `week` or `month`, and `GET /api/v1/areas/{area}/memory-calls`.
+
+### Trying what an agent gets
+
+An operator or an auditor can ask the memory as an agent does. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind.
+
+It is the same way that a run takes, so a run that asks the same a second later gets the same. With the key of a case, what programs have written about this case comes to it. Nothing is kept by a try: no line is written, and no entry counts as read. Where the area compares meanings, the sentence goes to the model of the area, as in a run. As an API: `POST /api/v1/areas/{area}/memory-try`.
+
 ### What is kept about me
 
 Everybody who signs in can see what agents remember about them, also without a role in the area: with the agent, the case and the day. They put an entry right, delete it, delete all of it, and save it as a file to read (Markdown) or for another program (JSON). The file holds what the page shows. What [waits for a yes](#waits-for-a-yes) about them stands there too, and they can say no to it.
@@ -483,6 +505,8 @@ What programs send: `src/agent-memory/programs.ts` (`ProgramMemories`) holds its
 What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over.
 
 What is wrong in it: `src/agent-memory/alike.ts` finds the pairs and has the words for the model, `health.ts` (`MemoryHealth`) goes through an area at night, and `repairs.ts` (`MemoryRepairs`) does what a person has decided. The tables are `agent_memory_looks`, how far the look of an area is, and `agent_memory_findings`, of `migrations/0226_memory_health.sql`, and the queries are in `src/store/memory-health.ts`. `src/agent-memory/__tests__/alike-set.ts` has 180 entries with 20 pairs, by which a change of the rules is measured. In the program, it is `apps/agent-runtime/src/memory-health-part.ts`.
+
+What was done lately: whoever reads or writes notes it in the same transaction with `noteCalls` of `src/agent-memory/calls.ts`, and `MemoryCalls` there has the numbers and the list. The table is `agent_memory_calls` of `migrations/0228_memory_calls.sql`, its queries are in `src/store/memory-calls.ts`. A try is `tryOut` of `StoredAgentMemory`, which looks as `recall` does and notes nothing. The routes of both are in `apps/agent-runtime/src/routes/memory-activity.ts`.
 
 What finds entries: `src/agent-memory/search.ts` asks (`MemorySearch`, in one memory for an agent and in all of them for people), `choose.ts` puts the entries of one memory into their order, and `reader.ts` (`MemoryReader`) writes the words and vectors that are missing. Its table is `agent_memory_search` of `migrations/0129_memory_by_meaning.sql`, its queries are in `src/store/memory-search.ts`. Several programs share the work. In the program, all of it is `apps/agent-runtime/src/search-part.ts`.
 

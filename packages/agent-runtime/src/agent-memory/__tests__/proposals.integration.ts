@@ -26,8 +26,9 @@ beforeAll(async () => void (w = await recordWorld()))
 afterAll(() => w?.drop())
 beforeEach(() => void (w.clock.at = START))
 
-const optionsWith = (policy?: Json): AgentMemoryOptions => ({
-  store: w.t.store, clock: w.clock, keys: w.keys,
+/** An area without the part `memory`. `kinds.integration.ts` has one with it. */
+const optionsWith = (policy?: Json): AgentMemoryOptions & { rulesOf: () => null } => ({
+  store: w.t.store, clock: w.clock, keys: w.keys, rulesOf: () => null,
   content: createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: () => parseContentPolicy(policy), meanings: new MadeUpHarms() }),
 })
 const memoryWith = (policy?: Json) => new StoredAgentMemory(optionsWith(policy))

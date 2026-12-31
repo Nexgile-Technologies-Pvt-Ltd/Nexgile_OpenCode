@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -144,6 +144,9 @@ export interface Runtime {
   readonly memoryServicePages: MemoryServicePages
   /** What the nightly look has found in it, and what people do about that (REM-3). */
   readonly memoryRepairs: MemoryRepairs
+  /** What was done with it lately, and what an agent would get from it (REM-3). */
+  readonly memoryCalls: MemoryCalls
+  readonly agentMemory: Pick<StoredAgentMemory, 'tryOut'>
   /** What was found worth keeping in cases, and waits for a person. */
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */

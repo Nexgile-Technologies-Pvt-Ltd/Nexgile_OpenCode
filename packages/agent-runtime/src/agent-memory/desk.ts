@@ -10,6 +10,7 @@ import {
   type AreaActor, type AreaTx, countEntriesOf, countMemory, countMemoryKinds, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories,
   listMemoryEntries, listMemoryEntriesFor, listMemoryFields, listMemorySources, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryOrigin, type MemoryRow, type MemorySet, type MemoryWriters, putLegalHold, setMemoryEntry,
 } from '../store/index.ts'
+import { callerOf, noteCalls } from './calls.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { kindsHiddenFrom, kindsOfArea, mayHave, NOBODY, type Viewer } from './kinds.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf, writeEntry } from './memory.ts'
@@ -320,6 +321,7 @@ export class MemoryDesk {
       if (!memory) return 'gone'
       const { entries, held } = await deleteMemory(tx, id)
       if (entries === 0 && held > 0) return 'held'
+      await noteCalls(this.options, tx, [{ ...callerOf(actor), package: memory.package, agent: memory.agent, memory: id, did: 'deleted', why: 'subject', count: entries }])
       await addAreaEvent(tx, clock, { type: 'memory.deleted', v: 1, actor, details: { memory: id, package: memory.package, agent: memory.agent, entries, ...(held > 0 && { held }), reason } })
       return 'done'
     }, 'memory.delete_all')
@@ -327,7 +329,7 @@ export class MemoryDesk {
 
   /** `told`: what the record of the area says beside which entry it was. */
   private change(
-    areaId: string, id: string, { number, version }: SeenEntry, { actor, viewer }: { actor: AreaActor; viewer: Viewer }, type: string, told: { reason: string | null } | Record<string, string | null>,
+    areaId: string, id: string, { number, version }: SeenEntry, { actor, viewer }: { actor: AreaActor; viewer: Viewer }, type: 'memory.corrected' | 'memory.entry_set' | 'memory.entry_deleted', told: { reason: string | null } | Record<string, string | null>,
     work: (tx: AreaTx, old: MemoryEntryRow) => Promise<'done' | 'held' | 'changed' | 'same'>,
   ): Promise<MemoryDeed> {
     const { store, clock } = this.options
@@ -341,6 +343,9 @@ export class MemoryDesk {
       if (became === 'same') return 'done'
       if (became !== 'done') return became
       const said = 'reason' in told && told.reason === null ? { own: true } : told
+      const what = { 'memory.corrected': { did: 'changed', at: version + 1 }, 'memory.entry_set': { did: 'changed', why: 'set', at: version }, 'memory.entry_deleted': { did: 'deleted' } } as const
+      const { at, ...did } = { at: undefined, ...what[type] }
+      await noteCalls(this.options, tx, [{ ...callerOf(actor), package: memory.package, agent: memory.agent, memory: id, ...did, count: 1, entries: at === undefined ? [] : [{ memory: id, number, version: at }] }])
       await addAreaEvent(tx, clock, { type, v: 1, actor, details: { memory: id, package: memory.package, agent: memory.agent, entry: `${number}.${version}`, ...said } })
       return 'done'
     }, type)

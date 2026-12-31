@@ -19,6 +19,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type Forbidden, type OrganizationAbove, whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
+import { memoryRules } from './memory-part.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -99,7 +100,7 @@ export function createMemoryServices({ settings, areaSettings, organizationRules
   return {
     services, identities,
     talks: talksElsewhere(services, talks, store),
-    desk: new MemoryServiceDesk({ store, clock, ring: (area) => carrier.ring(area) }),
+    desk: new MemoryServiceDesk({ store, clock, rulesOf: memoryRules(settings), ring: (area) => carrier.ring(area) }),
     ring: (area, isNew) => carrier.ring(area, isNew),
     part: {
       name: 'memory-services',

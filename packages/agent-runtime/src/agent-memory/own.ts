@@ -89,7 +89,7 @@ export class OwnMemory {
   private readonly sealer: Sealer
   private readonly proposals: ProposalDesk
 
-  constructor(private readonly options: AgentMemoryOptions & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
+  constructor(private readonly options: AgentMemoryOptions & Required<Pick<AgentMemoryOptions, 'rulesOf'>> & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
     this.sealer = createSealer(options.keys)
     this.proposals = new ProposalDesk(options)
   }

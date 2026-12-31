@@ -8,6 +8,7 @@ import {
   type AreaActor, type AreaTx, countMemoryFindings, countPairsToAsk, deleteMemoryEntry, getMemory, getMemoryFinding, getMemoryLook, joinMemoryEntry, keepMemoryFinding, listMemoryFindings, type MemoryEntryKey, type MemoryEntryListed, type MemoryFinding, type MemoryFindingKind,
   type NotAskedAll, askForMemoryLook, readMemoryEntries, type SingleFinding,
 } from '../store/index.ts'
+import { callerOf, noteCalls } from './calls.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { type ShownListed, shownListed } from './desk.ts'
 import { type HealthRules, nextLook } from './health.ts'
@@ -127,8 +128,9 @@ export class MemoryRepairs {
     })
   }
 
-  private async goes(tx: AreaTx, { memory, number }: MemoryEntryKey, details: Record<string, string>, actor: AreaActor): Promise<RepairDeed> {
+  private async goes(tx: AreaTx, { memory, number }: MemoryEntryKey, details: { package: string; agent: string; found: MemoryFindingKind; entry: string; stays?: string }, actor: AreaActor): Promise<RepairDeed> {
     if (!(await deleteMemoryEntry(tx, memory, number))) return 'held'
+    await noteCalls(this.options, tx, [{ ...callerOf(actor), package: details.package, agent: details.agent, memory, did: 'deleted', why: details.found, count: 1 }])
     await addAreaEvent(tx, this.options.clock, { type: 'memory.entry_deleted', v: 1, actor, details })
     return 'done'
   }
