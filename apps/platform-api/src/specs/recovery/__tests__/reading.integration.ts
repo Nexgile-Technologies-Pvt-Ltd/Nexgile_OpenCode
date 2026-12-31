@@ -39,6 +39,7 @@ import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
+import { LOST_AT_MOST } from '../../agent-jobs/turns.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { wordingKey } from '../../rule-certainty.ts'
@@ -1418,20 +1419,37 @@ describe('going on', () => {
     expect(await get(s, id)).toMatchObject({ state: 'planned', budgetUsd: 10, spentUsd: 2.25 })
   })
 
-  test('an agent whose machine is lost before it says what it cost: the run goes on, and counts three times its dearest part for it (WLK)', async () => {
+  test('an agent whose machine is lost before it says what it cost: it is asked again, and when it never answers the run goes on and counts three times its dearest part for it (WLK)', async () => {
     const s = await scene(SERVICE, WEB, APP)
     limit.orgConcurrentJobs = 1
-    // with its limit counted, the second answer would take all that the run has left
-    script = (_, nth) => {
-      if (nth !== 1) return undefined
+    // the line to the second one is cut each time that somebody waits for its answer
+    const cut = new Set<string>()
+    const lost: string[] = []
+    let times = 1
+    script = (r, nth) => {
+      if (nth === 1) cut.add(r.jobId)
+      if (!cut.has(r.jobId) || lost.length === times) return undefined
+      lost.push(r.jobId)
       setTimeout(() => runner.end('specs:agentJobFinished'), 1)
       return { jobId: 'nobody hears this one' }
     }
-    const id = await readAll(s, { budgetUsd: 5 })
+    // cut once: the same job is waited for again, and what it says it cost counts
+    const once = await get(s, await readAll(s, { budgetUsd: 5 }))
+    expect(once).toMatchObject({ state: 'planned', pause: null })
+    expect(lost).toHaveLength(1)
+    expect(once.spentUsd).toBe(0.25 * (requests.length - 1))
+
+    // cut until nobody waits any more: with its limit counted, it would take all that the run has left
+    const t = await scene(SERVICE, WEB, APP)
+    requests.length = lost.length = 0
+    cut.clear()
+    times = LOST_AT_MOST + 1
+    const id = await readAll(t, { budgetUsd: 5 })
     await settleLater()
-    const run = await get(s, id)
+    const run = await get(t, id)
     expect(run).toMatchObject({ state: 'planned', pause: null })
-    expect(run.spentUsd).toBe(0.25 * (requests.length - 1) + 0.75)
+    expect(lost).toHaveLength(times)
+    expect(run.spentUsd).toBe(0.25 * (requests.length - times) + 0.75)
   })
 
   test('without a budget a reading has a limit of its own', async () => {
