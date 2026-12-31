@@ -228,6 +228,7 @@ test('WHL-7: from the brief through one approval to every page of a product that
 
 test('WHL-7: without the switch a project without a repository has no such way', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await createProject(team, { name: 'Invoices', key: KEY, description: 'A list of suppliers, and invoices that need an approval.' })
   const page = team.owner.page
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/recovery?plan=new`, page.locator('main h1, main h2').first())

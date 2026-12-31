@@ -2,13 +2,20 @@
  * What a Runtime tells for the rules of a standard (GRD-1, docs/agents/rules-for-laws.md): how the settings of an area stand now, and of each day how many
  * events its record holds and the least and the most that each setting was. Only the kinds and the numbers that this program knows are kept.
  */
-import { isAreaFactId, PROOF_IDS } from '@nexgile/agent-spec/content-rules'
+import { isAreaFactId, isRequestKind, PROOF_IDS, REQUEST_LAWS } from '@nexgile/agent-spec/content-rules'
 import { RULES_VERSION, STUDIO_LINK_LIMITS, type StudioLinkFact, type StudioLinkProofDay } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 
 const isKnownFact = (fact: string): boolean => fact === RULES_VERSION || isAreaFactId(fact)
 const isKnownProof = (kind: string): boolean => PROOF_IDS.some((one) => one === kind)
 const only = <T>(all: Readonly<Record<string, T>>, isKnown: (key: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([key]) => isKnown(key)))
+
+/** A kind that this program does not know is counted with those that are not told one by one, so that a report says that something is missing. */
+export function knownRequests(told: StudioLinkProofDay['requests']): StudioLinkProofDay['requests'] {
+  if (!told) return null
+  const known = [...new Map(told.list.filter(({ what }) => isRequestKind(what)).map((one) => [one.number, one])).values()]
+  return { list: known.map((one) => ({ ...one, laws: REQUEST_LAWS.filter((law) => one.laws.includes(law)) })), left: told.left + told.list.filter(({ what }) => !isRequestKind(what)).length }
+}
 
 /** Each number once, and none that was changed later than now, whatever the clock there says. */
 export const knownFacts = (facts: readonly StudioLinkFact[], at: Date): StudioLinkFact[] =>
@@ -29,8 +36,8 @@ export async function storeProofDays(tx: OrgTx, runtimeId: string, days: readonl
   if (lines.length === 0 || !row || row.isKeptBack) return 0
   const written = await tx.named('studio.runtimes.proof_days')`
     with told as (
-      select * from jsonb_to_recordset(${JSON.stringify(lines.map(({ day, area, counts, facts, whole }, nth) => ({ nth, day, area, counts: counts && only(counts, isKnownProof), facts: facts && only(facts, isKnownFact), whole })))}::text::jsonb)
-        as n(nth int, day date, area text, counts jsonb, facts jsonb, whole boolean)
+      select * from jsonb_to_recordset(${JSON.stringify(lines.map(({ day, area, counts, facts, requests, whole }, nth) => ({ nth, day, area, counts: counts && only(counts, isKnownProof), facts: facts && only(facts, isKnownFact), requests: knownRequests(requests), whole })))}::text::jsonb)
+        as n(nth int, day date, area text, counts jsonb, facts jsonb, requests jsonb, whole boolean)
     ), had as (
       select day, area from studio_proof_days where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day in (select day from told)
     ), full_by as (
@@ -39,9 +46,9 @@ export async function storeProofDays(tx: OrgTx, runtimeId: string, days: readonl
       select t.*, h.day is not null as again, coalesce(f.lines, 0) + row_number() over (partition by t.day, h.day is not null order by t.nth) as place
       from told t left join had h using (day, area) left join full_by f on f.day = t.day
     )
-    insert into studio_proof_days (org_id, runtime_id, area, day, counts, facts, is_whole, told_at)
-    select ${tx.orgId}, ${runtimeId}, n.area, n.day, n.counts, n.facts, n.whole, ${at} from placed n where n.again or n.place <= ${STUDIO_LINK_LIMITS.areas}
-    on conflict (org_id, runtime_id, area, day) do update set counts = excluded.counts, facts = excluded.facts, is_whole = excluded.is_whole, told_at = excluded.told_at
+    insert into studio_proof_days (org_id, runtime_id, area, day, counts, facts, requests, is_whole, told_at)
+    select ${tx.orgId}, ${runtimeId}, n.area, n.day, n.counts, n.facts, n.requests, n.whole, ${at} from placed n where n.again or n.place <= ${STUDIO_LINK_LIMITS.areas}
+    on conflict (org_id, runtime_id, area, day) do update set counts = excluded.counts, facts = excluded.facts, requests = excluded.requests, is_whole = excluded.is_whole, told_at = excluded.told_at
     returning 1`
   return lines.length - written.length
 }

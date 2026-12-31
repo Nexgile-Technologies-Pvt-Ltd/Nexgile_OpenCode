@@ -158,6 +158,7 @@ import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
+import { answersByCard, isAnswered } from '../question-course.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SPEC_STARTER_TEMPLATES, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -276,6 +277,13 @@ export const AGENT_CHAT_LIMITS = {
   answerChars: 2000,
   /** GRN-2: characters of the note sent with the answers. */
   noteChars: 2000,
+  /** EAS-2: characters of what a question is about ("Who decides"), of why it is asked, of what speaks for or against an answer, and of where an answer stands. */
+  questionTopicChars: 60,
+  questionWhyChars: 500,
+  optionSideChars: 200,
+  optionFromChars: 120,
+  /** EAS-2: the largest number of questions that an agent says are still to come. */
+  questionsMore: 20,
   /** AGT-4.2: files one question carries, and files a chat holds that no question took yet. */
   attachmentsPerMessage: 20,
   /** AGT-4.2: bytes of one attached file (25 MB). */
@@ -339,9 +347,10 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * stopped it while it streamed. `running_limit`, `runner_time_limit` and `plan_limit`: the agent's workspace could not
  * start, because as many run as the plan allows, because the month's runner time is used, or because of another limit of
  * the plan. `budget_ended`: a budget in money of the person or the organisation is used up. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
- * long recovery run). `context_full`: what the agent read left the model no room for an answer.
+ * long recovery run). `context_full`: what the agent read left the model no room for an answer. `mistakes`: its calls failed again
+ * and again, one after another, so it was stopped.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'code_unavailable', 'context_full', 'model_away'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'code_unavailable', 'context_full', 'model_away', 'mistakes'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
@@ -1065,14 +1074,35 @@ const QuestionId = z.string().regex(/^q[1-8]$/)
 const OptionId = z.string().regex(/^[a-f]$/)
 const questionText = z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars)
 
+/** EAS-2: what stands with a question while Specs in full depth is on; absent on any other. */
+const questionAround = {
+  /** What it is about, in two or three words. A question that is only about going on has none, and its answer is no decision about the product. */
+  topic: z.string().min(1).max(AGENT_CHAT_LIMITS.questionTopicChars).optional(),
+  /** Why it is asked: what the sources say or leave open, and what the answer decides. */
+  why: z.string().min(1).max(AGENT_CHAT_LIMITS.questionWhyChars).optional(),
+  /** About how many questions come after this one, those of its card not counted. */
+  more: z.number().int().min(0).max(AGENT_CHAT_LIMITS.questionsMore).optional(),
+}
+
+/** An answer to choose. EAS-2: with what speaks for and against it, and the source that says it. */
+export const AgentChatQuestionOption = z.strictObject({
+  id: OptionId,
+  label: z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars),
+  pro: z.string().min(1).max(AGENT_CHAT_LIMITS.optionSideChars).optional(),
+  con: z.string().min(1).max(AGENT_CHAT_LIMITS.optionSideChars).optional(),
+  from: z.string().min(1).max(AGENT_CHAT_LIMITS.optionFromChars).optional(),
+})
+export type AgentChatQuestionOption = z.infer<typeof AgentChatQuestionOption>
+
 /** GRN-2: one question of a Questions card, as the platform stored it from the agent's `ask_questions`. */
 export const AgentChatQuestion = z.discriminatedUnion('kind', [
   z.strictObject({
     id: QuestionId,
     kind: z.literal('choice'),
     text: questionText,
+    ...questionAround,
     options: z
-      .array(z.strictObject({ id: OptionId, label: z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars) }))
+      .array(AgentChatQuestionOption)
       .min(AGENT_CHAT_LIMITS.optionsMin)
       .max(AGENT_CHAT_LIMITS.optionsMax),
     /** The option the agent recommends (at most one), or null. */
@@ -1085,7 +1115,7 @@ export const AgentChatQuestion = z.discriminatedUnion('kind', [
      */
     preselected: z.literal(true).optional(),
   }),
-  z.strictObject({ id: QuestionId, kind: z.literal('text'), text: questionText }),
+  z.strictObject({ id: QuestionId, kind: z.literal('text'), text: questionText, ...questionAround }),
 ])
 export type AgentChatQuestion = z.infer<typeof AgentChatQuestion>
 
@@ -1099,6 +1129,13 @@ const answerText = z
   .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.answerChars, { message: `must be at most ${AGENT_CHAT_LIMITS.answerChars} characters` })
 
 /**
+ * EAS-2: what a person can say to every question instead of answering it: nobody knows (`unknown`), the agent takes its own recommendation
+ * (`decide`), or somebody else is asked (`ask`), who gets the question as an assumption to check.
+ */
+export const AGENT_CHAT_ANSWER_WAYS = ['unknown', 'decide', 'ask'] as const
+export type AgentChatAnswerWay = (typeof AGENT_CHAT_ANSWER_WAYS)[number]
+
+/**
  * GRN-2: the person's answer to one question: an option, another answer in the box (`text`, when the question offers
  * one), or the text of a free-text question. A question left out was not answered.
  */
@@ -1106,6 +1143,12 @@ export const AgentChatAnswer = z.strictObject({
   questionId: QuestionId,
   optionId: OptionId.optional(),
   text: answerText.optional(),
+  /** EAS-2: in place of an answer. With `ask`, `text` is what the person adds for the one who is asked. */
+  as: z.enum(AGENT_CHAT_ANSWER_WAYS).optional(),
+  /** EAS-2: with `as: ask`: who is asked. */
+  personId: Id.optional(),
+  /** EAS-2: with `as: ask`, as the platform stored it: the number of the open point that waits for them (`OP-<number>`). Not read of a request. */
+  point: z.number().int().min(1).optional(),
 })
 export type AgentChatAnswer = z.infer<typeof AgentChatAnswer>
 
@@ -1113,6 +1156,10 @@ export type AgentChatAnswer = z.infer<typeof AgentChatAnswer>
 export const AgentChatAnswers = z.strictObject({
   messageId: Id,
   skipped: z.boolean().default(false),
+  /** EAS-2: the person was asked enough: the agent writes now, with what it has. Stands alone, or with answers. */
+  enough: z.literal(true).optional(),
+  /** EAS-2: other answers to a card that is answered already; the newest answer to a question holds. */
+  changed: z.literal(true).optional(),
   answers: z.array(AgentChatAnswer).max(AGENT_CHAT_LIMITS.questionsPerCard).default([]),
   note: z
     .string()
@@ -2152,13 +2199,13 @@ export const SPECS_AGENT_CHAT_ROUTES = {
 /**
  * REG-4: the questions of a chat's cards that a person skipped or left out, in the order they were asked. A card that
  * still waits for its answers, and one that a later message closed without them, holds none: nobody passed over them.
+ * EAS-2: so is one to which they said that they do not know, or that the agent decides.
  */
 export function unansweredQuestions(messages: ReadonlyArray<{ id: string; questions?: readonly AgentChatQuestion[] | null | undefined; answers?: AgentChatAnswers | null | undefined }>): AgentChatQuestion[] {
-  const given = new Map(messages.flatMap((m) => (m.answers ? [[m.answers.messageId, m.answers] as const] : [])))
+  const given = answersByCard(messages)
   return messages.flatMap((m) => {
-    const answers = given.get(m.id)
-    if (!m.questions || !answers) return []
-    const answered = new Set(answers.answers.map((a) => a.questionId))
-    return m.questions.filter((q) => !answered.has(q.id))
+    const now = given.get(m.id)
+    if (!m.questions || !now) return []
+    return m.questions.filter((q) => !isAnswered(now.answers.get(q.id)))
   })
 }

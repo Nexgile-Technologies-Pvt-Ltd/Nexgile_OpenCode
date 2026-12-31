@@ -20,7 +20,8 @@
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
  *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
  *   Azure DevOps is asked to look at a work item that it is told not to save. GitHub is asked for an issue without a title, and
- *   GitLab names the scopes of the token.
+ *   GitLab names the scopes of the token. Linear is asked for an issue in a team that does not exist, and looks at the scope first;
+ *   an app of Linear asks for the right to read only when it signs in.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
  *   for a page in a page that does not exist, and for a change of that one. Slack names the token's rights with each answer.
  *   Of an app in Teams each right that its token names is too much: those that are needed are given in each team.
@@ -36,11 +37,13 @@ import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
 import { githubClient, repositoriesOf, repositoryNamed } from '../../trackers/github/client.ts'
 import { GITHUB_WRITER_PERMISSION, githubWriter } from '../../trackers/github/writer.ts'
 import { gitlabClient, projectNamed as gitlabProjectNamed, projectsOf as gitlabProjectsOf } from '../../trackers/gitlab/client.ts'
+import { linearClient, teamsOf, workspaceOf } from '../../trackers/linear/client.ts'
+import { LINEAR_WRITER_SCOPE, mayWrite } from '../../trackers/linear/writer.ts'
 import { TrackerError } from '../../trackers/errors.ts'
 import { type FoundTool, toolsOf } from '../systems/client.ts'
 import { PAGE_STATE } from '../connectors/confluence-reader.ts'
 import { DRIVE_FIELDS, driveOf, membersAddress, permissionsAddress } from './google-drives.ts'
-import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, SLACK_WORKSPACE_ADDRESS, type StoredPlace } from './kinds.ts'
+import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, linearAddressOf, SLACK_WORKSPACE_ADDRESS, type StoredPlace } from './kinds.ts'
 import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
 import { isGoogleApiOff, type ConnectionSession, type SessionRequest } from './session.ts'
 
@@ -56,7 +59,7 @@ export interface CheckResult {
   /** Of `KNOWLEDGE_CONNECTION_RIGHTS`, and besides them; a place that could be written to says so itself (`writable`). */
   missingRights: string[]
   excessRights: string[]
-  /** SRC-9, Jira Data Center and a token of Azure DevOps: the address of the account, which may be a person's here. Not stored. */
+  /** SRC-9, Jira Data Center, a token of Azure DevOps and a key of Linear: the address of the account, which may be a person's here. Not stored. */
   accountAddress?: string
   /** SRC-6.3: of `KNOWLEDGE_READER_RIGHTS`; absent for a kind without copies of files. */
   missingReaderRights?: string[]
@@ -539,6 +542,29 @@ async function checkGitLab(session: ConnectionSession): Promise<Found> {
   return { places: read, missingRights, excessRights, ...(address ? { accountAddress: address } : {}) }
 }
 
+// ── Linear ───────────────────────────────────────────────────────────────────
+
+/** DOR-8: the credential says itself of which workspace it is, so the check finds the address, which every link to an issue begins with. */
+async function checkLinear(session: ConnectionSession): Promise<Found> {
+  const [client, { config }] = [linearClient(session), session]
+  const { id, urlKey, account } = await workspaceOf(session)
+  if (config.workspaceId && config.workspaceId !== id) throw new ConnectionProblem('other_workspace', 'This is of another workspace. Make a new connection for it.')
+  config.workspaceId = id
+  // a workspace that gets another address keeps the one before, which is in the links of work items: Linear leads on from there
+  config.address ??= linearAddressOf(urlKey) ?? undefined
+  if (!config.address) throw new ConnectionProblem('unreachable', 'Linear did not say where the workspace is.')
+  const teams = await teamsOf(session)
+  if (teams.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no team of this workspace.')
+  const read = await eachOf(config.places, async (place) => {
+    const team = teams.find((t) => t.externalId === place.id) ?? teams.find((t) => t.key.toLowerCase() === place.ref.toLowerCase())
+    if (!team) return closed(place)
+    const found = { ...place, ref: team.key, id: team.externalId, name: team.name }
+    return (await readsIssues(client.count(team.externalId))) ? { ...found, access: 'read' as const, writable: false } : closed(found)
+  })
+  const own = config.clientId === undefined
+  return { places: read, missingRights: [], excessRights: own && (await mayWrite(session)) ? [LINEAR_WRITER_SCOPE] : [], ...(own && !account.app && account.email ? { accountAddress: account.email } : {}) }
+}
+
 // ── Figma ────────────────────────────────────────────────────────────────────
 
 /** A file that nobody has: Figma looks at the token's scopes before it looks for the file. */
@@ -621,6 +647,7 @@ function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'azure_devops') return checkAzureDevOps(session)
   if (session.kind === 'github_issues') return checkGitHub(session)
   if (session.kind === 'gitlab_issues') return checkGitLab(session)
+  if (session.kind === 'linear') return checkLinear(session)
   if (session.kind === 'mcp') return checkMcp(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }

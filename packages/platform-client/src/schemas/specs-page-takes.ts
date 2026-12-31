@@ -9,7 +9,8 @@
  * The press names the pages that the person had before them. The server makes them one after the other, a page before those that go under it, also
  * when nobody looks any more; the answer comes at once and `get` says how far it is. Each page is looked at once more in its turn: one that got a
  * flag since stays (`flagged`), and so does one that this person may not make, or that cannot be made (`failed`, with `problem`). `again` tries
- * those once more.
+ * those once more. With `withFlags` the person takes the pages with their flags, as **Accept with the flag** does it with one: none stays for a flag
+ * or because an agent still looks at it, and each flag stands open in its page.
  *
  * A change that the agent proposed for a page that exists goes into its text, as its **Accept** does it, and `undo` takes it out again.
  *
@@ -93,6 +94,8 @@ export const CreatePageTakeBody = z.strictObject({
     .array(z.strictObject({ messageId: Id, proposalId: ProposalId }))
     .min(1)
     .max(PAGE_TAKE_LIMITS.pages),
+  /** The person saw that these pages have flags, and takes them along. */
+  withFlags: z.boolean().optional(),
 })
 export type CreatePageTakeBody = z.infer<typeof CreatePageTakeBody>
 

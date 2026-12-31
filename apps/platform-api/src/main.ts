@@ -118,6 +118,7 @@ import { registerSeveralAnswersJobs } from './specs/several-answers/kind.ts'
 import { registerSeveralAnswersResolver } from './specs/several-answers/routes.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
+import { registerOutsideActionsJobs, startOutsideActions } from './specs/outside-actions/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
@@ -182,6 +183,7 @@ import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
+import { chatEnvOf, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
@@ -247,12 +249,15 @@ import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
-import { coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
+import { configureCallbacks, registerCallbackJob } from './cowork/threads/api/callbacks.ts'
+import { callbacksEnvOf, coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
 import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
+import { registerChatAccountsExportPart } from './cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from './cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerThreadMachinesExportPart } from './modules/runners/threads/privacy.ts'
+import { registerOwnUseExportPart } from './modules/usage/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
 import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
@@ -265,6 +270,10 @@ import { registerSecurityExportParts } from './security/findings/privacy.ts'
 import { registerSearchExportParts } from './security/search/privacy.ts'
 import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
+import { batchesEnv } from './security/batches/env.ts'
+import { runPullRequests } from './handoff/pull-requests.ts'
+import { registerSourceJobs } from './security/sources/jobs.ts'
+import { sourcesEnv } from './security/sources/readers.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
 import { automationActionsOf } from './automations/actions/env.ts'
@@ -305,6 +314,7 @@ import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
+import { registerMachinesWatch } from './modules/own-machines/watch.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -543,6 +553,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
+  deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
@@ -644,6 +655,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // DOR-7: the comments in a ticket, and its work item, follow the thread that works on it
   const stopWatchingTickets = watchTicketRuns({ now: deps.now, logger, workItems: workItemsEnv(deps).work })
   deps.lifecycle.onShutdown('ticket_agents.runs', async () => stopWatchingTickets())
+  // DOR-4: the messages in a chat follow the thread of their conversation
+  const stopWatchingChats = watchChatThreads(deps)
+  deps.lifecycle.onShutdown('cowork_chat.threads', async () => stopWatchingChats())
   // SCN-1: security findings follow the thread that repairs them
   const stopWatchingRepairs = watchRepairs(deps.now)
   deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())
@@ -856,6 +870,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     configureHandoff(handoffEnvOf(deps))
     // DOR-1: threads that start outside the app (asked for by the API, taken to their runners by the worker)
     configureCoworkThreads(coworkThreadsEnvOf(deps))
+    // DOR-2: the addresses that hear of each change of them
+    configureCallbacks(callbacksEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
     const stopComments = startComments(commentsEnv(deps))
     deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
@@ -963,6 +979,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SOU-3: a page that says another value, name or rule than a moment ago, and an agent that says where else it is meant
     const stopValueChanges = startValueChanges(deps)
     deps.lifecycle.onShutdown('specs.value_changes', async () => stopValueChanges())
+    // NXT-1: an agent that looks what follows in other systems
+    const stopOutsideActions = startOutsideActions(deps)
+    deps.lifecycle.onShutdown('specs.outside_actions', async () => stopOutsideActions())
     // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
     const stopDifferenceWork = startDifferenceWork(deps)
     deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
@@ -1149,6 +1168,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerHandoffJobs(registry)
     // DOR-1: cowork_threads.work, .stop, .watchdog, .resync and .room
     registerCoworkThreadJobs(registry)
+    // DOR-2: cowork_threads.tell
+    registerCallbackJob(registry)
     // AUT-1: cowork.start_tasks (what came in for the tasks of a workspace goes to its runner), its sweep and the daily cleanup
     registerTaskStartJobs(registry, () => taskStartsEnvOf(deps))
     // CWK-5: the videos of the runs whose days are over, once a day
@@ -1241,6 +1262,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // SRC-10: a relay that is not heard of any more
     registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
+    // MCH-10: a machine of an organisation that is away, whose disk fills up or whose program is too old
+    registerMachinesWatch(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.ownMachines.isOn(orgId) })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute
@@ -1283,6 +1306,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTrackerSendingJobs(registry, trackerSending)
     // DOR-7: what happens in a ticket that an agent works on, or is asked to, and its comments there
     registerTicketAgentJobs(registry, ticketAgentsEnvOf(deps))
+    // DOR-4: what people write to the bot of a chat program, and what it says there
+    registerCoworkChatJobs(registry, chatEnvOf(deps))
     // the tickets of a whole spec: one for the spec, one for each requirement and one for each work item
     registerTrackerLevelsJobs(registry, { ...trackerSending, check: specsCheckOf(deps), scope: (orgId, userId) => scopeOn(deps.flags, orgId, userId) })
     // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
@@ -1398,6 +1423,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
+    // SCN-3: other scanners are read every hour and hear what people say here; the pull requests of a group begin one after the other
+    registerSourceJobs(registry, sourcesEnv(deps), batchesEnv(deps), { db, pullRequests: runPullRequests(deps) })
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
     registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: studioQualityOn }))
     // EVA-8: people and chats hear once a day or once a week what is new about the findings of their agents
@@ -1475,11 +1502,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWorkspaceLineExportPart()
     // AUT-1: the addresses that a person made for tasks
     registerTaskAddressesExportPart()
+    registerChatAccountsExportPart()
     registerInnerSystemsExportPart()
     // CTL-7: where a person signed in with their own account
     registerSourceSignInsExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
+    registerOwnUseExportPart()
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)
@@ -1593,6 +1622,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // OLD-2: the code cut into pieces, again after each push, and the agents that sort them
     registerWordChangesJobs(registry, deps)
     registerValueChangesJobs(registry, deps)
+    registerOutsideActionsJobs(registry, deps)
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     // PAS-1: the history of the code, read without an agent, and the agents that say what it was

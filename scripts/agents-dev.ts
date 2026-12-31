@@ -14,7 +14,7 @@
  *   web               infra/dev/fake-web.ts on 4158, with --features=web: made-up searches, and a few sites that are reached through it as a proxy
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   documents         infra/dev/fake-document-company.ts on 4172, with --features=knowledge: a made-up SharePoint, Google Drive, Confluence and Notion that a knowledge base can read, each reached under its real name through it as a proxy
- *   memories          infra/dev/fake-memories.ts on 4173, with --features=memory: a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, where an area can keep what its agents remember, each reached under its real name through it as a proxy
+ *   memories          infra/dev/fake-memories.ts on 4173, with --features=memory: a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory and own service of a company, where an area can keep what its agents remember, each reached under its real name through it as a proxy
  *   Git server        infra/dev/fake-git-host.ts on 4174, with --features=workbench,web,connections: a made-up server as GitHub is one, with the repositories of a shop, an issue and checks
  *   makers of models  infra/dev/fake-model-makers.ts on 4175, with --features=models: made-up copies of Google Gemini, Groq and nine others for the page "Add a provider", each reached under its real name through it as a proxy
  *   indexes           infra/dev/fake-indexes.ts on 4180 to 4188, with --features=knowledge and outside_index or knowledge_facts: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB, with the index that a company has already
@@ -573,7 +573,7 @@ function wayToMadeUp(ports: AgentsPorts, features: readonly string[]): string {
     ...(features.includes('web') ? [{ about: 'the sites of the made-up web', hosts: ['.example.test'], port: ports.web, folder: WEB_FOLDER }] : []),
     ...(features.includes('knowledge') ? [{ about: `the made-up SharePoint, Google Drive, Confluence and Notion${haveOwnNames(features) ? ', Microsoft Teams, Slack and Telegram' : ''}, so no question goes to the real ones`, hosts: [...COMPANY_HOSTS, ...(haveOwnNames(features) ? CHAT_HOSTS : [])], port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
     // the document systems have the addresses of the sign-in too, and pass on what is for the memory services
-    ...(features.includes('memory') ? [{ about: 'the made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, so no question goes to a real cloud', hosts: [...MEMORY_CLOUDS, ...(features.includes('knowledge') ? [] : MEMORY_SIGN_IN_HOSTS)], port: ports.memories, folder: MEMORIES_FOLDER }] : []),
+    ...(features.includes('memory') ? [{ about: 'the made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory, own service of a company and MCP server with tools for a memory, so no question goes to a real cloud', hosts: [...MEMORY_CLOUDS, ...(features.includes('knowledge') ? [] : MEMORY_SIGN_IN_HOSTS)], port: ports.memories, folder: MEMORIES_FOLDER }] : []),
     ...(features.includes('models') ? [{ about: 'the made-up makers of models, so no key and no text goes to a real one', hosts: [...MODEL_MAKER_HOSTS], port: ports.makers, folder: MAKERS_FOLDER }] : []),
   ]
   if (ways.length === 0) return ''
@@ -689,6 +689,8 @@ export interface AgentsDevOptions {
 }
 
 const BUN = process.execPath
+/** The Runtime as its image starts it: without the settings that the repository has for Bun. */
+export const RUNTIME = [BUN, '--no-env-file', '--config=infra/dev/agents-program.toml', 'apps/agent-runtime/src/main.ts']
 const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
 
 export function portFree(port: number): Promise<boolean> {
@@ -833,7 +835,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'memories' as const,
       label: 'memory services',
       port: 'memories' as const,
-      where: `${local(ports.memories, '/_dev')}   (a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0: what to type into the page "Where memories lie", and what to change there)`,
+      where: `${local(ports.memories, '/_dev')}   (a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory, own service of a company and MCP server with tools for a memory: what to type into the page "Where memories lie", and what to change there)`,
       health: local(ports.memories, '/healthz'),
       isOurs: (body: string) => body.includes('"fake-memories"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-memories.ts', '--port', String(ports.memories), '--keep', join(dataDir, MEMORIES_FOLDER)],
@@ -879,7 +881,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       port: 'boxes' as const,
       where: `${local(ports.boxes)}   (runs programs in boxes that Docker makes; the page Sealed box of the area Finance says how they are)`,
       health: local(ports.boxes, '/health/live'),
-      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'boxes', 'serve', '--settings', join(dataDir, BOXES_SETTINGS_FILE)],
+      cmd: [...RUNTIME, 'boxes', 'serve', '--settings', join(dataDir, BOXES_SETTINGS_FILE)],
       cwd: repoRoot,
       env: {},
       // it takes its boxes away
@@ -891,7 +893,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       port: 'runtime',
       where: `${local(ports.runtime)}   (its API: /api/v1; people sign in at the console)`,
       health: local(ports.runtime, '/health/ready'),
-      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
+      cmd: [...RUNTIME, 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
       // The two addresses that the settings file takes from the environment, and nothing else
       env: database === null ? {} : { ...CONNECTION_SECRETS, ...BOT_SECRETS, ...testDatabases(ports.postgres), [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
@@ -1075,7 +1077,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     if (!readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8').includes('\nstudio:')) return fail('the Runtime was started without --studio. Stop it, and start it again: bun run agents:dev --studio --detach')
     const own = parts(repoRoot, dataDir, recorded!.ports, runtimeDatabase(env, recorded!.ports.postgres), NO_MORE_PARTS).find(({ name }) => name === 'runtime')!
     const child = Bun.spawnSync({
-      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'studio', 'pair', '--code', args.code!, '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)], cwd: repoRoot,
+      cmd: [...RUNTIME, 'studio', 'pair', '--code', args.code!, '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)], cwd: repoRoot,
       env: { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }), ...own.env, [SIGN_IN_SECRET_VARIABLE]: client.secret }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe',
     })
     for (const line of child.stdout.toString().trim().split('\n').filter(Boolean)) io.out(line)

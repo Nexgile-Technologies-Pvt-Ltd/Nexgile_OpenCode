@@ -120,6 +120,8 @@ describe('the words', () => {
       [{ kind: 'tries_over' }, { about: { run: 'r-1' }, found: { ...NIGHT, state: 'over', why: 'last' } }, '"Every night" of 2026-12-01 at 13:00 (Europe/Berlin) did not go well, 2 times'],
       [{ kind: 'tries_over' }, { about: { run: 'r-1' }, found: { ...NIGHT, isSchedule: false, state: 'asks', why: 'changed' } }, 'A run of "Every night" failed, and somebody has to go on with it'],
       [{ kind: 'tries_over' }, { about: { run: 'r-1', try: '1' }, found: { ...NIGHT, state: 'waits', next: NOW.toISOString() } }, '"Every night" of 2026-12-01 at 13:00 (Europe/Berlin) failed at the first run and is tried again'],
+      [{ kind: 'calls_wrong' }, { about: { schedule: 'call._k3f9a2xy', what: 'failed' }, found: { title: 'Export the stock', times: 3, status: 503, tookMs: 30_000 } }, 'The call "Export the stock" went wrong 3 times one after the other'],
+      [{ kind: 'calls_wrong' }, { about: { schedule: 'call._k3f9a2xy', what: 'slow' }, found: { title: 'Export the stock', status: 204, tookMs: 12_400 } }, 'The call "Export the stock" took 12.4 seconds, which is too long'],
       ...([['away', 'does not answer'], ['slow', 'is too slow'], ['limit', 'takes no more requests for now'], ['refused', 'does not take our key'], ['gone', 'is not there any more']] as const).map(([reason, words]): [AlertWhen, Pick<AlertTimeRow, 'about' | 'found'>, string] => (
         [{ kind: 'model_away' }, { about: { connection: 'main', model: 'large' }, found: { reason } }, `The model "large" of the connection "main" ${words}`])),
       [{ kind: 'connection_away' }, { about: { several: 'yes' }, found: { refused: false, count: 40, first: { connection: 'a' } } }, 'The connection "a" does not answer, and 39 more like this'],

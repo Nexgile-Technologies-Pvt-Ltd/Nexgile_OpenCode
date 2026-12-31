@@ -495,6 +495,18 @@ describe('ThreadWorktrees', () => {
     expect(() => sh(repo, ['rev-parse', '--verify', '--quiet', 'refs/nexgile/snapshots/33333333'])).toThrow()
   })
 
+  it('saves the same work when two save it in the same moment, and never an empty folder', async () => {
+    const id = 'thr_44444444aaaa'
+    const place = await worktrees.prepare({ projectId: 'p', threadId: id, title: 'Twice', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    writeFileSync(join(place.worktree, 'app.ts'), 'export const a = 7\n')
+    const files = sh(place.worktree, ['ls-files']).split('\n').sort()
+    const saved = await Promise.all(Array.from({ length: 4 }, () => worktrees.snapshot(place.worktree, id)))
+    expect(new Set(saved)).toEqual(new Set(['refs/nexgile/snapshots/44444444']))
+    expect(sh(repo, ['ls-tree', '-r', '--name-only', saved[0]!]).split('\n').sort()).toEqual(files)
+    expect(sh(repo, ['show', `${saved[0]!}:app.ts`])).toBe('export const a = 7')
+  })
+
   it('names a file in conflict as it is called, in any script', async () => {
     const as = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' }
     const save = (dir: string, text: string) => {

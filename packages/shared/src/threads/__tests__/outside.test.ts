@@ -271,6 +271,15 @@ describe('how it stands', () => {
     expect(change({ running: true, budget: { usd: 5, base: 5, spentUsd: 1 } as never })).not.toHaveProperty('budgetUsd')
   })
 
+  it('finished without a change says so, so that nobody waits for its pull request', () => {
+    const none = { appChecks: [{ kind: 'no_change', note: 'No change.' }] } as never
+    const told = change({ lastReport: reported('finished', none), branch: 'nexgile/look' })
+    expect(told).toMatchObject({ state: 'finished', changedNothing: true })
+    expect(outsideThreadChangeKey(told)).not.toBe(outsideThreadChangeKey({ ...told, changedNothing: undefined }))
+    const pr = { url: 'https://github.com/acme/shop/pull/7', number: 7, state: 'open', checks: 'none' } as never
+    for (const over of [{ lastReport: reported('finished') }, { lastReport: reported('finished', none), pr }, { lastReport: reported('finished', none), running: true }]) expect(change(over as never)).not.toHaveProperty('changedNothing')
+  })
+
   it('no secret of a report leaves the runner', () => {
     const secret = `ghp_${'a1B2'.repeat(9)}`
     expect(JSON.stringify(change({ lastReport: reported('finished', { summary: `I used ${secret} to push.` }) }))).not.toContain(secret)

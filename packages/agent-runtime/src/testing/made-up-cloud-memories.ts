@@ -59,7 +59,7 @@ export interface KeptThere {
 }
 
 /** What stands in one service, and how late it shows it. */
-class Kept {
+export class Kept {
   readonly all = new Map<string, KeptThere>()
   constructor(readonly does: MadeUpFaults, private readonly now: () => number) {}
 
@@ -111,7 +111,7 @@ export interface MadeUpCloudMemory {
   /** What it shows to whoever has the right, as an administrator sees it in the pages of the cloud. */
   shown(space?: string): KeptThere[]
   /** The setting with which an area uses it: with the key, and with the role of the machine. `isDirect`: with the address of this machine, for a program that reaches no cloud. */
-  setting(options?: { isMachine?: boolean; isDirect?: boolean }): Json & { place: Json }
+  setting(options?: { isMachine?: boolean; isDirect?: boolean }): Json & { place?: Json }
   /** The key that belongs to `setting()`. */
   key: string
   /** As the Runtime reaches the outside: every address of the cloud leads here, and every other one is refused. */
@@ -125,7 +125,7 @@ export interface MadeUpCloudMemory {
 }
 
 const page = <T>(all: readonly T[], from: number, size: number): { some: T[]; next: number | null } => ({ some: all.slice(from, from + size), next: from + size < all.length ? from + size : null })
-const onlyWith = (body: Json, ...names: string[]): void => {
+export const onlyWith = (body: Json, ...names: string[]): void => {
   const other = Object.keys(body).find((name) => !names.includes(name))
   refuseUnless(other === undefined, 400, 'ValidationException', `Unknown field ${other}`)
 }

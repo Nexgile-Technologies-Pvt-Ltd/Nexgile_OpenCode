@@ -22,6 +22,7 @@ import {
   type RecoveryTreeAction,
   type RecoveryTreeAsk,
   type RecoveryTreeChange,
+  type RecoveryTreeFeatureChange,
   type RecoveryTreePlaceQuery,
   type RecoveryTreePlaceView,
   type RecoveryTreeQuestion,
@@ -48,11 +49,13 @@ import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
+import { leaveOutOfRun, readAgainInRun } from './left-out.ts'
+import { ordersFor, type OrdersReader } from './orders.ts'
 import { productPagesLeft } from './product-pages.ts'
 import { costsWithoutWords, ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
-import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
+import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeFileUse, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
 import { enqueueWork } from './work-store.ts'
 
 const L = RECOVERY_TREE_LIMITS
@@ -65,9 +68,7 @@ export const isOpen = (run: Pick<RunRow, 'state'>): boolean => OPEN.includes(run
 
 export const refused = (reason: RecoveryTreeRefusal | RecoveryRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 
-export interface TreeViewer extends RecoveryViewer {
-  userId: string
-}
+export interface TreeViewer extends RecoveryViewer, OrdersReader {}
 
 // ---- answers ----
 
@@ -143,6 +144,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
   const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
   const { features, beside, closed } = await asTold(tx, viewer.userId, run.projectId, all, await readBeside(tx, run.id))
   const ask = await askJson(tx, run.id)
+  const orders = await ordersFor(tx, run, viewer)
   const mayChange = viewer.treeOn && viewer.mayPlan && OPEN.includes(run.state)
   const approved = new Set(features.filter((f) => f.approvedAt !== null).map((f) => f.id))
   const undo = mayChange ? await readUndoable(tx, run.id) : null
@@ -162,6 +164,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     leftOut: beside.leftOut,
     shared: beside.shared,
     ...(run.isNew ? { isNew: true as const, productPages: await productPagesLeft(tx, run), questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
+    ...(orders.length > 0 ? { orders } : {}),
     closed,
     count: treeCount(features, beside),
     // without words the default model does all of it, whatever somebody chooses
@@ -235,17 +238,37 @@ export async function changeRunTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const context = await contextOf(tx, projectId, 'person')
   const seen = new Map(features.map((f) => [f.id, f.version]))
   let now = features
+  const at = new Date(ctx.now())
+  let read = 0
   for (const change of body.changes) {
+    if (change.do === 'use_document') {
+      read += (await useDocument(tx, actor.userId, run, change, at)) ? 1 : 0
+      continue
+    }
     const made = changeTree(now, asSeen((await enforced(tx, change)) as ProductTreeChange, seen, now), context)
     if (!made.ok) throw refusalOf(made.reason, made.id, made.version)
     now = made.features
   }
-  const at = new Date(ctx.now())
+  if (read > 0) await said(tx, ctx, actor, run, 'tree_documents', { files: read })
   const stored = await storeTree(tx, run, features, now, at)
   if (!stored) return run
   await insertChange(tx, run, { userId: actor.userId, ...stored }, at)
   await said(tx, ctx, actor, run, 'tree_changed', { features: stored.featureIds.length })
   return { ...run, treeVersion: stored.treeVersion }
+}
+
+/** WLK-2: a person says whether a file is about this product. The pages that are written from then on are written with it, or without. */
+async function useDocument(tx: OrgTx, userId: string, run: RunRow, change: Extract<RecoveryTreeChange, { do: 'use_document' }>, at: Date): Promise<boolean> {
+  const open = await readableKnowledgeFiles(tx, userId, [change.fileId], { inProject: run.projectId })
+  const { read } = await readBeside(tx, run.id)
+  // whoever may not open the file is not told that there is one
+  if (!open.has(change.fileId) || !read.some((r) => r.id === change.fileId && r.otherProduct)) throw refused('tree_document_gone', 'The agent did not take this file for one about another product, or it is gone.', { fileId: change.fileId })
+  if (!(await writeFileUse(tx, run.id, change.fileId, change.use, at))) return false
+  // two of one request: the second one begins with what the first one left
+  const now = (await readRun(tx, run.id, { projectId: run.projectId })) ?? run
+  if (change.use) await readAgainInRun(tx, now, change.fileId, at)
+  else await leaveOutOfRun(tx, now, [change.fileId], at)
+  return true
 }
 
 /** Stores what is another one in `after`, as one version of the tree more; null: nothing is. */
@@ -258,7 +281,7 @@ export async function storeTree(tx: OrgTx, run: RunRow, features: readonly Produ
 }
 
 /** The texts of a change as the organisation's rules for personal data let them be stored. */
-async function enforced(tx: OrgTx, change: RecoveryTreeChange): Promise<RecoveryTreeChange> {
+async function enforced(tx: OrgTx, change: RecoveryTreeFeatureChange): Promise<RecoveryTreeFeatureChange> {
   const name = (s: string) => enforceText(tx, s, L.nameChars)
   const sentence = (s: string) => enforceText(tx, s, L.sentenceChars)
   switch (change.do) {

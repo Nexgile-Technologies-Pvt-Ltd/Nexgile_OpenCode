@@ -723,8 +723,9 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       await nothingHeard()
       choice = { identity: 'bot', required: false }
       clock += 60_000
-      pushed(shop)
+      // the next turn learns of the choice and forgets what waits; pushed before that, it would still be told
       await session('s2', person(OLIVIA))
+      pushed(shop)
       await make('s2', shop)
       git.turnEnded('s2')
       await nothingHeard()

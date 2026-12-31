@@ -39,23 +39,32 @@ function paid(world: () => SystemWorld, fake: () => Sized, name = 'sales.orders'
     expect((await x.ask(sales.id, 'select id from orders')).state).toBe('ok')
   })
 }
+/** How long a warehouse needs to wake, in thousandths of a second: `WAKES_MS=40000` for one that is slow. */
+const WAKES_MS = Number(process.env.WAKES_MS ?? 6_000)
+/** One that has nothing to do goes to sleep, and the first question wakes it. */
+function sleeps(world: () => SystemWorld, putToSleep: (ms: number, warehouse: string) => void) {
+  test('a warehouse that sleeps is waited for', async () => {
+    const { x, sales } = world()
+    putToSleep(WAKES_MS, String((sales.settings as { warehouse?: string } | null)?.warehouse))
+    const from = Date.now()
+    expect(await x.ask(sales.id, 'select id from orders')).toMatchObject({ state: 'ok', reason: null })
+    expect(Date.now() - from).toBeGreaterThan(WAKES_MS - 1_000)
+  }, WAKES_MS + 60_000)
+}
 const opened = async <F extends Sized & { close(): Promise<void> }>(fake: F, shop: WarehouseShop) => ({ shop: { ...shop, grant: (table: string) => shop.grant(table) } as unknown as AnyShop, close: () => fake.close() })
 
 {
   let fake: Awaited<ReturnType<typeof startWarehouse.snowflake>>
-  systemTests('snowflake', async () => { fake = await startWarehouse.snowflake(); return opened(fake, await openSnowflakeShop(fake)) }, (world) => paid(world, () => fake, 'SALES.ORDERS'))
+  systemTests('snowflake', async () => { fake = await startWarehouse.snowflake(); return opened(fake, await openSnowflakeShop(fake)) }, (world) => {
+    paid(world, () => fake, 'SALES.ORDERS')
+    sleeps(world, (ms, warehouse) => Object.assign(fake.warehouse(warehouse), { state: 'SUSPENDED', wakesInMs: ms }))
+  })
 }
 {
   let fake: Awaited<ReturnType<typeof startWarehouse.databricks>>
   systemTests('databricks', async () => { fake = await startWarehouse.databricks(); return opened(fake, await openDatabricksShop(fake)) }, (world) => {
     paid(world, () => fake)
-    test('a warehouse that sleeps is waited for', async () => {
-      const { x, sales } = world()
-      Object.assign(fake.warehouse, { state: 'STOPPED', startsInMs: 6_000 })
-      const from = Date.now()
-      expect((await x.ask(sales.id, 'select id from orders')).state).toBe('ok')
-      expect(Date.now() - from).toBeGreaterThan(5_000)
-    }, 60_000)
+    sleeps(world, (ms) => Object.assign(fake.warehouse, { state: 'STOPPED', startsInMs: ms }))
   })
 }
 {
@@ -64,5 +73,8 @@ const opened = async <F extends Sized & { close(): Promise<void> }>(fake: F, sho
 }
 {
   let fake: Awaited<ReturnType<typeof startWarehouse.redshift>>
-  systemTests('redshift', async () => { fake = await startWarehouse.redshift(); return opened(fake, await openRedshiftShop(fake)) }, (world) => paid(world, () => fake))
+  systemTests('redshift', async () => { fake = await startWarehouse.redshift(); return opened(fake, await openRedshiftShop(fake)) }, (world) => {
+    paid(world, () => fake)
+    sleeps(world, (ms) => fake.sleep(ms))
+  })
 }

@@ -89,7 +89,8 @@ Bitbucket:
 3. Choose the events: under **Repository**, **Push**; under **Pull request**, **Opened**, **Source branch updated**, **Modified**,
    **Merged** and **Declined**.
 4. If you use Nexgile's workspaces, choose **Approved**, **Changes requested** and **Comment added** as well: a workspace that waits
-   for a review then goes on at once.
+   for a review then goes on at once. **Comment added** is also what answers `/nexgile fix` at once, if Nexgile reviews your pull
+   requests.
 5. Leave it **Active** and select **Create**. The button **Test connection** is not needed.
 
 With a connection of the whole server, add the webhook with the same URL and secret to each project that you use in Nexgile. Events
@@ -147,6 +148,10 @@ Everything that works with Bitbucket Cloud, except merging from Nexgile:
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile
   drift check** on the pull request's newest commit, and one comment. They need the webhook. Pull requests from forks are not
   checked.
+- **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each pull request and writes what
+  it finds beside the lines, a summary, and the build status **Nexgile review**. What must be fixed is a task. It never approves and
+  never merges. With the webhook it begins at once, and without it within 5 minutes. This was tried with a made-up Bitbucket, not yet
+  with a real one.
 
 An export never pushes to an existing branch of yours: branch permissions on `main` stay as they are, and a person merges the pull
 request. When a branch permission or a hook covers the names `nexgile/specs/*`, allow the token there.
@@ -166,6 +171,7 @@ workspace the token is never written to a file, and the agent does not see it; G
 | Links to code, the path search, coverage, imports, and workspaces that only read | **Repository read** |
 | Exports, and workspaces that push and open pull requests | **Repository write** |
 | Drift checks on pull requests | **Repository write**, and the webhook |
+| The automatic review of pull requests | **Repository read** |
 
 ## What the check does
 

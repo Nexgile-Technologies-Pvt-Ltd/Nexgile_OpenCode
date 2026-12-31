@@ -88,7 +88,7 @@ The service is the program of the Runtime with another command, `boxes serve`, a
 
 The [chart of the Runtime](install.md) brings the service. A box is a pod in a name space for boxes alone, in which the network is closed and Kubernetes takes no pod with rights. The service may make and delete pods there and has no right anywhere else.
 
-1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`.
+1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`. Leave the swap space of these nodes off, as Kubernetes wants it unless told otherwise: what a node puts aside on its disk does not count against the memory of a pod, so a box could hold more than it has.
 2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, no code runs, and the service says so.
 
    Some networks close a new pod only a moment after it has started, and let everything through until then. So each box looks for itself: it tries to reach the cluster, the internet and the address where a cloud machine asks for its rights, and says that it is ready only when nothing has come through for two seconds. No program and no file of a case is in it before. On Amazon EKS, let new pods [start closed](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html) all the same (`NETWORK_POLICY_ENFORCING_MODE: strict`), because the other pods of the cluster do not look for themselves. In that mode each pod of the cluster needs a rule for what it may reach.
@@ -203,7 +203,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `most` | no | So many boxes work at the same time (10) |
 | `warm` | no | So many boxes wait for the next call, so that it begins at once (2) |
 | `waitSeconds` | no | So long a call waits for a free box, and is refused then (60) |
-| `processors` | no | So much of a processor a box has (1) |
+| `processors` | no | So much of a processor a box has (1). When all processors of the machine have work, a box of Docker gets a quarter of what the Runtime gets, so people wait no longer for a page or an answer |
 | `limits` | no | What one call may have at most: `seconds` (60), `memoryMb` (512), `processes` (64), `diskMb` (100), `outputKb` (1024) and `files` that come back (100) |
 | `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |

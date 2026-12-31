@@ -42,6 +42,9 @@ export function SignedInAs({ mine }: { mine: PersonSignIn }) {
   )
 }
 
+/** On a phone, or where one presses with a finger, a button is as high as a thumb needs it. */
+export const THUMB = 'max-sm:min-h-11 pointer-coarse:min-h-11'
+
 /** Signs in, or out where the person is signed in. `name`: the source's, for who hears the button without what stands beside it. */
 export function OwnSignInButton({ state, name, said, onSignIn, onSignOut }: { state: PersonSignIn['state']; name: string; said: OwnSignInSaid | null; onSignIn(): void; onSignOut(): void }) {
   const { t } = useTranslation()
@@ -50,7 +53,7 @@ export function OwnSignInButton({ state, name, said, onSignIn, onSignOut }: { st
   const Button = isIn ? SecondaryButton : PrimaryButton
   return (
     <Button
-      className="shrink-0 whitespace-nowrap !px-3 !text-label-sm"
+      className={`shrink-0 whitespace-nowrap !px-3 !text-label-sm ${THUMB}`}
       disabled={!!busy}
       aria-busy={!!busy}
       aria-label={busy ?? t(isIn ? 'web.systemSignIn.signOutOf' : state === 'ended' ? 'web.systemSignIn.signInAgainAt' : 'web.systemSignIn.signInAt', { name })}
@@ -72,8 +75,8 @@ export function OwnSignInNotes({ said, onStartOver }: { said: OwnSignInSaid | nu
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-raised px-3 py-2 text-label-sm" data-own-sign-in-waits={said.at}>
       <span className="min-w-0 flex-1 basis-56">{t(said.at === 'blocked' ? 'web.systemSignIn.blocked' : 'web.systemSignIn.waiting')}</span>
       {said.at === 'blocked'
-        ? <a href={said.url} target="_blank" rel="noopener" className="font-medium text-accent underline underline-offset-2">{t('web.systemSignIn.continue')}</a>
-        : <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={onStartOver}>{t('web.systemSignIn.startOver')}</button>}
+        ? <a href={said.url} target="_blank" rel="noopener" className={`inline-flex items-center font-medium text-accent underline underline-offset-2 ${THUMB}`}>{t('web.systemSignIn.continue')}</a>
+        : <button type="button" className={`font-medium text-accent underline underline-offset-2 ${THUMB}`} onClick={onStartOver}>{t('web.systemSignIn.startOver')}</button>}
     </div>
   )
 }

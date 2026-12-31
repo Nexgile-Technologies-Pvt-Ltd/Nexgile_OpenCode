@@ -13,6 +13,7 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { chooseForMember } from '../support/member-row.ts'
 import { closeMessages } from '../support/notices.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -283,7 +284,8 @@ test('whoever answers for a set leaves: it is in the list of what they looked af
   await expect(line).toContainText('Adam Admin answers its questions.')
 
   await page.goto(`/o/${org.slug}/settings/members`)
-  await page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`).getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }).click()
+  const adam = page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)
+  await chooseForMember(adam, 'remove', adam.getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }))
   const remove = page.locator('[data-settings-dialog="remove-member"]')
   const sets = remove.locator('[data-handover-group="studio_test_set"]')
   await expect(sets).toContainText('1 set of settled cases in Studio')
@@ -291,7 +293,7 @@ test('whoever answers for a set leaves: it is in the list of what they looked af
   await expect(sets.locator('[data-handover-thing]')).toHaveText([/Refund a customer Refunds of 2027/])
   await shot(page, 'what-they-looked-after')
   await remove.locator('[data-pass-on-submit]').click()
-  await expect(page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)).toHaveCount(0)
+  await expect(adam).toHaveCount(0)
 
   // It was left as it is. The form proposes whoever opens it, and not the one who has gone
   await page.goto(testsPath(org, project))

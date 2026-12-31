@@ -370,6 +370,11 @@ export const StudioLinkAgent = z.object({
   problem: z.string().max(60).regex(/^[a-z][a-z0-9_]*$/).nullable(),
   /** How many of its answers got a low mark from a judge that no look at what goes wrong has read yet (EVA-7). Only of an area whose work may be used to improve agents. */
   lowWaiting: Count.optional(),
+  /**
+   * How people reach it there beside the Console and the page for employees (BLD-3): `channel` in a chat program that the area has, `public`
+   * without an account. Studio passes over a word that it does not know. Left out by a Runtime that does not tell it.
+   */
+  doors: z.array(z.string().max(40).regex(/^[a-z][a-z_]*$/)).max(10).optional(),
 })
 export type StudioLinkAgent = z.infer<typeof StudioLinkAgent>
 /**

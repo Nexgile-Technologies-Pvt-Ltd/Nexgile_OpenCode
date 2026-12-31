@@ -50,7 +50,7 @@ export function Fact({ label, name, children }: { label: string; name: string; c
 /** What a connection is: its system, what may be seen, what is hidden, and what one person may do there. */
 export function Facts({ connection }: { connection: DataConnection }) {
   const { t } = useTranslation()
-  const { account, seen, limits } = connection
+  const { account, seen, limits, relay } = connection
   const [seenSaid, hiddenSaid] = [seenNames(connection, t), hiddenNames(connection, t)]
   return (
     <div className="flex min-w-0 flex-col" data-facts={connection.name}>
@@ -58,11 +58,16 @@ export function Facts({ connection }: { connection: DataConnection }) {
         <Fact label={t('web.data.facts.system')} name="system">
           {systemTitle(connection)}{account !== null && <>, {t('web.data.facts.user')} <code className="font-mono text-label-sm" dir="auto">{account}</code></>}
         </Fact>
+        {relay && (
+          <Fact label={t('web.data.facts.reached')} name="reached">
+            <bdi>{relay.name === null ? t('web.data.relay.through') : t('web.data.facts.reachedAs', { name: relay.name })}</bdi>{relay.signsIn && <>. {t('web.data.facts.relaySignsIn')}</>}
+          </Fact>
+        )}
         <Fact label={t('web.data.facts.seen')} name="seen">{seen.schemas.length + seen.tables.length === 0 ? <span className="text-secondary">{t('web.data.facts.nothingYet')}</span> : <bdi>{seenSaid}</bdi>}</Fact>
         <Fact label={t('web.data.facts.hidden')} name="hidden">{hiddenSaid === '' ? <span className="text-secondary">{t('web.data.facts.nothingHidden')}</span> : <bdi>{hiddenSaid}</bdi>}</Fact>
         <Fact label={t('web.data.facts.person')} name="person">{t('web.data.facts.personValue', { size: sizeOf(limits.personDayBytes), seconds: formatNumber(limits.seconds) })}</Fact>
       </dl>
-      <p className="pt-2.5 text-label-sm text-secondary">{t('web.data.facts.secretStays')}</p>
+      <p className="pt-2.5 text-label-sm text-secondary">{t(relay?.signsIn ? 'web.data.facts.secretAtRelay' : 'web.data.facts.secretStays')}</p>
     </div>
   )
 }

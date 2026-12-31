@@ -58,6 +58,8 @@ export type SettingRefusal =
   | 'other_value'
   /** Something works with it and could not go on, such as a release. The message names it. */
   | 'in_use'
+  /** This change needs a role that whoever makes it does not have. */
+  | 'not_allowed'
   /** Something speaks against it, and it is allowed all the same: `doubts` say what, and the person says that they know (`knows`). */
   | 'to_confirm'
 
@@ -380,7 +382,10 @@ export class SettingsDesk {
 
   /** Why nobody can make this change now: something needs what it takes away. */
   private async neededBy(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, { value, by }: { value: Json | null; by: string }): Promise<(SettingAnswer & { kind: 'refused' }) | null> {
-    const problems = (await users?.problems(tx, { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }), by })) ?? []
+    const change = { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }), by }
+    const mayNot = (await users?.mayNot?.(tx, change)) ?? null
+    if (mayNot !== null) return refuse('not_allowed', mayNot)
+    const problems = (await users?.problems(tx, change)) ?? []
     return problems.length > 0 ? refuse('in_use', problems.map(({ message }) => message).join(' ')) : null
   }
 

@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
+  Globe, KeyRound, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -47,7 +47,7 @@ const pageIcons: Record<string, LucideIcon> = {
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
-  'new-parts': PackageOpen, 'mail-designs': Mail,
+  'chat-programs': MessagesSquare, 'new-parts': PackageOpen, 'mail-designs': Mail,
 }
 
 function PageIcon({ id }: { id: string }) {

@@ -269,6 +269,7 @@ interface WorkspaceFacts {
   created_at: Date
   last_active_at: Date | null
   own_machine_id: string | null
+  own_machine_pool_id: string | null
 }
 
 /** The workspace's sessions, each as a redacted bundle; returns how many. Throws RunnerCallError when the runner cannot be reached. */
@@ -321,7 +322,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
     ctx.orgId!,
     async (tx) => ({
       workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
-        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id
+        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id, own_machine_pool_id
         from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread', 'search_agent')
         order by created_at, id`,
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
@@ -347,6 +348,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       idleStopMinutes: ws.idle_stop_minutes,
       timeZone: ws.time_zone,
       ownMachineId: ws.own_machine_id,
+      ownMachinePoolId: ws.own_machine_pool_id,
       createdAt: iso(ws.created_at),
       lastActiveAt: iso(ws.last_active_at),
       repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position })),
@@ -470,12 +472,12 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
 // A person's parts
 
 async function profilePart(ctx: ExportPartContext): Promise<void> {
-  const { user, identities, gitIdentities, gitAccounts, gitCommits, sessions } = await ctx.db.withUser(
+  const { user, identities, gitIdentities, gitAccounts, outsideAccounts, gitCommits, sessions } = await ctx.db.withUser(
     ctx.userId,
     async (tx: Tx) => ({
       user: (
-        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: string | null; accepts_at_once: boolean; created_at: Date; last_sign_in_at: Date | null }>`
-          select id, primary_email, email_verified, display_name, work_area, accepts_at_once, created_at, last_sign_in_at from users where id = ${ctx.userId}`
+        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: string | null; accepts_at_once: boolean; quiet_use_sign: boolean; created_at: Date; last_sign_in_at: Date | null }>`
+          select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, created_at, last_sign_in_at from users where id = ${ctx.userId}`
       )[0],
       identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
         select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
@@ -485,6 +487,9 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       // PRQ-6: their accounts for commits in their name, without the access that is kept of some
       gitAccounts: await tx.named('privacy.export_git_accounts')<{ org_id: string; provider: string; base_url: string; host_user_id: string; login: string; display_name: string; commit_email: string; state: string; linked_at: Date; updated_at: Date }>`
         select org_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at from person_git_accounts where user_id = ${ctx.userId} order by org_id, base_url`,
+      // NXT-1: their own accounts in the systems that their organisations connected, without the token
+      outsideAccounts: await tx.named('privacy.export_outside_accounts')<{ org_id: string; connection_id: string; account_id: string; account_name: string; expires_at: Date | null; ended_at: Date | null; added_at: Date }>`
+        select org_id, connection_id, account_id, account_name, expires_at, ended_at, added_at from outside_action_accounts where user_id = ${ctx.userId} order by org_id, connection_id`,
       // PRQ-6: the last commits that agents made with their name on it
       gitCommits: await tx.named('privacy.export_git_commits')<{ id: string; org_id: string; workspace_id: string; repository_id: string; sha: string; session_id: string; title: string | null; named_as: string; user_id: string; why: string | null; committed_at: Date; created_at: Date }>`
         select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at from agent_commits where user_id = ${ctx.userId} order by committed_at, id`,
@@ -518,6 +523,7 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     displayName: user.display_name,
     workArea: user.work_area,
     acceptsAtOnce: user.accepts_at_once,
+    quietUseSign: user.quiet_use_sign,
     createdAt: iso(user.created_at),
     lastSignInAt: iso(user.last_sign_in_at),
   })
@@ -557,6 +563,16 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       })),
     )
     ctx.count('gitAccounts', gitAccounts.length)
+  }
+  if (outsideAccounts.length > 0) {
+    ctx.archive.addJson(
+      'outside-accounts.json',
+      outsideAccounts.map((a) => ({
+        orgId: a.org_id, connectionId: a.connection_id, accountId: a.account_id, name: a.account_name,
+        ...(a.expires_at === null ? {} : { expiresAt: iso(a.expires_at) }), ...(a.ended_at === null ? {} : { endedAt: iso(a.ended_at) }), addedAt: iso(a.added_at),
+      })),
+    )
+    ctx.count('outsideAccounts', outsideAccounts.length)
   }
   if (gitCommits.length > 0) {
     ctx.archive.addJson(

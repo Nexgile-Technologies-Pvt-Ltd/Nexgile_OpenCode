@@ -48,6 +48,11 @@ export async function openShop() {
   const settings = (user = reader) => ({ host: url.hostname, port: Number(url.port), database: database.name, user, tls: 'off' })
   return {
     admin, reader, writer, settings, name: database.name, body: (over: Partial<DataConnectionBody> = {}): DataConnectionBody => ({ name: `sales ${++count}`, system: 'postgresql', way: 'password', settings: settings(), secret: { password: PASSWORD }, ...over }),
+    /** The reader has another password meanwhile: one that a test may send to the server as something else, where the log guard looks for `PASSWORD`. */
+    async withPassword(word: string, run: () => Promise<void>) {
+      await admin.query(`alter role ${reader} password '${word}'`)
+      await run().finally(() => admin.query(`alter role ${reader} password '${PASSWORD}'`))
+    },
     close: async () => {
       await admin.query(`drop owned by ${reader}, ${writer}`).catch(() => undefined)
       await admin.end()

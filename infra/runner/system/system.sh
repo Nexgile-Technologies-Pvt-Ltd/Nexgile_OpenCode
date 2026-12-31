@@ -15,9 +15,13 @@
 #
 #   apt-get, apt, dpkg   the program of that name, with the rights that it needs
 #   sudo                 any command with those rights
+#   su, runuser          the same for scripts that install something, and back to the workspace's own user inside of it
+#   gpg                  GnuPG, once it is installed: keys of a key server come through the workspace's way out
 #   system               start    at each start of the runner: makes the folders, or brings them up to the image
 #                        again    installs the packages again, after the image's own Debian packages changed
 #                        reset    the image's folders again, without what was installed
+#                        feature <folder> [NAME=value ...]
+#                                 installs the feature of Dev Containers that feature.sh fetched into the folder, which goes
 #
 # "With those rights" means: bubblewrap inside the command's own sandbox, as user 0 of a user namespace, with the
 # workspace's system folders writable. The command's network, its folders and everything that is hidden from it stay as
@@ -54,7 +58,12 @@ etc() {
   # A workspace's way out carries what is encrypted; some let nothing else through
   sed -i 's#http://deb\.debian\.org#https://deb.debian.org#' "$tree"/etc/apt/sources.list.d/*.sources
   # Two commands that install at the same time: the second one waits
-  printf 'APT::Sandbox::User "root";\nDPkg::Lock::Timeout "600";\n' > "$tree/etc/apt/apt.conf.d/99nexgile"
+  # GnuPG gets a companion (gpg, below) in the moment in which it is installed
+  cat > "$tree/etc/apt/apt.conf.d/99nexgile" << 'CONF'
+APT::Sandbox::User "root";
+DPkg::Lock::Timeout "600";
+DPkg::Post-Invoke { "[ ! -x /usr/bin/gpg ] || [ -e /usr/local/bin/gpg ] || ln -sfn /opt/nexgile/libexec/system /usr/local/bin/gpg"; };
+CONF
 }
 
 # The workspace's folders without anything in them. The folders stay the same ones: commands that run have them mounted, and
@@ -85,12 +94,14 @@ links() {
 places() {
   local entry
   mkdir -p "$tree/bin"
-  for entry in apt-get apt dpkg sudo; do ln -sfnT /opt/nexgile/libexec/system "$tree/bin/$entry"; done
+  for entry in apt-get apt dpkg sudo su runuser; do ln -sfnT /opt/nexgile/libexec/system "$tree/bin/$entry"; done
   # Mount points: the image's own folders in /opt, and the files of the container in /etc. Somebody may have put anything there
   for entry in "$from"/opt/*; do
     entry=$tree/opt/${entry##*/}
     if [ -L "$entry" ] || [ ! -d "$entry" ]; then rm -f "${entry:?}"; mkdir "$entry"; fi
   done
+  # The image has /go as a link to it: the format of Dev Containers installs Go with that folder
+  mkdir -p "$tree/opt/go"
   for entry in hosts hostname resolv.conf; do
     entry=$tree/etc/$entry
     if [ -L "$entry" ] || [ ! -f "$entry" ]; then rm -rf "${entry:?}"; : > "$entry"; fi
@@ -130,6 +141,7 @@ start() {
     # Another set of Debian packages: what was installed here fits the older image only, and is installed again (again)
     if [ -d "$tree/old" ]; then
       added "$tree" >> "$tree/old/more"
+      [ ! -d "$tree/opt/.open" ] || [ -e "$tree/old/opt/.open" ] || mv "$tree/opt/.open" "$tree/old/opt/"
     else
       mkdir -p "$tree/old.next"
       for folder in usr etc var opt; do mv "$tree/$folder" "$tree/old.next/"; done
@@ -180,13 +192,24 @@ copy() {
 mounts=()
 fake=()
 mounted() {
-  local folder entry lib
+  local folder entry lib name over=tcp
   [ ${#mounts[@]} -gt 0 ] && return
   for folder in usr etc var opt; do mounts+=(--bind "$tree/$folder" "/$folder"); done
+  # A home of its own for root, as "sudo" has it: gpg and others keep something there
+  mkdir -p "$own/home"
+  mounts+=(--bind "$own/home" /root)
   # what the image has in /opt, each a mount of its own in the command's sandbox
   while read -r _ _ _ _ entry _; do case "$entry" in /opt/*/*) ;; /opt/*) mounts+=(--ro-bind "$entry" "$entry") ;; esac; done < /proc/self/mountinfo
-  lib=("$image"/usr/lib/*-linux-gnu/libfakeroot/libfakeroot-tcp.so)
-  fake=("$image/usr/bin/fakeroot-tcp" -l "${lib[0]}" -f "$image/usr/bin/faked-tcp" --)
+  # The certificates that a machine of the customer brings are a file mounted into the image's folders. The workspace's
+  # copy of it may be older, or made anew by "update-ca-certificates"
+  for name in NODE_EXTRA_CA_CERTS SSL_CERT_FILE CURL_CA_BUNDLE GIT_SSL_CAINFO REQUESTS_CA_BUNDLE PIP_CERT; do
+    [ -z "${!name:-}" ] || ! grep -qF " $image${!name} " /proc/self/mountinfo || export "$name=$image${!name}"
+  done
+  # Not by TCP: xz allows itself no connection (Landlock), so no archive of it could be unpacked. The queues are in a space of
+  # their own, and go with the command
+  [ -e /proc/sysvipc/msg ] && { over=sysv; mounts+=(--unshare-ipc); }
+  lib=("$image"/usr/lib/*-linux-gnu/libfakeroot/"libfakeroot-$over.so")
+  fake=("$image/usr/bin/fakeroot-$over" -l "${lib[0]}" -f "$image/usr/bin/faked-$over" --)
 }
 
 root() {
@@ -196,10 +219,30 @@ root() {
   local -x FAKEROOTDONTTRYCHOWN=1
   # A shell of a person has no folders of programs for root on its path, and dpkg looks for some there
   local -x PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
-  "$image/usr/bin/bwrap" --unshare-user --uid 0 --gid 0 --dev-bind / / "${mounts[@]}" -- "${fake[@]}" "$@"
+  local -x HOME="${keep_home:-/root}"
+  # Whom "su" of a script goes back to
+  local -x NEXGILE_SYSTEM_PERSON="$(id -u):$(id -g)"
+  # Root writes where a file is read-only, and scripts count on it. This is no more than "chmod" by the owner: in this
+  # namespace the capability counts for files of its one user alone
+  "$image/usr/bin/bwrap" --unshare-user --uid 0 --gid 0 --cap-add CAP_DAC_OVERRIDE --dev-bind / / "${mounts[@]}" -- "${fake[@]}" "$@"
 }
 
-inside() { [ "$(id -u)" = 0 ]; }
+# Whether this is a command of "root" already, also one that went back to the workspace's own user
+inside() { [ "$(awk '{ print $1; exit }' /proc/self/uid_map)" = 0 ]; }
+as_root() { unset FAKEROOTUID FAKEROOTEUID FAKEROOTSUID FAKEROOTFUID FAKEROOTGID FAKEROOTEGID FAKEROOTSGID FAKEROOTFGID; }
+
+# A command as a user that is not root: there is only the one that runs the workspace's commands, whatever name a script
+# has for it. Inside "root" its number is told again (by fakeroot), since some programs refuse to work for user 0
+person() {
+  local name=$1 home
+  shift
+  inside || exec "$@"
+  home=$(awk -F: -v name="$name" '$1 == name || $3 == name { print $6; exit }' /etc/passwd)
+  [ -n "$home" ] || fail "There is no user \"$name\"."
+  local uid=${NEXGILE_SYSTEM_PERSON%:*} gid=${NEXGILE_SYSTEM_PERSON#*:}
+  exec env HOME="$home" USER="$name" LOGNAME="$name" \
+    FAKEROOTUID="$uid" FAKEROOTEUID="$uid" FAKEROOTSUID="$uid" FAKEROOTFUID="$uid" FAKEROOTGID="$gid" FAKEROOTEGID="$gid" FAKEROOTSGID="$gid" FAKEROOTFGID="$gid" "$@"
+}
 
 # --- the packages --------------------------------------------------------------------------------------------------
 
@@ -240,6 +283,7 @@ apt() {
   case "$verb" in clean | autoclean | remove | purge | autoremove | autopurge) ;; *) reachable ;; esac
   copy
   alone
+  mounted
   [ -n "${SSL_CERT_FILE:-}" ] && options+=(-o "Acquire::https::CaInfo=$SSL_CERT_FILE")
   if [ ! -t 0 ]; then
     export DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-noninteractive}"
@@ -282,9 +326,10 @@ dpkg() {
 }
 
 sudo() {
-  local user=root shell='' settings=()
+  local user=root shell='' settings=() keep_home=''
   while [ $# -gt 0 ]; do
     case "$1" in
+      -E | --preserve-env) keep_home=$HOME ;;
       -u | --user) user=${2:-root}; shift ;;
       -u*) user=${1#-u} ;;
       --user=*) user=${1#*=} ;;
@@ -305,15 +350,138 @@ sudo() {
   elif [ -n "$shell" ]; then
     set -- /bin/bash -c "$*"
   fi
-  # Every other user of the workspace is the one that runs its commands: there is only one
-  case "$user" in root | 0 | '#0') ;; *) exec env "${settings[@]}" "$@" ;; esac
-  inside && exec env "${settings[@]}" "$@"
+  case "$user" in root | 0 | '#0') ;; *) person "${user#\#}" env "${settings[@]}" "$@" ;; esac
+  if inside; then
+    as_root
+    exec env "${settings[@]}" "$@"
+  fi
   # these know best what they need
   case "$1" in
     apt-get | apt | dpkg | /usr/bin/apt-get | /usr/bin/apt | /usr/bin/dpkg) exec env "${settings[@]}" "$tree/bin/${1##*/}" "${@:2}" ;;
   esac
   copy
   root env "${settings[@]}" "$@"
+}
+
+# su [-] [user] [-c command], and runuser -u user command
+su() {
+  local user='' shell='' login='' command=() rest=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -c | --command | --session-command) command=(-c "${2:-}"); shift ;;
+      -c*) command=(-c "${1#-c}") ;;
+      --command=* | --session-command=*) command=(-c "${1#*=}") ;;
+      -s | --shell) shell=${2:-}; shift ;;
+      --shell=*) shell=${1#*=} ;;
+      -u | --user) [ "$name" = runuser ] || fail 'usage: su [-] [user] [-c command]'; user=${2:-root}; shift 2; [ "${1:-}" != -- ] || shift; rest=("$@"); break ;;
+      -g | -G | -w | --group | --supp-group | --whitelist-environment) shift ;;
+      - | -l | --login) login=1 ;;
+      --) ;;
+      -*) ;;
+      *) if [ -z "$user" ]; then user=$1; else rest+=("$1"); fi ;;
+    esac
+    shift
+  done
+  user=${user:-root}
+  if [ "$name" != runuser ] || [ ${#rest[@]} = 0 ] || [ ${#command[@]} -gt 0 ]; then
+    [ -n "$shell" ] || shell=$(awk -F: -v name="$user" '$1 == name { print $7; exit }' /etc/passwd)
+    case "$shell" in '' | */nologin | */false) shell=/bin/bash ;; esac
+    rest=("$shell" ${login:+-l} "${command[@]}" "${rest[@]}")
+  fi
+  case "$user" in root | 0) sudo -- "${rest[@]}" ;; *) person "$user" "${rest[@]}" ;; esac
+}
+
+# --- key servers ---------------------------------------------------------------------------------------------------
+
+# GnuPG asks a name server for its key server, and here a command has none: its way out is the proxy alone. So a key that
+# somebody asks for by its number is fetched with curl. It counts only when it is the one with this number, as GnuPG does it
+gpg() {
+  local word asks='' servers=() options=() keys=() server key file code=0
+  for word in "$@"; do case "$word" in --recv-keys | --receive-keys | --recv) asks=1 ;; esac; done
+  [ -n "$asks" ] || exec "$from/usr/bin/gpg" "$@"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --recv-keys | --receive-keys | --recv) ;;
+      --keyserver) servers=("${2:-}"); shift ;;
+      --keyserver=*) servers=("${1#*=}") ;;
+      --homedir | --keyring | --primary-keyring | --secret-keyring | --options | --keyserver-options | --import-options | --trust-model | --status-fd | --logger-fd | --status-file | --logger-file | --display-charset) options+=("$1" "${2:-}"); shift ;;
+      -*) options+=("$1") ;;
+      *) keys+=("${1//[[:space:]]/}") ;;
+    esac
+    shift
+  done
+  [ ${#servers[@]} -gt 0 ] || mapfile -t servers < <(sed -nE 's/^[[:space:]]*keyserver[[:space:]]+([^[:space:]]+).*/\1/p' "${GNUPGHOME:-$HOME/.gnupg}"/{dirmngr,gpg}.conf 2> /dev/null)
+  [ ${#servers[@]} -gt 0 ] || servers=(keyserver.ubuntu.com)
+  file=$(mktemp) || exit 2
+  for key in "${keys[@]}"; do
+    key=${key#0[xX]} key=${key^^}
+    [[ $key =~ ^[0-9A-F]{8,64}$ ]] || { say "gpg: \"$key\" is not the number of a key"; code=2; continue; }
+    for server in "${servers[@]}" ''; do
+      [ -n "$server" ] || { say "gpg: keyserver receive failed: no key server gave the key $key"; code=2; break; }
+      server=${server#*://} server=${server%%[:/?]*}
+      curl -fsSL -m 60 --retry 2 -o "$file" "https://$server/pks/lookup?op=get&options=mr&search=0x$key" || continue
+      "$from/usr/bin/gpg" --batch --show-keys --with-colons "$file" 2> /dev/null | awk -F: -v key="$key" '
+        $1 == "pub" { if (count++ && !match_) other = 1; match_ = 0 }
+        $1 == "fpr" && substr($10, length($10) - length(key) + 1) == key { match_ = 1 }
+        END { exit !(count && match_ && !other) }' || continue
+      "$from/usr/bin/gpg" "${options[@]}" --import "$file" || code=2
+      break
+    done
+  done
+  rm -f "${file:?}"
+  return $code
+}
+
+# --- features ------------------------------------------------------------------------------------------------------
+
+# A feature gives the folders of its tools to the person ("cargo build" writes into CARGO_HOME, "go build" into GOPATH), and
+# names them in its variables. But no command writes to /usr and /opt without "sudo". So these folders move beside them, to
+# where a command may write, with a link in their place
+open_folders() {
+  local value path place
+  while read -r value; do
+    path=$(realpath -m -- "$value")
+    [[ $value = /go || $value = /go/* ]] && path=/opt/go
+    case "$path" in
+      /usr/local/share/?* | /usr/local/lib/?*) path=$(cut -d/ -f1-5 <<< "$path") ;;
+      /usr/local/bin* | /usr/local/sbin* | /usr/local/etc* | /usr/local/include* | /usr/local/src* | /usr/local/man*) continue ;;
+      /usr/local/?*) path=$(cut -d/ -f1-4 <<< "$path") ;;
+      /opt/?*) path=$(cut -d/ -f1-3 <<< "$path") ;;
+      *) continue ;;
+    esac
+    # not one of the image's own, which are mounts in /opt
+    [ -d "$tree$path" ] && [ ! -L "$tree$path" ] && [ ! -e "$image$path" ] && ! grep -qF " $path " /proc/self/mountinfo || continue
+    place=$tree/opt/.open$path
+    mkdir -p "${place%/*}" && mv -T "$tree$path" "$place" && ln -s "$place" "$tree$path"
+  done < <(jq -r '.containerEnv // {} | to_entries[] | select(.key != "PATH") | .value | strings | split(":")[] | select(startswith("/"))' "$1/devcontainer-feature.json")
+}
+
+feature() {
+  local folder=$1 person code path lost=()
+  shift
+  person=$(id -un)
+  copy
+  alone
+  mounted
+  # Some build whole programs in /tmp, which is in the memory of a workspace
+  rm -rf "${own:?}/tmp" "${own:?}/person"
+  mkdir -p "$own/tmp" "$own/person"
+  mounts+=(--bind "$own/tmp" /tmp --bind-try /tmp/.nexgile-docker /tmp/.nexgile-docker)
+  # Commands write to the folders of tools in the person's home alone. A feature may expect more: that goes, and is said
+  mounts+=(--bind "$own/person" "$HOME")
+  while read -r path; do mounts+=(--bind "$path" "$path"); done < <(awk -v home="$HOME/" 'index($5, home) == 1 && $6 ~ /^rw/ { print $5 }' /proc/self/mountinfo)
+  chmod -R u+rwX,go+rX "$folder"
+  chmod u+x "$folder/install.sh"
+  export DEBIAN_FRONTEND=noninteractive
+  # shellcheck disable=SC2016
+  root env _REMOTE_USER="$person" _CONTAINER_USER="$person" _REMOTE_USER_HOME="$HOME" _CONTAINER_USER_HOME="$HOME" "$@" bash -c 'cd "$0" && exec ./install.sh' "$folder"
+  code=$?
+  for path in "$own"/person/* "$own"/person/.[!.]*; do [ -e "$HOME/${path##*/}" ] || lost+=("~/${path##*/}"); done
+  [ ${#lost[@]} = 0 ] || say "Not kept, since commands write to the folders of tools in the home folder alone: ${lost[*]}"
+  rm -rf "${own:?}/tmp" "${own:?}/person"
+  [ $code != 0 ] || open_folders "$folder"
+  rm -rf "${folder:?}"
+  return $code
 }
 
 # --- again ---------------------------------------------------------------------------------------------------------
@@ -341,8 +509,11 @@ again() {
   alone
   names=$({ added "$old"; cat "$old/more" 2> /dev/null; } | sort -u)
   automatic=$(awk '/^Package: / { p = $2 } /^Auto-Installed: 1/ { print p }' "$old/var/lib/apt/extended_states" 2> /dev/null | sort -u | comm -12 - <(printf '%s\n' "$names"))
+  # The folders of a feature's tools can be large (open_folders)
+  [ ! -d "$old/opt/.open" ] || [ -e "$tree/opt/.open" ] || mv "$old/opt/.open" "$tree/opt/"
   (cd "$old" && kept | tar -cf - --no-recursion --null -T <(tr '\n' '\0') 2> /dev/null) | tar -xpf - -C "$tree" 2> /dev/null
   cp -a "$old/var/.nexgile/debs/." "$own/debs/" 2> /dev/null
+  [ ! -d "$old/var/.nexgile/home" ] || cp -a "$old/var/.nexgile/home" "$own/"
   debs=("$own"/debs/*.deb)
   export DEBIAN_FRONTEND=noninteractive
   local options=(-y -q --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
@@ -370,20 +541,25 @@ case "$name" in
       start) start ;;
       again) again ;;
       reset) rm -rf "${tree:?}/old" && nothing && links && places ;;
-      *) fail 'usage: system start|again|reset' 2 ;;
+      feature) [ -w "$own" ] || fail 'This workspace has no system packages.'; feature "${@:2}" ;;
+      *) fail 'usage: system start|again|reset|feature' 2 ;;
     esac
     ;;
   # A command that did not get these folders (a session that is kept apart from the workspace) has the image's programs alone
   sudo) [ -w "$own" ] || fail 'sudo: command not found' 127 ;;&
+  su) [ -w "$own" ] || exec /usr/bin/su "$@" ;;&
+  runuser) [ -w "$own" ] || exec /usr/sbin/runuser "$@" ;;&
   apt | apt-get | dpkg) [ -w "$own" ] || exec "/usr/bin/$name" "$@" ;;&
   apt | apt-get)
-    inside && exec "/usr/bin/$name" "$@"
+    if inside; then exec "/usr/bin/$name" "$@"; fi
     apt "$name" "$@"
     ;;
   dpkg)
-    inside && exec /usr/bin/dpkg "$@"
+    if inside; then exec /usr/bin/dpkg "$@"; fi
     dpkg "$@"
     ;;
   sudo) sudo "$@" ;;
+  gpg) gpg "$@" ;;
+  su | runuser) su "$@" ;;
   *) fail "$name: not a name of this program" 2 ;;
 esac

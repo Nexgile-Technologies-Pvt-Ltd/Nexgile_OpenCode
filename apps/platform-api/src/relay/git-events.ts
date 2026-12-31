@@ -4,16 +4,18 @@
  * servers outside have here, without what nobody reads: the names and addresses of people, the messages of commits, addresses.
  *
  * - **GitLab**: the fields of `Push Hook`, `Tag Push Hook` and `Merge Request Hook` that this service reads (`gitlabContent`), so that
- *   `gitlabPush` makes the common shape of a push (`modules/git/push.ts`) of it as of the whole message.
+ *   `gitlabPush` makes the common shape of a push (`modules/git/push.ts`) of it as of the whole message. Of a comment (`Note Hook`) only one
+ *   that begins with `/nexgile`, and only that line (PRQ-3).
  * - **Bitbucket Data Center**: a `HostEvent` (`modules/git/ref-updates.ts`), which is all that is kept of one anyway.
  *
  * Pure, and used in both programs.
  */
 import { z } from 'zod'
 import { BITBUCKET_PUSH_EVENTS, BITBUCKET_SERVER_EVENTS, bitbucketEventOf } from '../modules/git/bitbucket/events.ts'
+import { askingNoteOf, GITLAB_NOTE_EVENT } from '../modules/git/gitlab-note.ts'
 import { objectOf, textOf, type Obj } from '../modules/git/ref-updates.ts'
 
-export const GITLAB_EVENTS = ['Push Hook', 'Tag Push Hook', 'Merge Request Hook'] as const
+export const GITLAB_EVENTS = ['Push Hook', 'Tag Push Hook', 'Merge Request Hook', GITLAB_NOTE_EVENT] as const
 
 /** What an event is about, and what is passed on of it. */
 export interface PassedEvent {
@@ -60,7 +62,15 @@ export const gitlabContent = (body: Obj): Obj => picked(body, GITLAB_FIELDS) as 
 /** GitLab's event; null for one that nobody reads. */
 export function gitlabPassed(event: string, body: Obj): PassedEvent | null {
   const repository = textOf(objectOf(body.project)?.path_with_namespace)
-  return (GITLAB_EVENTS as readonly string[]).includes(event) && repository ? { event, repository, content: gitlabContent(body) } : null
+  if (!(GITLAB_EVENTS as readonly string[]).includes(event) || !repository) return null
+  const content = event === GITLAB_NOTE_EVENT ? noteContent(body) : gitlabContent(body)
+  return content && { event, repository, content }
+}
+
+/** A comment is passed on only when it asks something of us, and of its text only the line that does. */
+function noteContent(body: Obj): Obj | null {
+  const asking = askingNoteOf(GITLAB_NOTE_EVENT, body)
+  return asking && { project: gitlabContent(body).project, object_attributes: { id: asking.id, note: asking.asks, noteable_type: 'MergeRequest' }, merge_request: { iid: asking.mergeRequest } }
 }
 
 /** Bitbucket Data Center's event; null for one that nobody reads. */
@@ -85,11 +95,13 @@ const HostEventContent = z.strictObject({
     // a relay of before the automatic review sends neither
     target: RefName.nullish(), isFromFork: z.literal(true).optional(),
   }).optional(),
+  // PRQ-3: a comment that asks something of us
+  comment: z.strictObject({ id: z.number().int().min(1), asks: z.string().min(1).max(200).regex(/^\/nexgile(?!\S)/i) }).optional(),
 })
 
 /** What came from a relay, as platform-api keeps it; null: it is not of this shape. A relay runs at a customer's, so it is read as strictly as a webhook. */
 export function contentFromRelay(kind: 'gitlab' | 'bitbucket', event: string, content: Obj): Obj | null {
-  if (kind === 'gitlab') return (GITLAB_EVENTS as readonly string[]).includes(event) ? gitlabContent(content) : null
+  if (kind === 'gitlab') return event === GITLAB_NOTE_EVENT ? noteContent(content) : (GITLAB_EVENTS as readonly string[]).includes(event) ? gitlabContent(content) : null
   if (!(BITBUCKET_SERVER_EVENTS as readonly string[]).includes(event)) return null
   const read = HostEventContent.safeParse(content)
   return read.success && Boolean(read.data.refs?.length) !== Boolean(read.data.pullRequest) ? (read.data as unknown as Obj) : null

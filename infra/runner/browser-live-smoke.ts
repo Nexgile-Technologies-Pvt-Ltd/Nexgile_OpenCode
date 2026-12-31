@@ -157,9 +157,9 @@ export type FixtureRoute = (req: FixtureRequest) => { status: number; headers?: 
 /**
  * The runner's `HTTPS_PROXY`: the fixture site over plain HTTP (`pages`, by path; `route` first when given, for any
  * host), CONNECT to `passHosts` on 443 only (through `upstream`, this host's proxy, when there is one), and a refusal
- * with RUN-09's reason header for the rest.
+ * with RUN-09's reason header for the rest. `here` names hosts that are servers of the test: their ports on this host.
  */
-export async function startFixtureGateway(passHosts: string[], upstream: URL | null, pages: Record<string, string> = FIXTURE_PAGES, route?: FixtureRoute): Promise<Gateway> {
+export async function startFixtureGateway(passHosts: string[], upstream: URL | null, pages: Record<string, string> = FIXTURE_PAGES, route?: FixtureRoute, here: Record<string, number> = {}): Promise<Gateway> {
   const requests: Gateway['requests'] = []
   const refuse = { 'X-Nexgile-Sandbox': 'blocked', 'X-Nexgile-Egress-Reason': 'not_allowed', 'content-type': 'text/plain' }
   const server = http.createServer(async (req, res) => {
@@ -194,7 +194,7 @@ export async function startFixtureGateway(passHosts: string[], upstream: URL | n
   })
   server.on('connect', (req: http.IncomingMessage, client: net.Socket, head: Buffer) => {
     const [host = '', port = ''] = (req.url ?? '').split(':')
-    const allowed = passHosts.includes(host) && port === '443'
+    const allowed = (host in here || passHosts.includes(host)) && port === '443'
     requests.push({ kind: 'connect', host, allowed })
     client.on('error', () => {})
     if (!allowed) {
@@ -207,8 +207,8 @@ export async function startFixtureGateway(passHosts: string[], upstream: URL | n
       remote.pipe(client)
       client.pipe(remote)
     }
-    if (!upstream) {
-      const remote = net.connect(443, host, () => relay(remote))
+    if (host in here || !upstream) {
+      const remote = net.connect(here[host] ?? 443, host in here ? '127.0.0.1' : host, () => relay(remote))
       remote.on('error', () => client.destroy())
       return
     }

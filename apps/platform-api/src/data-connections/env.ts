@@ -1,10 +1,14 @@
 /** What the databases that a chat can ask need of the running service (WIS-4; docs/cloud/data-connections.md). */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import type { AuditSink } from '../audit/sink.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { type DecryptForOrg, type EncryptForOrg, unpackEncrypted } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
+import { refusals } from '../relay/systems/rules.ts'
+import { systemOfDatabase } from '../relay/systems/store.ts'
 import type { LineRules } from './line.ts'
+import { relayedOf } from './relayed.ts'
 import { type OpenPlace, DataSessions } from './sessions.ts'
 import { type ConnectionRow, secretOfConnection } from './store.ts'
 
@@ -35,7 +39,8 @@ export function dataEnv(deps: AppDeps): DataEnv {
   if (before) return before
   const rules: LineRules = { allowPrivate: deps.config.dataHosts.allowPrivateAddresses }
   const env: DataEnv = {
-    db: deps.db, now: deps.now, log: deps.logger, queue: createJobQueue(deps.db), audit: deps.auditSink, rules, sessions: new DataSessions(rules, deps.now),
+    db: deps.db, now: deps.now, log: deps.logger, queue: createJobQueue(deps.db), audit: deps.auditSink, rules, 
+    sessions: new DataSessions(rules, deps.now, (database, to, signal) => deps.relays.systems.tunnels.dial(database, to, signal)),
     encryptForOrg: (tx, of, text) => deps.keys.encryptForOrg(tx, of, text), decryptForOrg: (tx, of, value) => deps.keys.decryptForOrg(tx, of, value),
     isOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), seenEveryMs: 10_000,
   }
@@ -45,12 +50,17 @@ export function dataEnv(deps: AppDeps): DataEnv {
 }
 
 /** A connection as the sessions take it. The secret is read when somebody signs in, and only that of this place. */
-export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, { id, system, way, settings, placeVersion, limits }: Pick<ConnectionRow, 'id' | 'system' | 'way' | 'settings' | 'placeVersion' | 'limits'>): OpenPlace {
+export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, { id, system, way, settings, placeVersion, limits, relaySystemId }: Pick<ConnectionRow, 'id' | 'system' | 'way' | 'settings' | 'placeVersion' | 'limits' | 'relaySystemId'>): OpenPlace {
   return {
     orgId, id, place: { system, way, settings }, placeVersion, limits,
     secret: () => env.db.withOrg(orgId, async (tx: OrgTx) => {
       const value = await secretOfConnection(tx, id, placeVersion)
       return value === null ? '' : new TextDecoder().decode(await env.decryptForOrg(tx, { label: SECRET_LABEL, id }, unpackEncrypted(value)))
     }, { name: 'data.secret' }),
+    relayed: relaySystemId === null ? null : async () => {
+      const found = await env.db.withOrg(orgId, (tx) => systemOfDatabase(tx, id), { name: 'data.relayed' })
+      if (!found?.isOpen) throw new SqlFailure('not_sent', 'not_reachable', refusals.notChosen(String(settings.host)).note, false)
+      return relayedOf(found)
+    },
   }
 }

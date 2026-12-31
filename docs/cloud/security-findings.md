@@ -1,6 +1,6 @@
 # Security findings of the code
 
-What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, other scanners. Cowork keeps
+What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, [other scanners](other-scanners.md). Cowork keeps
 one list of it (SCN-1), with one entry for each weakness however often it is found, a state, and the way to its repair.
 
 It is not the list of [Specs](../specs/security-findings.md): that one holds what the Specs agent comes across, for a few named people of a
@@ -58,6 +58,11 @@ A finding is known again by its code, not by its line:
 - **One repair at a time.** Whoever asks while one works gets that one.
 - A person can still say something else in the middle ("Not a problem"). That stays, whatever the thread does; the thread goes on until somebody stops it.
 
+## Repair in groups
+
+Below the list stands what one pull request can repair together: packages that are raised, and one kind of mistake in many files. A start makes its pull requests one after the other, at most five open at once
+([Repair in groups](other-scanners.md#repair-in-groups)).
+
 ## Who sees and changes what
 
 | | Viewer | Editor | Owner, Admin |
@@ -66,7 +71,7 @@ A finding is known again by its code, not by its line:
 | Say a state, who looks after it, how bad it is; take in a file | | yes | yes |
 | Let an agent repair | | yes, who may start agents | yes |
 | Accept until a day | | yes, unless the settings leave it to Owners and Admins | yes |
-| Change the settings | | | yes |
+| Change the settings; connect a scanner | | | yes |
 
 Everybody sees the findings of the repositories that they may open, by the same rule as everywhere: when the organisation leaves it to the Git host,
 the host is asked. What is in a repository that is not open to them is in no list, number, group, file, message or export, and the address of such a

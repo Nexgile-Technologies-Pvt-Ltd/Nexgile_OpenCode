@@ -9,11 +9,12 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-38 systems with 1080 actions, of which 445 only read and 635 change something, and 108 starts.
+40 systems with 1090 actions, of which 455 only read and 635 change something, and 108 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
+| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | A made-up service |
 | [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
@@ -28,6 +29,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
+| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
@@ -90,7 +92,7 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
-| `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key. `none`: [the system knows no account](content-systems.md), so there is no `secret` |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed but those that are more private than the rest, such as [what was said in a meeting](microsoft-teams.md#meetings): an area has to name them here |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
@@ -366,7 +368,7 @@ own_server:
 
 ### Sign-in and rights
 
-`sign_in` has one or more of six ways:
+`sign_in` has one or more of these ways. A system that tells everybody the same has `sign_in: { none: true }` and no other way: there is no secret, nothing has a right, and no action changes anything. Its `account` is only the question that tests the connection, and `id` is a place that the answer has whenever it comes from this system. `as_xml: true` is for an answer in XML.
 
 | Way | When |
 | --- | --- |
@@ -575,7 +577,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `wait(ms)` | For a system that takes an order and does it later: some moments until the function asks how far it is, and never more than a few seconds in all. When it is still not done, throw `NotYet`: nobody knows then, and the next try goes on. There are three tries, the second after one second. A function that sees from when on it can say more gives that along, `new NotYet(words, ms)`: then the next try waits for it (`stillComing` in `run/common.ts` counts the minute after which nothing arrives any more). When nothing was changed yet, because the system still works on what was prepared (a file that it reads), throw `NotReady`: the run waits as it does for too many calls, and begins the whole once more |
 | `me()` | The number of the account of the connection, as `account` reads it. The Runtime asks once in an hour, so a function that wants to leave out what the account did itself does not ask each time |
 
-`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. What only says "later" never comes as an answer, also with such a status: too many calls, the same call that is still running, a day whose calls are used up, and an access that has ended. The code under `refusals` tells them apart, and the function does not have to look for them. Where a system says every no with one status, `only` beside `takes` names the codes that are an answer (`takes: [409], only: [already_shared]`), and any other code is the failure that it is. `costs: true` marks a `GET` for whose answer the system takes money: it goes once, and when no answer comes, nobody knows, as after a change. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
+`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), `asXml` reads an answer in XML and gives it as if it were JSON, with `_` before the name of an attribute, and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. What only says "later" never comes as an answer, also with such a status: too many calls, the same call that is still running, a day whose calls are used up, and an access that has ended. The code under `refusals` tells them apart, and the function does not have to look for them. Where a system says every no with one status, `only` beside `takes` names the codes that are an answer (`takes: [409], only: [already_shared]`), and any other code is the failure that it is. `costs: true` marks a `GET` for whose answer the system takes money: it goes once, and when no answer comes, nobody knows, as after a change. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
 **An action can stop between any two requests.** What is known then depends on what came before:
 
@@ -701,6 +703,22 @@ A system that refuses with a line of plain text has no code, and `unless` with `
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
 Some systems count a part of their calls for itself, such as posts beside everything else. Give this part an address of its own in `addresses`, also when it is the same one, and name it: `pace: { own_day: [publish] }`. Then only these calls rest when their day is used up. `own_limit: [mails]` says the same for a shorter time: when the system asks for a pause with one of these calls, such as after 20 in a minute, the others go on.
+
+#### One pace for the whole Runtime
+
+A system that knows no account counts by the address on the internet from which it is asked. There all areas are one, and so are all copies of the program. `together` says what it asks for:
+
+```yaml
+pace:
+  at_once: 1
+  together:
+    - { at: [api, subjects], every: 3s }     # one call at a time, and three seconds until the next
+    - { at: [search], per_hour: 10000 }      # so many calls in an hour
+```
+
+`at` names the entries of `addresses` that count as one. The line stands in the database of the Runtime, so it holds for all of its copies, and for every area and connection. A call waits its turn as long as its step may take. After that the step ends as with any other limit, and is tried again later. When a copy of the program goes away in the middle of a call, the line goes on after two minutes at the latest. A made-up copy and a proxy of the company count for themselves.
+
+Say `at_once` and `per_second` too when one connection has to be slower than the whole.
 
 ### A start
 

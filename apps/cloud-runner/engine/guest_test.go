@@ -31,3 +31,43 @@ func TestContainersLeaveMemoryForTheEngine(t *testing.T) {
 		t.Error("no memory to read, and no error")
 	}
 }
+
+func TestCertificatesAreThereAfterTheirFolderIsCovered(t *testing.T) {
+	folder := t.TempDir()
+	from, to := filepath.Join(folder, "certificates.pem"), filepath.Join(folder, "kept.pem")
+	if err := os.WriteFile(from, []byte("all authorities"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(certificatesVariable, from)
+	all, err := readCertificates(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(from); err != nil {
+		t.Fatal(err)
+	}
+	if err := keepCertificates(all, to); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(os.Getenv(certificatesVariable)); os.Getenv(certificatesVariable) != to || string(got) != "all authorities" {
+		t.Errorf("Docker is told %q, which has %q", os.Getenv(certificatesVariable), got)
+	}
+	if _, err := readCertificates(from); err == nil {
+		t.Error("a file that is not there, and no error")
+	}
+}
+
+func TestWithoutCertificatesDockerIsToldNone(t *testing.T) {
+	t.Setenv(certificatesVariable, "")
+	to := filepath.Join(t.TempDir(), "kept.pem")
+	all, err := readCertificates("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keepCertificates(all, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(to); err == nil || os.Getenv(certificatesVariable) != "" {
+		t.Error("a file of certificates that nobody gave")
+	}
+}

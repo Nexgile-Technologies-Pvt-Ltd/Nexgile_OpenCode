@@ -18,6 +18,7 @@ import {
   initialTokenForm,
   isTokenForm,
   loadMyTokens,
+  isForThreads,
   offeredScopes,
   scopeAllowed,
   scopeGroups,
@@ -149,14 +150,21 @@ describe('the form', () => {
   })
 
   test('the scopes of own machines are offered while the organisation has these (MCH-9)', () => {
-    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false }).map(({ scope }) => scope)
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false, threads: true }).map(({ scope }) => scope)
     expect(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))).toEqual(['machines:read', 'machines:write'])
+  })
+
+  test('the scopes of threads are offered while threads can be started from outside the app (DOR-2)', () => {
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: false }).map(({ scope }) => scope)
+    const gone = API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))
+    expect(gone).toEqual(['threads:read', 'threads:write'])
+    expect(API_TOKEN_SCOPES.filter(({ scope }) => isForThreads({ scopes: [scope] })).map(({ scope }) => scope)).toEqual(gone)
   })
 
   test("Studio's scopes are offered while Studio takes tokens, and never for a service token, which belongs to nobody (OPN-1)", () => {
     const names = (scopes: typeof API_TOKEN_SCOPES) => scopes.map(({ scope }) => scope)
-    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true }))).toEqual(names(API_TOKEN_SCOPES))
-    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true }))
+    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true }))).toEqual(names(API_TOKEN_SCOPES))
+    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true, threads: true }))
     expect(names(API_TOKEN_SCOPES).filter(scope => !without.includes(scope))).toEqual([...STUDIO_SCOPES])
     expect(names(SERVICE_TOKEN_SCOPES)).toEqual(without)
     for (const scope of STUDIO_SCOPES) expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: [scope], role: 'admin' }).success).toBe(false)

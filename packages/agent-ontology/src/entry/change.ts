@@ -44,6 +44,8 @@ export function newEntry(kind: EntryKind, content: EntryContent, by: Actor, at: 
 }
 
 export const hasSource = (content: EntryContent): boolean => (Array.isArray(content.source) ? content.source.length > 0 : content.source !== undefined)
+/** Whether somebody still has to say where this comes from. A variant of a table can say so, and stands beside the source of its rule. */
+export const lacksSource = ({ kind, content }: Pick<MapEntry, 'kind' | 'content'>): boolean => kind !== 'variant' && !hasSource(content)
 
 /** Whether this person may decide about the entry: it is the owner, or has the owner's role. */
 export function isOwner(content: EntryContent, by: Actor): boolean {
@@ -83,7 +85,7 @@ export async function recordChecks(entry: MapEntry, checked: { digest: string; b
   const checks = { at: checked.at, by: checked.by, digest: checked.digest, results: checked.results }
   if (entry.state === 'approved' || entry.state === 'outdated') return { ok: true, entry: { ...entry, checks } }
   const passed = checked.results.length > 0 && checked.results.every((result) => result.outcome === 'passed')
-  if (passed && !hasSource(entry.content)) return refuse('no_source', 'An entry without a source cannot be tested: nobody could say what it was compared with.')
+  if (passed && lacksSource(entry)) return refuse('no_source', 'An entry without a source cannot be tested: nobody could say what it was compared with.')
   return { ok: true, entry: { ...entry, checks, state: passed ? 'tested' : 'draft' } }
 }
 
@@ -115,7 +117,7 @@ export async function approve(entry: MapEntry, approval: Approval): Promise<Chan
   if (wrong) return wrong
   if (entry.content.owner === undefined) return refuse('no_owner', 'This entry has no owner. Say first who is responsible for it.')
   if (!isOwner(entry.content, by)) return refuse('not_the_owner', `Only the owner (${entry.content.owner}) can approve this entry.`)
-  if (!hasSource(entry.content)) return refuse('no_source', 'This entry has no source. Say first where it comes from, or that a person said it.')
+  if (lacksSource(entry)) return refuse('no_source', 'This entry has no source. Say first where it comes from, or that a person said it.')
   const digest = await entryDigest(entry)
   if (digest !== seen) return refuse('content_changed', 'The entry was changed after you opened it. Look at the change first.')
   const until = entry.content.valid?.until

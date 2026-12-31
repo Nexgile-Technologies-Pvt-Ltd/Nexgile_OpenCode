@@ -95,8 +95,9 @@ export const ROLE_ACTION_NAMES = [
   'security.read',
   'security.write',
   'security.manage',
-  // CTL-3: what somebody does in a workspace that they were let into (editors and above). These are never the action of a route: they
-  // count together with the person's place in the workspace (modules/runners/access.ts).
+  // CTL-3: what somebody does in a workspace that they were let into (editors and above). They count together
+  // with the person's place in the workspace (modules/runners/access.ts), so none is the action of a route, but for starting threads from outside (DOR-2): its
+  // routes look at that place themselves (cowork/threads/service.ts).
   'cowork.threads.start',
   'cowork.comment',
   'cowork.approve',

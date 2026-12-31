@@ -215,6 +215,8 @@ async function everybody(query: PeopleRequest): Promise<PersonLine[]> {
   return lines
 }
 
+const whys = ({ people }: { people: Array<{ done: boolean; why: string | null }> }) => people.map(({ done, why }) => (done ? 'done' : why))
+
 describe('a list of made-up people', () => {
   beforeAll(async () => { await makePeople(110) }, 120_000)
   afterAll(async () => {
@@ -351,7 +353,7 @@ describe('a list of made-up people', () => {
     const forPerson = await s.ask(adam, 'GET', '/people/file?columns=role,cost&where=role:viewer&separator=semicolon')
     expect(forPerson.text.split('\r\n')[0]).toBe('\ufeffName;Email;State;Role;"Cost in US$, 30 days"')
     expect(forPerson.text).toContain(';Member;Viewer;')
-    const rowsOf = await auditRows(s.w.t.admin, s.A, 'members.exported')
+    const rowsOf = await auditRows(s.w.t.admin, s.A, 'member.exported')
     expect(rowsOf.map(({ details, actor_id: by }) => [by, (details as { lines: number }).lines])).toEqual([[adam.userId, right.length], [adam.userId, made.filter(({ role }) => role === 'viewer').length]])
   })
 
@@ -429,6 +431,39 @@ describe('rights', () => {
     const names = await s.ask(victor, 'GET', '/members')
     expect(names.status).toBe(200)
     for (const word of ['signedIn', 'activeOn', 'numbers', 'email']) expect(names.text).not.toContain(`"${word}"`)
+  })
+
+  test('a role of the organisation\'s own: who looks after the people reads it, without those who are only invited unless they may invite; who may only invite does not', async () => {
+    const pat = await s.app.signIn(uniqueEmail('pat', 'a.test'))
+    await addMember(s.w, s.A, pat, 'viewer')
+    const later = uniqueEmail('later', 'a.test')
+    const invited = await s.invite(later)
+    const id = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.own_roles', '{"enabled": true, "percent": 100}'::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await s.app.deps.flags.refresh()
+    try {
+      const made = await s.ask(olivia, 'POST', '/roles', { name: 'People', rights: ['people.invite'] })
+      expect(made.status).toBe(201)
+      expect((await s.ask(olivia, 'POST', `/roles/${made.body.id}/holders`, { to: [{ kind: 'person', id: pat.userId }] })).status).toBeLessThan(300)
+      expect((await s.ask(pat, 'GET', '/people')).status).toBe(403)
+      const everything = await s.list({ q: later })
+      expect([everything.total, everything.items[0]!.id]).toEqual([1, invited])
+      for (const [rights, sees] of [[['people.manage'], false], [['people.manage', 'people.invite'], true]] as const) {
+        await s.w.t.admin`update org_roles set rights = array(select jsonb_array_elements_text((${{ rights }}::jsonb)->'rights')) where id = ${made.body.id}`
+        const [{ total }, { tiles, items }] = [await s.list({ q: later }, pat), await s.list({}, pat)]
+        expect([rights, total, tiles.invited > 0, items.some(({ invitation }) => invitation !== null)]).toEqual([rights, sees ? 1 : 0, sees, sees])
+        // the seats that invitations hold are taken, whoever asks
+        expect(tiles.seats).toEqual(everything.tiles.seats)
+        expect((await s.ask(pat, 'GET', '/people/file')).text.includes(later)).toBe(sees)
+        expect(whys((await s.ask(pat, 'POST', '/people/change', { does: 'take_out', look: true, people: [{ id: invited, role: 'editor' }] })).body)).toEqual([sees ? 'done' : 'not_allowed'])
+        s.later(61_000)
+      }
+    } finally {
+      await s.w.t.admin`delete from feature_flags where key = 'cloud.own_roles'`
+      await s.app.deps.flags.refresh()
+      await s.w.t.admin`update invitations set revoked_at = now() where id = ${invited}`
+      await s.w.t.admin`delete from memberships where org_id = ${s.A} and user_id = ${pat.userId}`
+    }
   })
 
   test('a token needs the scope for the members, and cannot say what is shown', async () => {
@@ -511,7 +546,6 @@ describe('several people at once', () => {
     expect([answer.status, answer.text]).toEqual([200, answer.text])
     return answer.body as { people: Array<{ id: string; name: string | null; done: boolean; why: string | null }>; leaves: object | null }
   }
-  const whys = ({ people }: { people: Array<{ done: boolean; why: string | null }> }) => people.map(({ done, why }) => (done ? 'done' : why))
   const roleOf = async (id: string) => ((await s.w.t.admin`select role from memberships where org_id = ${s.A} and user_id = ${id}`) as Array<{ role: string }>)[0]?.role ?? null
   const someone = async (name: string, role: 'owner' | 'admin' | 'editor' | 'viewer' = 'editor') => {
     const person = await s.app.signIn(uniqueEmail(name, 'a.test'))
@@ -534,7 +568,14 @@ describe('several people at once', () => {
 
   test('an Admin changes no Owner and makes none; the last Owner stays, whoever of two asks', async () => {
     const [otto, mia] = [await someone('otto', 'owner'), await someone('mia')]
-    expect(whys(await change({ does: 'role', role: 'viewer', people: [of(otto, 'owner'), of(mia, 'editor')] }, adam))).toEqual(['owner', 'done'])
+    // the look says it before anything is asked for, and so it is no refusal
+    const toViewer = { does: 'role', role: 'viewer', people: [of(otto, 'owner'), of(mia, 'editor')] }
+    const refused = (await auditRows(s.w.t.admin, s.A, 'authz.denied')).length
+    expect(whys(await change({ ...toViewer, look: true }, adam))).toEqual(['owner', 'done'])
+    expect(whys(await change({ does: 'take_out', look: true, people: [of(otto, 'owner')] }, adam))).toEqual(['owner'])
+    expect(whys(await change({ does: 'role', role: 'owner', look: true, people: [of(mia, 'editor')] }, adam))).toEqual(['owner'])
+    expect(whys(await change(toViewer, adam))).toEqual(['owner', 'done'])
+    expect(await auditRows(s.w.t.admin, s.A, 'authz.denied')).toHaveLength(refused)
     expect(whys(await change({ does: 'role', role: 'owner', people: [of(mia, 'viewer')] }, adam))).toEqual(['owner'])
     expect(whys(await change({ does: 'take_out', people: [of(otto, 'owner')] }, adam))).toEqual(['owner'])
     expect(whys(await change({ does: 'end', endsOn: s.day(3), people: [of(otto, 'owner')] }))).toEqual(['owner_stays'])
@@ -610,6 +651,18 @@ describe('several people at once', () => {
     const answers = await Promise.all([olivia, adam].map((who) => s.ask(who, 'POST', '/people/change', body)))
     expect(answers.map(({ body: one }) => one.people.filter(({ done }: { done: boolean }) => done).length).sort()).toEqual([0, 5])
     for (const { userId } of people) expect(await about('member.removed', userId)).toHaveLength(1)
+  })
+
+  test('two who want something else of the same people at the same moment: the second one is told, and nothing is overwritten', async () => {
+    const people = await Promise.all(Array.from({ length: 5 }, (_, i) => someone(`both${i}`)))
+    s.later(61_000)
+    const answers = await Promise.all(([[olivia, 'viewer'], [adam, 'admin']] as const).map(([who, role]) => s.ask(who, 'POST', '/people/change', { does: 'role', role, people: people.map((one) => of(one, 'editor')) })))
+    expect(answers.map(({ body: one }) => [...new Set(whys(one))].join()).sort()).toEqual(['changed', 'done'])
+    const won = whys(answers[0]!.body)[0] === 'done' ? 'viewer' : 'admin'
+    for (const { userId } of people) {
+      expect(await roleOf(userId)).toBe(won)
+      expect(await about('member.role_changed', userId)).toHaveLength(1)
+    }
   })
 
   test('what the store refuses all the same leaves that person as they are, and the others are done; the refusal is in the audit log', async () => {

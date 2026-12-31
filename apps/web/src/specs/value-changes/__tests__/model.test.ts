@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import type { ValueChangePlace } from '@nexgile/platform-client'
 import { i18n } from '../../__tests__/fixtures'
 import {
-  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, chipOf, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, goesOut, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, ruleIs, sentenceParts,
-  stateOf, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
+  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, chipOf, codeFiles, codePlaces, countWords, decidedWords, filePlaces, firstTicks, flagIds, goesOut, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, ruleIs, sentenceParts,
+  stateOf, textPlaces, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
 } from '../model'
 import { AT, change, CHANGE_ID, ID, place } from './cases'
 
@@ -55,6 +55,10 @@ describe('the words above the list', () => {
     const [same, other, unsure] = [place(), place({ means: 'other' }), place({ means: 'unsure' })]
     expect(countWords(change([]), t)).toEqual(['The old value stands nowhere else.'])
     expect(countWords(change([], { kind: 'rule' }), t)).toEqual(['No other place says the same.'])
+    // once they were changed it stands there no longer
+    expect(countWords(change([same, same, other], { state: 'changed' }), t)).toEqual(['The old value stood in 3 other places.'])
+    expect(countWords(change([same], { state: 'changed', kind: 'rule', now: null }), t)).toEqual(['1 other place talked about it.'])
+    expect(countWords(change([same, same], { state: 'changed', kind: 'rule' }), t)).toEqual(['2 other places still said something else.'])
     expect(countWords(change([same, same, other]), t)).toEqual(['The old value stands in 3 other places.', 'In 2 it means the same.'])
     expect(countWords(change([same, same]), t)).toEqual(['The old value stands in 2 other places.', 'It means the same in all of them.'])
     expect(countWords(change([same]), t)).toEqual(['The old value stands in 1 other place.', 'In 1 it means the same.'])
@@ -93,6 +97,9 @@ describe('when the page says something', () => {
     expect([isRecent(done, day + 1), isRecent(done, day + 25 * 3_600_000), isRecent(done, day + RECENT_MS)]).toEqual([true, true, false])
     expect(isRecent(change([], { state: 'back' }), day)).toBe(false)
     expect(isRecent(change([], { state: 'flagged' }), day)).toBe(false)
+    // pressed while an agent still reads: the page keeps the list, without a chip
+    const more = change([place({ state: 'changed' })], { meaning: 'asked' })
+    expect([more.state, isWaiting(more), isRecent(more, day + 1), isRecent(change([], { meaning: 'asked' }), day + 1)]).toEqual(['open', false, true, false])
   })
   test('it is read again while an agent reads, the code is looked through, or pages are written', () => {
     expect([isAsking(change([], { meaning: 'asked' })), isComing(change([], { isWhole: false })), isComing(change([], { state: 'going_back' })), isComing(change([]))]).toEqual([true, true, true, false])
@@ -201,6 +208,17 @@ test('the code is counted by files, and only what means the same', () => {
   expect(codeFiles(codePlaces(c)).map((p) => `${p.path}:${p.line}`)).toEqual(['a.ts:3', 'b.ts:1'])
 })
 
+test('a file of Knowledge is told apart: nothing can be done with it, and what is another thing is not told', () => {
+  const file = (n: number, over: Partial<ValueChangePlace> = {}) => place({ foundOn: 'file', name: `file ${n}`, objectId: ID(n), field: `${n}`, stays: 'file', nowText: null, isWritable: false, way: null, documentId: null, page: null, ...over })
+  const c = change([place(), file(1), file(2, { means: 'unsure' }), file(3, { means: 'other' }), file(4, { means: 'waiting' })])
+  expect(filePlaces(c).map((p) => p.name)).toEqual(['file 1', 'file 2'])
+  expect(textPlaces(c)).toHaveLength(1)
+  expect(codePlaces(c)).toEqual([])
+  expect([canTick(c.places[1]!), canFlag(c.places[1]!)]).toEqual([false, false])
+  expect(firstTicks(c.places).size).toBe(1)
+  expect(flagIds(c.places, new Set(c.places.map((p) => p.id)))).toHaveLength(1)
+})
+
 describe('Look', () => {
   const href = (over: Partial<ValueChangePlace>) => placeHref(place({ id: ID(7), ...over }), CHANGE_ID, where)
   const list = `value=${CHANGE_ID}&at=${ID(7)}`
@@ -216,6 +234,7 @@ describe('Look', () => {
     expect(href({ foundOn: 'test', objectKey: 'TC-12' })).toBe('/o/acme-dev/specs/INV/tests/cases/12')
     expect(href({ foundOn: 'item', objectKey: 'INV-31' })).toContain('INV-31')
     expect(href({ foundOn: 'release', objectId: ID(8) })).toEndWith(`/releases/${ID(8)}`)
+    expect(href({ foundOn: 'file', objectId: ID(8), field: '12' })).toEndWith(`/${ID(8)}?passage=12`)
     expect([href({ foundOn: 'test', objectKey: null }), href({ foundOn: 'code' }), href({ page: null }), href({ documentId: null })]).toEqual([null, null, null, null])
   })
 })

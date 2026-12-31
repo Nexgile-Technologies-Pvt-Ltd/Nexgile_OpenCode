@@ -4,8 +4,8 @@
  */
 import { CONTENT_KINDS, type Json } from '../contracts/index.ts'
 
-/** What was replaced. `id`: the number of a customer, an order or a letter. `date`: all of them moved together. `by_hand`: a person said so. */
-export const REPLACED_KINDS = [...CONTENT_KINDS, 'id', 'date', 'by_hand'] as const
+/** What was replaced. `id`: the number of a customer, an order or a letter. `date`: every date of the case, all moved together. `by_hand`: a person said so. */
+export const REPLACED_KINDS = [...CONTENT_KINDS, 'id', 'by_hand'] as const
 export type ReplacedKind = (typeof REPLACED_KINDS)[number]
 
 export interface Piece {

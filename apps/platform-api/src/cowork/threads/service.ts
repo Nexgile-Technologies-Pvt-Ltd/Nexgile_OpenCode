@@ -48,7 +48,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
-import { followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
+import { followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -74,6 +74,8 @@ export const RESYNC_WAITING_MS = 6 * 3_600_000
 /** The first clone of a repository may take this long on top of the start of a runner. */
 export const CLONE_MS = 11 * 60_000
 const START_GRACE_MS = 60_000
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -96,6 +98,8 @@ export interface CoworkThreadsEnv {
   config: HandoffConfig
   /** `RUNNER_START_TIMEOUT_SECONDS`. */
   startTimeoutSeconds: number
+  /** Threads that one API token may start. */
+  tokenLimits: { perHour: number; perDay: number }
   publicUrl: string
   audit: AuditSink
   now: () => number
@@ -196,6 +200,8 @@ export interface SendMessageInput {
   /** The door's key of this message: the same key again sends nothing. */
   key: string
   text: string
+  /** It answers the thread's question: refused with 409 `no_question` when nothing is asked, so that it never counts for the next one. */
+  isAnswer?: boolean
   files?: readonly OutsideFileInput[]
 }
 
@@ -232,7 +238,8 @@ const PICTURES: Readonly<Record<string, (b: Uint8Array) => boolean>> = {
 const isText = (mediaType: string): boolean => mediaType.startsWith('text/') || mediaType === 'application/json'
 const mb = (bytes: number): string => `${bytes / 1024 / 1024} MB`
 
-function checkedFiles(files: readonly OutsideFileInput[] | undefined): ThreadFile[] {
+/** The files as they are kept, or why they are not taken. */
+export function checkedFiles(files: readonly OutsideFileInput[] | undefined): ThreadFile[] {
   const list = files ?? []
   if (list.length > L.files) throw invalid('files', `must be at most ${L.files}`)
   let all = 0
@@ -472,6 +479,27 @@ async function checkPersonRate(env: CoworkThreadsEnv, tx: OrgTx, userId: string)
   })
 }
 
+/** Of one token, whoever it works for: a script that went wrong does not start threads all day. The caller holds the organisation's lock. */
+async function checkTokenRate(env: CoworkThreadsEnv, tx: OrgTx, tokenId: string): Promise<void> {
+  const { perHour, perDay } = env.tokenLimits
+  const at = await startsOfToken(tx, tokenId, new Date(env.now() - DAY_MS), perDay)
+  const full = (limit: number, spanMs: number) => {
+    // the one that has to be so old before the next may start
+    const last = at[limit - 1]
+    return last && last.getTime() > env.now() - spanMs ? last.getTime() + spanMs : null
+  }
+  const [hour, day] = [full(perHour, HOUR_MS), full(perDay, DAY_MS)]
+  const until = Math.max(hour ?? 0, day ?? 0)
+  if (!until) return
+  const isDay = until === day
+  refusedAt(env, tx.orgId, isDay ? 'token_day' : 'token_hour')
+  const seconds = Math.max(1, Math.ceil((until - env.now()) / 1000))
+  throw new ApiError('rate_limited', `One API token may start ${isDay ? `${perDay} threads in a day` : `${perHour} threads in an hour`}. The next one can start in ${seconds > 5400 ? `${Math.ceil(seconds / 3600)} h` : `${Math.ceil(seconds / 60)} min`}.`, {
+    headers: { 'Retry-After': String(seconds) },
+    details: { limitKey: isDay ? 'cowork_threads.token_day' : 'cowork_threads.token_hour', limit: isDay ? perDay : perHour, retryAfterSeconds: seconds, resetsAt: new Date(until).toISOString() },
+  })
+}
+
 // ── start ───────────────────────────────────────────────────────────────────
 
 /** `within` writes what a door keeps about the thread, in the same transaction; a second call with the same key does not get there. */
@@ -501,6 +529,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
       const config = await handoffConfigOf(tx, env.config)
       const budgetUsd = runBudget(budgetBounds(config), input.budgetUsd)
       if (!caller.isService) await checkPersonRate(env, tx, caller.userId)
+      if (caller.tokenId) await checkTokenRate(env, tx, caller.tokenId)
       const waitsFor = await roomOrWait(env, tx, config, budgetUsd)
       const chosen = await chooseWorkspace(
         tx,
@@ -579,6 +608,11 @@ export async function mayWork(tx: OrgTx, workspaceId: string, userId: string): P
 
 // ── send ────────────────────────────────────────────────────────────────────
 
+/** What a message can answer; the rest is decided in the app. */
+const asksInWords = (row: ThreadRow): boolean => row.state === 'needs_you' && (row.question?.needs === 'question' || row.question?.needs === 'blocked')
+const noQuestion = (row: ThreadRow): string =>
+  row.state === 'needs_you' ? 'This thread waits for something that a person decides in the app, not for an answer in words.' : `This thread asks nothing now: it is ${row.state}. Send text to give it more to do.`
+
 const refusal = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 
 export async function sendMessage(caller: DoorCaller, threadId: string, input: SendMessageInput, within?: (tx: OrgTx, thread: ThreadRow, messageId: string) => Promise<void>): Promise<SentMessage> {
@@ -597,6 +631,7 @@ export async function sendMessage(caller: DoorCaller, threadId: string, input: S
       if (await orgSuspended(tx)) throw new ApiError('org_suspended')
       if (!row.isFollowed) throw refusal('access_lost', 'The person whom this thread worked for may no longer work in its workspace. Start a new thread.')
       if (hasEnded(row) && !row.runnerThreadId) throw refusal('never_started', 'This thread never started. Start a new one.')
+      if (input.isAnswer && !asksInWords(row)) throw refusal('no_question', noQuestion(row), { state: row.state, ...(row.question ? { needs: row.question.needs } : {}) })
       await requireBudget(tx, { userId: row.actsFor, work: 'thread' })
       const waiting = (await waitingMessages(tx, row.id)).length
       if (waiting >= L.waitingMessages) throw refusal('too_many_waiting', `${waiting} messages wait for this thread already. Send the next one when it has them.`, { limit: L.waitingMessages })
@@ -665,8 +700,14 @@ export async function stopAtDoor(tx: OrgTx, row: ThreadRow, by: { userId: string
 }
 
 export async function readThread(caller: DoorCaller, threadId: string): Promise<CoworkThread> {
+  return (await readThreadWithRow(caller, threadId)).thread
+}
+
+/** With what a caller does not get: where the thread is on its runner. */
+export async function readThreadWithRow(caller: DoorCaller, threadId: string): Promise<{ thread: CoworkThread; row: ThreadRow }> {
   const env = threadsEnv()
-  return env.db.withOrg(caller.orgId, async (tx) => threadJson(await threadFor(tx, caller, threadId, 'read'), env.publicUrl), { name: 'cowork.threads.read' })
+  const row = await env.db.withOrg(caller.orgId, (tx) => threadFor(tx, caller, threadId, 'read'), { name: 'cowork.threads.read' })
+  return { thread: threadJson(row, env.publicUrl), row }
 }
 
 /** Each state that it was in, with its time. */

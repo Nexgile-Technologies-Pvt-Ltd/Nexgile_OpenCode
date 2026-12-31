@@ -297,7 +297,8 @@ link to these lines** and **Ask the agent**, which puts the passage into the que
 screen a result opens at once. With the keyboard: the arrow keys in the tabs; Down in the field, then Up and Down between the results; Enter
 opens one; Tab leads on to the panel.
 
-**The quick field** shows the first result of three kinds, then "See all results".
+**The quick field** shows the first result of three kinds, then "See all results". It and the button in the bar of a page are called "Search
+everything". In a project, a result says its project's key only when it comes from another project.
 
 **Code** is searched on the machine of the project's agent alone, in one project at a time, as `search_code_all` does it. A search does not start the
 machine: the tab says that it sleeps, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and

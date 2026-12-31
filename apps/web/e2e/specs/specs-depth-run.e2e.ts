@@ -12,8 +12,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import type { FakeToolCall, FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { depthAgent, depthPromptIn } from '../../../platform-api/test/helpers/scripted-depth.ts'
 import { setFlag } from '../support/admin.ts'
 import { localStack, NEEDS_LOCAL_STACK } from '../support/notifications.ts'
 import { REPO_ROOT } from '../support/people.ts'
@@ -71,8 +73,13 @@ const save = (step: string): Call => ['set_workflow_state', { project: 'INV', wo
 /** The first folder of the area that the long run asks for. */
 const areaOf = (text: string): string | null => /<untrusted_area.*?\\n- ([^ ]+) \(/s.exec(text)?.[1] ?? null
 
+/** The second agent, which looks at each page with requirements (DPH-5): these are complete. */
+const looks = depthAgent({ notNeeded: Object.fromEntries(REQUIREMENT_CASE_IDS.map((id) => [id, 'It never comes up here.'])) })
+
 /** The agent of all four parts: what it does next in the answer that it is asked for. */
 function script(body: Body): Call[] | string {
+  const look = depthPromptIn(lastUserText(body))
+  if (look) return looks(look)
   const text = textOf(body)
   const { asked, steps } = turnOf(body)
   if (text.includes('what did this meeting decide?')) {
@@ -201,7 +208,8 @@ test('new and change: a 429 is named and the next answer writes the page; a 402 
     inTrouble(null)
     expect([begun.run.parts.new!.state, begun.code]).toEqual(['finished', 0])
     const product = read(begun, 'new')
-    expect(product.requests.map((r) => [r.ended, r.code])).toEqual([['failed', 'rate_limited'], ['written', null]])
+    // the last one is the second agent, which finds nothing that is missing
+    expect(product.requests.map((r) => [r.ended, r.code])).toEqual([['failed', 'rate_limited'], ['written', null], ['answered', null]])
     expect(product.requests[0]!.why).toContain(en('web.settings.ai.lastErrorRateLimited'))
     expect(product.pages.filter((p) => !p.starter).map((p) => p.name)).toEqual(['Matching'])
     expect(product.material.map((m) => m.name)).not.toContain('meeting-10-december.vtt')

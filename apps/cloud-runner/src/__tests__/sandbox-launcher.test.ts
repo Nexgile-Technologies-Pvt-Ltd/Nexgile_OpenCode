@@ -52,6 +52,10 @@ describe('commandEnv', () => {
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
     expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
     expect(sandboxEnv({ ...paths, dockerFolder: '/tmp/.nexgile-docker/shared' }).NEXGILE_SANDBOX_DOCKER).toBe('/tmp/.nexgile-docker/shared')
+    // Certificates that a machine brings are for the workspace's own system folders, and none from a folder that is hidden
+    const certificates = ['/etc/ssl/certs/ca-certificates.crt', '/run/nexgile-bootstrap/rpc-ca.crt']
+    expect(sandboxEnv({ ...paths, systemFolder: '/data/system' }, certificates)).toMatchObject({ NEXGILE_SANDBOX_SYSTEM: '/data/system', NEXGILE_SANDBOX_TRUSTED: certificates[0] })
+    expect(sandboxEnv(paths, certificates).NEXGILE_SANDBOX_TRUSTED).toBeUndefined()
   })
 
   it('lets commands write the tool folders of the home folder, not the home folder, and names the file their bash reads first', () => {
@@ -110,14 +114,14 @@ describe('makeToolFolders', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')('puts the folders of the workspace\'s environment on the PATH, behind the workspace\'s own helpers (MCH-3)', () => {
+  it.skipIf(process.platform === 'win32')('puts the folders of the workspace\'s environment on the PATH, behind the workspace\'s own helpers and before the image\'s Node.js (MCH-3)', () => {
     const run = (env: Record<string, string>, command = 'echo "$PATH"') =>
       Bun.spawnSync(['bash', '-c', command], { env: { PATH: '/usr/bin:/bin', HOME: '/data/home', BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim().split(':')
     const plain = run({})
     const path = run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' })
     expect(path.filter(p => !['/data/a', '/data/b', '/data/z'].includes(p))).toEqual(plain)
-    expect(path.slice(path.indexOf('/data/a'), path.indexOf('/data/a') + 3)).toEqual(['/data/a', '/data/b', '/usr/bin'])
-    expect(path.slice(0, 3)).toEqual(['/opt/nexgile/node', '/opt/nexgile/bin', '/app/apps/electron/dist/resources/bin'])
+    expect(path.slice(path.indexOf('/data/a'), path.indexOf('/data/a') + 3)).toEqual(['/data/a', '/data/b', '/opt/nexgile/node'])
+    expect(path.slice(0, 2)).toEqual(['/opt/nexgile/bin', '/app/apps/electron/dist/resources/bin'])
     expect(path.at(-1)).toBe('/data/z')
     // A shell inside a shell reads the file again and adds nothing
     expect(run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' }, `bash -c 'echo "$PATH"'`)).toEqual(path)

@@ -94,6 +94,12 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
   return out.map(({ line }) => line)
 }
 
+/** What of the two readings an agent gets: the other words are said by a piece, and the other pieces by the words. */
+export function usedOf(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angle'> | null, found: KeptPieces): { words: ReadonlySet<KeptWord>; pieces: ReadonlySet<KeptPiece> } {
+  const lines = joined(page, found)
+  return { words: new Set(lines.flatMap((line) => ('cells' in line ? line.cells.flat() : []))), pieces: new Set(lines.flatMap((line) => ('piece' in line ? [line.piece] : []))) }
+}
+
 /**
  * How many words a page has after both readings, how many of them are not sure, and how certain they are on the whole. Those of a piece are as sure as the
  * piece. A signature is one word, and a picture on which nothing is written none.

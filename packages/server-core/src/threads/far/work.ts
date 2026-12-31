@@ -12,7 +12,7 @@ import { threadIdKey } from '@nexgile/shared/threads/worktrees'
 import type { ThreadRecord } from '@nexgile/shared/threads'
 import { gitReason } from '../../services/coding-repos/worktree'
 import { ThreadReviewGit } from '../review'
-import { git, gitText } from '../worktrees'
+import { git, gitFromFile, gitText, gitToFile } from '../worktrees'
 
 /** What a thread did not commit, in the workspace's repository. A thread's other repositories have one each. */
 export const farChangesRef = (threadId: string): string => `refs/nexgile/far/${threadIdKey(threadId)}`
@@ -89,7 +89,7 @@ export async function packWork(input: { checkout: Checkout; threadId: string; ha
   rmSync(file, { force: true })
   const known = await commitsHere(top, input.has)
   try {
-    const made = await git(top, ['bundle', 'create', '--quiet', file, ...refs, ...(known.length ? ['--not', ...known] : [])], { timeoutMs: BUNDLE_TIMEOUT_MS })
+    const made = await gitToFile(top, ['bundle', 'create', '--quiet', '-', ...refs, ...(known.length ? ['--not', ...known] : [])], file, { timeoutMs: BUNDLE_TIMEOUT_MS })
     if (!made.ok) {
       if (/empty bundle/i.test(made.stderr)) return { head, state }
       throw new Error(gitReason(made.stderr) || 'git bundle failed')
@@ -114,7 +114,7 @@ export class WorkNeedsMore extends Error {}
 export async function placeWork(head: WorkHead, bundle: string | null, threadId: string): Promise<void> {
   const { folder } = head
   if (bundle) {
-    const got = await git(folder, ['bundle', 'unbundle', bundle], { timeoutMs: BUNDLE_TIMEOUT_MS })
+    const got = await gitFromFile(folder, ['bundle', 'unbundle', '-'], bundle, { timeoutMs: BUNDLE_TIMEOUT_MS })
     if (!got.ok) {
       if (/prerequisite/i.test(got.stderr)) throw new WorkNeedsMore('The workspace does not have what this work builds on')
       throw new Error(gitReason(got.stderr) || 'git bundle unbundle failed')

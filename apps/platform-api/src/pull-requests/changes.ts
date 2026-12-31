@@ -58,7 +58,14 @@ function onlySpaces(path: string, hunks: readonly Hunk[]): boolean {
   })
 }
 
+/** Another commit of another repository: whole programs can change with this one line, also below a folder such as `vendor`. */
+const isSubmodule = (hunks: readonly Hunk[]): boolean => {
+  const changed = hunks.flatMap((h) => h.lines).filter((l) => l.sign !== ' ')
+  return changed.length > 0 && changed.every((l) => /^Subproject commit [0-9a-f]{4,64}(?:-dirty)?$/.test(l.text))
+}
+
 function quietOf(file: FileToRead, hunks: readonly Hunk[]): PullRequestQuiet | null {
+  if (isSubmodule(hunks)) return null
   if (PICTURE.test(file.path) || DRAWING.test(file.path)) return file.status === 'renamed' && hunks.length === 0 && file.without === null ? 'renamed' : null
   if (file.isGenerated) return 'generated'
   const why = nothingIn({ ...file, additions: file.additions ?? 1, deletions: file.deletions ?? 0 }, hunks)

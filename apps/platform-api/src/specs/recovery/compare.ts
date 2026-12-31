@@ -15,6 +15,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { mergeRanges, sourceAnchorsOf, wordsOf } from '@nexgile/spec-model'
+import { linesToAgents } from '@nexgile/spec-model/product-odd'
 import { standingOf } from '@nexgile/spec-model/source-trust'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { fileFolderPaths } from '../../knowledge/folders.ts'
@@ -64,7 +65,7 @@ async function comparedIn(tx: OrgTx, runId: string): Promise<{ files: Map<string
   return { files, names: new Set(rows.flatMap((r) => (r.fileId ? [r.fileId] : []))), chars: rows.reduce((n, r) => n + (r.fileId ? r.chars : 0), 0), tickets: new Set(rows.flatMap((r) => (r.trackerId ? [`${r.trackerId}:${r.key}`] : []))) }
 }
 
-/** What a ticket that is done says: its text, and its comments with their numbers. One that is kept to a group stays out of it. */
+/** What a ticket says: its text, and its comments with their numbers. One that is kept to a group stays out of it. */
 async function wordsOfTickets(tx: OrgTx, tickets: readonly RunTicket[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   for (const [trackerId, own] of Map.groupBy(tickets, (t) => t.trackerId)) {
@@ -74,6 +75,41 @@ async function wordsOfTickets(tx: OrgTx, tickets: readonly RunTicket[]): Promise
     for (const row of rows) out.set(`${trackerId}:${row.key}`, redactSecretsInText([row.body.trim(), ...row.comments.map((c) => `Comment ${c.number}: ${c.body.trim()}`)].filter(Boolean).join('\n\n')))
   }
   return out
+}
+
+/** Tickets that are shown by such lines. */
+const SPEAKING_MOST = 20
+
+export interface SpeakingTicket {
+  key: string
+  title: string
+  /** Null: its title or its own text. */
+  lines: Array<{ comment: number | null; words: string }>
+}
+
+/** The number of the comment that a line of `wordsOfTickets` stands in. */
+const commentAt = (lines: readonly string[], line: number): number | null => {
+  const head = lines.slice(0, line).findLast((l) => COMMENT_LINE.test(l))
+  return head ? Number(COMMENT_LINE.exec(head)![1]) : null
+}
+const COMMENT_LINE = /^Comment (\d+): /
+
+/**
+ * WLK-2: of the tickets that decide nothing (open, refused) the lines that may tell an agent what to do. No answer reads such a ticket for itself, and
+ * people are told of these words all the same (orders.ts). Once in a run: later answers get none.
+ */
+export async function speakingTickets(tx: OrgTx, who: SourceReader, runId: string): Promise<SpeakingTicket[]> {
+  if (!who.tickets || (await readJobs(tx, runId, { kind: 'sources', state: 'done' })).length > 0) return []
+  const tickets = (await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT)).tickets.filter((t) => standingOf(t.told) !== 'counts')
+  const words = await wordsOfTickets(tx, tickets)
+  return tickets
+    .map((t) => {
+      const text = `${t.title}\n${words.get(`${t.trackerId}:${t.key}`) ?? ''}`
+      const lines = text.split(/\r?\n/)
+      return { key: t.key, title: t.title, lines: linesToAgents(text).map((l) => ({ comment: commentAt(lines, l.line), words: l.words.replace(COMMENT_LINE, '') })) }
+    })
+    .filter((t) => t.lines.length > 0)
+    .slice(0, SPEAKING_MOST)
 }
 
 /** Characters of the text of these files, about. */

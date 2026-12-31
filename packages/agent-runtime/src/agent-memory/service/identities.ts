@@ -13,6 +13,7 @@ import { localSecrets, SecretMissing } from '../../secrets/local.ts'
 import type { AzureAccess } from '../../secrets/places.ts'
 import type { Access } from '../../secrets/service.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
+import { McpMemoryServers } from './mcp/server.ts'
 import { ServiceProblem } from './service.ts'
 
 /** `machine`: the role or the managed identity of the machine, the container or the pod. `workload`: the identity that Kubernetes gives to the pod, at Azure. `key`: somebody has given one. */
@@ -46,7 +47,11 @@ export class ServiceIdentities {
   private readonly machines = new Map<string, () => Promise<AwsIdentity>>()
   private readonly logins = new Map<string, Access>()
 
+  /** The MCP servers that keep the memory of an area, with their sessions. */
+  readonly servers: McpMemoryServers
+
   constructor(private readonly parts: IdentityParts) {
+    this.servers = new McpMemoryServers(parts)
     this.google = googleAccess({ fetch: parts.fetch, clock: parts.clock, ...(parts.env && { env: parts.env }) })
   }
 

@@ -28,7 +28,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { throughService } from '../sessions/session-manager/turn-persons'
-import type { OutsideThreadChanged } from './outside-events'
+import { OUTSIDE_EVENT_MIN_MS, type OutsideThreadChanged } from './outside-events'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
@@ -56,8 +56,16 @@ class Sessions {
   usage: { spentUsd: number; reached: boolean } | null = null
   readonly activity = new Map<string, (event?: SessionActivityEvent) => void>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  /** What the agents ask the person to approve, and what they heard. */
+  readonly asked = new Map<string, Array<{ requestId: string; type: string; toolName: string; command?: string; description: string }>>()
+  readonly answers: Array<{ requestId: string; allowed: boolean }> = []
 
   constructor(private readonly prefix = 's') {}
+
+  ask(sessionId: string, ...asks: Array<{ requestId: string; type: string; toolName: string; command?: string }>): void {
+    this.asked.set(sessionId, [...(this.asked.get(sessionId) ?? []), ...asks.map(ask => ({ ...ask, description: '' }))])
+    this.activity.get(sessionId)?.()
+  }
 
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions, internal?: { worksFor?: string; permissionModeAtMost?: string }) => {
@@ -89,7 +97,13 @@ class Sessions {
     },
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     deleteSession: async (sessionId: string) => { this.deleted.push(sessionId) },
-    isWaitingForPerson: () => false,
+    isWaitingForPerson: (id: string) => (this.asked.get(id)?.length ?? 0) > 0,
+    pendingPermissionAsks: (id: string) => (this.asked.get(id) ?? []).map(ask => ({ at: '2026-12-31T10:00:00.000Z', ...ask })) as never,
+    respondToPermission: (id: string, requestId: string, allowed: boolean) => {
+      this.asked.set(id, (this.asked.get(id) ?? []).filter(ask => ask.requestId !== requestId))
+      this.answers.push({ requestId, allowed })
+      return true
+    },
     getSession: async (id: string) => ({ id, messages: loadSession(root, id)!.messages.map(({ type, ...message }) => ({ timestamp: 1, ...message, role: type })) }) as never,
     getSessionSnapshot: (id: string) => ({ id, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: this.spentUsd } }) as never,
     getProjectUsage: async () => this.usage as never,
@@ -122,6 +136,8 @@ let settings: ThreadsSettings
 let off: boolean
 let told: OutsideThreadChanged[]
 let service: ThreadsService
+/** What the code host answers when it is asked for the pull request of a branch. */
+let pullRequest: () => Promise<ThreadRecord['pr']>
 
 const git = (cwd: string, args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
@@ -140,6 +156,7 @@ function started(): ThreadsService {
     retries: false,
     outsideChanged: (changed: OutsideThreadChanged) => { told.push(changed) },
     outsideOff: () => off,
+    github: { prForBranch: () => pullRequest(), branchOnRemote: async () => true },
   } as never)
 }
 
@@ -172,6 +189,7 @@ beforeEach(() => {
   settings = { ...DEFAULT_THREADS_SETTINGS, enabled: true, maxAtOnce: 3 }
   off = false
   told = []
+  pullRequest = async () => undefined
   service = started()
 })
 
@@ -551,6 +569,24 @@ describe('what the platform hears', () => {
     expect(told).toHaveLength(before)
   })
 
+  for (const number of [7, undefined]) {
+    it(`that it finished ${number ? 'together with its pull request, which the code host tells a moment after the report' : 'as soon as the code host says that there is no pull request'}`, async () => {
+      const finished = () => told.filter(t => t.change.state === 'finished').map(t => t.change.pr?.number)
+      let answer: ((pr: ThreadRecord['pr']) => void) | undefined
+      pullRequest = () => new Promise(resolve => { answer = resolve })
+      const thread = await working()
+      git(folder, ['remote', 'set-url', 'origin', 'https://github.com/acme/shop.git'])
+      await reports(thread)
+      await until(() => !!answer)
+      // longer than the two seconds between two changes
+      await Bun.sleep(OUTSIDE_EVENT_MIN_MS + 200)
+      expect(finished()).toEqual([])
+      answer!(number ? { number, url: 'https://github.com/acme/shop/pull/7', repo: 'acme/shop', state: 'open', checks: 'none', review: 'none', at: new Date().toISOString() } : undefined)
+      await until(() => finished().length > 0)
+      expect(finished()).toEqual([number])
+    }, 15_000)
+  }
+
   it('the steps of the plan, when the door shows them: the to-do list of the thread itself, and of no helper of it', async () => {
     const writes = (thread: ThreadRecord, todos: Array<[string, string]>, over: Partial<SessionActivityEvent> = {}) => {
       sessions.activity.get(thread.sessionId!)!({ type: 'tool_start', toolUseId: `t${Bun.randomUUIDv7()}`, toolName: 'TodoWrite', input: { todos: todos.map(([content, status]) => ({ content, status })) }, ...over })
@@ -577,6 +613,7 @@ describe('what the platform hears', () => {
   it('after a restart how each one stands, without being asked', async () => {
     const thread = await working()
     await reports(thread)
+    await until(() => record().prLookup === undefined)
     told = []
     await restarted()
     service.tellOutsideThreads('ws', loadWorkspaceProjects(root)[0]!.config.id)
@@ -647,5 +684,48 @@ describe('what a caller reads (DOR-2)', () => {
     expect(await changes()).toMatchObject({ files: [{ path: 'cart.ts' }] })
     git(folder, ['update-ref', '-d', `refs/heads/${thread.branch!}`])
     expect(await changes()).toEqual({ ok: true, what: 'changes', files: [], more: false, gone: true })
+  })
+})
+
+describe('what a chat program shows of it, and takes for it (DOR-4)', () => {
+  const now = async () => {
+    const result = await service.outside.read('ws', { id: 'o1', what: 'now' })
+    if (!result.ok || result.what !== 'now') throw new Error(`not now: ${JSON.stringify(result)}`)
+    return result
+  }
+  const answer = (askId: string, answer: string) => service.outside.answer('ws', { id: 'o1', askId, answer }).result
+
+  it('is its whole report, with a secret masked, and what it asks to approve', async () => {
+    await working()
+    expect(await now()).toEqual({ ok: true, what: 'now', report: null, asks: [] })
+    const long = `${'A long report. '.repeat(1_000)}ghp_${'a1B2'.repeat(9)}`
+    await reports(record(), { summary: long })
+    const { report } = await now()
+    expect(report!.text.length).toBeGreaterThan(14_000)
+    expect(report!.text).not.toContain('a1B2a1B2')
+  })
+
+  it('an answer goes to the ask that was shown, once, and never to a merge or a push by force', async () => {
+    await working()
+    sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' }, { requestId: 'req_2', type: 'bash', toolName: 'Bash', command: 'cd shop && gh pr merge 7' },
+      { requestId: 'req_3', type: 'bash', toolName: 'Bash', command: 'bash -c "git push --force"' }, { requestId: 'req_4', type: 'file_write', toolName: 'Write', command: 'a.ts' })
+    await until(() => (record().asks?.length ?? 0) === 4)
+    expect((await now()).asks.map(({ id, inApp }) => [id, inApp ?? false])).toEqual([['req_1', false], ['req_2', true], ['req_3', true], ['req_4', true]])
+    for (const id of ['req_2', 'req_3', 'req_4']) for (const yes of ['approve', 'allow_thread']) expect(answer(id, yes)).toBe('in_app')
+    expect(sessions.answers).toEqual([])
+    expect(answer('req_9', 'approve')).toBe('over')
+    expect(answer('req_1', 'approve')).toBe('taken')
+    expect(answer('req_1', 'deny')).toBe('over')
+    expect(answer('req_2', 'deny')).toBe('taken')
+    expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }, { requestId: 'req_2', allowed: false }])
+  })
+
+  it('whoever did not hear that an answer was taken asks once more, and it counts once', async () => {
+    await working()
+    sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    await until(() => (record().asks?.length ?? 0) === 1)
+    const press = (key: string, answer = 'approve') => service.outside.answer('ws', { id: 'o1', askId: 'req_1', answer, key }).result
+    expect([press('a'), press('a'), press('b'), press('b', 'deny')]).toEqual(['taken', 'taken', 'over', 'over'])
+    expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }])
   })
 })

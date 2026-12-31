@@ -63,6 +63,8 @@ export class Approver {
   readonly tally = new Tally()
   private readonly stopped = new AbortController()
   private readonly loop: Promise<void>
+  /** All that is older has its answer, or waits for ever: thousands of those are not looked at twice a second. */
+  private from = new Date(0)
 
   constructor(
     private readonly installation: Installation,
@@ -90,10 +92,14 @@ export class Approver {
 
   /** Nobody while the database is away. A login that was closed throws at once, and gives no promise that fails. */
   private async waiting(): Promise<Array<{ id: string }>> {
+    const until = new Date(Date.now() - this.afterMs)
     try {
-      return await this.installation.owner<Array<{ id: string }>>`
-        select id from approvals a where state = 'open' and created_at <= ${new Date(Date.now() - this.afterMs)}
+      const rows = await this.installation.owner<Array<{ id: string; since: Date }>>`
+        select id, created_at as since from approvals a where state = 'open' and created_at between ${this.from} and ${until}
           and not exists (select 1 from runs r where r.area_id = a.area_id and r.id = a.run_id and r.workflow = ${this.notOf}) order by created_at limit 50`
+      // one of the breaks is a program whose clock is five minutes behind: what it writes looks older than it is
+      this.from = new Date((rows[0]?.since ?? until).getTime() - 6 * 60_000)
+      return rows
     } catch {
       return []
     }

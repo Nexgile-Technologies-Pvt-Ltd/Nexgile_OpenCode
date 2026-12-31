@@ -343,13 +343,15 @@ The order is always the same, for everybody and for the agent:
    agent says what is wrong with a text, and a work item that you build whose
    [requirement says something else](work-items.md#when-a-requirement-changes) than when the work began. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
-4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for five
+4. **Something of yours is not finished**: a [run that writes the whole product](recovery-runs.md) which you started: its tree waits for your
+   approval, it is paused and goes on only when you say so, or it is over and pages of it are not in the project yet (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
    is not there while an agent works on it and when its steps go on by themselves; experts who still answer do not hide it. Where the code
    and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits.
-5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
+5. **Only a proposal**: [pages that the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote) in a chat of yours and that are
+   not in the project yet, one line for each chat, for five weeks and unless you archive it; suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
@@ -359,17 +361,17 @@ then the code against a document and the other code that is wrong; they come bef
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
+| **Decide** | the tree of the whole product that waits for your approval, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
+| **Read** | the pages that the agent wrote for you in a chat or in a run, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |
 | **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
-| **Go on** | the old system, with its next step open |
+| **Go on** | the run that is paused, or the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - What a line is about leads to the same place as its button.
@@ -385,7 +387,7 @@ then the code against a document and the other code that is wrong; they come bef
 ### Agents at work
 
 On the right stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
-runs of automations, runs that recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
+runs of automations, runs that write the whole product or recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
 what it works on, at which step it is, since when, and what it waits for; press it to open the run.
 
 - What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You
@@ -470,6 +472,62 @@ decides, and it never approves a phase or accepts a suggestion for you.
 - **Switched off.** The button and the strip need guided workflows (`specs.agent_workflows`) and Ask the agent with
   its skills and writes (`specs.agent_chat`, `specs.agent_chat_skills`, `specs.agent_writes`) on for the
   organisation. With guided workflows off, neither shows, and a saved run is kept for when they are on again.
+
+### One question at a time
+
+With `specs.full_depth` the agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
+the project, and asks only what is not written there. So a project with a full brief gets one or two questions, and an empty one six to ten. The
+same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
+
+One question of a project whose brief and whose meeting do not agree:
+
+> Question 3, about 4 more
+>
+> *Who approves what*
+> **Who approves an invoice above 5,000 euros?**
+> Your brief says "the manager", the meeting of 12 December says "two people". The audit note asks for two.
+>
+> 1. **Two different people, always** · *Recommended* · Meeting, 14:05
+>    \+ Closes the audit finding · − Slower when somebody is away
+> 2. **The manager alone**
+>    \+ Fast · − The finding stays open
+>
+> *Or say it in your own words*
+>
+> **Take it** · I do not know: ask somebody · Decide for me · Skip · Enough, write now
+
+A whole course, as a quick model asked it for a product with five papers in **Knowledge** (a brief, a meeting, a table of limits, a letter of the
+auditor, a sketch). Before the first question it said what it took from them, and where they disagree:
+
+| Question | What the agent said to it |
+| --- | --- |
+| Which approval limits hold for the first version? | The brief and the meeting of 10 December say 10,000 and 50,000, the table says 5,000 and 40,000. |
+| How long are invoices and their record kept? | The brief says 7 years, the auditor's letter 10. |
+| Does approving an invoice pay it? | The brief says no, the sketch has a button "Approve and pay". |
+| Does the head of research also approve every Research invoice, whatever its amount? | Only the table names them. |
+| What makes an invoice urgent? | The brief says that urgent invoices are approved quickly, and not what makes one urgent. |
+| What target should the share of invoices paid late have? | One in ten is late today; no paper names a target. |
+
+Then it said that this was all it needed to know, proposed the five product documents, and ended with what it took for itself where nobody had
+decided. A project with nothing in it begins with one open question, what the product is to do and for whom, and the answer may be a long story.
+
+- **The answer.** The recommended one is chosen. Choose another with a press or its number, or write in the field: your own words go before the
+  chosen answer. Enter takes it. Your answer stands in the chat as you gave it, and the agent quotes it in the documents: beside a requirement you
+  read the question, your words, your name and the day ([sources.md](sources.md)).
+- **I do not know: ask somebody.** The question goes to a person of the project as an open point
+  ([open-points.md](open-points.md#asked-in-a-chat)). The agent goes on without it and says in the document what is open.
+- **Decide for me.** The agent takes what it recommends and marks it as its own assumption, not as your decision.
+- **Skip** leaves the question open. **Enough, write now** ends the questions: the agent writes with what it has, and marks what nobody decided.
+  It asks at most ten questions one after the other in any case.
+- **Where you are.** "Question 3, about 4 more" counts what was asked in this chat since the agent last wrote something. How many come is what the
+  agent expects, and it can change with an answer. Where it does not say, only your question's number stands there.
+- **Already decided** below the chat lists each question with what holds. Press one to answer it differently. The agent reads what you said
+  before and what you say now, names what changes by it in what it wrote, and asks again only what depends on it. From then on it
+  cannot quote the first answer.
+- **Later.** Close the page whenever you like. The open question waits in the chat and on your home under
+  [Waits for you](#waits-for-you), and what you chose or typed is still there in the same browser. It is removed when you sign out.
+- **Several questions on one card** come one after the other as well. You can go **Back**, and the agent reads all answers after the last one.
+- With the keyboard: 1 to 6 choose, Enter takes, Tab goes through the buttons. After an answer the focus is on the next question.
 
 ### All features in one go
 

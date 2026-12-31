@@ -366,8 +366,9 @@ export class TableStore {
     if (!isChanged) this.keepNow()
   }
 
-  private remember({ rows }: TableDraft): void {
+  private remember({ rows, variants }: TableDraft): void {
     for (const { id } of rows) this.ids.add(id)
+    for (const { rows: own } of variants?.of ?? []) for (const { id } of own) this.ids.add(id)
   }
 
   private set(next: Partial<TableSnapshot>): void {

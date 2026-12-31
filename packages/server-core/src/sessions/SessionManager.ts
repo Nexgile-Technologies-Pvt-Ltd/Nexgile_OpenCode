@@ -118,7 +118,7 @@ import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtas
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
-import type { NewChat } from '../chat-moves/take'
+import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
@@ -1935,8 +1935,12 @@ export class SessionManager implements ISessionManager {
     return transfer.importRemoteSessionTransfer.call(this, workspaceId, payload)
   }
 
-  chatToMove(sessionId: string, workspaceId: string): Promise<moves.ChatToMove | null> {
-    return moves.chatToMove.call(this, sessionId, workspaceId)
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<moves.ChatToMove | null> {
+    return moves.chatToMove.call(this, sessionId, workspaceId, options)
+  }
+
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean> {
+    return moves.endStep.call(this, sessionId, how)
   }
 
   foldersOfChat(sessionId: string, workspaceId: string): string[] | null {
@@ -1947,8 +1951,24 @@ export class SessionManager implements ISessionManager {
     return moves.makeMovedChat.call(this, workspaceId, chat, personId)
   }
 
-  hasMovedChat(sessionId: string): boolean {
-    return moves.hasMovedChat.call(this, sessionId)
+  hasMovedChat(sessionId: string, moveId: string): boolean {
+    return moves.hasMovedChat.call(this, sessionId, moveId)
+  }
+
+  partnerOfMoves(workspaceId: string, of: Parameters<typeof moves.partnerOfMoves>[1]): Promise<Partner | null> {
+    return moves.partnerOfMoves.call(this, workspaceId, of)
+  }
+
+  joinMovedChat(workspaceId: string, chat: MoreOfChat): Promise<void> {
+    return moves.joinMovedChat.call(this, workspaceId, chat)
+  }
+
+  forgetMove(sessionId: string, moveId: string): Promise<void> {
+    return moves.forgetMove.call(this, sessionId, moveId)
+  }
+
+  tellBeside(sessionId: string, mark: ChatMoveMark): Promise<void> {
+    return moves.tellBeside.call(this, sessionId, mark)
   }
 
   markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): void {

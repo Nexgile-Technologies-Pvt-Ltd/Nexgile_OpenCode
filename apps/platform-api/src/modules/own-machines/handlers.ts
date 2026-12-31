@@ -83,6 +83,29 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
         return undefined
       },
     },
+    'machines.empty': {
+      ...manage,
+      handle: (ctx, { params }) => machines.service.empty(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.machineId),
+    },
+    'machines.pools.create': {
+      ...manage,
+      async handle(ctx, { params, body }) {
+        return { pool: await machines.service.createPool(orgScope(ctx).tx, askerOf(ctx, params.orgId), body) }
+      },
+    },
+    'machines.pools.update': {
+      ...manage,
+      async handle(ctx, { params, body }) {
+        return { pool: await machines.service.updatePool(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.poolId, body) }
+      },
+    },
+    'machines.pools.remove': {
+      ...manage,
+      async handle(ctx, { params, body }) {
+        await machines.service.removePool(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.poolId, body.accepted)
+        return undefined
+      },
+    },
     'machines.people.add': {
       ...manage,
       async handle(ctx, { params }) {
@@ -101,10 +124,10 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
       authz: { action: 'workspace.create', orgFrom: 'params.orgId' },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
+      async handle(ctx, { query }) {
         const { tx, standing } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return machines.service.places(tx, { userId: askerOf(ctx, tx.orgId).userId, isAdmin: memberAllows(standing, 'machine.manage'), hasCloud: machines.hasCloud() })
+        return machines.placement.places(tx, query.repositoryIds ?? [], { userId: askerOf(ctx, tx.orgId).userId, isAdmin: memberAllows(standing, 'machine.manage'), size: query.size }, machines.hasCloud())
       },
     },
 

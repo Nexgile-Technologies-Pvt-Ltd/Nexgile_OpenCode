@@ -354,6 +354,19 @@ describe('what happens with personal data in texts', () => {
     expect(read(content('{}')).areas[0]!.content.sources).toBeNull()
   })
 
+  test('kinds of values that an area asks for by name need the part that finds them, and each one is said with its place (GRD-7)', () => {
+    const rules = content('{ places: { to_model: { date: hide, email: hide }, input: { age: refuse } }, hiddenAs: { date: moved }, notKept: [card, link] }')
+    const part = expect.stringContaining('"organization_rules" under "features"')
+    expect(problems(rules)).toMatchObject([
+      { field: 'areas.finance.content.places.input.age', message: part }, { field: 'areas.finance.content.places.to_model.date', message: part },
+      { field: 'areas.finance.content.hiddenAs.date', message: part }, { field: 'areas.finance.content.notKept.1', message: part },
+    ])
+    const there = read(rules.replace('    content:', '    features: [organization_rules]\n    content:')).areas[0]!.content
+    expect([there.places.to_model.date, there.places.input.age, there.hiddenAs, there.notKept]).toEqual(['hide', 'refuse', { date: 'moved', link: 'whole' }, ['card', 'link']])
+    // whoever asks for none of them is asked for nothing, and nobody looks for them
+    expect(read(content('{ places: { to_model: { email: hide } } }')).areas[0]!.content.places.to_model).toMatchObject({ email: 'hide', date: 'let_through', link: 'let_through', time: 'let_through', age: 'let_through', device_number: 'let_through' })
+  })
+
   test('topics of the agents, and texts without sense, need the part that looks at a text first, and the topics a model that knows what it is about', () => {
     const rules = content('{ onlyTopics: { topics: [{ name: Parcels, about: Where a parcel is. }] }, sense: {} }')
     const sorted = expect.stringContaining('"models.judge", or "models.embedding"')
@@ -615,7 +628,7 @@ models:
 
   test('a mistake in them is told with its field and its line, like every other one, and never with a value', () => {
     expect(wrong('{ env: CLAUDE_KEY }', 'hidden-word')).toEqual([{ field: 'models.connections.claude.key', line: 37, message: expect.stringContaining('say where the key lies: { env: NAME } or { file: /path }') }])
-    expect(wrong('kind: anthropic, ', '')).toMatchObject([{ field: 'models.connections.claude.kind', message: expect.stringContaining('openai-compatible, anthropic') }])
+    expect(wrong('kind: anthropic, ', '')).toMatchObject([{ field: 'models.connections.claude.kind', message: expect.stringContaining('openai-compatible, google-gemini, anthropic') }])
     expect(wrong('connection: claude, ', '')).toMatchObject([{ field: 'models.areas.finance.main.connection', message: 'is missing' }])
     expect(wrong('connection: claude', 'connection: gpt')).toMatchObject([{ field: 'models.areas.finance.main.connection', line: 40, message: 'there is no connection "gpt"' }])
     expect(wrong('model: made-up', 'model: made-up, prices: { input: 3, output: "15" }')).toMatchObject([{ field: 'models.areas.finance.main.prices.input', message: 'write a price as text, such as "2.50"' }])

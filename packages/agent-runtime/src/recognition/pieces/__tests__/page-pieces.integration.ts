@@ -8,10 +8,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { Clock } from '../../../contracts/index.ts'
 import { systemClock } from '../../../clock/index.ts'
 import { deletePersonalData, StoredRunRecord, verifyRecord } from '../../../record/index.ts'
-import { listPagePieces, pageMoneyOf } from '../../../store/index.ts'
+import { addFile, addFilePart, endLook, forgetPagePieces, giveFilesToRun, listPagePieces, pageMoneyOf } from '../../../store/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
 import { KEYS, newOwner, pageOf } from '../../__tests__/support.ts'
-import { linesOfPage, type OwnerOfFile, type PageOfFile, PagePieces, PieceCorrections, type PiecesPlan, ReadPages, textOfPages, WordCorrections } from '../../index.ts'
+import { AskedPages, linesOfPage, type OwnerOfFile, type PageOfFile, PagePieces, PieceCorrections, type PiecesPlan, ReadPages, textOfPages, WordCorrections } from '../../index.ts'
 import type { KeptPage } from '../../words.ts'
 import type { PiecesAnswer } from '../reader.ts'
 import { answered, at, Finder, hand } from './support.ts'
@@ -73,7 +73,7 @@ function made({ finder = new Finder(), plan = {}, level = AREA_SAYS, clock = sys
       },
     },
   })
-  return { pieces, pages, finder, asked }
+  return { pieces, pages, finder, asked, asks: new AskedPages({ store: t.store, clock, record, pages, pieces }) }
 }
 let count = 0
 const newFile = () => ({ id: `file-${++count}-with-pieces`, form: 'pdf' as const, bytes: new Uint8Array(1) })
@@ -388,8 +388,10 @@ describe('a person puts it right', () => {
     const text = ['1 Delivery note 7731 / Total 640.00 / [written by hand] 2 pieces missing']
     expect(said([await now(place.fileId)])).toEqual(text)
     const again = made({ finder: new Finder(() => ({ kind: 'read', costUsd: null, found: { width: 2000, height: 2800, angle: 0, pieces: [{ kind: 'handwriting', text: '2 pieces kissing', certainty: 99, place: { x: 610, y: 238, w: 1180, h: 80 } }, { kind: 'handwriting', text: 'a stain', certainty: 90, place: { x: 600, y: 480, w: 1200, h: 76 } }, { kind: 'stamp', text: 'NEW', day: null, certainty: 90, place: { x: 600, y: 2000, w: 400, h: 200 } }] } })) })
-    const plan = (await again.pieces.planOf(owner))!
-    for (let i = 0; i < 2; i++) expect(await again.pieces.readAgain(owner, { ...newFile(), id: place.fileId }, await now(place.fileId), plan, new AbortController().signal)).toBe(true)
+    for (let i = 0; i < 2; i++) {
+      expect(await again.asks.page(owner, { ...place, by: 'mia' })).toEqual({ kind: 'done', pages: 1 })
+      await again.pages.read(owner, { ...newFile(), id: place.fileId }, [1])
+    }
     expect(said([await now(place.fileId)])).toEqual([`${text[0]} / [stamp] NEW`])
   })
 
@@ -421,6 +423,122 @@ describe('a person puts it right', () => {
     const answer = await new WordCorrections({ store: t.store, keys: KEYS, record, clock: systemClock }).correct(owner, { fileId: file.id, page: 1, word: 2, was: '64O.00', since: null, now: '640.00', by: 'mia' })
     expect(answer).toMatchObject({ kind: 'done', page: { words: 7, unsure: 0, pieces: { state: 'read' } } })
     expect(await now(file.id)).toMatchObject({ words: 7, unsure: 0 })
+  })
+})
+
+describe('a person asks', () => {
+  /** A file that is in the store, with what the field of the package says for it. */
+  async function stored(reading: ReadingLevel | null = null): Promise<string> {
+    const id = `file-${crypto.randomUUID()}`
+    const at = new Date()
+    await t.store.inArea('finance', async (tx) => {
+      await addFile(tx, { id, name: 'note.pdf', type: 'application/pdf', size: 1, digest: null, givenBy: { kind: 'person', id: 'mia' }, addedAt: at, dataKey: { ciphertext: new Uint8Array(8), keyId: 'k' }, until: new Date(Date.now() + 60_000) }, { files: 1000, bytes: 1e9 })
+      await addFilePart(tx, { id, from: 0, part: { name: '1', size: 1 }, until: new Date(Date.now() + 60_000) })
+      await endLook(tx, id, { state: 'ready', digest: 'a'.repeat(64), type: 'application/pdf', hasPassword: false, lookedBy: null, at })
+      expect(await giveFilesToRun(tx, [{ id, field: 'note', ...(reading && { reading }) }], owner)).toBe(true)
+    }, 'test')
+    return id
+  }
+  const bytes = (id: string) => ({ ...newFile(), id })
+  const readingOf = async (id: string) => ((await sql`select reading from files where id = ${id}`) as Array<{ reading: ReadingLevel | null }>)[0]!.reading
+  const asksOf = async () => (await events()).filter(({ type }) => type === 'file.reading_asked')
+
+  test('for everything in a file of which only the words were read, then for the words alone, and what was found comes back with the next one', async () => {
+    const id = await stored()
+    const { pages, asks, finder, pieces } = made({ level: 'text', page: (number) => (number === 3 ? 'blank' : marked(pageOf('Delivery note 7731'), 0)) })
+    await pages.read(owner, bytes(id), [1, 2, 3])
+    expect(finder.asked).toEqual([])
+    const words = said([...(await pages.kept(owner, id)).values()])
+
+    expect(await asks.level(owner, { fileId: id, was: null, level: 'everything', by: 'mia' })).toEqual({ kind: 'done', pages: 2 })
+    expect([await readingOf(id), await statesOf(id)]).toEqual(['everything', ['1 waiting', '2 waiting']])
+    expect(await pieces.due('finance')).toEqual([{ fileId: id, runId: owner.runId, pages: [1, 2] }])
+    const more = { ...owner, reading: 'everything' as const }
+    expect([...(await pages.kept(more, id)).values()].map((page) => page.pieces?.state)).toEqual(['open', 'open', undefined])
+    const whole = ['1 Delivery note 7731 / [written by hand] Note 1', '2 Delivery note 7731 / [written by hand] Note 2', '3 blank']
+    expect(said(await pages.read(more, bytes(id), [1, 2, 3]))).toEqual(whole)
+    // a page that was asked for a second time is asked for once
+    expect(await asks.level(owner, { fileId: id, was: null, level: 'everything', by: 'tom' })).toEqual({ kind: 'done', pages: 0 })
+
+    expect(await asks.level(more, { fileId: id, was: 'everything', level: 'text', by: 'tom' })).toEqual({ kind: 'done', pages: 0 })
+    const less = { ...owner, reading: 'text' as const }
+    expect(said([...(await pages.kept(less, id)).values()])).toEqual(words)
+    expect(said(await pages.read(less, bytes(id), [1, 2, 3]))).toEqual(words)
+    expect(await asks.level(less, { fileId: id, was: 'text', level: 'everything', by: 'mia' })).toEqual({ kind: 'done', pages: 0 })
+    expect(said([...(await pages.kept(more, id)).values()])).toEqual(whole)
+    expect(finder.asked.toSorted()).toEqual([1, 2])
+    expect(await asksOf()).toEqual([['mia', 'everything', 2], ['tom', 'text', 0], ['mia', 'everything', 0]].map(([by, level, count]) => ({ by: by as string, type: 'file.reading_asked', v: 1, file: id, level: level as string, page: null, pages: count as number })))
+    expect(await verifyRecord({ store: t.store }, owner)).toMatchObject({ problem: null })
+  })
+
+  test('with "By itself" only the pages are read that need it, and those that nobody could read are tried again', async () => {
+    const id = await stored('text')
+    const clock = new Moved()
+    const { pages, asks, finder } = made({ clock, page: (number) => marked(pageOf('Everything here is sure'), number === 2 || number === 4 ? 1 : 0) })
+    await pages.read({ ...owner, reading: 'text' }, bytes(id), upTo(4))
+    expect(await asks.level(owner, { fileId: id, was: 'text', level: 'itself', by: 'mia' })).toEqual({ kind: 'done', pages: 2 })
+    finder.answer = (page) => (page === 2 ? { kind: 'failed', why: 'too_much', message: 'No.' } : { kind: 'failed', why: 'later', message: 'Away.' })
+    await pages.read({ ...owner, reading: 'itself' }, bytes(id), upTo(4))
+    expect(await statesOf(id)).toEqual(['2 failed too_much', '4 waiting away'])
+    expect(await asks.level(owner, { fileId: id, was: 'itself', level: 'everything', by: 'mia' })).toEqual({ kind: 'done', pages: 4 })
+    expect(await statesOf(id)).toEqual(['1 waiting', '2 waiting', '3 waiting', '4 waiting'])
+  })
+
+  test('for one page alone: that one is read, whatever the file and the area say, and no other one', async () => {
+    const id = await stored('text')
+    const { pages, asks, finder, pieces } = made({ level: 'text' })
+    const less = { ...owner, reading: 'text' as const }
+    await pages.read(less, bytes(id), [1, 2])
+    expect(await asks.page(less, { fileId: id, page: 2, by: 'mia' })).toEqual({ kind: 'done', pages: 1 })
+    expect(await asks.page(less, { fileId: id, page: 2, by: 'tom' })).toEqual({ kind: 'done', pages: 1 })
+    expect((await pieces.due('finance')).map(({ pages }) => pages)).toEqual([[2]])
+    const lines = ['1 Delivery note 7731 / Total 640.00', '2 Delivery note 7731 / Total 640.00 / [written by hand] Note 2']
+    expect(said(await pages.read(less, bytes(id), [1, 2]))).toEqual(lines)
+    expect([finder.asked, said([...(await pages.kept(less, id)).values()])]).toEqual([[2], lines])
+    expect(await asksOf()).toMatchObject([{ by: 'mia', level: null, page: 2, pages: 1 }])
+    // whoever wants only the words of the whole file then, means this page too
+    await asks.level(less, { fileId: id, was: 'text', level: 'everything', by: 'mia' })
+    await asks.level({ ...owner, reading: 'everything' }, { fileId: id, was: 'everything', level: 'text', by: 'mia' })
+    expect(said([...(await pages.kept(less, id)).values()])).toEqual([lines[0]!, '2 Delivery note 7731 / Total 640.00'])
+  })
+
+  test('for no more pages of one file than the area allows, and hears it', async () => {
+    const id = await stored()
+    const { pages, asks } = made({ plan: { mostPages: 2 } })
+    await pages.read({ ...owner, reading: 'text' }, bytes(id), upTo(4))
+    expect(await asks.level(owner, { fileId: id, was: null, level: 'everything', by: 'mia' })).toEqual({ kind: 'done', pages: 2 })
+    expect(await statesOf(id)).toEqual(['1 waiting', '2 waiting', '3 failed too_many', '4 failed too_many'])
+    expect(await asks.page(owner, { fileId: id, page: 4, by: 'mia' })).toEqual({ kind: 'too_many', most: 2 })
+    expect(await asks.page(owner, { fileId: id, page: 1, by: 'mia' })).toEqual({ kind: 'done', pages: 1 })
+  })
+
+  test('two at the same moment: the second one is told, and nobody asks where nobody could read, for a page nobody has opened, or in another area', async () => {
+    const id = await stored()
+    const { pages, asks } = made({ level: 'text' })
+    await pages.read(owner, bytes(id), [1])
+    const both = await Promise.all([asks.level(owner, { fileId: id, was: null, level: 'everything', by: 'mia' }), asks.level(owner, { fileId: id, was: null, level: 'text', by: 'tom' })])
+    expect(both.map(({ kind }) => kind).toSorted()).toEqual(['changed', 'done'])
+    expect(await asksOf()).toHaveLength(1)
+    const nobody = made({ level: null })
+    expect(await nobody.asks.level(owner, { fileId: id, was: await readingOf(id), level: 'itself', by: 'mia' })).toEqual({ kind: 'no_reader' })
+    expect(await nobody.asks.page(owner, { fileId: id, page: 1, by: 'mia' })).toEqual({ kind: 'no_reader' })
+    expect(await asks.page(owner, { fileId: id, page: 9, by: 'mia' })).toEqual({ kind: 'not_read' })
+    const sales = await newOwner(t.store, 'sales')
+    expect(await asks.level(sales, { fileId: id, was: null, level: 'everything', by: 'mia' })).toEqual({ kind: 'unknown' })
+    expect(await asks.page(sales, { fileId: id, page: 1, by: 'mia' })).toEqual({ kind: 'not_read' })
+  })
+
+  test('and the program ends before the page is read: it is still asked for, and its first try is not counted', async () => {
+    const id = await stored('text')
+    const less = { ...owner, reading: 'text' as const }
+    const { pages, asks, finder, pieces } = made()
+    await pages.read(less, bytes(id), [1])
+    await asks.page(less, { fileId: id, page: 1, by: 'mia' })
+    const stop = new AbortController()
+    finder.answer = () => { stop.abort(new Error('It stops.')); throw new Error('It stops.') }
+    await expect(pages.read(less, bytes(id), [1], stop.signal)).rejects.toThrow('It stops.')
+    expect([await statesOf(id), (await rowsOf(id))[0]!.tries, (await pieces.due('finance')).length]).toEqual([['1 waiting away'], 1, 1])
+    await t.store.inArea('finance', (tx) => forgetPagePieces(tx, [owner.runId]), 'test')
   })
 })
 

@@ -24,7 +24,7 @@ import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -53,7 +53,7 @@ interface Asked {
   accessKey: string | null
   input: unknown
   /** The package has the input of a schedule. It and the key of the case are made for the time `plannedAt`. */
-  schedule?: Pick<ScheduleStart, 'plannedAt'> & { /** Not there when somebody presses the button of the schedule. */ due?: Date }
+  schedule?: Pick<ScheduleStart, 'plannedAt'> & Pick<StartNow, 'row'> & { /** Not there when somebody presses the button of the schedule. */ due?: Date }
   /** What has happened in a ready connection. The package has the input that is made of it. */
   entry?: JsonObject
   /** `AppEntry.personal`: the input may hold these words in any of its fields. */
@@ -174,9 +174,9 @@ export class Starts {
    * Somebody presses the button of a schedule: a run as the clock would make it, with the same input, rights, limits and checks. It is not in the
    * name of this person, who is written down as the one who started it. The clock goes on as before.
    */
-  startNow({ areaId, trigger, by, plannedAt, idempotencyKey, alsoWrite }: StartNow): Promise<StartResult> {
+  startNow({ areaId, trigger, by, plannedAt, idempotencyKey, alsoWrite, row }: StartNow): Promise<StartResult> {
     return this.untilDone({
-      areaId, find: { id: trigger }, kind: 'schedule', by, forPerson: null, accessKey: by.kind === 'api' ? by.id : null, input: null, schedule: { plannedAt }, alsoWrite,
+      areaId, find: { id: trigger }, kind: 'schedule', by, forPerson: null, accessKey: by.kind === 'api' ? by.id : null, input: null, schedule: { plannedAt, ...(row && { row }) }, alsoWrite,
       name: idempotencyKey === undefined ? null : this.nameOf(`now ${by.id} ${idempotencyKey}`, idempotencyKey),
     })
   }
@@ -370,8 +370,8 @@ export class Starts {
     let waits = isInLine
     const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text, row.releaseDigest) : false
     const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
-      const release = await releaseForNewRun(tx, row.package)
-      if (release.kind === 'none' || release.release.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
+      const release = row.callRelease === null ? await releaseForNewRun(tx, row.package) : { kind: 'ready' as const, release: await holdRelease(tx, row.callRelease) }
+      if (release.kind === 'none' || release.release?.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
       const eventId = Bun.randomUUIDv7()
       if (asked.name) {
         const { kept: names } = asked.name
@@ -468,7 +468,8 @@ export class Starts {
     if ('id' in find) {
       // Between the look at the clock and this one, another program was faster, or a release came that has other times
       if (asked.schedule?.due && all[0] && (all[0].pausedAt || all[0].nextAt?.getTime() !== asked.schedule.due.getTime())) return refused('busy', 'This time of the schedule is over.')
-      if (all[0]) return this.read(asked, all[0])
+      const row = asked.schedule?.row ?? all[0]
+      if (row) return this.read(asked, row)
       // A schedule goes with its release. Whoever sends an event does not know that
       return kind === 'schedule' ? refused('no_such_workflow', GONE) : this.refuse(asked, find.id, 'no_such_workflow', GONE)
     }
@@ -508,7 +509,8 @@ export class Starts {
     const { areaId, personalWords } = asked
     const personal = personalWords && { personalWords }
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow }, ...personal })
+    const looked = withFiles(workflow.input, input, files, () => 'file')
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: looked, about: { workflow: row.workflow }, ...personal })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -527,8 +529,10 @@ export class Starts {
       if (!asked.isTrial) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { trigger: row.id }, by: asked.by.kind === 'person' ? asked.by.id : null, harms, tells: harm.tells(areaId), at: clock.now() }), 'starts.harm')
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
-    // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: key, onlyHere: true, ...personal })).value !== key) {
+    // Lists, logs and searches show the key of a case to people who may not see its values. What the input gives away counts for the key too: "Summer Rain, 4 pieces" alone says nothing
+    const beside = note.found.some(({ kind }) => ['name', 'address', 'user_name'].includes(kind)) ? [looked] : []
+    const { value: seen } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: [key, ...beside], onlyHere: true, ...personal })
+    if ((seen as Json[])[0] !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId, release: row.releaseDigest }, asked.passOn) : null

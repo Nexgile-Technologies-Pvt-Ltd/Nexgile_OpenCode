@@ -1,7 +1,10 @@
 /** MCH-12: what the card "Systems in your network" (`PrivateNetworkCard.tsx`) says about a relay, a system, its use and a refusal. */
 import type { NetworkRelay, NetworkSystem, OpenFor, SetSystemAccessBody } from '@nexgile/platform-client'
+import type { TFunction } from 'i18next'
+import { formatList, formatNumber } from '../../format'
 import { reasonOf } from '../../shell/errors'
 import { sinceWhen } from '../../shell/relay-state'
+import type { Named } from '../components/picked'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 export const PRIVATE_NETWORK_FLAG = 'cloud.private_network'
@@ -10,6 +13,7 @@ export const SEARCH_FROM = 10
 export const SYSTEMS_REFRESH_MS = 30_000
 /** So many relays are named beside the title. */
 export const RELAYS_NAMED = 3
+const DATABASES_NAMED = 5
 
 export interface Words {
   key: string
@@ -18,6 +22,12 @@ export interface Words {
 
 export const isWeb = (system: Pick<NetworkSystem, 'kind'>): boolean => system.kind === 'https' || system.kind === 'http'
 export const isOpen = ({ access }: Pick<NetworkSystem, 'access'>): boolean => access.openFor !== 'nobody' && !access.changed
+
+/** The names of the databases that chats ask through a system, a few of them (WIS-4). */
+export function databaseNames({ databases }: Pick<NetworkSystem, 'databases'>, t: TFunction, locale: string): string {
+  const [named, more] = [databases.slice(0, DATABASES_NAMED).map(({ name }) => name), Math.max(0, databases.length - DATABASES_NAMED)]
+  return formatList(more > 0 ? [...named, t('web.settings.systems.andMore', { count: more, number: formatNumber(more) })] : named, { locale })
+}
 
 const RELAY_KEYS = {
   connected: 'web.settings.systems.relay.connected',
@@ -74,10 +84,6 @@ export const otherNames = ({ hosts, address }: Pick<NetworkSystem, 'hosts' | 'ad
 
 // ── for whom ─────────────────────────────────────────────────────────────────
 
-export interface Named {
-  id: string
-  name: string
-}
 export interface Choice {
   openFor: OpenFor
   workspaces: readonly Named[]
@@ -99,7 +105,6 @@ export const isSame = (choice: Choice, system: Pick<NetworkSystem, 'access'>): b
   const now = choiceOf(system)
   return !system.access.changed && choice.openFor === now.openFor && (choice.openFor !== 'some' || (ids(choice.workspaces) === ids(now.workspaces) && ids(choice.repositories) === ids(now.repositories)))
 }
-export const toggled = (all: readonly Named[], one: Named): Named[] => (all.some((other) => other.id === one.id) ? all.filter((other) => other.id !== one.id) : [...all, one])
 
 /** Those whose name holds each of the words. */
 export function found<T extends Named>(all: readonly T[], text: string): T[] {

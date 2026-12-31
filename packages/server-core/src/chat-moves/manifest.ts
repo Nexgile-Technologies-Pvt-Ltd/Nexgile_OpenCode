@@ -50,6 +50,7 @@ const schema = z.object({
     id: text, name: text, folder: text, messages: count, lastMessageId: text.nullable(),
     files: z.array(z.object({ path, entry, isText: z.literal(true).optional() })).max(CHAT_MOVE_MAX_FILES),
     left: names, hasEngineRecord: z.boolean(),
+    moves: z.array(z.object({ id: z.string().min(1).max(100), lastMessageId: text.nullable() })).max(10_000).optional(),
     settings: z.object({
       codingMode: z.boolean().optional(), modeSlug: text.optional(), permissionModeAtMost: z.string().transform(mode => parsePermissionMode(mode) ?? undefined).optional(),
       supervised: z.boolean().optional(), memoryEnabled: z.boolean().optional(), costLimitUsd: z.number().positive().max(1_000_000).optional(),

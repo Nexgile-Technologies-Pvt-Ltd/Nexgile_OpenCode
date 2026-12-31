@@ -121,7 +121,7 @@ async function inStudio(): Promise<Marks> {
     return [name, (await judging({ order, stopped: over, closing: over, leaving: over } as never)).answers] as const
   })))
   return marksBy((name, number) => {
-    const [{ result, reason }] = said[name]!.find(({ id }) => id === String(numbers.indexOf(number)))!.said as [{ result: number | null; reason: string }]
+    const [{ result, reason }] = (said[name] as Array<{ id: string; said: unknown }>).find(({ id }) => id === String(numbers.indexOf(number)))!.said as [{ result: number | null; reason: string }]
     return [result, reason]
   })
 }

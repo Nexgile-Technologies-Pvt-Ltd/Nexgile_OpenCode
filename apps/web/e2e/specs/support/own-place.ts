@@ -39,6 +39,7 @@ export async function ownPlace(name = 'Approved specs') {
     name,
     token,
     person,
+    colleague,
     address: ADDRESS,
     home: home.id,
     allow,

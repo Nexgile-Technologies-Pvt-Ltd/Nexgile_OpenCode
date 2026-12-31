@@ -58,19 +58,45 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `budgets.chat` (GET /api/v1/orgs/:orgId/budgets/mine/chat) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.create` (POST /api/v1/orgs/:orgId/budgets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.delete` (DELETE /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.each` (GET /api/v1/orgs/:orgId/budgets/each) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.list` (GET /api/v1/orgs/:orgId/budgets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.places` (GET /api/v1/orgs/:orgId/budgets/mine/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.use` (GET /api/v1/orgs/:orgId/budgets/mine/use) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `callbackHosts.add` (POST /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `callbackHosts.list` (GET /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `callbackHosts.remove` (DELETE /api/v1/orgs/:orgId/callback-hosts/:hostId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `callbackHosts.renew` (POST /api/v1/orgs/:orgId/callback-hosts/:hostId/secret) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `chatMoves.arrived` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/arrived) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.ask` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.begin` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.content` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/content) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.drop` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.finish` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.look` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.out` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/out) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.part` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/parts/:part) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.targets` (POST /api/v1/orgs/:orgId/chat-moves/targets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatPrograms.check` (POST /api/v1/orgs/:orgId/chat-programs/:programId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.claimLink` (POST /api/v1/orgs/:orgId/chat-links/claim) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.connect` (POST /api/v1/orgs/:orgId/chat-programs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.hear` (POST /api/v1/webhooks/chat/:programId) | all callers together | 200 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.list` (GET /api/v1/orgs/:orgId/chat-programs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.lookAtLink` (POST /api/v1/orgs/:orgId/chat-links/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.people` (GET /api/v1/orgs/:orgId/chat-people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.problems` (GET /api/v1/orgs/:orgId/chat-programs/:programId/problems) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.readRoom` (GET /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.remove` (DELETE /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.rooms` (GET /api/v1/orgs/:orgId/chat-rooms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.unlink` (DELETE /api/v1/orgs/:orgId/chat-accounts/:accountId/link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.update` (PATCH /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.updateRoom` (PATCH /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `codeSearches.continue` (POST /api/v1/orgs/:orgId/code-searches/:searchId/continue) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.estimate` (POST /api/v1/orgs/:orgId/code-searches/estimate) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.get` (GET /api/v1/orgs/:orgId/code-searches/:searchId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
@@ -169,6 +195,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.subprocessors.unsubscribe` (POST /api/v1/legal/subprocessors/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `machines.empty` (POST /api/v1/orgs/:orgId/machines/:machineId/empty) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.get` (GET /api/v1/orgs/:orgId/machines/:machineId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.keys.create` (POST /api/v1/orgs/:orgId/machines/keys) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.keys.withdraw` (DELETE /api/v1/orgs/:orgId/machines/keys/:keyId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
@@ -178,6 +205,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `machines.pair` (POST /api/v1/machines/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.people.add` (PUT /api/v1/orgs/:orgId/machines/:machineId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.people.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pools.create` (POST /api/v1/orgs/:orgId/machine-pools) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pools.remove` (DELETE /api/v1/orgs/:orgId/machine-pools/:poolId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pools.update` (PUT /api/v1/orgs/:orgId/machine-pools/:poolId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.program` (GET /api/v1/machines/programs/:name) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.release` (GET /api/v1/machines/release) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
@@ -279,6 +309,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.apiTokens.create` (POST /api/v1/orgs/:orgId/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.list` (GET /api/v1/orgs/:orgId/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `orgs.apiTokens.workspaces.read` (GET /api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `orgs.apiTokens.workspaces.set` (PUT /api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `orgs.containers.get` (GET /api/v1/orgs/:orgId/settings/containers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `orgs.containers.set` (PUT /api/v1/orgs/:orgId/settings/containers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `orgs.coworkSpecs.get` (GET /api/v1/orgs/:orgId/settings/cowork-specs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-1 |
@@ -408,7 +440,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `roles.take` (DELETE /api/v1/orgs/:orgId/roles/:roleId/holders/:grantId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.update` (PATCH /api/v1/orgs/:orgId/roles/:roleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `runner.chatMoves.begin` (POST /internal/v1/runner/chat-moves/:moveId/begin) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.content` (GET /internal/v1/runner/chat-moves/:moveId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `runner.chatMoves.finish` (POST /internal/v1/runner/chat-moves/:moveId/finish) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `runner.chatMoves.part` (PUT /internal/v1/runner/chat-moves/:moveId/parts/:part) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.codeIndex.report` (POST /internal/v1/runner/code-index) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `runner.data` (POST /internal/v1/runner/data) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.dataAsk` (POST /internal/v1/runner/data/ask) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
@@ -470,6 +505,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `security.batches.list` (GET /api/v1/orgs/:orgId/security/batches) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.batches.offer` (GET /api/v1/orgs/:orgId/security/repair-groups) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.batches.start` (POST /api/v1/orgs/:orgId/security/batches) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.batches.stop` (POST /api/v1/orgs/:orgId/security/batches/:batchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `security.file.get` (GET /api/v1/orgs/:orgId/security/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.file.take` (POST /api/v1/orgs/:orgId/security/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.findings.assign` (PUT /api/v1/orgs/:orgId/security/findings/:findingId/assignee) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
@@ -482,6 +521,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.repairs.start` (POST /api/v1/orgs/:orgId/security/repairs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.get` (GET /api/v1/orgs/:orgId/security/settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.set` (PUT /api/v1/orgs/:orgId/security/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.sources.add` (POST /api/v1/orgs/:orgId/security/sources) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.change` (PUT /api/v1/orgs/:orgId/security/sources/:sourceId) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.list` (GET /api/v1/orgs/:orgId/security/sources) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.project` (PUT /api/v1/orgs/:orgId/security/sources/:sourceId/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.projects` (GET /api/v1/orgs/:orgId/security/sources/:sourceId/projects) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `security.sources.remove` (DELETE /api/v1/orgs/:orgId/security/sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.finish` (POST /api/v1/me/setup-handovers/:handoverId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -1265,6 +1312,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.orgTerms.delete` (DELETE /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.list` (GET /api/v1/orgs/:orgId/spec-terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.update` (PUT /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.outsideActionAccounts.list` (GET /api/v1/orgs/:orgId/outside-action-accounts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActionAccounts.remove` (DELETE /api/v1/orgs/:orgId/outside-action-accounts/:connectionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActionAccounts.set` (PUT /api/v1/orgs/:orgId/outside-action-accounts/:connectionId) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActionKinds.get` (GET /api/v1/orgs/:orgId/outside-action-kinds) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActionKinds.set` (PUT /api/v1/orgs/:orgId/outside-action-kinds) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.again` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions/:listId/entries/:entryId/again) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.approve` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions/:listId/approve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.back` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions/:listId/entries/:entryId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.change` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions/:listId/entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions/:listId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.leaveOut` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions/:listId/leave-out) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.lists` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
+| `specs.outsideActions.look` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/outside-actions) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
 | `specs.overlaps.agree` (PUT /api/v1/orgs/:orgId/specs/:specId/overlaps/:overlapId/agreement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
 | `specs.overlaps.list` (GET /api/v1/orgs/:orgId/specs/:specId/overlaps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
 | `specs.overlaps.withdraw` (DELETE /api/v1/orgs/:orgId/specs/:specId/overlaps/:overlapId/agreement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
@@ -2288,19 +2348,29 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.readySkills.try` (POST /api/v1/orgs/:orgId/studio/ready-skills/:readyId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
 | `studio.registry.addOutside` (POST /api/v1/orgs/:orgId/studio/registry/outside) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.agent` (GET /api/v1/orgs/:orgId/studio/registry/agents/:projectId/:agent) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.agentNotes` (GET /api/v1/orgs/:orgId/studio/registry/agents/:projectId/:agent/notes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.changeField` (PATCH /api/v1/orgs/:orgId/studio/registry/fields/:fieldId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.changeOutside` (PATCH /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.csv` (GET /api/v1/orgs/:orgId/studio/registry/csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.deleteField` (DELETE /api/v1/orgs/:orgId/studio/registry/fields/:fieldId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.deleteFolder` (DELETE /api/v1/orgs/:orgId/studio/registry/folders/:folderId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.deleteOutside` (DELETE /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.deleteView` (DELETE /api/v1/orgs/:orgId/studio/registry/views/:viewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.fields` (GET /api/v1/orgs/:orgId/studio/registry/fields) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.keepView` (POST /api/v1/orgs/:orgId/studio/registry/views) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.list` (GET /api/v1/orgs/:orgId/studio/registry) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.lookValuesFile` (POST /api/v1/orgs/:orgId/studio/registry/values-file/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.makeField` (POST /api/v1/orgs/:orgId/studio/registry/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.makeFolder` (POST /api/v1/orgs/:orgId/studio/registry/folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.note` (POST /api/v1/orgs/:orgId/studio/registry/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.offerValues` (GET /api/v1/orgs/:orgId/studio/registry/values) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.outside` (GET /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.outsideNotes` (GET /api/v1/orgs/:orgId/studio/registry/outside/:outsideId/notes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.readCard` (POST /api/v1/orgs/:orgId/studio/registry/card) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.renameFolder` (PATCH /api/v1/orgs/:orgId/studio/registry/folders/:folderId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.setValues` (POST /api/v1/orgs/:orgId/studio/registry/values) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.settings` (PUT /api/v1/orgs/:orgId/studio/registry/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.takeValuesFile` (POST /api/v1/orgs/:orgId/studio/registry/values-file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.views` (GET /api/v1/orgs/:orgId/studio/registry/views) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.releases.addReport` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.allow` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports/:reportId/exceptions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
@@ -2498,6 +2568,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threadMachines.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threads.calls` (GET /api/v1/orgs/:orgId/threads/:threadId/calls) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.changes` (GET /api/v1/orgs/:orgId/threads/:threadId/changes) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.list` (GET /api/v1/orgs/:orgId/threads) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.messages` (GET /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.read` (GET /api/v1/orgs/:orgId/threads/:threadId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.start` (POST /api/v1/orgs/:orgId/threads) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.stop` (POST /api/v1/orgs/:orgId/threads/:threadId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `ticketStarts.list` (GET /api/v1/orgs/:orgId/ticket-starts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.read` (GET /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.update` (PATCH /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
@@ -2518,6 +2596,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab_issues` (POST /api/v1/webhooks/gitlab-issues/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `webhooks.linear` (POST /api/v1/webhooks/linear/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-8 |
 | `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
@@ -2604,6 +2683,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `webhooks.azure_boards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
 | `webhooks.github_issues`: messages of the webhook of the issues of one GitHub repository | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-4 |
 | `webhooks.gitlab_issues`: messages of the webhook of the issues of one GitLab project | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
+| `webhooks.linear`: messages of the webhook of one team in Linear | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 200 and dropped (Linear takes nothing else for an answer), and the next reading finds the change; counted once the signature is good | DOR-8 |
 | `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
 | `webhooks.mail`: emails to the addresses of one organisation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 60 | 1 min | 202 and dropped, with `later: true`: the mail service has the sender's server try again | SRC-13 |
 | `webhooks.slack`: messages of the app of one connected Slack workspace | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 120 | 1 min | 200 and dropped (Slack takes no other answer for received): the person sees no dialog and tries again; counted once the signature is good | SRC-13 |
@@ -2660,7 +2740,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
 | A request body of `chatMoves.ask` | request | 2 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `chatMoves.out` | request | 2 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `chatPrograms.hear` | request | 1,000,000 bytes | — | 413 `payload_too_large` | DOR-4 |
 | A request body of `environments.create` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `environments.update` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
@@ -2685,6 +2767,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `relay.part` | request | 2 MiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.systems` | request | 2 MiB | — | 413 `payload_too_large` | MCH-12 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `runner.chatMoves.begin` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `runner.chatMoves.finish` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `runner.chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.data` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.dataAsk` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
@@ -2829,8 +2914,11 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.pipeline.check` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.pipeline.send` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studio.registry.lookValuesFile` | request | 5,657,944 bytes | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.readCard` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
+| A request body of `studio.registry.setValues` | request | 4 MiB | — | 413 `payload_too_large` | LIB-1 |
+| A request body of `studio.registry.takeValuesFile` | request | 5,657,944 bytes | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
 | A request body of `studio.skills.create` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.skills.write` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
@@ -2864,6 +2952,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab_issues` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
+| A request body of `webhooks.linear` | request | 5 MiB | — | 413 `payload_too_large` | DOR-8 |
 | A request body of `webhooks.mail` | request | 25 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `webhooks.slack` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `webhooks.teams` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |
@@ -3913,6 +4002,35 @@ WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the l
 | Schemas and single tables that may be seen | connection | 500 and 2,000 | — | 400 `validation_failed` | WIS-4 |
 | How long the record of the questions is kept | question | 180 days | — | it is deleted | WIS-4 |
 
+## Threads from outside
+
+DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threads.md](api-threads.md)), DOR-4 ([chat-programs.md](chat-programs.md)): every way to start a thread from outside the app has the same limits. The budgets and the threads at once are those of cloud runs of work items, and both are counted together.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Threads that one API token starts | token | 30 (`COWORK_THREADS_PER_TOKEN_PER_HOUR`) | 1 h | 429 `rate_limited` (`details.limitKey`: `cowork_threads.token_hour`) with `details.resetsAt` | DOR-2 |
+| Threads that one API token starts | token | 200 (`COWORK_THREADS_PER_TOKEN_PER_DAY`) | 1 day | 429 `rate_limited` (`details.limitKey`: `cowork_threads.token_day`) with `details.resetsAt` | DOR-2 |
+| Threads and cloud runs that one person starts | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` (`details.limitKey`: `cowork_threads.person_hour`) with `details.resetsAt` | DOR-1 |
+| A thread's budget when the call names none | thread | 5.00 USD (`HND_CLOUD_RUN_DEFAULT_BUDGET_USD`) | — | the thread stops at it | DOR-1 |
+| A thread's budget | thread | 50.00 USD (`HND_CLOUD_RUN_MAX_BUDGET_USD`) | — | 422 `budget_invalid` (`details.max`) | DOR-1 |
+| Cost of threads and cloud runs | organisation | 200.00 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `cowork_threads.daily_budget`) with `details.resetsAt` | DOR-1 |
+| Threads and cloud runs at work | organisation | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | at once | the next one waits, as `queued` | DOR-1 |
+| Threads and cloud runs that wait | organisation | 100 | at once | 402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`) | DOR-1 |
+| Messages that wait for one thread | thread | 20 | at once | 409 `conflict` (`details.reason`: `too_many_waiting`) | DOR-1 |
+| How long `waitFor=change` waits | call | 50 s; 30 s when the call names none | — | 400 `validation_failed`; at the end of the time the thread comes back as it stands | DOR-2 |
+| Calls that wait for a change | caller | 200 | at once | 429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`) | DOR-2 |
+| Calls that wait for a change | instance | 5,000 | at once | the same | DOR-2 |
+| Workspaces of a service token | token | 100 | — | 400 `validation_failed` | DOR-2 |
+| Hosts that may hear of changes | organisation | 20 | — | 409 `conflict` (`details.reason`: `too_many_hosts`) | DOR-2 |
+| The length of `callbackUrl` | thread | 2,000 characters | — | 400 `validation_failed` | DOR-2 |
+| How long the address of a caller has to answer | call | 10 s | — | the call is tried again | DOR-2 |
+| How long a call that nobody takes is tried again | change | 1 day: after 10 s, 30 s, 1, 5, 15 and 30 minutes, then each hour | — | it is given up, and the list of calls says so | DOR-2 |
+| Chat programs | organisation | 20 | — | 402 `quota_exceeded` (`details.limitKey`: `cowork_chat.programs`) | DOR-4 |
+| What a chat program sends | chat program | 1,200 | 1 minute | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| How late a message to the bot may arrive | message | 1 hour | — | nothing is done, and the bot says so | DOR-4 |
+| A link that connects an account in a chat program | account | 10 minutes; 5 tries of its number | — | the bot sends a new one, after wrong numbers only an hour later | DOR-4 |
+| People that are named for a channel | channel | 200 | — | 400 `validation_failed` | DOR-4 |
+
 ## Studio
 
 STU-2: projects, and the packages of agents in them. STU-3: the assistant that writes them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with. STU-10: tries of a draft.
@@ -3970,6 +4088,15 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Asking an agent of another platform for its card | agent | 1 | 1 hour | the next one waits | LIB-1 |
 | Lists of agents that a person keeps | person and organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_registry_views`) | LIB-1 |
 | Choices that a filter of the list offers | answer | 300 | — | those with the most agents are offered | LIB-1 |
+| Notes that every agent of an organisation has | organisation | 30 | — | 422 `limit_reached` (`details.limit`: `studio_registry_fields`) | BLD-3 |
+| Notes that one agent has of its own beside them | agent | 30 | — | 422 `limit_reached` (`details.limit`: `studio_agent_notes`) | BLD-3 |
+| Characters of the name of a note, of its value, and of one choice | note | 100, 2,000 and 200 | — | 400 `validation_failed` | BLD-3 |
+| Choices of a note, and those that one agent can have at once | note | 100 and 20 | — | 400 `validation_failed` | BLD-3 |
+| Notes that one request writes | request | 1,000 | — | 400 `validation_failed` | BLD-3 |
+| What a note was before | note | 50 | — | the oldest one goes | BLD-3 |
+| A file with notes about agents: its size, its rows and its columns | file | 4 MiB, 10,000 and 100 | — | 400 `validation_failed` (`details.reason`); 413 `payload_too_large` | BLD-3 |
+| Rows with a mistake that the look at such a file names | answer | 200 | — | the answer counts all of them | BLD-3 |
+| Values of a filter of the list, and columns that a person puts into it | request | 30 and 12 | — | 400 `validation_failed` | BLD-3 |
 | Projects in the app store, those that were taken out too | organisation | 200 | — | 422 `limit_reached` (`details.limit`: `studio_store_entries`) | #1775 |
 | What all versions in the app store have together | organisation | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_store_bytes`) | #1775 |
 | Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |

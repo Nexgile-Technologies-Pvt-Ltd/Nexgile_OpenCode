@@ -20,7 +20,7 @@ import { type ImproveRuntime, improvePath, isShown, missingState, row, way } fro
 import { serverAway } from './support/lost-answers.ts'
 import { makeProject } from './support/projects.ts'
 import { ADMIN, as, filesOf } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -567,7 +567,7 @@ test('with the keyboard alone: from the list to the finding, a change, a no, and
   const reach = async (what: string) => {
     for (let count = 0; count < 80; count++) {
       if (await page.evaluate((selector) => document.activeElement?.matches(selector) ?? false, what)) return
-      await page.keyboard.press('Tab')
+      await pressTab(page)
     }
     throw new Error(`Tab never reaches ${what}`)
   }
@@ -580,6 +580,8 @@ test('with the keyboard alone: from the list to the finding, a change, a no, and
   await expect(press(page, 'working')).toBeVisible()
   await runtime.tried((await runtime.take('improve')).id, repairs())
   await expect(press(page, 'take')).toBeVisible()
+  // and not on the new line of the history, in the next column
+  await expect(page.locator('#proposed-change')).toBeFocused()
   await reach('[data-say-no]')
   await page.keyboard.press('Enter')
   await reach('[data-why-not]')

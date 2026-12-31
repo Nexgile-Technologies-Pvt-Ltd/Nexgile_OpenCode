@@ -177,7 +177,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'no_source',
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_stopped', 'area_limit', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_stopped', 'area_limit', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_documents', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -462,6 +462,8 @@ export const RecoveryRun = z.strictObject({
   timeLeft: RecoveryTimeLeft.nullable(),
   /** It works on nothing, because as many workspaces of the organisation run as its plan allows. It goes on by itself. */
   noMachine: z.boolean(),
+  /** It works on nothing until then, because its last tries failed; a person who has a part tried again ends the wait. Absent: it does not wait for that. */
+  restsUntil: z.string().optional(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,

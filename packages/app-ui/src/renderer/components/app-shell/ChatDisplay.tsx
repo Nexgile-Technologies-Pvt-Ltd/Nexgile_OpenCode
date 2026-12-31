@@ -87,6 +87,7 @@ import { RPC_CHANNELS, type BackgroundTaskOutput } from "@nexgile/shared/protoco
 import { agentDocument } from "./BackgroundTaskChip"
 import { sendRequestAnswer, type AnswerSent } from "@/lib/request-answer"
 import { runCommandMessage } from "@/lib/run-command-message"
+import { focusFirstControl } from "@/lib/tab-focus"
 import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useNavigation } from "@/contexts/NavigationContext"
@@ -484,9 +485,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     zoneId: 'chat',
     enabled: isFocusedPanel,
     focusFirst: () => {
-      if (isFocusedPanelRef.current) {
-        textareaRef.current?.focus()
-      }
+      if (!isFocusedPanelRef.current) return
+      textareaRef.current?.focus()
+      // A chat that a person only reads has no message box: its first control instead, or Tab led nowhere
+      if (!zoneRef.current?.contains(document.activeElement)) focusFirstControl(zoneRef.current)
     },
   })
 

@@ -95,16 +95,24 @@ export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Pr
   return rows.length === 1 ? toPerson(rows[0]!) : null
 }
 
-/** Everybody with one of these roles in the area, and those of `people` (ids or email addresses) who have any role here. */
+/**
+ * Everybody with one of these roles in the area, and those of `people` (ids or email addresses) who have any role here. Each approval asks this: so it
+ * goes from the role and the names to the people, by the indexes of both, and does not read everybody of an area with thousands of people. `offset 0`
+ * keeps that order: the database does not know how few names stand in a list, and would read whole tables.
+ */
 export async function listPeopleFor(tx: AreaTx, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]> {
   const rows = await sqlOf(tx)<RawPerson>`
-    select p.id, p.name, p.email, true as active, array_agg(distinct r.role) as roles
-    from area_roles r join people p on p.id = r.person_id
-    where r.area_id = ${tx.area} and p.deactivated_at is null
-    group by p.id
-    having bool_or(r.role = any(array(select jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb))))
-      or p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb)))
-      or lower(p.email) = any(array(select lower(jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb))))
+    with named as (select distinct value from jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb) value),
+      found as (
+        select h.id from (select distinct value from jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb) value) n
+          cross join lateral (select r.person_id as id from area_roles r where r.area_id = ${tx.area} and r.role = n.value offset 0) h
+        union select h.id from named n cross join lateral (select p.id from people p where p.id = n.value offset 0) h
+        union select h.id from named n cross join lateral (select p.id from people p where lower(p.email) = lower(n.value) offset 0) h)
+    select p.id, p.name, p.email, true as active, r.roles
+    from found f
+      cross join lateral (select * from people one where one.id = f.id and one.deactivated_at is null offset 0) p
+      cross join lateral (select array_agg(distinct a.role) as roles from area_roles a where a.area_id = ${tx.area} and a.person_id = p.id) r
+    where r.roles is not null
     order by p.id`
   return rows.map(toPerson)
 }

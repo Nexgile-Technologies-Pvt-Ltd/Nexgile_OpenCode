@@ -119,3 +119,10 @@ export async function writes(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
 }
+
+/** Which of what can be pressed there is lower than a thumb needs it (44 pixels). */
+export function tooLowForAThumb(page: Page, inside: string): Promise<string[]> {
+  return page.evaluate((within) => [...document.querySelectorAll<HTMLElement>(within)].flatMap((part) => [...part.querySelectorAll<HTMLElement>('button, a[href], [role="switch"]')])
+    .filter((one) => one.getClientRects().length > 0 && one.closest('label') === null && one.getBoundingClientRect().height < 43.5)
+    .map((one) => `${one.innerText || one.getAttribute('aria-label')} ${Math.round(one.getBoundingClientRect().height)}`), inside)
+}

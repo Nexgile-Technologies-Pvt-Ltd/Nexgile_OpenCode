@@ -118,6 +118,13 @@ const GITLAB_RULES: readonly Rule[] = [
   { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}(?:/merge)?$`) },
   { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/notes$`) },
   { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}/notes/${N}$`) },
+  // the automatic review (PRQ-3): its comments beside the lines, their conversations, and the 👀 at a command. No approval, and nothing of a merge
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/discussions$`) },
+  { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}/discussions/${SHA}$`) },
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/discussions/${SHA}/notes$`) },
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/notes/${N}/award_emoji$`) },
+  // whether one account may push, which a repair by a comment needs: one member by the number, never the list
+  { method: 'GET', rest: new RegExp(`^/members/all/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/statuses/${SHA}$`) },
 ]
 const BITBUCKET_RULES: readonly Rule[] = [
@@ -132,6 +139,8 @@ const BITBUCKET_RULES: readonly Rule[] = [
   { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/comments/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/commits/${SHA}/builds$`) },
 ]
+/** Reactions have an API of their own, `/rest/comment-likes/latest`: the 👀 at a command of a comment (PRQ-3). */
+const BITBUCKET_REACTION_RULES: readonly Rule[] = [{ method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/comments/${N}/reactions/eyes$`) }]
 
 /** Whether what follows a repository's name leads nowhere else: each part of it is one, and a `%2F` stays inside its part. */
 const staysBelow = (rest: string) => rest.split('/').slice(1).every((part) => {
@@ -159,9 +168,9 @@ function bitbucketRequest(method: GitRequestMethod, path: string, query: string)
     // the server has no list of a commit's builds below its repository
     if (new RegExp(`^/build-status/latest/commits/${SHA}$`).test(path)) return { about: 'own', question: 'bitbucket_builds', writes: false, path: withQuery(`/rest${path}`, query) }
   }
-  const [, project, repository, rest] = /^\/api\/latest\/projects\/([^/]+)\/repos\/([^/]+)(\/.*)?$/.exec(path) ?? []
+  const [, api = '', project, repository, rest] = /^\/(api|comment-likes)\/latest\/projects\/([^/]+)\/repos\/([^/]+)(\/.*)?$/.exec(path) ?? []
   const named = project && repository ? partsOf(`${project}/${repository}`) : null
-  if (!named || !allowed(BITBUCKET_RULES, method, rest ?? '')) return null
+  if (!named || !allowed(api === 'api' ? BITBUCKET_RULES : BITBUCKET_REACTION_RULES, method, rest ?? '')) return null
   return {
     about: 'repository',
     repository: named.join('/'),
@@ -170,7 +179,7 @@ function bitbucketRequest(method: GitRequestMethod, path: string, query: string)
     writes: changes(method),
     path: (own) => {
       const [key = '', slug = ''] = own.split('/')
-      return withQuery(`/rest/api/latest/projects/${encodeURIComponent(key)}/repos/${encodeURIComponent(slug)}${rest ?? ''}`, query)
+      return withQuery(`/rest/${api}/latest/projects/${encodeURIComponent(key)}/repos/${encodeURIComponent(slug)}${rest ?? ''}`, query)
     },
   }
 }

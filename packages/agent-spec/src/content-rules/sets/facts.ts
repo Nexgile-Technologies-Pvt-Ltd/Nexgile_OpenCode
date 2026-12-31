@@ -45,6 +45,8 @@ export const AREA_FACTS = {
   files_unscanned: { file: 'areas.<area>.files' },
   /** 1: the Runtime may call the hosts of its settings alone. */
   network_limited: { file: 'network.only' },
+  /** Requests of people about their own data that nobody has answered in the time that their law gives. */
+  requests_late: { page: 'requests' },
   /** The clock of the program and the clock of the database are so many seconds apart. */
   clock_off_seconds: { machine: true },
 } as const satisfies Record<string, { file: string } | { page: string } | { machine: true }>

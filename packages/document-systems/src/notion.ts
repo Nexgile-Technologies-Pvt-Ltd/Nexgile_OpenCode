@@ -32,7 +32,7 @@
  */
 import { createHash } from 'node:crypto'
 import { listOf, momentOf, recordOf, textOf, type ConnectionReader, type Json } from './calls.ts'
-import { ConnectorError, type CallOptions, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type WentAway } from './connector.ts'
+import { ConnectorError, type CallOptions, type ListOptions, type ShortQuestion, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type WentAway } from './connector.ts'
 import { notionBlockOf, notionMarkdown } from './notion-markdown.ts'
 import { notionPost, pageOfBlock, sharedPlaces, thingAt, thingOf, uuidOf, type NotionGet, type NotionThing } from './notion-pages.ts'
 import { notionColumns, notionTitle, notionWords, relatedPages, rowDigest, rowText, tableText, type NotionColumns } from './notion-values.ts'
@@ -55,6 +55,15 @@ const ANSWER_MAX_BYTES = 32 * 1024 * 1024
 const LEVELS_MAX = 20
 /** What a table is called among the nodes and the originals, and what a database is; a page is its id alone. */
 const [TABLE, DATABASE] = ['table/', 'database/']
+
+/** So many pages of a search with everything that was edited since the last reading. With more, something of ours is surely among it. */
+const SEARCHED_MAX = 5
+/** What an answer names, and what it is in, as the nodes are called. What is in a block has changed the page around it, too. */
+function nodesAround(thing: Json): string[] {
+  const parent = recordOf(thing.parent)
+  const called = (prefix: string, id: unknown): string[] => ((found) => (found === null ? [] : [`${prefix}${found}`]))(uuidOf(id))
+  return [...called(thing.object === 'data_source' ? TABLE : '', thing.id), ...called('', parent.page_id), ...called(TABLE, parent.data_source_id), ...called(DATABASE, parent.database_id)]
+}
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 40)
 const named = (title: string) => title || 'Untitled'
@@ -233,6 +242,28 @@ class NotionReader implements SourceReader {
     const edited = textOf(page.last_edited_time) ?? ''
     const now = this.host.now()
     return `edited:${edited}:${rowDigest(page)}${now - Date.parse(edited) < SETTLED_MS ? `~${now}` : ''}`
+  }
+
+  // ── whether something is new ───────────────────────────────────────────────
+
+  /** The search, with what was edited last first: https://developers.notion.com/reference/post-search. It finds everything that the connection sees, so what is not of this place is passed over. */
+  readonly short: ShortQuestion = {
+    mark: () => Promise.resolve(new Date(this.host.now()).toISOString()),
+    isNewer: async (mark, { signal }) => {
+      const get = callsOf(this.connection, signal)
+      // the time of an edit is cut to the minute, and two clocks are not the same
+      const since = Date.parse(mark) - SETTLED_MS
+      for (let cursor: string | null = null, n = 0; n < SEARCHED_MAX; n++) {
+        const answer: Json = recordOf(await get('/v1/search', notionPost({ sort: { timestamp: 'last_edited_time', direction: 'descending' }, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) })))
+        const found = listOf(answer.results)
+        const edited = found.filter((thing) => (momentOf(thing.last_edited_time)?.getTime() ?? 0) >= since)
+        const names = [...new Set(edited.flatMap(nodesAround))]
+        if (names.length > 0 && (await this.nodes.lastKnown(names)).size > 0) return true
+        cursor = answer.has_more === true && edited.length === found.length ? textOf(answer.next_cursor) : null
+        if (!cursor) return false
+      }
+      return true
+    },
   }
 
   // ── listing ────────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 /** The words of the alerts beside a page (PGE-6), without React: the server says the facts, and each reader has them in their own language. */
 import { PAGE_ALERT_LIMITS, type HiddenPageAlert, type PageAlert, type PageAlertKind, type PageAlertReason } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { activeLanguage, formatDate, formatRelative, listFormat } from '../../format'
+import { activeLanguage, formatDate, formatNumber, formatRelative, listFormat } from '../../format'
 import type { AlertKind } from '../components/AlertCard'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -61,7 +61,7 @@ export interface AlertWords {
 }
 
 /** `mayApprove`: the button of a page that is ready approves it, and asks nobody else to. */
-export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate, mayApprove = false): AlertWords {
+export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate, { mayApprove = false, openCases = 0 }: { mayApprove?: boolean; /** Cases of the page without an answer, which its bar counts. */ openCases?: number } = {}): AlertWords {
   const { count } = alert
   const list = (parts: string[]) => listFormat(activeLanguage()).format(parts)
   switch (alert.kind) {
@@ -114,6 +114,7 @@ export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate,
       }
     }
     case 'ready':
+      if (openCases > 0) return { title: t('specs.alerts.ready.title'), text: t(mayApprove ? 'specs.alerts.ready.casesMine' : 'specs.alerts.ready.cases', { count: openCases, number: formatNumber(openCases) }) }
       return { title: t('specs.alerts.ready.title'), text: t(mayApprove ? 'specs.alerts.ready.textMine' : 'specs.alerts.ready.text') }
   }
 }

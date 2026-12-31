@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Download, Plus, Search } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  memberAllows, ownerKey, STATES_AT_WORK, STUDIO_AGENT_DOES, STUDIO_AGENT_STATES, STUDIO_AGENTS_LIMITS, STUDIO_REGISTRY_KINDS, STUDIO_REGISTRY_LIMITS as L, STUDIO_REGISTRY_SORTS,
+  manyOf, memberAllows, ownerKey, STATES_AT_WORK, STUDIO_AGENT_DOES, STUDIO_AGENT_STATES, STUDIO_AGENTS_LIMITS, STUDIO_REGISTRY_KINDS, STUDIO_REGISTRY_LIMITS as L, STUDIO_REGISTRY_SORTS,
   type PlatformClient, type StudioRegistryItem, type StudioRegistryList, type StudioRegistrySort, type StudioRegistryView,
 } from '@nexgile/platform-client'
 import { formatNumber, formatRelative } from '../../../format'
@@ -215,7 +215,7 @@ function Tools({ id, said, filters, words, onWords, onFilters }: { id: string; s
         </select>
       </label>
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:order-2">
-        {menus.map(({ name, label, options }) => <FilterMenu key={name} name={name} label={label} options={options} now={filters[name]} onChoose={(key) => onFilters(withFilters(filters, { [name]: key }))} />)}
+        {menus.map(({ name, label, options }) => <FilterMenu key={name} name={name} label={label} options={options} now={manyOf<string>(filters[name] as string | string[] | undefined)[0]} onChoose={(key) => onFilters(withFilters(filters, { [name]: key }))} />)}
         {filters.unused && <button type="button" onClick={() => onFilters(withFilters(filters, { unused: undefined }))} className="inline-flex min-h-8 items-center rounded-full border border-accent bg-accent-tint px-3 py-1 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('studio.registry.filter.takeUnused')} data-filter-unused="">{t('studio.registry.filter.unused', { days: L.unusedDays })} <span aria-hidden="true" className="ms-1.5">×</span></button>}
       </div>
     </div>

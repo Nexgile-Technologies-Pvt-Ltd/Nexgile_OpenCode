@@ -43,7 +43,7 @@ beforeEach(async () => {
   tellsNames = false
   settings = { session_hours: 12, idle_minutes: 15, plain_lines: 0, record_copies: 1, record_stream: 1, alerts_on: 2, budgets_on: 1, files_unscanned: 0, network_limited: 1 }
   await leaveStudio(t.store)
-  for (const table of ['run_events', 'area_events', 'proof_days', 'area_roles', 'people']) await owner`delete from ${owner(table)}`
+  for (const table of ['run_events', 'area_events', 'person_requests', 'proof_days', 'area_roles', 'people']) await owner`delete from ${owner(table)}`
 })
 afterEach(async () => {
   const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
@@ -187,6 +187,62 @@ test('a setting that was wrong for a moment between two messages is in the numbe
   await pass(HOUR)
   expect(day()?.facts?.alerts_on).toEqual([0, 2])
   expect(factNow('alerts_on')?.value).toBe(2)
+}, 60_000)
+
+/** `changed`: when somebody touched it last. */
+const request = (number: number, { came = DAY, due = '2027-02-18', changed = `${DAY}T08:00:30Z`, answered = null as string | null, done = null as string | null } = {}) => owner`
+  insert into person_requests (area_id, number, key, what, laws, came_on, came_by, who, key_id, due_on, state, answer, answered_on, done_on, places, words, noted_by, noted_at, changed_at)
+  values ('finance', ${number}, gen_random_uuid(), 'delete', '["ccpa"]'::jsonb, ${came}::text::date, 'email', ${done ? null : new Uint8Array([1, 2, 3])}, ${done ? null : 'test'}, ${due}::text::date, ${done ? 'over' : answered ? 'answered' : 'open'},
+    ${answered ? 'done' : null}, ${answered}::text::date, ${done}::text::date, '{}'::jsonb, 'Words that stay here', 'ada', ${new Date(changed)}, ${new Date(changed)})`
+
+test('what people asked about their own data is told with its days, and never who it was, by whom it was noted or what was written to it', async () => {
+  await pair()
+  const one = program({ rules: rulesWith('ccpa') })
+  await pass(2 * MINUTE)
+  expect([day()?.requests ?? null, factNow('requests_late')?.value]).toEqual([null, 0])
+  await request(1, { came: '2026-11-20', due: '2027-01-03' })
+  await request(2, { came: '2027-01-02', answered: DAY, done: DAY })
+  await request(3, { came: '2026-12-01', changed: '2026-12-01T10:00:00Z' })
+  await areaEvent('request.received', clock.now().toISOString(), { request: 1 }, { kind: 'person', id: 'ada' })
+  await pass(HOUR + 6 * MINUTE)
+  expect(day()?.requests).toEqual({
+    list: [
+      { number: 1, what: 'delete', laws: ['ccpa'], came: '2026-11-20', due: '2027-01-03', answered: null, answer: null, done: null },
+      { number: 2, what: 'delete', laws: ['ccpa'], came: '2027-01-02', due: '2027-02-18', answered: DAY, answer: 'done', done: DAY },
+    ],
+    left: 0,
+  })
+  expect(day()?.counts?.requests).toEqual([1, null])
+  expect(factNow('requests_late')).toMatchObject({ value: 1, changed: { how: 'other', by: null } })
+  // answered: the number of late ones falls, and its day says it
+  await owner`update person_requests set state = 'answered', answer = 'refused', why = 'legal_case', answered_on = ${DAY}::text::date, changed_at = ${clock.now()}, version = 2 where number = 1`
+  await areaEvent('request.answered', clock.now().toISOString(), { request: 1 }, { kind: 'person', id: 'ada' })
+  await pass(HOUR + 6 * MINUTE)
+  expect(factNow('requests_late')?.value).toBe(0)
+  expect(day()?.requests?.list[0]).toMatchObject({ number: 1, answered: DAY, answer: 'refused', done: null })
+  for (const { body } of studio.seen) for (const secret of ['Words that stay here', 'legal_case', 'ada', 'email']) expect(body.includes(secret), secret).toBe(false)
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('many requests go in several messages, each day once, and of one day no more than 500 with the number of the others', async () => {
+  await pair()
+  program({ rules: rulesWith('ccpa') })
+  await owner`
+    insert into person_requests (area_id, number, key, what, laws, came_on, came_by, who, key_id, due_on, places, noted_by, noted_at, changed_at)
+    select 'finance', n, gen_random_uuid(), 'copy', '["gdpr", "ccpa"]'::jsonb, ${DAY}::text::date, 'letter', '\\x01'::bytea, 'test', '2027-02-18'::date, '{}'::jsonb, 'ada', ${new Date(`${DAY}T07:00:00Z`)}, ${new Date(`${DAY}T07:00:00Z`)} from generate_series(1, 730) n`
+  await areaEvent('request.received', `${DAY}T07:00:00Z`)
+  await pass(6 * MINUTE)
+  const { list, left } = day()!.requests!
+  expect([list.length, list.at(-1)!.number, left]).toEqual([500, 500, 230])
+  studio.proofDays.clear()
+  const before = requests('/proofs').length
+  await owner`insert into proof_days (area_id, day, counts, requests, is_whole) select 'finance', ${DAY}::text::date - n, '{}'::jsonb, ${JSON.stringify({ list, left })}::text::jsonb, true from generate_series(1, 11) n`
+  await pass(HOUR + 10 * MINUTE)
+  const told = requests('/proofs').slice(before).map(({ days }) => (days as Array<{ day: string; requests?: { list: unknown[] } | null }>).filter(({ requests: of }) => of).map((of) => of.day))
+  expect(told.flat().sort()).toEqual(Array.from({ length: 11 }, (_, n) => new Date(Date.parse(DAY) - (n + 1) * 86_400_000).toISOString().slice(0, 10)).sort())
+  expect(Math.max(...told.map(({ length }) => length))).toBe(5)
+  for (const { url, body } of studio.seen) if (url.endsWith('/proofs')) expect(body.length).toBeLessThan(1_000_000)
+  expect(day('2027-01-03')?.requests?.left).toBe(230)
 }, 60_000)
 
 test('the name of whoever changed something goes out only when the area says so', async () => {

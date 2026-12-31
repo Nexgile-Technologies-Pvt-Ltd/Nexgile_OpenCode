@@ -877,6 +877,7 @@ export async function sendAdmittedMessage(
     const turnContext: string[] = []
     // The profile's error limit (PRV-04) counts failed tool calls of this request only
     managed.consecutiveToolErrors = 0
+    managed.turnMistakes = undefined
     // A /compact turn takes no turn context, so the notice waits for the next real turn.
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')

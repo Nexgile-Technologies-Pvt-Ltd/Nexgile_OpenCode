@@ -2,6 +2,7 @@
  * The number of each acceptance criterion, and of each rule of a feature, as a button that shows everything connected to it (LNK-3):
  * **1.3** in place of the "3." that a list counts. Decorations: the document, its text and its Markdown stay as they are, and a copied
  * passage does not hold them. The number is drawn by the style sheet from `data-number`, so what stands in an item is still only its words.
+ * Who has no connections here (a guest, somebody with a part of the project) reads the same number, and it is no button.
  *
  * `PlaceFollower` says where they go (`setPlaceNumbers`) when the page opens and a moment after each change of the text. Between two
  * times each stays with its item; an item that was typed just now has the list's own number until then.
@@ -35,7 +36,8 @@ interface NumbersMeta {
   numbers: readonly PlaceNumber[]
   /** "Connections of 1.3", or "Connections of criterion 3 of MAT-001". */
   label(number: string, anchor: string): string
-  open(anchor: string): void
+  /** What a press of a number does; null: the numbers are only read. */
+  open: ((anchor: string) => void) | null
 }
 interface NumbersState extends NumbersMeta {
   decorations: DecorationSet
@@ -81,8 +83,15 @@ const SVG = 'http://www.w3.org/2000/svg'
 const circle = (x: number, y: number) => `M${x} ${y - 2.5}a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5`
 const WAYPOINTS = `${circle(12, 4.5)}M10.2 6.3l-3.9 3.9${circle(4.5, 12)}M7 12h10${circle(19.5, 12)}M13.8 17.7l3.9-3.9${circle(12, 19.5)}`
 
-/** The button of a place. */
+/** The button of a place, or only its number where a press leads nowhere. */
 export function numberElement(place: Pick<PlaceNumber, 'anchor' | 'number' | 'isWritten'>, { label, open }: Pick<NumbersMeta, 'label' | 'open'>, doc: Document = document): HTMLElement {
+  if (!open) {
+    const only = doc.createElement('span')
+    only.contentEditable = 'false'
+    only.className = 'spec-place-number'
+    only.setAttribute('data-number', place.number)
+    return only
+  }
   const button = doc.createElement('button')
   button.type = 'button'
   button.contentEditable = 'false'
@@ -118,7 +127,8 @@ function drawnOf(doc: Pick<ProseMirrorNode, 'content' | 'nodeAt'>, meta: Numbers
     if (seen.has(place.anchor)) return []
     const node = place.pos < doc.content.size ? doc.nodeAt(place.pos) : null
     const inItem = isItem(node)
-    if (!node || !(inItem || node.isTextblock)) return []
+    // a line that begins with its number has it already
+    if (!node || !(inItem || node.isTextblock) || (place.isWritten && !meta.open)) return []
     seen.add(place.anchor)
     const key = `place-number:${place.anchor}:${place.isWritten}:${meta.label(place.number, place.anchor)}`
     return [
@@ -171,7 +181,7 @@ function follow(doc: ProseMirrorNode, value: NumbersState, numbers: readonly Pla
   return kept.remove(old).add(doc, drawnOf(doc, value, again))
 }
 
-const NOTHING: NumbersState = { numbers: [], label: (number) => number, open: () => undefined, decorations: DecorationSet.empty }
+const NOTHING: NumbersState = { numbers: [], label: (number) => number, open: null, decorations: DecorationSet.empty }
 
 function apply(tr: Transaction, value: NumbersState, state: EditorState): NumbersState {
   const meta = tr.getMeta(placeNumbersKey) as NumbersMeta | undefined

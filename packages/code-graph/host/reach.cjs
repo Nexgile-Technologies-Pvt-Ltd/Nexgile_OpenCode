@@ -4,7 +4,8 @@
  *
  * A start is a name (with a table's column, or one of several things of the name), some lines of a file, or a whole file.
  * Lines stand for the routine they are in; where there is none, for what they declare; else for their file. A whole file
- * stands for everything in it.
+ * stands for everything in it. A package from outside (SCN-3) is a start by the names it is imported with; it stands for the lines that load it, one for
+ * each file, and nothing is followed from there: whether the program uses the package at all is the question.
  *
  * The engine links a constant that another file imports to that file only, and a class's fields to nothing. The routines
  * whose own lines hold the name are taken there, as `uses.cjs` does for a table's column: found by name, not by link.
@@ -41,6 +42,11 @@ const MAX_NAMERS = 100
 const MAX_READ_FILES = 2_000
 const MAX_READ_BYTES = 4 * 1024 * 1024
 const MAX_READ_MS = 8_000
+
+/** Languages that also load a package in the middle of their code, where the engine keeps no import: `const { x } = require('y')`, `export … from`. */
+const LOADS_IN_CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/i
+const LOADS = /\b(?:from|import|require\s*\(|import\s*\(|require\.resolve\s*\()\s*(['"`])([^'"`\n]{1,300})\1/g
+const MAX_IMPORT_NAMES = 10
 
 const HOW = ['writes', 'reads', 'calls', 'runs', 'uses']
 const CALLABLE = new Set(['function', 'method', 'component', 'route'])
@@ -97,6 +103,47 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
       if (members.length > 0) return (all.length > 0 ? all : members).map(node => ({ thing: whole(outermost[0]), column: node.name, member: node }))
     }
     return outermost.map(node => ({ thing: whole(node), column: null }))
+  }
+
+  const texts = new Map()
+  const readUntil = Date.now() + MAX_READ_MS
+  const textOf = file => {
+    try {
+      const at = fs.realpathSync(path.join(view, file))
+      return !path.relative(fs.realpathSync(view), at).startsWith('..') && fs.statSync(at).size <= MAX_READ_BYTES ? fs.readFileSync(at, 'utf8') : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Start → its answer, for the packages from outside: the line of each file that loads it, tests last. */
+  const loadedBy = asked => {
+    const all = asked.filter(start => Array.isArray(start.imports)).map(start => ({
+      start, inside: text(start.inside, 4) ?? '/', names: start.imports.slice(0, MAX_IMPORT_NAMES).map(name => text(name, 300)).filter(Boolean), files: new Map(),
+    }))
+    const note = (one, file, line) => one.files.set(file, Math.min(line, one.files.get(file) ?? line))
+    const imports = db.prepare("SELECT id FROM nodes WHERE kind = 'import' AND (name = ? OR substr(name, 1, length(?)) = ?) LIMIT 5000")
+    for (const one of all) for (const name of one.names) for (const node of nodesOf(imports.all(name, name + one.inside, name + one.inside))) note(one, node.filePath, node.startLine)
+    const inCode = all.filter(one => one.inside === '/')
+    let isCut = false
+    for (const { path: file } of inCode.length > 0 ? graph.getFiles() : []) {
+      if (!LOADS_IN_CODE.test(file) || !seen({ filePath: file })) continue
+      if (Date.now() > readUntil) {
+        isCut = true
+        break
+      }
+      const code = textOf(file)
+      for (const found of code?.matchAll(LOADS) ?? []) {
+        const loaded = found[2]
+        for (const one of inCode) if (one.names.some(name => loaded === name || loaded.startsWith(`${name}/`))) note(one, file, code.slice(0, found.index).split('\n').length)
+      }
+    }
+    return new Map(all.map(({ start, names, files }) => {
+      const places = [...files].map(([file, line]) => ({ match: `${file}:${line}`, name: names[0], what: 'import', file, line, in: null, places: 1, end: line }))
+        .sort((a, b) => Number(isTest(a.file)) - Number(isTest(b.file)) || compare(a.file, b.file))
+      const tests = places.filter(place => isTest(place.file)).length
+      return [start, { state: places.length > 0 ? 'found' : isCut ? 'late' : 'not_found', things: places.slice(0, MAX_THINGS), thingsTotal: places.length, direct: places.length - tests, total: places.length, tests }]
+    }))
   }
 
   /** `subjects`: what the start stands for; or what a name could mean; or neither, when nothing here has the name. */
@@ -162,6 +209,7 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
   }
 
   const starts = (Array.isArray(args.starts) ? args.starts : []).slice(0, MAX_STARTS).filter(start => start && typeof start === 'object')
+  const packages = loadedBy(starts)
   const own = new Set()
   /** node id → its nearest use of any start */
   const reached = new Map()
@@ -169,6 +217,7 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
   const answers = starts.map((start, index) => {
     const answer = { state: 'not_found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 0, total: 0, tests: 0, testedBy: [], routes: [], risk: 'unknown', more: false }
     if (Date.now() - startedAt > MAX_MS) return { ...answer, state: 'late' }
+    if (packages.has(start)) return { ...answer, ...packages.get(start) }
     const { subjects, all = [] } = subjectsOf(start)
     if (all.length > 1) {
       const order = [...all].sort((a, b) => Number(isTest(a.first?.filePath ?? '')) - Number(isTest(b.first?.filePath ?? '')) || compare(matchOf(a), matchOf(b)))
@@ -229,19 +278,9 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
   // Their own lines
 
   const hashes = new Map(graph.getFiles().map(file => [file.path, file.contentHash]))
-  const texts = new Map()
-  const readUntil = Date.now() + MAX_READ_MS
   const linesOf = file => {
-    if (!texts.has(file)) {
-      let lines = null
-      if (texts.size < MAX_READ_FILES && Date.now() < readUntil) {
-        try {
-          const at = fs.realpathSync(path.join(view, file))
-          if (!path.relative(fs.realpathSync(view), at).startsWith('..') && fs.statSync(at).size <= MAX_READ_BYTES) lines = fs.readFileSync(at, 'utf8').split('\n')
-        } catch { /* gone since: the graph's digest of the file stands in */ }
-      }
-      texts.set(file, lines)
-    }
+    // gone since, or too much to read: the graph's digest of the file stands in
+    if (!texts.has(file)) texts.set(file, texts.size < MAX_READ_FILES && Date.now() < readUntil ? (textOf(file)?.split('\n') ?? null) : null)
     return texts.get(file)
   }
   const printOf = node => {

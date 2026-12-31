@@ -17,6 +17,7 @@
 import { throughOutage, type OrgTx } from '@nexgile/db'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildComparePrompt, buildReadPartPrompt, buildTreePrompt, buildTreeRepairPrompt, parseCompareReply, parsePartReply, parseTreeReply, repairTree, type ComparedFeature, type PartItem } from '@nexgile/spec-model/product-reading'
+import { linesToAgents } from '@nexgile/spec-model/product-odd'
 import { buildNewTreePrompt, buildReadPlanPrompt, parseNewTreeReply } from '@nexgile/spec-model/product-reading-new'
 import type { ToldSource } from '@nexgile/spec-model/source-trust'
 import { fileOutline } from '@nexgile/shared/codebase-index/file-outline'
@@ -39,6 +40,7 @@ import { writtenForProduct } from './new-product.ts'
 import { READ_LIMITS, type DocumentPiece } from './read-parts.ts'
 import { requiredByPages } from './planned-pages.ts'
 import { openSources } from './reading-documents.ts'
+import { keptOrders } from './orders.ts'
 import { readingOfJob, readReadings, writeReading, type ReadingAnswer, type ReadingRow } from './reading-store.ts'
 import { countsAs } from './source-lines.ts'
 import { writtenDay } from './source-words.ts'
@@ -61,8 +63,9 @@ interface ReadingReport extends Record<string, unknown> {
 /** What `onResult` needs from the time the prompt was made. */
 interface Asked {
   readingId: string
-  /** Of a part: what its keys stand for. */
+  /** Of a part: what its keys stand for, and the text behind each, to look for the words that its reader copies. */
   meaning: Map<string, KeyMeaning>
+  texts: Map<string, string>
   /** Of the tree: what was asked, and of which pages. */
   product: ReadProduct | null
   pages: string[]
@@ -98,7 +101,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
       if (!mine || !run || run.endedAt !== null) throw new AgentJobTargetGone('run_ended')
       const { language } = await projectWritingStandard(tx, projectId)
       const name = EARS_LANGUAGES[language].englishName
-      const context: Asked = { readingId: mine.id, meaning: new Map(), product: null, pages: [], repair: null, compared: [] }
+      const context: Asked = { readingId: mine.id, meaning: new Map(), texts: new Map(), product: null, pages: [], repair: null, compared: [] }
       const readings = await readReadings(tx, run.id)
       const names = new Map((await readRepositories(tx, run.id)).map((r) => [r.id, r.fullName]))
 
@@ -153,6 +156,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
               if (p.kind === 'repository' && !texts.has(key)) texts.set(key, { text: (await files.textOf(p.id, commits.get(p.id) ?? null, p.title)) ?? '', counts: '', date: null })
             }
             const items = documentItems(pieces, texts, context.meaning, { withDays: isNew })
+            for (const i of items) context.texts.set(i.key, i.text)
             // every document was deleted or closed meanwhile
             if (items.length === 0) throw new AgentJobTargetGone('documents_gone')
             return isNew ? buildReadPlanPrompt({ ...place, items }) : buildReadPartPrompt({ ...place, kind: 'documents', items })
@@ -171,7 +175,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
           const files = new PartFiles(env, orgId, repositories, await readable(env, orgId, projectId, requestedBy))
           const why = files.whyNot(mine.repositoryId!)
           if (why) throw new AgentJobTargetGone(why)
-          const items = await files.items(mine, context.meaning)
+          const items = await files.items(mine, context.meaning, context.texts)
           return buildReadPartPrompt({ ...place, kind: 'code', items })
         }),
       }
@@ -210,7 +214,9 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
 async function answerOf(tx: OrgTx, mine: ReadingRow, asked: Asked, reply: string): Promise<ReadingAnswer | null> {
   if (mine.kind === 'code' || mine.kind === 'documents') {
     const said = parsePartReply(reply, mine.kind, [...asked.meaning.keys()])
-    return said && { findings: keptAnswer(said, asked.meaning) }
+    if (!said) return null
+    const orders = keptOrders(said, asked.meaning, asked.texts)
+    return { findings: keptAnswer(said, asked.meaning), ...(orders.length > 0 ? { orders } : {}) }
   }
   if (mine.kind === 'tree') {
     const known = { findings: asked.product!.findings, pages: asked.pages }
@@ -323,8 +329,8 @@ class PartFiles {
     return text === null ? null : redactSecretsInText(text)
   }
 
-  /** The files of a part. Each has its key, also one without a text: it has a place in the tree all the same. */
-  async items(reading: ReadingRow, meaning: Map<string, KeyMeaning>): Promise<PartItem[]> {
+  /** The files of a part. Each has its key, also one without a text: it has a place in the tree all the same. `whole`: gets the text of each. */
+  async items(reading: ReadingRow, meaning: Map<string, KeyMeaning>, whole: Map<string, string>): Promise<PartItem[]> {
     const paths = reading.part.files ?? []
     const texts = await Promise.all(paths.map((path) => this.textOf(reading.repositoryId!, reading.commitSha, path)))
     return paths.map((path, i): PartItem => {
@@ -333,7 +339,11 @@ class PartFiles {
       const text = texts[i]
       if (text === null || text === undefined) return { key, name: path, text: '(no text that can be shown)' }
       const isWhole = reading.part.isWhole === true && text.length <= READ_LIMITS.wholeFileChars
-      return { key, name: path, text: isWhole ? text : fileOutline(path, text, READ_LIMITS.outlineChars), ...(isWhole ? {} : { isCut: true }) }
+      whole.set(key, text)
+      if (isWhole) return { key, name: path, text }
+      // what an outline does not show could speak to an agent, and nobody would know
+      const speaks = linesToAgents(text).map((l) => `${l.line}: ${l.words}`)
+      return { key, name: path, text: [fileOutline(path, text, READ_LIMITS.outlineChars), ...(speaks.length > 0 ? ['Lines of it that may speak to an agent:', ...speaks] : [])].join('\n'), isCut: true }
     })
   }
 }

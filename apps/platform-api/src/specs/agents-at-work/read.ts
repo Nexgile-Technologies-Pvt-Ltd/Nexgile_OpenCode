@@ -300,6 +300,7 @@ async function chatAnswers(q: Question): Promise<Found> {
 type Recovery = Extract<AgentWork, { kind: 'recovery_run' }>
 interface RecoveryRow extends Row {
   of: Recovery['of']
+  isWhole: boolean
   runState: string
   pause: Exclude<Recovery['waitsFor'], 'start' | 'next_day'> | 'daily_limit'
   done: number
@@ -312,7 +313,7 @@ async function recoveryRuns(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select r.id, r.org_id, r.error, r.kind, r.state as run_state, r.pause, n.in_line,
+        select r.id, r.org_id, r.error, r.kind, r.way = 'tree' as is_whole, r.state as run_state, r.pause, n.in_line,
           case r.state when 'planning' then 'running' when 'reading' then 'running' when 'running' then case when n.in_line then 'waits' else 'running' end when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
           case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
             else coalesce(r.ended_at, r.updated_at) end as since
@@ -322,7 +323,7 @@ async function recoveryRuns(q: Question): Promise<Found> {
           select r.state = 'running' and coalesce(bool_and(${inLine(tx, tx.fragment`'chat:' || j.message_id`)}), false) as in_line from recovery_jobs j where j.org_id = r.org_id and j.run_id = r.id and j.state = 'running') n
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (r.ended_at is null or r.ended_at >= ${since})`,
     )})
-    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.run_state as "runState", f.pause, n.done, n.areas
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.is_whole as "isWhole", f.run_state as "runState", f.pause, n.done, n.areas
     from f cross join lateral (
       select count(*) filter (where a.state in ('done', 'failed'))::int as done, count(*)::int as areas from (
         select state from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out'
@@ -333,6 +334,7 @@ async function recoveryRuns(q: Question): Promise<Found> {
     ...common('recovery_run', r, reader.mayRun.recovery),
     runId: r.id,
     of: r.of,
+    ...(r.isWhole && r.of === 'write' ? { isWhole: true as const } : {}),
     step: r.state !== 'running' ? null : r.runState === 'planning' || r.runState === 'reading' ? r.runState : 'working',
     waitsFor: r.runState === 'planned' ? 'start' : r.runState !== 'paused' ? null : r.pause === 'daily_limit' ? 'next_day' : (r.pause ?? 'person'),
     progress: r.areas > 0 && r.runState !== 'planning' ? { done: r.done, total: r.areas } : null,

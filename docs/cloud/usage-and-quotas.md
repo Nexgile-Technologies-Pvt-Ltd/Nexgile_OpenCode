@@ -4,7 +4,8 @@ PLT-11 measures what each organisation uses, gives every organisation a plan wit
 where work is created or started. The code is `apps/platform-api/src/modules/usage/`; the tables are migration
 `0021_usage.sql`; the routes are `packages/platform-client/src/schemas/usage.ts`. Billing (PLT-16) reads the same
 meters; nothing here charges anyone. What an organisation and its people may spend in money, whoever pays the model, is in
-[budgets in money](budgets.md).
+[budgets in money](budgets.md); what one person used of it, for themself, is
+[there too](budgets.md#what-a-person-used).
 
 ## Meters
 

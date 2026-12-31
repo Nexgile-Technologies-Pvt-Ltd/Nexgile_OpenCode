@@ -108,7 +108,7 @@ function System({ area, app, actions, connections }: { area: AreaOfMe; app: AppD
         <h2 id={`with-${app.id}`} className="min-w-0 grow text-label-lg font-semibold break-words">
           {t('connections.together.actions', { system: app.name, count: all.length })}
         </h2>
-        <StatePill state={systemState(connections)} />
+        <StatePill state={systemState(connections)} isFree={app.sign_in.none !== undefined} />
       </div>
       <p className="text-label text-secondary">{t('connections.together.uses')}</p>
       <ul className="flex flex-wrap gap-1.5">

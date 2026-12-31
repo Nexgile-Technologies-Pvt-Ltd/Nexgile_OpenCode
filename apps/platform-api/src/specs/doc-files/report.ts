@@ -43,7 +43,7 @@ export async function collectReportFile(env: CollectEnv, orgId: string, userId: 
     orgId,
     async (tx) => {
       const { run } = await reportScope(tx, env, userId, projectId, request.of)
-      return { project: await liveProject(tx, projectId), report: await reportJson(env.db, tx, run, { userId, mayEdit: false, mayAsk: false }, new Date(env.now())) }
+      return { project: await liveProject(tx, projectId), report: await reportJson(env.db, tx, run, { userId, readable: async () => (await env.personScope({ orgId, projectId, userId }))?.readable ?? null, mayEdit: false, mayAsk: false }, new Date(env.now())) }
     },
     { userId, name: 'specs.document_files.collect_report' },
   )

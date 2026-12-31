@@ -18,7 +18,7 @@
  * `git.installation.manage` (owner, admin).
  */
 import { memberAllows, type CoworkRight, type MemberStanding, type Workspace, type WorkspaceAccessLevel } from '@nexgile/platform-client'
-import { isInLine } from './state-labels'
+import { hasLostItsPlace, isInLine } from './state-labels'
 
 export type WorkspaceAction = 'open' | 'start' | 'stop' | 'settings' | 'delete'
 
@@ -53,8 +53,8 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
       case 'open':
         return true
       case 'start':
-        // Without an owner nobody starts it (`owner_left`): an admin passes it on first. And its disk was on the machine that is gone (MCH-9)
-        return !ws.owner?.left && ws.runsOn?.state !== 'removed' && !isInLine(ws) && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
+        // Without an owner nobody starts it (`owner_left`): an admin passes it on first. And its place may be gone (MCH-9)
+        return !ws.owner?.left && !hasLostItsPlace(ws) && !isInLine(ws) && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
       case 'stop':
         return ws.desiredState === 'running' || isInLine(ws)
       case 'settings':

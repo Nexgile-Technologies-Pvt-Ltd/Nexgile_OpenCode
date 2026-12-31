@@ -7,6 +7,7 @@
  * - **What stays, and what fails**: a page that somebody works with stays and says why; one that could not be made is named and tried again; one
  *   that got a flag meanwhile waits.
  * - **At once**: a double press, two tabs, a reload in the middle.
+ * - **Those with a flag** go with a press of their own, and **Create all** in the chat takes everything with one, both with Undo (found in the walk of #2226).
  * - **A change** of a page that exists goes the same way, and one of a page that somebody else changed in the last day has a flag.
  * - **A long run**: the same from its pages.
  * - **What fails**: five seconds for each answer, a server that answers 500, no connection, a sign-in that ends.
@@ -121,6 +122,64 @@ test('one press takes over the five without a flag, those with one stay, Undo br
   const entry = (title: string) => page.locator('[data-history-row]').filter({ has: page.locator('[data-history-document]').filter({ hasText: title }) }).locator('[data-version-taken-over]')
   await expect(entry('Register and sign in')).toHaveText(en('specs.versions.takenOverWithMore_one', { name: 'Olivia Owner', names: 'Ordering, Pay for an order, Catalogue and search', count: 1 }))
   await expect(entry('Cancel an order')).toHaveText(en('specs.versions.takenOver', { name: 'Olivia Owner' }))
+})
+
+test('those with a flag go with one press too, which says what becomes of the flags: each stands open in its page, and Undo has them wait with it again', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const { project, list } = await shop(team)
+  await page.goto(list)
+  const press = page.locator('[data-take-over-all-flagged]')
+  await expect(press).toHaveText(en('specs.takeOver.all.acceptFlagged_other', { count: 3, n: '3' }))
+  await expect(press).toHaveAccessibleDescription(en('specs.takeOver.all.flaggedMeans'))
+  await expectNoSeriousViolations(page)
+  await press.press('Enter')
+  await expect(bar(page, 'done')).toBeVisible(soon)
+  await expect(page.locator('[data-take-words]')).toHaveText(en('specs.takeOver.all.done_other', { count: 3, n: '3' }))
+  await expect(named(page, 'flagged')).toHaveCount(0)
+  await expect(flagged(page)).toHaveCount(0)
+  // the others wait for their own press, and it is still there
+  await expect(all(page)).toHaveText(en('specs.takeOver.all.accept_other', { count: 5, n: '5' }))
+  const docs = await made(team, project.id)
+  expect(docs.map((d) => d.name)).toEqual(['basket', 'cancel-an-order', 'grace-period'])
+
+  await undo(page).click()
+  await expect(bar(page, 'undone')).toBeVisible(soon)
+  expect(await made(team, project.id)).toEqual([])
+  await expect(flagged(page)).toHaveText(['Cancel an order', 'Grace period', 'Basket'])
+  await expect(press).toBeVisible()
+})
+
+test('Create all in the chat is one press: the bar says how far it is, what somebody accepted before stays out, and Undo has every card wait again', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const { project, chat, home } = await shop(team)
+  await page.goto(`${home}/ask?chat=${chat.chatId}`)
+  const createAll = page.locator('[data-proposals-create-all]')
+  await expect(createAll).toHaveText(en('specs.agent.chat.proposal.createAll_other', { count: 8 }))
+  const requests = presses(page)
+  await createAll.dblclick()
+  await expect(bar(page, 'done')).toBeVisible(soon)
+  await expect(page.locator('[data-take-words]')).toHaveText(en('specs.takeOver.all.done_other', { count: 8, n: '8' }))
+  expect(requests).toEqual([''])
+  await expect(createAll).toHaveCount(0)
+  expect(await made(team, project.id)).toHaveLength(8)
+  await expectNoSeriousViolations(page)
+  await undo(page).click()
+  await expect(bar(page, 'undone')).toBeVisible(soon)
+  expect(await made(team, project.id)).toEqual([])
+  await expect(createAll).toHaveText(en('specs.agent.chat.proposal.createAll_other', { count: 8 }))
+
+  // one is created by its own card; the press takes the other seven, and after a reload the list has the bar with Undo
+  await page.locator('[data-proposal-apply]').first().click()
+  await expect(createAll).toHaveText(en('specs.agent.chat.proposal.createAll_other', { count: 7 }), soon)
+  await createAll.click()
+  await expect(bar(page, 'done')).toBeVisible(soon)
+  await page.locator('[data-proposals-read-all="8"]').click()
+  await expect(page.locator('[data-take-words]')).toHaveText(en('specs.takeOver.all.done_other', { count: 7, n: '7' }))
+  await undo(page).click()
+  await expect(bar(page, 'undone')).toBeVisible(soon)
+  expect(await made(team, project.id)).toHaveLength(1)
 })
 
 test('a page that somebody works with stays and says why; a name that is taken meanwhile is named and tried again; a flag that came meanwhile keeps a page out', async ({ page, browser, specsTeam }) => {

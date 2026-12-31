@@ -27,6 +27,14 @@ test('the laws and standards, and the rules in words, stand among the lines, eac
   expect([limitsOf(placed).asksModel, limitsOf({ rules: {} }).asksModel]).toEqual([true, false])
 })
 
+test('how a hidden date and a hidden link look to a model stand in lines of their own', () => {
+  const { value } = valueOf(FULL) as { value: object }
+  const how = (texts: typeof en) => linesOf(texts, value).filter(({ then }) => then.startsWith('content.hiddenAs')).map(({ what, then, places }) => [what, texts.t(then), places])
+  expect(how(en)).toEqual([['What a model still reads of a hidden date', 'Another day', ['to_model']], ['What a model still reads of a hidden link', 'All but the person', ['to_model']]])
+  expect(how(de).map(([, then]) => then)).toEqual(['Einen anderen Tag', 'Alles außer der Person'])
+  expect(linesOf(en, { rules: { hidden_as: { date: 'of a newer one' } } })).toEqual([])
+})
+
 test('what was found names the rule in the language of the reader, and one of the area by its own name', () => {
   expect([en, de].map((texts) => findWords(texts, { what: 'rule', kind: 'promises-return', name: 'Promises a return' }))).toEqual(['Promises a return', 'Verspricht einen Ertrag'])
   expect(findWords(de, { what: 'rule', kind: 'own', name: 'Discounts, large ones' })).toBe('Discounts, large ones')

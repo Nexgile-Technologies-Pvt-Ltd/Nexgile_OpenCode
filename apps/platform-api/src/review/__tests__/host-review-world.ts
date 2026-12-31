@@ -1,0 +1,569 @@
+/**
+ * The world of the review's tests with GitLab, Azure DevOps, Bitbucket Cloud and Bitbucket Data Center beside GitHub (PRQ-3): each a made-up host with a
+ * real Git repository, connected through the product's route. `ReviewHostDriver` says once what people do there and what stands there afterwards, so that
+ * one test runs on all of them. Where a comment really stands is what the host says of it, with the text of its line (`comment-places.ts`).
+ */
+import { randomBytes } from 'node:crypto'
+import type { SpecAgentJobRequest } from '@nexgile/spec-model'
+import { azureCommentEvent, azurePullRequestEvent } from '../../../test/fakes/azure-webhook.ts'
+import type { FakeSpot } from '../../../test/fakes/comment-places.ts'
+import { API_HOST, WEB_HOST } from '../../../test/fakes/fake-bitbucket-cloud.ts'
+import type { FakeServerToken } from '../../../test/fakes/fake-bitbucket-server.ts'
+import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab, type FakeGitLabToken } from '../../../test/fakes/fake-gitlab.ts'
+import { FakeGitRepository, type FileContent } from '../../../test/fakes/git-repository.ts'
+import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../test/helpers/azure-devops.ts'
+import { bitbucketWorld, type BitbucketWorld } from '../../../test/helpers/bitbucket.ts'
+import { BASE, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { createAuditSink } from '../../audit/sink.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../../modules/git/azure-devops/webhooks.ts'
+import { BITBUCKET_WEBHOOK_JOB, registerBitbucketWebhookJob } from '../../modules/git/bitbucket/webhooks.ts'
+import { WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
+import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
+import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { wholeCommitOf } from '../../specs/repo-sync/hosts.ts'
+import { FIX_COMMAND_JOB } from '../fix-command.ts'
+import { REVIEW_CHECK_NAME, SUMMARY_MARK } from '../host.ts'
+import { azureCommentId, azureThreadOf } from '../hosts/azure-devops.ts'
+import { BITBUCKET_REVIEW_KEY } from '../hosts/bitbucket.ts'
+import { wordsOfHost, type ReviewProduct } from '../hosts/words.ts'
+import { LOOK_JOB, LOOK_SWEEP_JOB } from '../look.ts'
+import { PUBLIC_REPO, REPO, ReviewWorld } from './review-world.ts'
+
+/** A comment beside the lines, as the host shows it. */
+export interface Placed extends Partial<FakeSpot> {
+  /** The number that the review knows it by. */
+  id: number
+  body: string
+  path: string
+  side: 'new' | 'old'
+  line: number | null
+  /** What the line says at which it stands. */
+  text: string | null
+  resolved: boolean
+  /** Its task, where the host has tasks: whether it is done. */
+  task: boolean | null
+  answers: Array<{ id: number; body: string }>
+}
+
+export interface Opened {
+  title?: string
+  body?: string
+  draft?: boolean
+  target?: string
+  /** Its branch is in another repository. */
+  fork?: boolean
+}
+
+type Told = 'opened' | 'changed' | 'draft' | 'ready' | 'merged' | 'closed'
+
+export interface ReviewHostDriver {
+  readonly name: string
+  readonly product: ReviewProduct
+  readonly fullName: string
+  readonly installationId: string
+  readonly repositoryId: string
+  readonly git: FakeGitRepository
+  /** The page of a pull request. */
+  page(n: number): string
+  /** Its address with the place of a comment. */
+  pageOf(n: number, comment: number): string
+  /** Files on a new branch, and its pull request. */
+  open(branch: string, files: Record<string, FileContent>, more: Opened): Promise<number>
+  /** One more commit; `force`: in the place of all that were there. */
+  push(n: number, files: Record<string, FileContent>, o: { force?: boolean }): Promise<void>
+  /** The branch of a pull request. */
+  branch(n: number): string
+  edit(n: number, change: { draft?: boolean; target?: string }): void
+  end(n: number, how: 'merged' | 'closed'): void
+  placed(n: number): Placed[]
+  /** The comments that stand at no line. */
+  said(n: number): string[]
+  check(n: number, sha: string): { state: 'running' | 'good' | 'bad'; text: string } | null
+  /** A person writes under a comment. Returns the number that the review knows it by. */
+  answer(n: number, comment: number, body: string, who?: Writer): number
+  /** The host's own number or name of a person's account, as their sign-in there (PRQ-6) gives it. */
+  accountOf(who?: Writer): string
+  /** A person closes a conversation, or opens it again. */
+  close(n: number, comment: number, closed: boolean): void
+  /** A person takes a comment away; null: this host keeps comments that have answers. */
+  remove(n: number, comment: number): void
+  /** Sets the webhook up. From then on `tell` and `tellComment` send what the host sends. */
+  hook(): Promise<void>
+  tell(n: number, what: Told, before?: string): Promise<void>
+  tellComment(n: number, comment: number, answer: number): Promise<void>
+  /** The next calls whose address has `path` get this answer. */
+  fail(path: RegExp, status: number, o?: { times?: number; retryAfter?: number; method?: string }): void
+  repair(): void
+  /** The token may from now on do less: read alone, or comment and set no status. */
+  weaken(may: 'read' | 'comment' | 'all'): void
+  /** The calls to the host since the last call, without Git's own. */
+  asked(): string[]
+}
+export interface Writer {
+  id: string
+  name: string
+}
+export const OTTO: Writer = { id: '7001', name: 'octo-owner' }
+
+const written = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, parent: string | null, force = false): void => {
+  if (!git.write(branch, files, { parent, force })) throw new Error('the commit is empty')
+}
+const pushed = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, o: { force?: boolean }): void => written(git, branch, files, o.force ? git.mergeBase('main', git.head(branch)!) : git.head(branch), o.force)
+const lineOf = (spot: Partial<FakeSpot> | undefined) => ({ side: spot?.side ?? 'new', line: spot?.line ?? null, startLine: spot?.startLine ?? null, text: spot?.text ?? null, commit: spot?.commit })
+
+export class HostReviewWorld extends ReviewWorld {
+  gitlab!: FakeGitLab
+  az!: AzureDevOpsWorld
+  bb!: BitbucketWorld
+  app!: WorldApp
+  readonly secrets: string[] = []
+  readonly drivers: ReviewHostDriver[] = []
+  protected override readonly hooks = [WEBHOOK_JOB, GITLAB_WEBHOOK_JOB, AZURE_WEBHOOK_JOB, BITBUCKET_WEBHOOK_JOB]
+  private made = 0
+  /** Who may do what in GitLab's projects. */
+  private readonly members = new Map<number, Record<number, 'developer'>>()
+
+  protected override async depsOf(): Promise<AppDeps> {
+    const { w } = this
+    const audit = createAuditSink({ db: w.t.db, env: 'test' })
+    this.gitlab = createFakeGitLab({ baseUrl: 'https://gitlab.test' })
+    this.gitlab.addGroup({ id: 77, fullPath: 'acme' })
+    this.az = await azureDevOpsWorld(w, { auditSink: audit, logger: this.log.logger })
+    this.bb = await bitbucketWorld(w, { auditSink: audit, logger: this.log.logger })
+    // one set of connections for all hosts
+    this.az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: this.gitlab.port })
+    for (const host of [API_HOST, WEB_HOST, new URL(this.bb.dataCenter.baseUrl).host]) this.az.net.route(host, { addresses: ['104.192.142.25'], port: this.bb.server.port })
+    const { gitTokens } = this.az
+    for (const key of ['cloud.azure_devops', 'cloud.bitbucket']) await this.flag(key, true)
+    this.app = w.app({ deps: { gitTokens } })
+    const { bus } = w.deps.git
+    registerGitLabWebhookJob(this.registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => bus)
+    registerAzureWebhookJob(this.registry, () => ({ ...gitTokens, enabled: () => true }), () => bus)
+    registerBitbucketWebhookJob(this.registry, () => ({ ...gitTokens, enabled: () => true, wholeCommit: wholeCommitOf({ db: w.t.db, gitTokens }) }), () => bus)
+    return { ...w.deps, gitTokens }
+  }
+
+  async flag(key: string, on: boolean): Promise<void> {
+    await this.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled: on, percent: on ? 100 : 0 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await this.w.deps.flags.refresh()
+  }
+
+  override async close(): Promise<string[]> {
+    const tokens = [...this.secrets, ...(this.az?.secrets ?? []), ...(this.bb?.secrets ?? [])]
+    const seen = [...this.log.lines, ...(this.app?.lines ?? [])].filter((l) => tokens.some((t) => l.includes(t)))
+    this.gitlab?.stop()
+    await this.az?.stop()
+    await this.bb?.stop()
+    return [...seen, ...(await super.close())]
+  }
+
+  // ── what a test does on any host ──────────────────────────────────────────
+
+  private step = 0
+  /** Files on a new branch, and a pull request of it. */
+  async pr(h: ReviewHostDriver, files: Record<string, FileContent>, more: Opened = {}): Promise<number> {
+    this.tick()
+    const n = await h.open(`change-${++this.step}`, files, { title: 'Add up the orders', body: 'The total of all orders.', ...more })
+    await h.tell(n, 'opened')
+    return n
+  }
+  /** One more commit; `force`: in the place of all that were there. */
+  async commit(h: ReviewHostDriver, n: number, files: Record<string, FileContent>, o: { force?: boolean } = {}): Promise<string> {
+    const before = this.newest(h, n)
+    this.tick()
+    await h.push(n, files, o)
+    await h.tell(n, 'changed', before)
+    return this.newest(h, n)
+  }
+  /** After the tests of one repository: its reviews end, and its workspaces are gone: an organisation of this plan has room for 20, and three at once. */
+  async leave(h: ReviewHostDriver): Promise<void> {
+    await this.turnOn(h.fullName, { isOn: false })
+    await this.w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted' where org_id = ${this.A} and id in (select workspace_id from workspace_repositories where repository_id = ${h.repositoryId})`
+    await this.w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${this.A} and state <> 'deleted'`
+  }
+  newest(h: ReviewHostDriver, n: number): string {
+    return h.git.head(h.branch(n))!
+  }
+  /** The summaries of ours on a pull request. */
+  summariesOf(h: ReviewHostDriver, n: number): string[] {
+    const mark = wordsOfHost(h.product).hidden(SUMMARY_MARK)
+    return h.said(n).filter((s) => s.startsWith(mark))
+  }
+  /** The hosts keep times: every change is a second later than the one before. */
+  tick(ms = 1_000): void {
+    this.w.clock.now = Math.max(this.now(), this.w.clock.now + ms)
+  }
+  /** The looks that are due now, and the jobs that they begin. */
+  async lookNow(): Promise<Error[]> {
+    this.skew += 300_000
+    this.tick()
+    await this.w.t.admin`insert into jobs (id, kind, payload, max_attempts, run_at) values (${Bun.randomUUIDv7()}, ${LOOK_SWEEP_JOB}, '{}'::jsonb, 1, now())`
+    const errors = [...(await this.run(LOOK_SWEEP_JOB)), ...(await this.run(LOOK_JOB, { places: 50 }))].filter((e): e is Error => e !== null)
+    return [...errors, ...(await this.settle())]
+  }
+
+  protected override commitOf(req: SpecAgentJobRequest): string {
+    const { repositoryPath, ref, commit } = req.checkout!
+    const h = this.drivers.find((d) => d.fullName === repositoryPath.slice(REPOSITORY_MOUNT_ROOT.length + 1))
+    if (!h) return super.commitOf(req)
+    return commit ?? h.git.head(h.branch(Number(/\d+/.exec(ref)![0])))!
+  }
+
+  private async connected(h: ReviewHostDriver): Promise<ReviewHostDriver> {
+    this.repoId[h.fullName] = h.repositoryId
+    this.drivers.push(h)
+    return h
+  }
+
+  // ── the hosts ─────────────────────────────────────────────────────────────
+
+  async onGitLab(files: Record<string, string>, o: { visibility?: 'private' | 'public' } = {}): Promise<ReviewHostDriver> {
+    const { gitlab } = this
+    const id = 9_000 + ++this.made
+    const path = `shop-${this.made}`
+    gitlab.addProject({ id, path, groupId: 77, visibility: o.visibility ?? 'private' })
+    gitlab.seedRepository(id, files)
+    const token = ['glpat', randomBytes(15).toString('base64url')].join('-')
+    const held: FakeGitLabToken = { kind: 'project', targetId: id, scopes: ['api', 'read_repository', 'write_repository'] }
+    this.secrets.push(token)
+    gitlab.addToken(token, held)
+    this.members.set(Number(OTTO.id), { ...this.members.get(Number(OTTO.id)), [id]: 'developer' })
+    gitlab.people.add({ id: Number(OTTO.id), login: OTTO.name, name: 'Otto Owner', email: 'otto@octo.test', roles: this.members.get(Number(OTTO.id)) })
+    const { owner } = this.c.members.A
+    const created = await this.app.call(owner, 'POST', `/api/v1/orgs/${this.A}/git/connections`, { provider: 'gitlab', baseUrl: 'https://gitlab.test', token, label: path })
+    if (created.status !== 201) throw new Error(`the connection answered ${created.status} ${created.text}`)
+    const installationId = created.body.installation.id as string
+    const git = new FakeGitRepository(gitlab.repositoryPath(id))
+    const mr = (n: number) => gitlab.mergeRequest(id, n)
+    let send: ((event: string, body: Record<string, unknown>) => Promise<void>) | null = null
+    let read = gitlab.requests.length
+    const project = { id, path_with_namespace: `acme/${path}`, visibility_level: o.visibility === 'public' ? 20 : 0 }
+    return this.connected({
+      name: 'GitLab', product: 'gitlab', fullName: `acme/${path}`, installationId, repositoryId: created.body.repositories[0].id, git,
+      page: (n) => `https://gitlab.test/acme/${path}/-/merge_requests/${n}`,
+      pageOf: (n, c) => `https://gitlab.test/acme/${path}/-/merge_requests/${n}#note_${c}`,
+      branch: (n) => mr(n).sourceBranch,
+      push: async (n, files, o) => pushed(git, mr(n).sourceBranch, files, o),
+      open: async (branch, files, more) => {
+        written(git, branch, files, git.head('main'))
+        let sourceProjectId: number | undefined
+        if (more.fork) gitlab.addProject({ id: (sourceProjectId = 19_000 + ++this.made), path: `fork-${this.made}`, groupId: 77, visibility: 'public' })
+        const made = gitlab.openMergeRequest(id, { source: branch, target: more.target, title: more.title!, description: more.body, draft: more.draft, sourceProjectId })
+        made.createdAt = new Date(this.w.clock.now).toISOString()
+        return made.iid
+      },
+      edit: (n, change) => void Object.assign(mr(n), { ...(change.draft === undefined ? {} : { draft: change.draft }), ...(change.target ? { targetBranch: change.target } : {}), updatedAt: new Date(this.w.clock.now).toISOString() }),
+      end: (n, how) => void Object.assign(mr(n), { state: how }),
+      placed: (n) => mr(n).discussions.flatMap((d) => {
+        const [first, ...answers] = d.notes
+        return first?.position ? [{ id: first.id, body: first.body, path: first.position.path, ...lineOf(first.position), resolved: first.resolved === true, task: null, answers: answers.map((a) => ({ id: a.id, body: a.body })) }] : []
+      }),
+      said: (n) => mr(n).discussions.flatMap((d) => (d.notes[0]?.position ? [] : d.notes.map((x) => x.body))),
+      check: (_n, sha) => {
+        const s = gitlab.statuses(id).filter((x) => x.sha === sha && x.name === REVIEW_CHECK_NAME).at(-1)
+        return s ? { state: s.status === 'pending' || s.status === 'running' ? 'running' : s.status === 'success' ? 'good' : 'bad', text: s.description ?? '' } : null
+      },
+      answer: (n, c, body, who = OTTO) => gitlab.answerNote(id, n, c, { body, author: who.name, authorId: Number(who.id) }),
+      accountOf: (who = OTTO) => who.id,
+      close: (n, c, closed) => gitlab.resolveNote(id, n, c, closed ? { id: Number(OTTO.id), username: OTTO.name } : null),
+      remove: (n, c) => void (mr(n).discussions = mr(n).discussions.filter((d) => d.notes[0]!.id !== c)),
+      hook: async () => {
+        const signing = newSigningToken()
+        const res = await this.app.call(owner, 'POST', `/api/v1/orgs/${this.A}/git/connections/${installationId}/webhook`, { signingToken: signing.text })
+        if (res.status !== 200) throw new Error(`the webhook answered ${res.status} ${res.text}`)
+        send = async (event, body) => {
+          const d = gitlabWebhook({ event, body, signingKey: signing.key, timestamp: Math.floor(this.w.clock.now / 1000) })
+          const answer = await this.app.fetch(`${BASE}/api/v1/webhooks/gitlab/${installationId}`, { method: 'POST', headers: d.headers, body: d.body })
+          if (answer.status !== 202) throw new Error(`the webhook route answered ${answer.status}`)
+        }
+      },
+      tell: async (n, what, before) => {
+        const { state, sourceBranch, draft } = mr(n)
+        const isDraftNews = what === 'draft' || what === 'ready'
+        await send?.('Merge Request Hook', {
+          object_kind: 'merge_request', project,
+          object_attributes: { iid: n, id: 90_000 + n, action: { opened: 'open', changed: 'update', draft: 'update', ready: 'update', merged: 'merge', closed: 'close' }[what], state, draft, last_commit: { id: git.head(sourceBranch) }, ...(before ? { oldrev: before } : {}) },
+          changes: isDraftNews ? { draft: { previous: what === 'ready', current: what === 'draft' } } : {},
+        })
+      },
+      tellComment: async (n, c, answer) => {
+        const talk = mr(n).discussions.find((d) => d.notes[0]!.id === c)!
+        const note = talk.notes.find((x) => x.id === answer)!
+        await send?.('Note Hook', { object_kind: 'note', event_type: 'note', project, object_attributes: { id: note.id, note: note.body, noteable_type: 'MergeRequest', discussion_id: talk.id, action: 'create' }, merge_request: { iid: n, state: mr(n).state } })
+      },
+      fail: (at, status, f = {}) => gitlab.failNext(f.times ?? 1, status, { path: at, ...(f.retryAfter ? { retryAfter: String(f.retryAfter) } : {}) }),
+      repair: () => gitlab.clearFailures(),
+      weaken: (may) => void Object.assign(held, { scopes: may === 'read' ? ['read_api', 'read_repository'] : ['api', 'read_repository', 'write_repository'], role: may === 'comment' ? 'reporter' : undefined }),
+      asked: () => {
+        const part = gitlab.requests.slice(read)
+        read = gitlab.requests.length
+        return part.filter((r) => r.includes(' /api/'))
+      },
+    })
+  }
+
+  async onAzureDevOps(files: Record<string, string>, o: { visibility?: 'private' | 'public' } = {}): Promise<ReviewHostDriver> {
+    const { az } = this
+    const { owner } = this.c.members.A
+    const r = await az.connect(this.app, owner, this.A, { files, ...o })
+    const { repository } = r
+    const pr = (n: number) => repository.pullRequests.find((p) => p.id === n)!
+    const at = (n: number, id: number) => {
+      const { thread, comment } = azureThreadOf(id)
+      const found = pr(n).threads.find((t) => t.id === thread)!
+      return { thread: found, comment }
+    }
+    let send: ((event: object) => Promise<number>) | null = null
+    const told = async (event: object) => {
+      if (!send) return
+      const status = await send(event)
+      if (status !== 202) throw new Error(`the webhook route answered ${status}`)
+    }
+    return this.connected({
+      name: 'Azure DevOps', product: 'azure_devops', fullName: r.fullName, installationId: r.installationId, repositoryId: r.gitRepositoryId, git: repository.git,
+      page: (n) => `${r.url}/pullrequest/${n}`,
+      pageOf: (n, c) => `${r.url}/pullrequest/${n}?discussionId=${azureThreadOf(c).thread}`,
+      branch: (n) => pr(n).source,
+      push: async (n, files, o) => {
+        pushed(repository.git, pr(n).source, files, o)
+        // Azure DevOps counts it at once, also when nobody asks before the next one
+        const head = repository.git.head(pr(n).source)!
+        pr(n).iterations.push({ head, base: repository.git.mergeBase(pr(n).target, head)! })
+      },
+      open: async (branch, files, more) => {
+        written(repository.git, branch, files, repository.git.head('main'))
+        return repository.pullRequest({ source: branch, target: more.target, title: more.title, description: more.body, draft: more.draft, fork: more.fork }).id
+      },
+      edit: (n, change) => void Object.assign(pr(n), change),
+      end: (n, how) => {
+        if (how === 'closed') repository.abandon(n)
+        else if (!repository.complete(n)) throw new Error('the pull request conflicts')
+      },
+      placed: (n) => pr(n).threads.flatMap((t) => {
+        const [first, ...answers] = t.comments.filter((c) => !c.deleted)
+        return t.file && first && !t.deleted ? [{ id: azureCommentId(t.id, first.id), body: first.content, ...lineOf(t.file), path: t.file.path, resolved: ['fixed', 'closed', 'wontfix', 'wontFix', 'byDesign'].includes(t.status), task: null, answers: answers.map((a) => ({ id: azureCommentId(t.id, a.id), body: a.content })) }] : []
+      }),
+      said: (n) => pr(n).threads.flatMap((t) => (t.file ? [] : t.comments.filter((c) => !c.deleted).map((c) => c.content))),
+      check: (n, sha) => {
+        const iteration = pr(n).iterations.findIndex((i) => i.head === sha) + 1
+        const s = pr(n).statuses.filter((x) => x.genre === 'nexgile' && x.name === 'review' && x.iteration === iteration).at(-1)
+        return s ? { state: s.state === 'pending' ? 'running' : ['succeeded', 'notApplicable'].includes(s.state) ? 'good' : 'bad', text: s.description ?? '' } : null
+      },
+      answer: (n, c, body, who = OTTO) => {
+        const { thread, comment } = at(n, c)
+        const id = Math.max(...thread.comments.map((x) => x.id)) + 1
+        thread.comments.push({ id, author: who.id, content: body, type: 'text', parent: comment, by: { displayName: who.name, uniqueName: `${who.name}@example.test` } })
+        return azureCommentId(thread.id, id)
+      },
+      accountOf: (who = OTTO) => who.id,
+      close: (n, c, closed) => void (at(n, c).thread.status = closed ? 'fixed' : 'active'),
+      remove: (n, c) => {
+        const { thread, comment } = at(n, c)
+        thread.comments.find((x) => x.id === comment)!.deleted = true
+      },
+      hook: async () => void (send = await az.hook(this.app, owner, this.A, r.installationId)),
+      tell: (n, what) => told(azurePullRequestEvent(what === 'opened' ? 'created' : 'updated', repository, pr(n))),
+      tellComment: async (n, _c, answer) => {
+        const { thread, comment } = at(n, answer)
+        await told(azureCommentEvent(repository, pr(n), thread.id, thread.comments.find((x) => x.id === comment)!))
+      },
+      fail: (path, status, f = {}) => void az.server.fail({ path, times: f.times ?? 1, ...(f.method ? { method: f.method } : {}) }, { kind: 'status', status, ...(f.retryAfter ? { retryAfter: f.retryAfter } : {}) }),
+      repair: () => az.server.clearFaults(),
+      weaken: (may) => {
+        if (may === 'all') repository.denyPullRequests.clear()
+        else repository.denyPullRequests.add(r.clientId)
+      },
+      asked: () => az.asked(),
+    })
+  }
+
+  async onBitbucketCloud(files: Record<string, string>, o: { visibility?: 'private' | 'public' } = {}): Promise<ReviewHostDriver> {
+    const { bb } = this
+    const { owner } = this.c.members.A
+    const r = await bb.connect(this.app, owner, this.A, { files, ...o })
+    const { repository } = r
+    const pr = (n: number) => repository.pullRequests.find((p) => p.id === n)!
+    const at = (n: number, id: number) => pr(n).comments.find((c) => c.id === id)!
+    let send: ((key: string, event: object) => Promise<number>) | null = null
+    const told = async (key: string, event: object) => {
+      if (!send) return
+      const status = await send(key, event)
+      if (status !== 202) throw new Error(`the webhook route answered ${status}`)
+    }
+    const people = new Map<string, ReturnType<typeof bb.fake.person>>()
+    const personOf = (who: Writer) => people.get(who.id) ?? people.set(who.id, bb.fake.person(who.name)).get(who.id)!
+    return this.connected({
+      name: 'Bitbucket Cloud', product: 'bitbucket_cloud', fullName: r.fullName, installationId: r.installationId, repositoryId: r.gitRepositoryId, git: repository.git,
+      page: (n) => `${r.url}/pull-requests/${n}`,
+      pageOf: (n, c) => `${r.url}/pull-requests/${n}/_/diff#comment-${c}`,
+      branch: (n) => pr(n).source,
+      push: async (n, files, o) => pushed(repository.git, pr(n).source, files, o),
+      open: async (branch, files, more) => {
+        written(repository.git, branch, files, repository.git.head('main'))
+        return repository.pullRequest({ source: branch, destination: more.target, title: more.title, description: more.body, draft: more.draft, ...(more.fork ? { fork: 'someone/web-shop' } : {}) }).id
+      },
+      edit: (n, { draft, target }) => void Object.assign(pr(n), { ...(draft === undefined ? {} : { draft }), ...(target ? { destination: target } : {}) }),
+      end: (n, how) => {
+        if (how === 'closed') repository.decline(n)
+        else if (!repository.merge(n)) throw new Error('the pull request conflicts')
+      },
+      placed: (n) => pr(n).comments.flatMap((c) => {
+        if (!c.inline || c.deleted || c.parent) return []
+        const tasks = pr(n).tasks.filter((t) => t.comment === c.id)
+        const within = (id: number): number => at(n, id).parent ? within(at(n, id).parent!) : id
+        return [{ id: c.id, body: c.body, path: c.inline.path, ...lineOf(c.spot), resolved: c.resolved === true, task: tasks.length > 0 ? tasks.every((t) => t.isDone) : null, answers: pr(n).comments.filter((a) => a.parent && !a.deleted && within(a.id) === c.id).map((a) => ({ id: a.id, body: a.body })) }]
+      }),
+      said: (n) => pr(n).comments.filter((c) => !c.inline && !c.parent && !c.deleted).map((c) => c.body),
+      check: (_n, sha) => {
+        const s = repository.statuses(sha).find((x) => x.key === BITBUCKET_REVIEW_KEY)
+        return s ? { state: s.state === 'INPROGRESS' ? 'running' : s.state === 'SUCCESSFUL' ? 'good' : 'bad', text: s.description } : null
+      },
+      answer: (n, c, body, who = OTTO) => repository.comment(n, body, personOf(who), { parent: c }).id,
+      accountOf: (who = OTTO) => personOf(who).uuid,
+      close: (n, c, closed) => void Object.assign(at(n, c), { resolved: closed, resolvedBy: closed ? personOf(OTTO) : undefined }),
+      remove: (n, c) => void (at(n, c).deleted = true),
+      hook: async () => void (send = await bb.hook(this.app, owner, this.A, r.installationId)),
+      tell: (n, what) => told({ opened: 'pullrequest:created', changed: 'pullrequest:updated', draft: 'pullrequest:updated', ready: 'pullrequest:updated', merged: 'pullrequest:fulfilled', closed: 'pullrequest:rejected' }[what], repository.event({ pullRequest: n })),
+      tellComment: async (n, c, answer) => told('pullrequest:comment_created', { ...repository.event({ pullRequest: n }), comment: { id: answer, parent: { id: c }, content: { raw: at(n, answer).body } } }),
+      fail: (path, status, f = {}) => void bb.server.fail({ path, times: f.times ?? 1, ...(f.method ? { method: f.method } : {}) }, { kind: 'status', status, ...(f.retryAfter ? { retryAfter: f.retryAfter } : {}) }),
+      repair: () => bb.server.clearFaults(),
+      weaken: (may) => {
+        bb.fake.token(r.token, { kind: 'workspace', target: r.fullName.split('/')[0]!, scopes: may === 'all' ? ['repository:write', 'pullrequest:write'] : may === 'read' ? ['repository'] : ['pullrequest'] })
+      },
+      asked: () => bb.asked().filter((a) => a.includes(`${API_HOST}/`)),
+    })
+  }
+
+  async onBitbucketServer(files: Record<string, string>, o: { visibility?: 'private' | 'public' } = {}): Promise<ReviewHostDriver> {
+    const { bb } = this
+    const { owner } = this.c.members.A
+    const r = await bb.connectServer(this.app, owner, this.A, { files, public: o.visibility === 'public' })
+    const { repository } = r
+    const pr = (n: number) => repository.pullRequests.find((p) => p.id === n)!
+    const at = (n: number, id: number) => pr(n).comments.find((c) => c.id === id)!
+    let send: ((key: string, event: object) => Promise<number>) | null = null
+    const told = async (key: string, event: object) => {
+      if (!send) return
+      const status = await send(key, event)
+      if (status !== 202) throw new Error(`the webhook route answered ${status}`)
+    }
+    const host = new URL(bb.dataCenter.baseUrl).host
+    return this.connected({
+      name: 'Bitbucket Data Center', product: 'bitbucket_server', fullName: r.fullName, installationId: r.installationId, repositoryId: r.gitRepositoryId, git: repository.git,
+      page: (n) => `${r.url}/pull-requests/${n}`,
+      pageOf: (n, c) => `${r.url}/pull-requests/${n}/overview?commentId=${c}`,
+      branch: (n) => pr(n).source,
+      push: async (n, files, o) => pushed(repository.git, pr(n).source, files, o),
+      open: async (branch, files, more) => {
+        written(repository.git, branch, files, repository.git.head('main'))
+        return repository.pullRequest({ source: branch, target: more.target, title: more.title, description: more.body, draft: more.draft, ...(more.fork ? { fork: '~SOMEONE/web-shop' } : {}) }).id
+      },
+      edit: (n, change) => void Object.assign(pr(n), { ...change, updatedAt: this.w.clock.now }),
+      end: (n, how) => {
+        if (how === 'closed') repository.decline(n)
+        else if (!repository.merge(n)) throw new Error('the pull request conflicts')
+      },
+      placed: (n) => pr(n).comments.flatMap((c) => {
+        const all = (list: typeof c.answers): typeof c.answers => list.flatMap((a) => [a, ...all(a.answers)])
+        const isTask = c.severity === 'BLOCKER'
+        return c.anchor ? [{ id: c.id, body: c.text, path: c.anchor.path, ...lineOf(c.spot), resolved: isTask ? c.isDone === true : c.resolved, task: isTask ? c.isDone === true : null, answers: all(c.answers).map((a) => ({ id: a.id, body: a.text })) }] : []
+      }),
+      said: (n) => pr(n).comments.filter((c) => !c.anchor).map((c) => c.text),
+      check: (_n, sha) => {
+        const s = repository.builds(sha).find((x) => x.key === BITBUCKET_REVIEW_KEY)
+        return s ? { state: s.state === 'INPROGRESS' ? 'running' : s.state === 'SUCCESSFUL' ? 'good' : 'bad', text: s.description } : null
+      },
+      answer: (n, c, body, who = OTTO) => repository.comment(n, body, bb.dataCenter.user(who.name), { answers: at(n, c) }).id,
+      accountOf: (who = OTTO) => String(bb.dataCenter.user(who.name).id),
+      close: (n, c, closed) => {
+        const comment = at(n, c)
+        const by = closed ? bb.dataCenter.user(OTTO.name) : undefined
+        if (comment.severity === 'BLOCKER') Object.assign(comment, { isDone: closed, resolver: by })
+        else Object.assign(comment, { resolved: closed, threadResolver: by })
+        comment.version += 1
+      },
+      remove: (n, c) => void pr(n).comments.splice(pr(n).comments.indexOf(at(n, c)), 1),
+      hook: async () => void (send = await bb.hook(this.app, owner, this.A, r.installationId)),
+      tell: async (n, what) => {
+        const key = { opened: 'pr:opened', changed: 'pr:from_ref_updated', draft: 'pr:modified', ready: 'pr:modified', merged: 'pr:merged', closed: 'pr:declined' }[what]
+        await told(key, repository.event({ pullRequest: n, key }))
+      },
+      tellComment: async (n, c, answer) => {
+        const key = 'pr:comment:added'
+        await told(key, { ...repository.event({ pullRequest: n, key }), comment: { id: answer, version: 0, text: at(n, c).answers.find((a) => a.id === answer)!.text }, commentParentId: c })
+      },
+      fail: (path, status, f = {}) => void bb.server.fail({ path, times: f.times ?? 1, ...(f.method ? { method: f.method } : {}) }, { kind: 'status', status, ...(f.retryAfter ? { retryAfter: f.retryAfter } : {}) }),
+      repair: () => bb.server.clearFaults(),
+      weaken: (may) => {
+        const permission: FakeServerToken['permission'] = may === 'all' ? 'write' : 'read'
+        bb.dataCenter.token(r.token, { kind: 'project', target: r.fullName.split('/')[0]!, permission })
+      },
+      asked: () => bb.asked().filter((a) => a.includes(`${host}/`) && !a.includes('.git/')),
+    })
+  }
+
+  /** GitHub, whose own tests are in the other files: what is said here of all hosts holds there too. Its webhooks need no hand. */
+  async onGitHub(files: Record<string, string>, o: { visibility?: 'private' | 'public' } = {}): Promise<ReviewHostDriver> {
+    const { gh } = this
+    const repo = o.visibility === 'public' ? PUBLIC_REPO : REPO
+    const post = async (path: string, body: Record<string, unknown> = {}) => void (await this.dev(`${repo}/${path}`, body))
+    const texts = (given: Record<string, FileContent>) => given as Record<string, string | null>
+    await this.onMain(files, repo)
+    const git = new FakeGitRepository(gh.state.gitDir(repo))
+    let read = gh.requests.length
+    return this.connected({
+      name: 'GitHub', product: 'github', fullName: repo, installationId: '', repositoryId: this.repoId[repo]!, git,
+      page: (n) => `${gh.webUrl}/${repo}/pull/${n}`,
+      pageOf: (n, c) => `${gh.webUrl}/${repo}/pull/${n}#discussion_r${c}`,
+      branch: (n) => this.pull(n, repo).head,
+      open: async (branch, given, more) => (await this.dev(repo, { title: more.title, body: more.body, head: branch, base: more.target, draft: more.draft, files: texts(given), ...(more.fork ? { fork: 'someone/alpha' } : {}) })).number,
+      push: (n, given, f) => post(`${n}/push`, { files: texts(given), force: f.force }),
+      edit: (n, change) => void Object.assign(this.pull(n, repo), { ...(change.draft === undefined ? {} : { draft: change.draft }), ...(change.target ? { base: change.target } : {}) }),
+      end: () => {},
+      placed: (n) => this.comments(n, repo).filter((c) => !c.answers).map((c) => {
+        const [side, commit] = [c.side === 'LEFT' ? 'old' : 'new', c.side === 'LEFT' ? git.mergeBase('main', c.commitId!)! : c.commitId!] as const
+        const line = c.subject === 'file' ? null : c.line
+        // the comment has the file's name of now; the lines of before are in the file as it was called then
+        const path = side === 'old' ? (git.changes(commit, c.commitId!).find((x) => x.path === c.path)?.previous ?? c.path) : c.path
+        const blob = line === null ? null : git.entry(commit, path)
+        const text = blob ? (git.blob(blob.sha).toString().split('\n')[line! - 1] ?? null) : null
+        return { id: c.id, body: c.body, path: c.path, side, line, startLine: c.startLine ?? null, text, commit: c.commitId, resolved: c.resolved, task: null, answers: this.comments(n, repo).filter((a) => a.answers === c.id).map((a) => ({ id: a.id, body: a.body })) }
+      }),
+      said: (n) => this.pull(n, repo).comments.map((c) => c.body),
+      check: (n, sha) => {
+        const [c] = this.checks(n, sha, repo).slice(-1)
+        return c ? { state: c.status !== 'completed' ? 'running' : ['success', 'neutral', 'skipped'].includes(c.conclusion!) ? 'good' : 'bad', text: c.output?.title ?? '' } : null
+      },
+      answer: () => { throw new Error('review-fix.integration.ts has it') },
+      accountOf: (who = OTTO) => who.id,
+      close: (n, c, closed) => void Object.assign(this.comments(n, repo).find((x) => x.id === c)!, { resolved: closed, resolvedBy: closed ? OTTO.name : undefined }),
+      remove: (n, c) => {
+        const list = this.comments(n, repo)
+        list.splice(list.findIndex((x) => x.id === c), 1)
+      },
+      hook: async () => {},
+      tell: async (n, what) => {
+        if (what === 'draft' || what === 'ready' || what === 'closed') await post(`${n}/${{ draft: 'draft', ready: 'ready', closed: 'close' }[what]}`)
+        if (what === 'merged') await post(`${n}/merge`)
+      },
+      tellComment: async () => {},
+      fail: (path, status, f = {}) => void gh.fault({ path, status, times: f.times ?? 1, method: f.method, ...(f.retryAfter ? { headers: { 'retry-after': String(f.retryAfter) } } : {}) }),
+      repair: () => gh.clearFaults(),
+      weaken: () => { throw new Error('the App asks for its rights itself') },
+      asked: () => {
+        const part = gh.requests.slice(read)
+        read = gh.requests.length
+        return part.map((r) => `${r.method} ${r.path}`)
+      },
+    })
+  }
+}
+
+export const REVIEWED_HOSTS: Array<[string, (w: HostReviewWorld, files: Record<string, string>, o?: { visibility?: 'private' | 'public' }) => Promise<ReviewHostDriver>]> = [
+  ['GitHub', (w, files, o) => w.onGitHub(files, o)],
+  ['GitLab', (w, files, o) => w.onGitLab(files, o)],
+  ['Azure DevOps', (w, files, o) => w.onAzureDevOps(files, o)],
+  ['Bitbucket Cloud', (w, files, o) => w.onBitbucketCloud(files, o)],
+  ['Bitbucket Data Center', (w, files, o) => w.onBitbucketServer(files, o)],
+]

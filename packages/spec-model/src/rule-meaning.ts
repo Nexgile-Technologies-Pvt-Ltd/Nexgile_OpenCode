@@ -15,8 +15,11 @@ import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
 import { likeness, stemsIn } from './value-places.ts';
 
 export const RULE_MEANING_LANGUAGE = 'old-rule';
-/** What one question holds: rules, sentences, those of them with an old word, signs of one, of its new words and of a reason, and what else was decided. */
-export const RULE_MEANING_LIMITS = { rules: 8, places: 120, oldPlaces: 90, sentenceChars: 600, nowChars: 1200, whyChars: 160, also: 12 } as const;
+/**
+ * What one question holds: rules, sentences, those of them with an old word, signs of one, of its new words and of a reason, and what else was
+ * decided. `seen`: so many sentences are read about rules that were decided together, in as many questions as that takes.
+ */
+export const RULE_MEANING_LIMITS = { rules: 8, places: 120, oldPlaces: 90, seen: 480, sentenceChars: 600, nowChars: 1200, whyChars: 160, also: 12 } as const;
 const L = RULE_MEANING_LIMITS;
 
 /** A rule that was decided. Those that were decided together are asked about together: one sentence often tells two of them. */

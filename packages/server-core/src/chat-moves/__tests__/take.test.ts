@@ -39,7 +39,7 @@ function conversation(): StoredMessage[] {
   for (let i = 1; i <= 400; i++) {
     messages.push({ id: `t-${i}`, type: 'tool', content: '', toolName: 'Read', toolUseId: `u${i}`, toolInput: { file_path: '<folder>/src/total.ts' }, toolResult: `line ${i} of <folder>/src/total.ts`, toolStatus: 'completed', timestamp: 1_000 + i, turnId: 'x' } as StoredMessage)
   }
-  messages.push({ id: 'm-end', type: 'assistant', content: 'The tax is counted twice.', timestamp: 2_000 } as StoredMessage)
+  messages.push({ id: 'm-end', type: 'assistant', content: 'The tax is counted twice, as <space>/sources/notes/guide.md says.', timestamp: 2_000 } as StoredMessage)
   return messages
 }
 
@@ -88,6 +88,9 @@ describe('a chat that moves', () => {
     expect(text).not.toContain(w.computer)
     expect(text).not.toContain(chatFolder)
     expect(messages[0].content).toBe(`Why is the total wrong in ${taken.folder}/src/total.ts?`)
+    // The guide of a source lies in the workspace's own folder, and that is another one here
+    expect(messages.at(-1).content).toBe(`The tax is counted twice, as ${join(folder, '../..')}/sources/notes/guide.md says.`)
+    expect(text).not.toContain(join(chatFolder, '../..'))
     for (const [i, file] of messages[0].attachments.entries()) expect(readFileSync(file.storedPath, 'utf8')).toBe(`attachment ${i}\n`)
     expect(readFileSync(join(folder, 'plans/plan.md'), 'utf8')).toBe(`# Plan\nChange ${taken.folder}/src/total.ts\n`)
     // The agent's engine reads every step
@@ -120,17 +123,19 @@ describe('a chat that moves', () => {
       await program.exited
       return performance.now() - from
     })()
-    let killed = 0
+    // Killed up to five times on its way to one chat. One that ends before the kill comes does not count: then another chat goes
+    let toKill = 30
     const one = async () => {
       const w = world()
       const { pack } = await packed(w)
       const refs = git(join(w.dir, 'origin.git'), 'for-each-ref')
-      for (let n = 0; n < 5; n++) {
+      for (let n = 0; n < 5 && toKill > 0; n++) {
         const program = start('take', taking(w, pack))
         await program.stdout.getReader().read()
         await Bun.sleep(Math.random() * time)
         program.kill('SIGKILL')
-        if ((await program.exited) !== 0) killed++
+        if ((await program.exited) === 0) break
+        toKill--
       }
       const { taken, messages } = await run('take', taking(w, pack))
       expect(messages.length).toBe(402)
@@ -138,11 +143,8 @@ describe('a chat that moves', () => {
       expectOnce(w, taken)
       expect(git(join(w.dir, 'origin.git'), 'for-each-ref')).toBe(refs)
     }
-    await Promise.all(Array.from({ length: 3 }, one))
-    await Promise.all(Array.from({ length: 3 }, one))
-    // Some end before the kill comes; most do not, or this test would say nothing
-    expect(killed).toBeGreaterThan(10)
-  })
+    while (toKill > 0) await Promise.all(Array.from({ length: 3 }, one))
+  }, 300_000)
 
   it('leaves nothing when it was cut off and is thrown away', async () => {
     const w = world()

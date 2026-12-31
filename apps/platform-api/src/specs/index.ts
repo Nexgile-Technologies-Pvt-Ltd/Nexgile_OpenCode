@@ -101,6 +101,7 @@ import type {
   SPECS_SEVERAL_ANSWERS_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
   SPECS_VALUE_CHANGE_ROUTES,
+  SPECS_OUTSIDE_ACTION_ROUTES,
   SPECS_WORD_CHANGE_ROUTES,
   SPECS_OLD_SYSTEM_FILE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
@@ -222,6 +223,7 @@ import { depthCheckHandlers } from './depth/check-routes.ts'
 import { severalAnswersHandlers } from './several-answers/routes.ts'
 import { oldSystemFileHandlers } from './old-system-files/routes.ts'
 import { valueChangesHandlers } from './value-changes/routes.ts'
+import { outsideActionsHandlers } from './outside-actions/routes.ts'
 import { wordChangesHandlers } from './word-changes/routes.ts'
 import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
@@ -350,6 +352,7 @@ export function specsHandlers(
     typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_WORD_CHANGE_ROUTES &
     typeof SPECS_VALUE_CHANGE_ROUTES &
+    typeof SPECS_OUTSIDE_ACTION_ROUTES &
     typeof SPECS_OLD_SYSTEM_FILE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
@@ -480,6 +483,7 @@ export function specsHandlers(
     ...severalAnswersHandlers(deps),
     ...wordChangesHandlers(deps),
     ...valueChangesHandlers(deps),
+    ...outsideActionsHandlers(deps),
     ...oldSystemFileHandlers(deps),
     ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),

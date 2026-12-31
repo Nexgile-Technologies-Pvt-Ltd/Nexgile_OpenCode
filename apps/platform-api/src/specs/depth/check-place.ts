@@ -23,10 +23,11 @@ import type { StoredPlace } from '../comment-kinds.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
 import { recordFoundCases, type FoundCase } from '../requirement-cases/states.ts'
+import { sha256Hex } from '../question-sets/same.ts'
 import { textWithAccepted } from '../requirement-sources.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { criterionIn, requirementIn } from './check-lines.ts'
-import { agentOf, documentRow, waitingOf } from './check-pages.ts'
+import { agentOf, askedOn, documentRow, waitingOf } from './check-pages.ts'
 import { questionsOf, readCheck, sourceOfQuestion, setPlaced, toPlace, writeCourses, type CheckedRequirementRow, type CheckedSource, type DepthCheckRow } from './check-store.ts'
 
 type Requirement = ReturnType<typeof casedRequirementsOf>[number]
@@ -110,7 +111,8 @@ async function place(env: DepthCheckEnv, tx: OrgTx, p: Placing, some: readonly C
   if (same.length === 0) return
   const { userId, source, ...actor } = agentOf(p)
   const criteria = [...p.of.values()].flatMap((w) => w.requirement.criteria)
-  await recordFoundCases(tx, env.specs, { userId: userId!, source, ...actor }, p.documentId, same.flatMap((r) => foundIn(r, r.written, criteria)), new Map(same.map((r) => [r.written.requirement.anchor, r.written.sha])))
+  const asked = same.some((r) => Object.values(r.course.cases).some(isAskedOnPage)) ? await askedOn(tx, p.documentId) : []
+  await recordFoundCases(tx, env.specs, { userId: userId!, source, ...actor }, p.documentId, same.flatMap((r) => foundIn(r, r.written, criteria, asked)), new Map(same.map((r) => [r.written.requirement.anchor, r.written.sha])))
   // while something waits, the rest is said once it was decided about: also what a requirement answers that does not stand here yet
   const isSaid = (r: (typeof same)[number]) => !p.isWaiting || Object.values(r.course.cases).every((c) => c.is !== 'answered' || !c.at || answerIn(r.written.requirement.criteria, criteria, c.at))
   await setPlaced(tx, same.flatMap((r) => (r.textSha === r.written.sha && isSaid(r) ? [r.id] : [])), 'recorded', at)
@@ -142,8 +144,9 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
       const anchor = places.get('')
       if (!there && !anchor) continue
       const source = sourceOfQuestion(asked, out)
+      // the key is of one answer of the writer: another answer for the same requirement can use it again
       const threadId = there ?? (await thread(anchor!, question.question, {
-        kind: 'missing', says: saysOfQuestion(question, source, p.check.sources), from: `depth:${out[row]!.id}:${question.key}`, line: requirement.title, who: question.who, answers: answersOf(question, p, requirement.anchor, language), other: placeOf([source], p.check.sources),
+        kind: 'missing', says: saysOfQuestion(question, source, p.check.sources), from: `depth:${out[row]!.id}:${question.key}:${sha256Hex(question.question).slice(0, 12)}`, line: requirement.title, who: question.who, answers: answersOf(question, p, requirement.anchor, language), other: placeOf([source], p.check.sources),
       }))
       for (const q of about) q.threadId = threadId
     }
@@ -231,13 +234,17 @@ function answerIn(own: readonly CasedCriterion[], page: readonly CasedCriterion[
   return page.find((c) => c.anchor === at.where && (at.words === '' || isIt(c))) ?? own.find(isIt) ?? page.find(isIt)
 }
 
-/** The cases of a requirement as its list keeps them. What nobody looked at is not said, and what only a waiting criterion answers is missing. `criteria`: all of the page. */
-function foundIn(r: CheckedRequirementRow, { requirement }: Written, criteria: readonly CasedCriterion[]): FoundCase[] {
+/** Whether an open question that stood on the page before asks this case: no question of the check. */
+const isAskedOnPage = (c: RequirementCourse['cases'][string]) => c.is === 'question' && !c.question && !!c.at?.words
+
+/** The cases of a requirement as its list keeps them. What nobody looked at is not said, and what only a waiting criterion answers is missing. `criteria`: all of the page. `asked`: its open comments. */
+function foundIn(r: CheckedRequirementRow, { requirement }: Written, criteria: readonly CasedCriterion[], asked: Awaited<ReturnType<typeof askedOn>>): FoundCase[] {
   return Object.entries(r.course.cases).flatMap(([caseId, c]): FoundCase[] => {
     if (!(c.is in FOUND)) return []
     const answer = c.is === 'answered' && c.at ? answerIn(requirement.criteria, criteria, c.at) : undefined
     if (c.is === 'answered' && !answer) return [{ anchor: requirement.anchor, caseId, state: 'missing' }]
     const state = FOUND[c.is as keyof typeof FOUND]
-    return [{ anchor: requirement.anchor, caseId, state, ...(answer ? { criteria: [answer.anchor] } : {}), ...(state === 'answered' || state === 'missing' ? {} : { reason: c.question?.question ?? c.at?.words ?? c.why }), ...(c.question?.threadId ? { threadId: c.question.threadId } : {}) }]
+    const threadId = c.question?.threadId ?? (isAskedOnPage(c) ? asked.find((q) => wordsIn(q.body, c.at!.words) !== null)?.threadId : undefined)
+    return [{ anchor: requirement.anchor, caseId, state, ...(answer ? { criteria: [answer.anchor] } : {}), ...(state === 'answered' || state === 'missing' ? {} : { reason: c.question?.question ?? c.at?.words ?? c.why }), ...(threadId ? { threadId } : {}) }]
   })
 }

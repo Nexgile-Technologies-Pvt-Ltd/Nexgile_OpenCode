@@ -87,6 +87,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       union all
       select 'read', id, input, '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
       union all
+      select 'read', 'call ' || id, to_jsonb(begins), '[]' from schedule_calls where area_id = ${tx.area} and run_id = ${runId} and begins is not null
+      union all
       select 'question', request_key || '#' || retries || '.' || round, asks::jsonb, '[]' from asked_back where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'wait', step, to_jsonb(key), '[]' from event_waits where area_id = ${tx.area} and run_id = ${runId}
@@ -136,7 +138,7 @@ export async function listHiddenValues(tx: AreaTx, caseId: string): Promise<Hidd
   return all(
     await sqlOf(tx)<HiddenValueRow>`
       select v.kind, v.number, s.tag, v.ciphertext, v.key_id as "keyId" from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
-      where v.area_id = ${tx.area} and v.case_id = ${caseId} order by v.kind, v.number`,
+      where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind <> 'moved_by' order by v.kind, v.number`,
   )
 }
 

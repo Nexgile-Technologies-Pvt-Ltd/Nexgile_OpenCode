@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { runRemovals, server } from '../../../trackers/__tests__/trackers-world.ts'
 import { patch, set } from '../../../trackers/sync/__tests__/sync-world.ts'
-import { A, app, assign, bring, close, comment, fresh, item, jiraMention, jiraText, lastThread, later, open, ours, P, report, results, runs, says, settle, settingsPath, shop, T, tidy, w, type Shop } from './world.ts'
+import { A, app, assign, bring, close, comment, fresh, item, jiraMention, jiraText, lastThread, later, link, open, ours, P, report, results, runs, says, settle, settingsPath, shop, T, tidy, w, wrote, type Shop } from './world.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(() => open('faults'), 120_000)
@@ -97,14 +97,38 @@ describe('the ticket lets it not do everything', () => {
   test('the comment that changes was deleted: it is not made again, and the report comes', async () => {
     const s = await shop()
     const key = await assigned(s)
+    const goneBefore = wrote.get({ kind: 'status', result: 'gone' })
     s.jira.removeComment(key, s.jira.commentsOf(key)[0]!.id)
-    await says({ plan: [{ text: 'One', state: 'now' }] })
-    await later(10 * 60_000)
+    for (const text of ['One', 'Two', 'Three']) {
+      await says({ plan: [{ text, state: 'now' }] })
+      await later(5 * 60_000)
+    }
     expect(ours(s, key)).toEqual([])
     await says(report('Done.'))
     await later(120_000)
     expect(ours(s, key)).toHaveLength(1)
     expect(ours(s, key)[0]).toContain('Done.')
+    // Jira is asked once for a comment that is gone, not with each change
+    expect(wrote.get({ kind: 'status', result: 'gone' }) - goneBefore).toBe(1)
+  })
+
+  test('many changes in a short time: the comment changes every ten seconds at most, and says the newest', async () => {
+    const s = await shop()
+    const key = await assigned(s)
+    await later(10_000)
+    const n = s.jira.writes.length
+    const from = w.clock.now
+    for (let i = 1; i <= 60; i++) {
+      await T.say(lastThread().outside.id, { plan: [{ text: `Step ${i}`, state: 'now' }] })
+      await settle(100)
+      w.clock.now = Math.max(w.clock.now, from + i * 1_000)
+    }
+    await later(10_000)
+    const changes = s.jira.writes.slice(n).filter((c) => c.key === key)
+    expect(changes.length).toBeGreaterThanOrEqual(5)
+    expect(changes.length).toBeLessThanOrEqual(Math.ceil((w.clock.now - from) / 10_000) + 1)
+    expect(ours(s, key)).toHaveLength(1)
+    expect(ours(s, key)[0]).toContain('Step 60')
   })
 
   test('without the right to change its own comments, the first one stays as it is, the page says it, and the report comes', async () => {
@@ -232,6 +256,46 @@ describe('what a person did', () => {
     await later(120_000)
     expect((await now()).status).toBe('ready')
     expect(s.jira.see(key).status).toBe('To Do')
+  })
+
+  test('where Nexgile sets the assignee too: whoever asks does not become it, neither of a ticket that somebody else has, nor of one that nobody or the agent has', async () => {
+    const s = await shop()
+    const olga = s.jira.person('Olga Owner', 'olga@fabrikam.test', { editor: true })
+    await link(s.address, olga, P.admin.userId, s.jira)
+    await set(s.trackerId, { owners: { status: 'nexgile', assignee: 'nexgile' } })
+    const theirs = s.p.addTicket({ title: 'Theirs', assignee: olga, by: s.ann })
+    const nobodys = s.p.addTicket({ title: 'Of nobody', by: s.ann })
+    const agents = s.p.addTicket({ title: 'Of the agent', by: s.ann })
+    await item({ assigneeId: P.admin.userId }, `${s.address}/browse/${theirs}`)
+    await item({}, `${s.address}/browse/${nobodys}`)
+    const third = await item({}, `${s.address}/browse/${agents}`)
+    await later(60_000)
+    const now = async (key: string) => (await w.t.admin`
+      select i.status, i.assignee_user_id as assignee from work_items i join tracker_links l on l.item_id = i.id where l.tracker_id = ${s.trackerId} and l.external_id = ${s.jira.see(key).id}`)[0] as { status: string; assignee: string | null }
+    expect(await now(theirs)).toEqual({ status: 'backlog', assignee: P.admin.userId })
+    await comment(s, theirs, ['', s.agent, ' do it'])
+    await comment(s, nobodys, ['', s.agent, ' do it'])
+    await assign(s, agents, s.agent)
+    expect(await runs()).toHaveLength(3)
+    for (const thread of T.at.values()) await says({ plan: [{ text: 'One', state: 'now' }] }, thread)
+    await later(60_000)
+    expect(await now(theirs)).toEqual({ status: 'in_progress', assignee: P.admin.userId })
+    expect(await now(nobodys)).toEqual({ status: 'in_progress', assignee: null })
+    expect(await now(agents)).toEqual({ status: 'in_progress', assignee: null })
+    expect([theirs, nobodys, agents].map((key) => s.jira.see(key).assignee)).toEqual([olga.name, null, s.agent.name])
+    expect((await runs()).map((r) => r.state)).toEqual(['working', 'working', 'working'])
+    // nothing asks who the agent's account is, and nothing says that it is unknown
+    const sync = await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/trackers/${s.trackerId}/sync`)
+    expect(sync.status).toBe(200)
+    expect(sync.body.sync.people.map((p: { name: string }) => p.name)).toEqual([olga.name])
+    expect(JSON.stringify(s.jira.commentsOf(agents))).not.toContain('put right')
+
+    // a person gives the work item to somebody: the ticket becomes theirs, and the agent stops
+    expect((await patch(third, { assigneeId: P.admin.userId })).status).toBe(200)
+    await later(60_000)
+    expect(s.jira.see(agents).assignee).toBe(olga.name)
+    expect((await runs()).map((r) => [r.state, r.ended_as])).toEqual([['working', null], ['working', null], ['ended', 'taken_away']])
+    expect(ours(s, agents)[0]).toContain('the ticket was taken away from me')
   })
 
   test('the organisation writes no comments, or only the report', async () => {

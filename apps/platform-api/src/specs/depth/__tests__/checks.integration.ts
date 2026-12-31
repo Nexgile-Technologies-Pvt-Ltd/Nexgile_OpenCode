@@ -10,7 +10,7 @@
  * What the two agents say to each other is in check-course.test.ts. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageToTakeText, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
+import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageTake, PageToTakeText, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -27,6 +27,9 @@ import type { DocumentProposal } from '../../agent-chat/proposals.ts'
 import { readLiveDocument } from '../../collab/index.ts'
 import { aRecoveryRun } from '../../agents-at-work/__tests__/world.ts'
 import { whatModelsDid } from '../../recovery/run-models.ts'
+import { pageTakesEnv } from '../../page-takes/env.ts'
+import { goOnTaking } from '../../page-takes/take.ts'
+import { goOnTakingBack } from '../../page-takes/undo.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { blocksWriter, createSuggestion, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
@@ -336,6 +339,78 @@ describe('the pages of an answer', () => {
     await w.t.db.withOrg(A, (tx) => import('../check-queue.ts').then((q) => q.askInDocument(tx, documentId, w.clock.now)))
     await settle()
     expect(await comments(documentId)).toHaveLength(1)
+  })
+
+  test('two questions of a requirement that the writer asked in different answers under the same key are two comments', async () => {
+    const p = await newProject(null)
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    // a real model did so on the page that had the most to ask, and none of its questions came into the document
+    await w.t.admin`update depth_check_requirements r set course = jsonb_set(jsonb_set(course, '{cases,limits,question,key}', '"2.G1"'), '{cases,done_twice,question,key}', '"2.G1"') where message_id = ${a.messageId}`
+    const documentId = await takeOver(a)
+    const asked = (await comments(documentId)).map((t) => t.comments[0]!.body).sort()
+    expect(asked).toEqual(['What happens at Redeem a voucher in the case done_twice?', 'What happens at Redeem a voucher in the case limits?'])
+    const [states] = await cases(documentId)
+    expect(new Set(states!.cases.filter((s) => s.state === 'question').map((s) => s.threadId)).size).toBe(2)
+  })
+
+  test('what the writer asked with a page that nobody took over yet is not asked again; what a person decided there is no question any more', async () => {
+    const p = await newProject()
+    const asks = (of: string) => ({ kind: 'missing', anchor: '1.1', anchorText: says('normal_way', 'take the voucher off the price'), quote: null, says: 'No source says it.', wrote: '', question: `What shall happen when a voucher comes ${of} (case done_twice)?`, answers: [], recommended: null, other: null })
+    const settled = { as: 'nothing', text: null, why: null, by: P.eddie.userId, at: new Date(w.clock.now).toISOString(), line: says('normal_way', 'take the voucher off the price'), wrote: null, was: { quote: null, answers: [], recommended: null } }
+    const a = await answered(p.id, [
+      card('p1', pageOf(VOUCHERS), { flags: [asks('a second time')] } as never),
+      card('p2', pageOf(VOUCHERS), { flags: [{ ...asks('a third time'), settled }] } as never),
+    ])
+    await settle()
+    const [check] = await checksOf(p.id)
+    expect((await detail(check!.id)).pages.map((x) => [x.proposalId, x.questions.length])).toEqual([['p1', 0], ['p2', 1]])
+    expect((await apply(a, 'p1')).status).toBe(200)
+    const documentId = (await chatOf(a)).cards[0]!.applied!.created!.id
+    for (const s of await suggestionsOf(documentId)) await decideSuggestion(env(), { userId: P.eddie.userId, source: 'person' }, A, s.id, 'accept')
+    await settle()
+    // one comment, and the case leads to it
+    const [thread, ...others] = await comments(documentId)
+    expect([thread!.comments[0]!.body, others]).toEqual([asks('a second time').question, []])
+    expect((await cases(documentId))[0]!.cases.find((x) => x.caseId === 'done_twice')).toMatchObject({ state: 'question', threadId: thread!.id })
+  })
+
+  test('BIG-3: taken over with one press, taken back and taken over again: the comments of the check are there each time, and the list has the flags between', async () => {
+    const p = await newProject()
+    play({
+      findings: (page) => (page.requirements[0]!.title.includes('Redeem') ? [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'off the price', other: page.sources[0]!.key, other_words: 'take at most 3 vouchers', why: 'The handbook says another price.' }] : []),
+      fill: (gap) => (gap.finding ? { do: 'question', question: 'Which price holds?', why: 'Two places differ.', answers: [], who: null } : undefined),
+    })
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Send a voucher', [says('normal_way', 'send it by mail')])))])
+    await settle()
+    const env = pageTakesEnv(agent.deps)
+    const takes = `${org()}/spec-projects/${p.id}/page-takes`
+    const work = async (res: Answer) => {
+      const { id } = good(PageTake, res)
+      while ((await goOnTaking(env, { orgId: A, takeId: id })) === 'more');
+      while ((await goOnTakingBack(env, { orgId: A, takeId: id })) === 'more');
+      await settle()
+      return good(PageTake, await w.call(P.eddie, 'GET', `${takes}/${id}`))
+    }
+    const take = async () => {
+      const { id, pages } = await work(await w.call(P.eddie, 'POST', takes, { of: { chatId: a.chatId }, pages: ['p1', 'p2'].map((proposalId) => ({ messageId: a.messageId, proposalId })), withFlags: true }))
+      expect(pages.map((page) => page.state)).toEqual(['taken', 'taken'])
+      const documents = pages.map((page) => page.created!.id)
+      return { id, asked: (await Promise.all(documents.map((d) => comments(d)))).map((threads) => threads.map((t) => t.comments[0]!.body).sort()), threads: (await cases(documents[0]!))[0]!.cases.filter((s) => s.state === 'question').map((s) => s.threadId) }
+    }
+    const flags = async () => (await pagesOf(a)).map((page) => [page.proposalId, page.state, page.flags])
+    const before = await flags()
+    expect(before.map(([, , n]) => n as number > 0)).toEqual([true, true])
+    const first = await take()
+    expect(first.asked.map((bodies) => bodies.length > 0)).toEqual([true, true])
+    expect(first.threads).not.toContain(null)
+    expect((await work(await w.call(P.eddie, 'POST', `${takes}/${first.id}/undo`))).pages.map((page) => page.state)).toEqual(['back', 'back'])
+    expect(await flags()).toEqual(before)
+    const second = await take()
+    expect(second.asked).toEqual(first.asked)
+    expect(second.threads).toHaveLength(first.threads.length)
+    expect(second.threads).not.toContain(null)
+    expect(second.threads).not.toEqual(first.threads)
   })
 
   test('a criterion of another requirement of the page answers a case: the list names it, also when its requirement comes later or has another number', async () => {

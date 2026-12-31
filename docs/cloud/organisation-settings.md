@@ -15,7 +15,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|
 | Organisation | Setup, General, Data |
 | People | Members, Guests, Roles, Single sign-on |
-| Code and agents | Workspaces, Environments, Machines, Git, AI, Automations, New parts of Studio, Design of emails |
+| Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
@@ -36,10 +36,12 @@ A group without a page that your role can see is not shown.
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Environments | add, change, build, stop, delete; the steps, the files and the log | as owner | read only: state, age, duration, size | read only |
 | Machines | pair a machine of your own, pause, rename, remove it, and say who may have workspaces there ([own-machines.md](own-machines.md)) | as owner | not shown | not shown |
+| Databases | connect a database or a warehouse, choose what may be seen, the limits, who may ask, the record ([data-connections.md](data-connections.md)); behind the switch `cloud.data_agent` | as owner | read only: those that are open for them | not shown |
 | Git | install, remove, refresh | as owner | read only | read only |
 | Automatic review | opened from Git: the settings and limits of each repository, the numbers, the rules, reviews to make up ([automatic-review.md](automatic-review.md)) | as owner | the numbers of repositories that they may open; adds lines to the rules | read only: the same numbers |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |
+| Chat programs | connect a program, change its channels, end anybody's link | as owner | the open channels and their own link | as editor |
 | New parts of Studio | turn on what is open, turn it off, ask for the rest | as owner | read only | read only |
 | Design of emails | make, change, take into use, delete; the pages that may stand in front | as owner | read only | read only |
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
@@ -191,6 +193,9 @@ The table lists the workspaces you can see, with their repositories, owner, stat
   owners and admins for any workspace.
 - **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. The list
   still names that person, with "(left the organisation)". Pick a member who is an owner, admin or editor.
+- **Docker and system packages** (where the organisation has them): whether `docker` works in the workspaces, and the most
+  memory and disk it gets in each. Every member reads it, owners and admins change it
+  ([Docker in a workspace](docker-in-a-workspace.md)).
 - **Specs agent workspaces** (organisation owners and admins): the workspaces the Specs agent works in. Nobody opens
   them, so they have Code index, Settings, Stop and Delete only.
 
@@ -281,7 +286,8 @@ four characters of a key. More in [organisation AI settings](organisation-ai.md)
 The hosts the organisation's cloud workspaces may reach besides the built-in ones, one to a line (`api.example.com`, or
 `*.example.com` for every name below it, also `a.b.example.com`, but not `example.com`), at most 200, without `https://`, a port or
 a path, and no IP address. Each wrong line is named under the list, and nothing is saved until all are right. A server that tests
-are run against, an MCP server or a package registry has to be listed here. A workspace takes the change when it next starts. The
+are run against, an MCP server or a package registry has to be listed here. Buttons add the hosts of common sources, of the
+tools of a language, and of Docker's images and Debian's packages. A workspace takes the change when it next starts. The
 agents of Specs have no Stop button: they take it by themselves once nobody has used them for a minute, and a test run with the
 agent waits for it.
 
@@ -324,6 +330,8 @@ and when the monthly limits reset. Owners and admins also see:
   US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers. Models that nobody entered a
   price for ([organisation-ai.md](organisation-ai.md#the-models-of-a-server-of-your-own)) are named under the AI cost, which
   does not hold what they did; when there was nothing else, it is "Not known".
+- **Docker and system packages**, where the organisation has them: for each workspace how long Docker ran, the most memory and
+  disk it had, and what was installed ([Docker in a workspace](docker-in-a-workspace.md)).
 - **Day by day**: a meter, a range of days (UTC, at most 400) and a split (workspace, member, runner size or model),
   as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
 - **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is
@@ -394,6 +402,11 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 **Pause all automations** stops every automation of the organisation: new runs are skipped, and those that are queued or running
 are cancelled within a minute. Each project's Automations page says that they are paused. **Resume** lets them run again. Every
 member sees whether they run ([automations](../specs/automations.md)).
+
+## Chat programs
+
+The chat programs from which people start and follow threads, what holds in each of their channels, and whose account is whose
+([chat programs](chat-programs.md)). The page is there while `cloud.chat_programs` is on.
 
 ## New parts of Studio
 

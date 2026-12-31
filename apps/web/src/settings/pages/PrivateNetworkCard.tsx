@@ -24,7 +24,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useSettled } from '../components/use-settled'
 import { settingsPath } from '../registry'
 import { formatBytes } from '../usage-format'
-import { isOpen, namesOf, problemKey, RELAYS_NAMED, relaysByNeed, relayWords, SEARCH_FROM, SYSTEMS_REFRESH_MS, usedOf } from './private-network-model'
+import { databaseNames, isOpen, namesOf, problemKey, RELAYS_NAMED, relaysByNeed, relayWords, SEARCH_FROM, SYSTEMS_REFRESH_MS, usedOf } from './private-network-model'
 import { SystemAccessDialog } from './SystemAccessDialog'
 import { SystemUsesDialog } from './SystemUsesDialog'
 
@@ -64,7 +64,19 @@ function SystemAddress({ system }: { system: NetworkSystem }) {
   )
 }
 
+/** For whom a system is open, and which databases that chats ask it is (WIS-4): whoever connected one of those opened it for that alone. */
 export function OpenFor({ system }: { system: NetworkSystem }) {
+  const { t, i18n } = useTranslation()
+  if (system.databases.length === 0) return <OpenForWorkspaces system={system} />
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-1">
+      <OpenForWorkspaces system={system} />
+      <span className="text-secondary wrap-anywhere" data-system-databases="">{t('web.settings.systems.databases', { names: databaseNames(system, t, i18n.language || 'en') })}</span>
+    </span>
+  )
+}
+
+function OpenForWorkspaces({ system }: { system: NetworkSystem }) {
   const { t, i18n } = useTranslation()
   if (system.access.changed) {
     return (

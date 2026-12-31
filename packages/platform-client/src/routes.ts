@@ -6,6 +6,7 @@
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
+import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { DICTATION_ROUTES } from './schemas/dictation.ts'
@@ -91,6 +92,7 @@ import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
 import { SPECS_OLD_SYSTEM_FILE_ROUTES } from './schemas/specs-old-system-files.ts'
 import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
 import { SPECS_VALUE_CHANGE_ROUTES } from './schemas/specs-value-changes.ts'
+import { SPECS_OUTSIDE_ACTION_ROUTES } from './schemas/specs-outside-actions.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
@@ -197,6 +199,7 @@ import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywhere.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
+import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
@@ -230,6 +233,8 @@ import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
+import { CHAT_PROGRAM_ROUTES } from './schemas/chat-programs.ts'
+import { COWORK_THREAD_ROUTES } from './schemas/cowork-threads-api.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
@@ -274,6 +279,8 @@ export const ROUTES = {
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
   ...TICKET_START_ROUTES,
+  ...CHAT_PROGRAM_ROUTES,
+  ...COWORK_THREAD_ROUTES,
   ...ENVIRONMENT_ROUTES,
   ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,
@@ -327,6 +334,7 @@ export const ROUTES = {
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,
   ...SPECS_VALUE_CHANGE_ROUTES,
+  ...SPECS_OUTSIDE_ACTION_ROUTES,
   ...SPECS_OLD_SYSTEM_FILE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
@@ -460,6 +468,7 @@ export const ROUTES = {
   ...SPECS_THEME_ANSWER_ROUTES,
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
+  ...FINDING_SOURCE_ROUTES,
   ...CODE_SEARCH_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
@@ -472,6 +481,7 @@ export const ROUTES = {
   ...DICTATION_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
+  ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,

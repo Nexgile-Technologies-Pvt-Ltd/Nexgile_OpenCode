@@ -104,6 +104,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.setup.step_ending.subject_limits': 'team',
   'web.notifications.email.setup.step_ending.subject_sign_in': 'team',
   'web.notifications.types.setup.step_ending.description': 'team',
+  // SCN-3: what SonarQube Cloud and Snyk call an account of theirs
+  'web.security.scanners.add.organisation': 'thirdParty',
+  'web.security.scanners.add.organisationMissing': 'thirdParty',
+  'web.security.scanners.add.snyk': 'thirdParty',
+  'web.security.scanners.add.snykWrong': 'thirdParty',
+  'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
   'web.setupStep.asked': 'team',
   // WIS-4: whoever has a personal space connects the databases there, and nobody else could ask them, so it has no card for people
@@ -299,6 +305,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.askedToo.admins': 'team',
   'specs.drift.nobodyAnswers.admins': 'team',
   'specs.drift.nobodyAnswers.daysOfAdmins': 'team',
+  // NXT-1: whoever opens their personal space owns it, and reads the words of an owner
+  'specs.outsideActions.hindered.kind_one': 'team',
+  'specs.outsideActions.hindered.kind_other': 'team',
+  'specs.outsideActions.kinds.readOnly': 'team',
+  'specs.outsideActions.lists.nothingAllowed': 'team',
   // SCP-6: only an organisation can have guests, so nobody outside a personal space is asked there
   'specs.questionSets.ask.outside': 'team',
   'specs.questionSets.people.email': 'team',
@@ -436,9 +447,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.roles.right.organisation.export.opens': 'team',
   'web.roles.right.secrets.manage.opens': 'team',
   'web.roles.switchedOff': 'team',
+  'web.budgets.each.notShown': 'team',
   'web.budgets.form.personGone': 'team',
   'web.budgets.form.scope.organisation': 'team',
   'web.budgets.form.warnHint': 'team',
+  'web.chatPrograms.who.editorsLong': 'team',
   'web.settings.activity.verb.memberLeft': 'team',
   'web.settings.activity.verb.orgTransferred': 'team',
   'web.settings.activity.verb.orgUpdated': 'team',
@@ -501,6 +514,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.members.seatsFull': 'team',
   'web.settings.members.seatsFullNoMax': 'team',
   'web.settings.review.repositoriesReader': 'team',
+  'web.settings.workspaces.containers.offReadOnly': 'team',
   'web.settings.workspaces.orgViewerOnly': 'team',
   'web.settings.workspaces.ownerIsMember': 'team',
   'web.settings.workspaces.transferDescription': 'team',
@@ -521,6 +535,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The open space's name inside a sentence, or its other people: what a personal space cannot be asked or told.
   // Cloud workspaces and the shared app
   'cloud.newWorkspace.askAdmin': 'team',
+  'cloud.newWorkspace.place.poolProblem.notTrusted': 'team',
   'cloud.newWorkspace.place.problem.notTrusted': 'team',
   'settings.account.cloud.description': 'desktop',
   'specs.workItems.desktop.signInDescription': 'desktop',
@@ -601,6 +616,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.tries.begin.whereHint': 'operators',
   'specs.tries.end.text': 'operators',
   'specs.tries.need.other_mailbox': 'operators',
+  'specs.tries.need.other_member': 'operators',
   'specs.tries.problem.forbidden': 'operators',
   'specs.tries.problem.switch_refused': 'operators',
   'specs.tries.problem.tried_elsewhere': 'operators',
@@ -716,6 +732,14 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.home.welcome.invited': 'team',
   'web.home.welcome.invitedBy': 'team',
   'web.settings.members.inviteNotAllowed': 'team',
+  // SEE-5 (#2198): the list of the people and what each one uses; a personal space has no page of members
+  'web.settings.people.change.end.about': 'team',
+  'web.settings.people.change.take_out.about': 'team',
+  'web.settings.people.change.take_out.title': 'team',
+  'web.settings.people.column.role.more': 'team',
+  'web.settings.people.column.signed_in.more': 'team',
+  'web.settings.people.person.gone': 'team',
+  'web.settings.people.shown.isOn': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
@@ -862,8 +886,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.report.team.caption_one': 'otherTeam',
   'studio.releases.report.team.caption_other': 'otherTeam',
   'studio.releases.report.team.team': 'otherTeam',
+  'web.notifications.email.specs.feedback.answered.body': 'otherTeam',
   'web.notifications.email.specs.feedback.live.body': 'otherTeam',
   'web.notifications.types.feedback.live.description': 'otherTeam',
+  'web.notifications.types.specs.feedback.answered.description': 'otherTeam',
   'web.notifications.types.specs.feedback.live.description': 'otherTeam',
   'web.settings.connections.owner.hint': 'otherTeam',
   'web.settings.connections.right.teamsApps': 'otherTeam',
@@ -915,4 +941,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.inbox.given.approved': 'team',
   'web.notifications.types.studio.given.decided.description': 'team',
   'web.notifications.types.studio.given.waits.description': 'otherSpace',
+  'web.pullRequests.reviewer.team': 'otherTeam',
+  // DOR-8 (#2313): the team and the admins of a workspace of Linear
+  'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
+  'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
+  'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
 }

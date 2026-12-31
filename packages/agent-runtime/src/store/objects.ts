@@ -12,9 +12,9 @@ import { StoreError } from './errors.ts'
 
 export interface ObjectStore {
   readonly kind: 'folder' | 's3' | 'azure'
-  /** Writes the bytes, whole or not at all. Writing the same key again is no harm. */
-  put(key: string, bytes: Uint8Array): Promise<void>
-  /** The bytes, or null when nothing is there. */
+  /** Writes the bytes, whole or not at all. Writing the same key again is no harm. `digest`: their SHA-256 in hex, from whoever has counted it already. */
+  put(key: string, bytes: Uint8Array, digest?: string): Promise<void>
+  /** The bytes, or null when nothing is there. They are a copy of their own: whoever asked can change them, or give their memory back. */
   get(key: string): Promise<Uint8Array | null>
   /** Deletes one. When it is not there, that is fine. */
   delete(key: string): Promise<void>
@@ -139,7 +139,8 @@ export class FolderObjects implements ObjectStore {
 
   async get(key: string): Promise<Uint8Array | null> {
     try {
-      return new Uint8Array(await readFile(this.pathOf(assertKey(key))))
+      const { buffer, byteOffset, byteLength } = await readFile(this.pathOf(assertKey(key)))
+      return new Uint8Array(buffer, byteOffset, byteLength)
     } catch (err) {
       if (errorCode(err) === 'ENOENT') return null
       if (err instanceof TypeError) throw err

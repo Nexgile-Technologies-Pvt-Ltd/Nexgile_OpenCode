@@ -38,7 +38,7 @@ Choose the role **Developer**. **Reporter** is enough when Nexgile is only to re
 | `read_repository` | To clone the projects. Nothing works without it. |
 | `read_api` | To list the projects and to read files, branches, merge requests, and the jobs of a pipeline with their logs. Not needed with `api`. |
 | `write_repository` | So that workspaces push branches |
-| The whole `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check. GitLab has no smaller scope for it. |
+| The whole `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check and the comments of an automatic review. GitLab has no smaller scope for it. |
 
 For everything, choose `api`, `read_repository` and `write_repository`. To only read, choose `read_api` and `read_repository`.
 
@@ -76,7 +76,8 @@ webhook in GitLab:
 2. Enter the **URL** that Nexgile shows.
 3. In GitLab 19.0 and later, select **Generate signing token**, copy it, enter it in Nexgile under **With a signing token**, and
    choose **Use it**. GitLab then signs what it sends. In an older GitLab, enter the **Secret token** that Nexgile shows.
-4. Under **Trigger**, choose **Push events** for all branches, **Tag push events** and **Merge request events**.
+4. Under **Trigger**, choose **Push events** for all branches, **Tag push events** and **Merge request events**. If Nexgile reviews your merge
+   requests, choose **Comments** as well: `/nexgile fix` under a comment is then answered at once.
 5. Leave the SSL verification on, and select **Add webhook**.
 
 Do this in each project that you use in Nexgile. With Premium or Ultimate, an Owner can add one webhook to the whole group. Events
@@ -130,6 +131,9 @@ person's name to a protected branch, also when this person could: a merge reques
   moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a merge request with the specs that it is linked to. The result is a commit status with the name **Nexgile
   drift check** and one note. They need the webhook.
+- **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each merge request and writes what it finds
+  beside the lines, a summary, and the commit status **Nexgile review**. It never approves and never merges. The token needs `api` and the role
+  **Developer**. With the webhook it begins at once, and without it within 5 minutes. This was tried with a made-up GitLab, not yet with a real one.
 
 The card of the connection lists what works with its token, and what each other thing needs.
 

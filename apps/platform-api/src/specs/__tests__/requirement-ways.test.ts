@@ -60,7 +60,7 @@ describe('the list of the ways in which agents write requirements', () => {
 
   test('no skill is so long that its part for full depth is cut out of a prompt, in a project whose copy is older too', () => {
     const deep = BUILTIN_SKILLS.filter((k) => fullDepthPartOf(k.markdown) !== null)
-    expect(deep.map((k) => k.source).sort()).toEqual(['builtin/reverse-engineering', 'writing-rules/requirements'])
+    expect(deep.map((k) => k.source).sort()).toEqual(['builtin/get-started', 'builtin/reverse-engineering', 'writing-rules/requirements'])
     for (const k of deep) {
       for (const markdown of [k.markdown, withoutFullDepthPart(k.markdown), `${withoutFullDepthPart(k.markdown)}\n## House rules\n\n- Write short sentences.\n`]) {
         const lines = agentChatSkillLines({ id: 'x', name: k.name, title: k.title, instructions: skillWords({ markdown, source: k.source }, true) }, { toolsAvailable: true }).join('\n')

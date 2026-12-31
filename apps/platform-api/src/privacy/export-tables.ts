@@ -287,9 +287,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // MCH-9: the machines that the organisation connected, the removed ones too: its workspaces say on which one they are
   own_machines: {
-    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
+    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'emptied_at', 'pool_id', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_own_machines')<Row>`
-      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, removed_at, removed_by, last_seen_at, created_at
+      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, emptied_at, pool_id, removed_at, removed_by, last_seen_at, created_at
       from own_machines where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -300,6 +300,30 @@ export const TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId}
         and (${afterId(after, 'machine_id')}::uuid is null or (machine_id, user_id) > (${afterId(after, 'machine_id')}::uuid, ${afterId(after, 'user_id')}::uuid))
       order by machine_id, user_id limit ${limit}`,
+  },
+  // MCH-10: their pools with their rules, the removed ones too
+  own_machine_pools: {
+    columns: ['id', 'org_id', 'name', 'used_by', 'only_here', 'when_full', 'made_by', 'created_at', 'updated_at', 'removed_at', 'removed_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_pools')<Row>`
+      select id, org_id, name, used_by, only_here, when_full, made_by, created_at, updated_at, removed_at, removed_by
+      from own_machine_pools where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  own_machine_pool_repositories: {
+    columns: ['org_id', 'pool_id', 'repository_id', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_pool_repositories')<Row>`
+      select org_id, pool_id, repository_id, created_at from own_machine_pool_repositories
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'pool_id')}::uuid is null or (pool_id, repository_id) > (${afterId(after, 'pool_id')}::uuid, ${afterId(after, 'repository_id')}::uuid))
+      order by pool_id, repository_id limit ${limit}`,
+  },
+  own_machine_pool_people: {
+    columns: ['org_id', 'pool_id', 'user_id', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_pool_people')<Row>`
+      select org_id, pool_id, user_id, created_at from own_machine_pool_people
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'pool_id')}::uuid is null or (pool_id, user_id) > (${afterId(after, 'pool_id')}::uuid, ${afterId(after, 'user_id')}::uuid))
+      order by pool_id, user_id limit ${limit}`,
   },
   // MCH-12: the systems in the company's network, for whom each one is open, and who used which one how much
   relay_systems: {
@@ -317,9 +341,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   relay_system_uses: {
-    columns: ['id', 'org_id', 'system_id', 'system_name', 'relay_name', 'workspace_id', 'workspace_name', 'person', 'hour', 'connections', 'requests', 'refused', 'bytes_up', 'bytes_down', 'first_at', 'last_at'],
+    columns: ['id', 'org_id', 'system_id', 'system_name', 'relay_name', 'workspace_id', 'data_connection_id', 'workspace_name', 'person', 'hour', 'connections', 'requests', 'refused', 'bytes_up', 'bytes_down', 'first_at', 'last_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_relay_system_uses')<Row>`
-      select id, org_id, system_id, system_name, relay_name, workspace_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at
+      select id, org_id, system_id, system_name, relay_name, workspace_id, data_connection_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at
       from relay_system_uses where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -355,6 +379,33 @@ export const TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, thread_id, n, door, sent_by, is_service, token_id, from_name, state, how, error_code, created_at, taken_at
       from cowork_thread_messages where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
+  },
+  // DOR-2: the workspaces that service tokens may use, the hosts of callers, which thread tells which of them, and what was sent there. Without the
+  // secrets, and without the address: it may hold a key of the caller
+  api_token_workspaces: {
+    columns: ['org_id', 'token_id', 'workspace_id', 'named_by', 'named_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_api_token_workspaces')<Row>`
+      select org_id, token_id, workspace_id, named_by, named_at from api_token_workspaces
+      where org_id = ${tx.orgId} and (${afterId(after, 'token_id')}::uuid is null or (token_id, workspace_id) > (${afterId(after, 'token_id')}::uuid, ${afterId(after, 'workspace_id')}::uuid))
+      order by token_id, workspace_id limit ${limit}`,
+  },
+  cowork_callback_hosts: {
+    columns: ['id', 'org_id', 'host', 'old_secret_until', 'added_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_callback_hosts')<Row>`
+      select id, org_id, host, old_secret_until, added_by, created_at, updated_at from cowork_callback_hosts
+      where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid) order by id limit ${limit}`,
+  },
+  cowork_thread_callbacks: {
+    columns: ['org_id', 'thread_id', 'host_id', 'host', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_callbacks')<Row>`
+      select org_id, thread_id, host_id, host, created_at from cowork_thread_callbacks
+      where org_id = ${tx.orgId} and (${afterId(after, 'thread_id')}::uuid is null or thread_id > ${afterId(after, 'thread_id')}::uuid) order by thread_id limit ${limit}`,
+  },
+  cowork_thread_calls: {
+    columns: ['id', 'org_id', 'thread_id', 'n', 'from_state', 'to_state', 'changed', 'version', 'state', 'tries', 'created_at', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_calls')<Row>`
+      select id, org_id, thread_id, n, from_state, to_state, changed, version, state, tries, created_at, ended_at from cowork_thread_calls
+      where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid) order by id limit ${limit}`,
   },
   // MCH-1: the machines of threads; `workspace_id` is the machine, `parent_id` the workspace. The copies of disks (`workspace_copies`) are gone after minutes
   thread_machines: {
@@ -557,11 +608,20 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   spend_entries: {
-    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at'],
+    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at', 'work_ms'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spend_entries')<Row>`
-      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at
+      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at, work_ms
       from spend_entries where org_id = ${tx.orgId} and (${afterId(after, 'key')}::text is null or key > ${afterId(after, 'key')}::text)
       order by key limit ${limit}`,
+  },
+  // CTL-12 (#2392): what the chats are called in which people used something
+  spend_places: {
+    columns: ['org_id', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'runner_project_id', 'title', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_places')<Row>`
+      select org_id, user_id, workspace_id, session_id, thread_id, runner_project_id, title, at
+      from spend_places where org_id = ${tx.orgId} and (${afterId(after, 'user_id')}::uuid is null
+        or (user_id, workspace_id, session_id) > (${afterId(after, 'user_id')}::uuid, ${afterId(after, 'workspace_id')}::uuid, ${afterId(after, 'session_id')}::text))
+      order by user_id, workspace_id, session_id limit ${limit}`,
   },
   spend_buckets: {
     columns: ['org_id', 'subject', 'at', 'work', 'slot', 'microusd'],
@@ -624,7 +684,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // invitations.json
     invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
     // workspaces/<id>/workspace.json
-    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at', 'own_machine_id'],
+    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at', 'own_machine_id', 'own_machine_pool_id'],
     workspace_access: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at'],
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
@@ -633,6 +693,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too
     feedback_alarms: ['tool', 'state', 'service', 'environment', 'severity', 'latest_text', 'link', 'began_at', 'resolved_at', 'follows', 'others', 'merges'],
+    // NXT-1: what the team answered to a message, in feedback.json too
+    feedback_replies: ['text', 'replied_by', 'replied_at'],
     feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'type', 'priority', 'feature_id', 'brief', 'created_at', 'updated_at', 'created_by', 'assignee_id'],
     feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'url', 'title', 'created_at', 'created_by'],
     feedback_quotes: ['id', 'org_id', 'project_id', 'theme_id', 'item_id', 'text', 'start_offset', 'end_offset', 'created_at', 'created_by'],
@@ -698,12 +760,14 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
-    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'created_at', 'last_sign_in_at'],
+    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'created_at', 'last_sign_in_at'],
     user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
     // git-identities.json (BRN-4), only when the person linked an account
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system
+    outside_action_accounts: ['org_id', 'user_id', 'connection_id', 'account_id', 'account_name', 'expires_at', 'ended_at', 'added_at'],
     // git-commits.json (PRQ-6), only when their name stands on one that is still listed
     agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
     user_sessions: [
@@ -758,6 +822,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_attachments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'document_id', 'name', 'content_type', 'size_bytes', 'sha256', 'width', 'height', 'created_by', 'created_at', 'deleted_at'],
     // feedback.json (SAG-05's part, feedback/privacy.ts): the feedback items the person sent
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter'],
+    // NXT-1: what the team answered them, in feedback.json too, without who did
+    feedback_replies: ['text', 'replied_at'],
     // feedback-told.json (FDB-3, feedback/privacy.ts): that they were told in Nexgile that something they wrote about is live, with the words
     feedback_told: ['org_id', 'project_id', 'asked_at'],
     feedback_theme_lives: ['theme_id', 'subject', 'words'],
@@ -822,9 +888,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
     studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
     studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
-    // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
+    // studio-agents.json (LIB-1): the agents that the person answers for, the lists of agents that they keep, and the notes about agents that name them (BLD-3)
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
+    studio_registry_values: ['org_id', 'id', 'project_id', 'agent', 'outside_id', 'revision', 'person_id'],
+    studio_registry_value_history: ['org_id', 'value_id', 'revision', 'name', 'person_id', 'changed_at'],
     studio_registry_views: ['id', 'org_id', 'user_id', 'name', 'query', 'created_at'],
     // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
     studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
@@ -898,6 +966,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
     // threads-from-outside.json (DOR-1's part, cowork/threads/privacy.ts): the threads that work for the person
     cowork_threads: ['id', 'org_id', 'workspace_id', 'door', 'from_name', 'from_url', 'title', 'state', 'report', 'branch', 'pr_url', 'created_at', 'ended_at'],
+    cowork_thread_callbacks: ['host'],
+    // threads-from-outside-settings.json (DOR-2's part, the same file): the workspaces that they named for service tokens, and the hosts that they allowed
+    api_token_workspaces: ['org_id', 'token_id', 'workspace_id', 'named_at'],
+    cowork_callback_hosts: ['org_id', 'host', 'created_at'],
     // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
     person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
     person_sources: ['kind', 'name', 'address'],
@@ -905,10 +977,16 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
     cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of'],
+    // chat-accounts.json (DOR-4's part, cowork/chat/privacy.ts): the accounts in chat programs that the person linked
+    cowork_chat_accounts: ['org_id', 'outside_id', 'name', 'user_id', 'linked_at', 'last_message_at'],
+    cowork_chat_programs: ['kind', 'name'],
     // systems-used.json (MCH-12's part, relay/systems/privacy.ts): which systems in the company's network the person's programs used
     relay_system_uses: ['org_id', 'system_name', 'workspace_name', 'person', 'first_at', 'last_at', 'connections', 'requests', 'bytes_up', 'bytes_down'],
     // thread-machines.json (MCH-1's part, modules/runners/threads/privacy.ts): the machines of threads that the person started or asked to keep
     thread_machines: ['org_id', 'parent_id', 'thread_id', 'started_by', 'kept_by', 'created_at', 'over_at', 'kept_at', 'gone_at'],
+    // what-i-used.json (CTL-12's part, modules/usage/privacy.ts): what the person used, by day, chat and model
+    spend_entries: ['org_id', 'at', 'user_id', 'work', 'model', 'workspace_id', 'session_id', 'thread_id', 'microusd', 'work_ms'],
+    spend_places: ['org_id', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'runner_project_id', 'title', 'at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

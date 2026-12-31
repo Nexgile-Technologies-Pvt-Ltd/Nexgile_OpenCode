@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { RELAY_SYSTEM_KINDS, type RelaySystemKind } from './relay.ts'
 
 export const DATA_SYSTEMS = ['snowflake', 'bigquery', 'databricks', 'redshift', 'postgresql', 'sqlserver'] as const
 export type DataSystem = (typeof DATA_SYSTEMS)[number]
@@ -111,6 +112,16 @@ export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
   },
 }
 
+/** Those that are asked over HTTPS. The others have a line of their own to the database. */
+const OVER_HTTPS: readonly DataSystem[] = ['snowflake', 'bigquery', 'databricks']
+/** Whether what a relay offers in the network of a company (private-network.ts) can be a database of this system. A relay signs in by itself at a PostgreSQL alone. */
+export function fitsRelaySystem(system: DataSystem, { kind, signsIn }: { kind: RelaySystemKind; signsIn: boolean }): boolean {
+  if (OVER_HTTPS.includes(system)) return !signsIn && (kind === 'tcp' || kind === 'https')
+  return kind === 'tcp' || (kind === 'postgres' && (system === 'postgresql' || (system === 'redshift' && !signsIn)))
+}
+/** What nobody types when the database is behind a relay, because the relay says it: where it is, the certificate when it answers with its own, and the account when it signs in by itself. */
+export const saidByRelay = ({ kind, signsIn }: { kind: RelaySystemKind; signsIn: boolean }): readonly string[] => ['host', 'port', ...(signsIn ? ['user', 'ca'] : kind === 'https' ? ['ca'] : [])]
+
 /** `checking`: it is tried out. `choose`: it works, and nobody has said yet what may be seen. `failing`: the last try did not work. */
 export const DATA_STATES = ['checking', 'choose', 'ready', 'failing', 'paused'] as const
 export type DataState = (typeof DATA_STATES)[number]
@@ -193,7 +204,7 @@ export const DataConnection = z.strictObject({
   /** Where it is. Only for who looks after it, as the ones below. */
   settings: DataSettings.nullable(),
   /** The database is in the network of the company, and their relay calls it. `isChanged`: there is another address behind it now, so nobody asks until somebody says that it is right. */
-  relay: z.strictObject({ systemId: Id, name: z.string().max(200).nullable(), isChanged: z.boolean(), isGone: z.boolean() }).nullable(),
+  relay: z.strictObject({ systemId: Id, name: z.string().max(200).nullable(), isChanged: z.boolean(), isGone: z.boolean(), kind: z.enum(RELAY_SYSTEM_KINDS), signsIn: z.boolean() }).nullable(),
   /** A check of it is ordered or runs. */
   isChecking: z.boolean(),
   secretSetAt: Timestamp.nullable(),

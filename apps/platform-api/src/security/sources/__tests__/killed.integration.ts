@@ -1,0 +1,125 @@
+/** Copies of the platform that are killed at any place while they read a scanner or write to it (SCN-3): the next one goes on, nothing is lost, and nothing is done twice. */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { CodeFinding } from '@nexgile/platform-client'
+import type { SonarIssue } from '../../../../test/fakes/fake-scanners.ts'
+import type { SourcesEnv } from '../env.ts'
+import { askForDue, readScanner } from '../read.ts'
+import { writeThere } from '../write.ts'
+import { KEYS, sourcesWorld, type SourcesWorld } from './sources-world.ts'
+
+setDefaultTimeout(120_000)
+
+let s: SourcesWorld
+let repository = ''
+let deaths = 0
+const P = () => s.f.ctx.members.A
+const db = () => s.f.w.t.admin
+
+beforeAll(async () => {
+  s = await sourcesWorld('killed')
+})
+afterAll(async () => {
+  await s?.close()
+})
+beforeEach(async () => {
+  await db()`delete from security_sources where org_id = ${s.f.org}`
+  await db()`delete from jobs where kind like 'security.%'`
+  s.server.clearFaults()
+  deaths = 0
+  s.sonar.token(KEYS.sonar, { administer: true })
+  ;(s.sonar.projects as Map<string, unknown>).clear()
+  await s.f.anew()
+  s.f.after(601_000)
+  repository = `https://github.com/${((await db()`select full_name from repositories where id = ${s.f.repository}`)[0] as { full_name: string }).full_name}`
+})
+
+/** A copy whose word is not heard any more after so many transactions, before or after it is kept. */
+function killed(after: number): SourcesEnv {
+  let left = after
+  const withOrg = (async (...args: Parameters<typeof s.env.db.withOrg>) => {
+    if (left-- <= 0) throw new Error('killed')
+    const answer = await s.env.db.withOrg(...args)
+    if (left === 0 && Math.random() < 0.5) throw new Error('killed')
+    return answer
+  }) as typeof s.env.db.withOrg
+  const gone = { ...s.env.db, withOrg }
+  return { ...s.env, db: gone, findings: { ...s.env.findings, db: gone } as SourcesEnv['findings'] }
+}
+const list = async (): Promise<CodeFinding[]> => {
+  const all: CodeFinding[] = []
+  let cursor: string | null = null
+  do {
+    const { body } = await s.ask(P().editor, 'GET', `/findings?limit=100&repositoryId=${s.f.repository}&state=all${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+    all.push(...body.items)
+    cursor = body.nextCursor
+  } while (cursor)
+  return all
+}
+
+describe('30 times each', () => {
+  test('reading: 230 entries that change in between', async () => {
+    const p = s.sonar.project('shop', { url: repository })
+    const issues: SonarIssue[] = []
+    const more = (n: number) => { for (let i = 0; i < n; i++) issues.push(s.sonar.issue(p.key, { file: `src/a${issues.length}.ts`, line: 3 })) }
+    more(230)
+    const id = await s.sonarSource()
+    for (let round = 0; round < 30; round++) {
+      s.f.after(3_700_000)
+      // two are repaired, three are new
+      for (const one of issues.filter(({ status }) => status === 'OPEN').slice(0, 2)) Object.assign(one, { status: 'CLOSED', resolution: 'FIXED' })
+      more(3)
+      p.analysed = s.f.w.clock.now
+      const at = new Date(s.f.w.clock.now)
+      for (let kill = 0; kill < 2; kill++) {
+        await readScanner(killed(1 + Math.floor(Math.random() * 14)), s.f.org, id, at).catch(() => void deaths++)
+        s.f.after(20 * 60_000)
+      }
+      await askForDue(s.env)
+      expect(await s.jobs()).toEqual([])
+      const open = (await list()).filter(({ state }) => state === 'new')
+      expect([round, open.length, new Set(open.map(({ path }) => path)).size]).toEqual([round, 231 + round, 231 + round])
+    }
+    // most of them died on the way
+    expect(deaths).toBeGreaterThan(30)
+    // what each round repaired is repaired, and nothing was counted twice
+    const all = await list()
+    expect([all.length, all.filter(({ state }) => state === 'repaired').length]).toEqual([320, 60])
+    expect((await db()`select count(*)::int as n, count(distinct key)::int as d from security_source_entries where org_id = ${s.f.org}`)[0]).toMatchObject({ n: 320, d: 320 })
+  })
+
+  test('writing: ten states, each is written, and never against what the person said last', async () => {
+    const p = s.sonar.project('shop', { url: repository })
+    const issues = Array.from({ length: 10 }, (_, n) => s.sonar.issue(p.key, { file: `src/a${n}.ts`, line: 3 }))
+    const id = await s.sonarSource({ writesBack: true })
+    for (let round = 0; round < 30; round++) {
+      s.f.after(61_000)
+      const wanted = round % 2 === 0 ? 'not_a_problem' : 'new'
+      const now = await list()
+      const said = await s.ask(P().editor, 'POST', '/findings/state', { findings: now.map((one) => ({ id: one.id, version: one.version })), state: wanted, ...(wanted === 'new' ? {} : { reason: `Round ${round}.` }) })
+      expect(said.status).toBe(200)
+      s.server.forget()
+      for (let kill = 0; kill < 2; kill++) {
+        await writeThere(killed(1 + Math.floor(Math.random() * 40)), s.f.org, id).catch(() => void deaths++)
+        s.f.after(20 * 60_000)
+      }
+      expect(await s.jobs()).toEqual([])
+      s.f.after(3 * 3_600_000)
+      expect(await s.jobs()).toEqual([])
+      expect([round, issues.map(({ resolution }) => resolution)]).toEqual([round, Array(10).fill(wanted === 'new' ? null : 'FALSE-POSITIVE')])
+      expect([round, s.server.seen.filter(({ path }) => path.includes('do_transition')).length]).toEqual([round, 10])
+      expect([round, issues.map(({ comments }) => comments.length)]).toEqual([round, Array(10).fill(Math.floor(round / 2) + 1)])
+    }
+    expect(deaths).toBeGreaterThan(30)
+    expect((await db()`select count(*)::int as n from security_source_entries where org_id = ${s.f.org} and (wants is not null or refused is not null)`)[0]).toEqual({ n: 0 })
+  })
+})
+
+test('two copies read the same scanner at the same moment: one does, and the other one comes back', async () => {
+  const p = s.sonar.project('shop', { url: repository })
+  for (let n = 0; n < 150; n++) s.sonar.issue(p.key, { file: `src/a${n}.ts`, line: 3 })
+  const added = await s.ask(P().admin, 'POST', '/sources', { kind: 'sonarqube', address: 'https://sonar.fabrikam.test', key: KEYS.sonar })
+  const at = new Date(s.f.w.clock.now)
+  const both = await Promise.all([readScanner(s.env, s.f.org, added.body.id, at), readScanner(s.env, s.f.org, added.body.id, at)])
+  expect(both.filter((one) => typeof one === 'object')).toHaveLength(1)
+  expect((await list()).length).toBe(150)
+})

@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
+import { formatDateTime } from '../../../format'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
@@ -52,6 +53,9 @@ describe('where a run is', () => {
     expect(said({ state: 'reading', way: 'tree', isNew: true })).toContain(en('specs.recovery.now.readingNew'))
     expect(said({ state: 'failed', error: 'no_source' })).toBe(en('specs.recovery.repository.noSource'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
+    // WHL-5: with a tree the report leads on, and nobody makes the documents area by area
+    expect(said({ state: 'done' })).toContain('area by area')
+    expect(said({ state: 'done', way: 'tree' })).toBe(en('specs.recovery.now.doneTree'))
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
     expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
@@ -69,6 +73,22 @@ describe('where a run is', () => {
   })
 
   const facts = (over: Partial<RecoveryRun>, areas: RecoveryArea[] = []) => textOf(render(createElement(RunFacts, { run: run(over), areas, onReview: nothing })))
+
+  test('one that rests after failed tries says until when, and only who can have a part tried again is told how to end it', () => {
+    const areas = { waiting: 6, running: 0, done: 0, failed: 1, left_out: 0 }
+    const restsUntil = '2026-12-31T08:01:42.000Z'
+    const rests = en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) })
+    expect(said({ areas, restsUntil, allowed: ['plan', 'pause'] })).toBe(`${rests} ${en('specs.recovery.now.restsAgain')}`)
+    expect(said({ areas, restsUntil, allowed: [] })).toBe(rests)
+    // nothing failed for good yet, so there is no such button
+    expect(said({ areas: { ...areas, failed: 0 }, restsUntil, allowed: ['plan'] })).toBe(rests)
+  })
+
+  test('a paused run with a tree speaks of helpers, and one without of areas', () => {
+    const areas = { waiting: 2, running: 1, done: 3, failed: 0, left_out: 0 }
+    expect(said({ state: 'paused', pause: 'person', way: 'tree', areas })).toMatch(/1 helper still finishes what it began\.$/)
+    expect(said({ state: 'paused', pause: 'person', way: 'areas', areas })).toMatch(/1 area that was being worked on is still being finished\.$/)
+  })
 
   test('one without a free machine says what it waits for, and not that the next area starts soon', () => {
     const areas = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }
@@ -157,6 +177,9 @@ describe('where a run is', () => {
     for (const words of ['It took', 'About 5 hours', 'Worked for', '4 files changed in the code since']) expect(text).toContain(words)
     expect(text).not.toContain('Cost so far')
     expect(facts({ ...over, startedBy: null })).toContain('Former member')
+    // WHL-5: with a tree there is a report, and nobody looks through the chats
+    expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
+    expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })

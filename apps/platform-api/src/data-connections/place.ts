@@ -2,9 +2,12 @@
  * WIS-4 (#2366): where a database is and how its account signs in: from what a page asks for (`DATA_FORMS`) to what the library of the drivers takes. The
  * secret is a part of neither.
  */
+import { isIP } from 'node:net'
 import { SqlFailure, type SqlSettings, SqlSettingsSchema, secretOf } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { DATA_FORMS, type DataFormField, type DataLimits, type DataSettings, type DataSystem, type DataWay } from '@nexgile/platform-client'
+import { DATA_FORMS, type DataFormField, type DataLimits, type DataSettings, type DataSystem, type DataWay, fitsRelaySystem, saidByRelay } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import type { SystemFor } from '../relay/systems/store.ts'
+import { RELAY_ACCOUNT } from './relayed.ts'
 
 export interface Place {
   system: DataSystem
@@ -45,11 +48,31 @@ const formOf = (system: DataSystem, way: DataWay, at: string) => {
 export const settingsOf = ({ system, way, settings }: Place): SqlSettings => SqlSettingsSchema.parse({ system, ...settings, sign_in: way })
 
 /** Throws 400 with the field. `mayBePlain`: this installation lets some private addresses go without encryption (line.ts), and at another port than the usual one. */
-export function placeFrom({ system, way, settings: given }: Place, { mayBePlain, at = 'body' }: { mayBePlain: boolean; at?: string }): Place {
-  const settings = filled(given, formOf(system, way, at).fields, `${at}.settings`, (name) => mayBePlain && (name === 'tls' || name === 'port'))
+export function placeFrom({ system, way, settings: given }: Place, { mayBePlain, at = 'body', isRelayed = false }: { mayBePlain: boolean; at?: string; isRelayed?: boolean }): Place {
+  const settings = filled(given, formOf(system, way, at).fields, `${at}.settings`, (name) => (name === 'port' && isRelayed) || (mayBePlain && (name === 'tls' || name === 'port')))
   const { success, error } = SqlSettingsSchema.safeParse({ system, ...settings, sign_in: way })
   if (!success) throw invalid(error.issues.slice(0, 20).map(({ path, message }) => ({ path: [at, 'settings', ...path].join('.'), message: message.slice(0, 500) })))
   return { system, way, settings }
+}
+
+/**
+ * The same for a database behind a relay, which says where it is, and who signs in when it does that by itself. `host` can be given when the system has
+ * several names: the one that stands in the certificate of the database. Else it is the first one that such a system can have.
+ */
+export function placeBehind({ system, way, settings: given }: Place, of: Pick<SystemFor, 'kind' | 'hosts' | 'port' | 'signsIn'>, at = 'body'): Place {
+  if (!fitsRelaySystem(system, of)) throw invalid([{ path: `${at}.relaySystemId`, message: 'is no database of this system' }])
+  if (of.signsIn && way !== 'password') throw invalid([{ path: `${at}.way`, message: 'is not needed, because the relay signs in by itself' }])
+  const said = saidByRelay(of).filter((name) => name !== 'host' && given[name] !== undefined && given[name] !== '')
+  if (said.length > 0) throw invalid(said.map((name) => ({ path: `${at}.settings.${name}`, message: 'is not needed, because the relay says it' })))
+  const { host: named = '', ...others } = given
+  if (named !== '' && !of.hosts.includes(String(named))) throw invalid([{ path: `${at}.settings.host`, message: `is no name that the relay has for it: ${of.hosts.join(', ')}` }])
+  // a certificate has a name rather than an address
+  const names = [...of.hosts].sort((one, other) => Math.sign(isIP(one)) - Math.sign(isIP(other)))
+  const all = (named === '' ? names : [String(named)]).map((host) => ({ ...others, host, port: Number(of.port), ...(of.signsIn && { user: RELAY_ACCOUNT.user }) }))
+  const settings = all.find((one) => SqlSettingsSchema.safeParse({ system, ...one, sign_in: way }).success) ?? all[0]!
+  const place = placeFrom({ system, way, settings }, { mayBePlain: false, at, isRelayed: true })
+  const { user, ...rest } = place.settings
+  return { ...place, settings: of.signsIn ? rest : place.settings }
 }
 
 /** The secret as the library takes it, in one text. Throws 400, which names a part and never says what is in it. */

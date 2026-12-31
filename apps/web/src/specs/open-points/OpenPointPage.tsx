@@ -40,6 +40,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { WhatFollows } from '../outside-actions/WhatFollows'
 import { WithProject } from '../pages/ProjectHomePage'
 import { DecideDialog as OldDifferenceDialog } from '../old-specs/DecideDialog'
 import { oldSpecsSearch } from '../old-specs/model'
@@ -125,6 +126,8 @@ export interface PointViewProps {
   fixing?: ReactNode
   /** IMP-7: the test that holds what is kept (`TestOfPoint`). */
   holding?: ReactNode
+  /** NXT-1: what follows from the decision in other systems (`WhatFollows`). */
+  following?: ReactNode
   /** RUL-4: whether rules can be decided now (`specs.rule_decisions`). */
   rulesOn?: boolean
   /** IMP-7: whether oddities can be added and decided now (`specs.oddities`). */
@@ -147,7 +150,7 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, isGuest = false, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, isGuest = false, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, following = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
@@ -240,6 +243,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
             {untilKey(point, now) && <p className="text-label-sm"><UntilText point={point} now={now} /></p>}
             {fixing}
             {holding}
+            {following}
             {rights.edit && isSettledPoint(point.state) && (!log || (agentOn && asksAgent)) && (
               <div className="flex flex-wrap gap-2">
                 {!log && <SecondaryButton onClick={onLog} disabled={busy} data-point-action="log">{t('specs.openPoints.log.write')}</SecondaryButton>}
@@ -586,6 +590,7 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
             onWording={on && rulesOn && project.allowed.includes('document.suggest') ? () => press(async (idempotencyKey) => (await client.call('specs.openPoints.suggestWording', { params }, { idempotencyKey })).point, t('specs.openPoints.said.wording')) : null}
           />
         }
+        following={point.decision !== null && <WhatFollows client={client} at={{ orgId: org.orgId, projectId: project.id, orgSlug: org.slug, projectKey: project.key }} of={{ from: 'decision', pointId: point.id }} />}
         holding={
           <TestOfPoint
             point={point}

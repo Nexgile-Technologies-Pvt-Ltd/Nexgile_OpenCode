@@ -97,7 +97,7 @@ describe('the agent finds what the page finds', () => {
     const { p } = await vouchers('Types', 'indium')
     const only = await ask(s.owner, { query: 'indium voucher', project: p.key, type: 'document' })
     expect([only.out.results.length, only.out.knowledge, only.out.feedback]).toEqual([1, undefined, undefined])
-    const off = await ask(s.owner, { query: 'indium voucher', project: p.key }, await s.withFlags({}))
+    const off = await ask(s.owner, { query: 'indium voucher', project: p.key }, await s.withFlags({ 'specs.full_depth': false }))
     expect(Object.keys(off.out)).toEqual(['results'])
     expect(off.out.results.length).toBe(1)
   })

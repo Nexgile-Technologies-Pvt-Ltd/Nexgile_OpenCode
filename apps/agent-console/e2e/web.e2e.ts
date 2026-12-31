@@ -123,6 +123,7 @@ test('the sign-in ends while the form is filled in: what was typed is still ther
 })
 
 test('who may not connect it reads why, and an area without the web has no card', async ({ context, bench, browser }) => {
+  await bench.asWritten('brewery')
   const page = await catalogue(bench, context, 'candlery', 'operator')
   await expect(card(page)).toContainText('Not connected')
   await card(page).click()

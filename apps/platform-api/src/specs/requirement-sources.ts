@@ -523,7 +523,7 @@ export interface NamedSource {
   decided?: boolean | undefined
   /** DBR-2: in place of a file, one cell of a configuration table, with the value that was read there. */
   cell?: CellByName | undefined
-  /** WHL-7: in place of a file, what people wrote of the project itself: `description`, `answers` (of the reader in Get started), or a product page (`page:problem`). */
+  /** WHL-7: in place of a file, what people wrote of the project itself: `description`, `answers` (of the reader to questions of the agent, and in Get started), or a product page (`page:problem`). */
   written?: string | undefined
   section?: string | undefined
   quote?: string | undefined
@@ -614,10 +614,10 @@ class QuotedWritten {
 
   async check(key: string, quote: string, section?: string): Promise<CheckedSource> {
     if (!fullDepthOf(this.tx.orgId) || !(await hasProjectRole(this.tx, this.reader, this.projectId))) throw new SourceRefused('not_found')
-    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId })
+    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId }, undefined, { cards: true })
     const written = (await this.texts).find((w) => w.key === key)
     if (!written) throw new SourceRefused('not_found')
-    const passages = written.said ? written.said.map(({ text }) => ({ headingPath: [], text })) : attachmentPassages(written.text)
+    const passages = written.said ? written.said.map(({ text, question }) => ({ headingPath: question ? [question] : [], text })) : attachmentPassages(written.text)
     const found = foundOr(quoteIndex(passages).find(quote, section))
     const said = written.said?.[found.passage]
     const name = said ? null : written.source.kind === 'description' ? DESCRIPTION_NAME[(await projectWritingStandard(this.tx, this.projectId)).language] : written.source.title

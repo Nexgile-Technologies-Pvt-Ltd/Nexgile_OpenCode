@@ -250,7 +250,11 @@ test('what was typed survives a reload and is joined with what somebody else sav
   await behind(page, 'days = max(')
   // At once and not key by key: on a slow machine the first letters are saved before the last one is there, and nothing is left to go on with
   await page.keyboard.insertText('  # never early')
+  // Its save does not arrive: Firefox leaves the text before it loads the page again, and that saves it in time
+  const saves = '**/versions'
+  await page.route(saves, (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue()))
   await page.reload()
+  await page.unroute(saves)
   await page.getByRole('button', { name: en('studio.code.kept.goOn') }).click()
   await expect(editor(page)).toContainText('# never early')
   await isSaved(page)

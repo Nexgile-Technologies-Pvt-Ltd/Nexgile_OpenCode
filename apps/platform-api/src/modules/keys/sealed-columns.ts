@@ -43,6 +43,16 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
 
 export const SEALED_COLUMNS: readonly SealedColumn[] = [
   {
+    // NXT-1: a person's own token of a connected system
+    name: 'outside_action_accounts.credential_encrypted',
+    label: 'outside-action-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_outside_accounts_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from outside_action_accounts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_outside_accounts_write')`
+      update outside_action_accounts set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
     name: 'org_ai_connections.key_ciphertext',
     label: 'org-ai-connection',
     read: (tx, before, after, limit) => tx.named('keys.sealed_ai_read')<SealedRow>`
@@ -569,6 +579,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(signing_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_task_start_write')`
       update cowork_task_starts set signing_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and signing_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'cowork_callback_hosts.secret_encrypted',
+    label: 'cowork-callback-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_callback_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from cowork_callback_hosts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_callback_secret_write')`
+      update cowork_callback_hosts set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'cowork_callback_hosts.old_secret_encrypted',
+    label: 'cowork-callback-old-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_callback_old_secret_read')<SealedRow>`
+      select id::text as id, old_secret_encrypted as value from cowork_callback_hosts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(old_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_callback_old_secret_write')`
+      update cowork_callback_hosts set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'cowork_thread_callbacks.url_encrypted',
+    label: 'cowork-callback-url',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_callback_url_read')<SealedRow>`
+      select thread_id::text as id, url_encrypted as value from cowork_thread_callbacks
+      where org_id = ${tx.orgId} and thread_id::text > ${after} and substring(url_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_callback_url_write')`
+      update cowork_thread_callbacks set url_encrypted = ${next} where org_id = ${tx.orgId} and thread_id = ${r.id}::uuid and url_encrypted = ${r.value}`,
   },
   {
     name: 'data_connections.secret_encrypted',

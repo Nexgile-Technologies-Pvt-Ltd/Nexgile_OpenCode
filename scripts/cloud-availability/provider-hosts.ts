@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE } from '../../packages/shared/src/config/cloudflare-gateway.ts'
 import { checkCloudEndpointUrl } from '../../packages/shared/src/config/cloud-endpoint-url.ts'
 import { PROVIDER_CATALOG, QWEN_CODE_DEFAULT_BASE_URL, VERTEX_REGIONS, vertexHost } from '../../packages/shared/src/config/provider-catalog.ts'
-import { API_KEY_PRESETS, GOOGLE_PRESETS, OPENAI_PRESETS, PI_PRESETS } from '../../packages/shared/src/config/provider-presets.ts'
+import { GOOGLE_PRESETS, OPENAI_PRESETS, ORG_PRESETS, PI_PRESETS } from '../../packages/shared/src/config/provider-presets.ts'
 
 export const PROVIDER_HOSTS_FILE = join(dirname(fileURLToPath(import.meta.url)), '../../infra/runner/security/provider-hosts.json')
 
@@ -71,7 +71,7 @@ export function providerHosts(): string[] {
   const add = (host: string | null) => {
     if (host) hosts.add(host)
   }
-  for (const preset of [...API_KEY_PRESETS, ...OPENAI_PRESETS, ...PI_PRESETS, ...GOOGLE_PRESETS]) add(publicHostOf(preset.url))
+  for (const preset of [...ORG_PRESETS, ...OPENAI_PRESETS, ...PI_PRESETS, ...GOOGLE_PRESETS]) add(publicHostOf(preset.url))
   for (const provider of PROVIDER_CATALOG) add(publicHostOf(provider.defaultBaseUrl))
   add(publicHostOf(QWEN_CODE_DEFAULT_BASE_URL))
   add(new URL(CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE.replace(/<[^>]+>/g, 'x')).hostname)

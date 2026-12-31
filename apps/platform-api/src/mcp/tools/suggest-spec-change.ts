@@ -10,6 +10,7 @@
  * read the current version of every skill tied to that kind (mcp/turn-rules.ts). KB-4: `at: 'end'` (an insert, no
  * quote) adds the text as whole blocks after the document's last one, through SPC-15's `createBlockSuggestion` (the
  * same checks, limits and record): an entry appended to a knowledge note's log, a row of a list, a new section.
+ * DPH-4: `cases` says for each requirement that it brings what answers each case of the project, as `propose_document` does (page-depth.ts).
  * TIM-1: `outline` names all parts that the answer will suggest to the document: the person sees how many are there, and the next part of a long
  * answer goes on with what is left.
  * KB-5: an addition at the end that would take the document past its kind's size (`documentByteLimit`: 200 KB for a
@@ -195,8 +196,8 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     turn && input.text !== undefined && kind !== 'knowledge' && isDeep
       ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => ({
           written: await notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: await withItsHeading(tx, found.hit.id, input.quote?.exact, input.text!), whole: false, outline: input.outline }),
-          // DPH-4: a requirement that is new; one that is replaced has the length that the change asks for
-          shallow: input.kind === 'insert' ? await depthOfSuggested(tx, found.hit.projectId, input.text!, kind) : '',
+          // DPH-4: what the requirements that it brings do not say yet
+          shallow: await depthOfSuggested(tx, found.hit.projectId, { text: input.text!, kind, replaced: input.kind === 'insert' ? null : (input.quote?.exact ?? ''), said: input.cases, insteadOf: input.insteadOf }),
         }))
       : { written: null, shallow: '' }
   const left = (written ? leftNote(titlesLeft(written)) : '') + shallow + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')

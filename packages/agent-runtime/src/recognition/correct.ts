@@ -47,7 +47,7 @@ export class WordCorrections {
   }
 
   /** Null: another word of the page was corrected at the same moment. */
-  private async tryOnce({ areaId, caseId, runId }: OwnerOfFile, { fileId, page, word, was, since, now, by }: Correction): Promise<Corrected | null> {
+  private async tryOnce({ areaId, caseId, runId, reading }: OwnerOfFile, { fileId, page, word, was, since, now, by }: Correction): Promise<Corrected | null> {
     const { store, keys, record, clock } = this.options
     const meanwhile = new Error('The page has changed')
     try {
@@ -60,7 +60,7 @@ export class WordCorrections {
         const there = read?.content && wordsOf(read.content)[word - 1]
         if (!row || !read || !release || !key || !there) return { kind: 'unknown' }
         // with everything else that stands on the page, as everybody gets it
-        const whole = async (first: PageOfFile): Promise<PageOfFile> => withPieces(first, { areaId, fileId, key, row: await getPagePieces(tx, fileId, page), plan: null, now: clock.now() })
+        const whole = async (first: PageOfFile): Promise<PageOfFile> => withPieces(first, { areaId, fileId, key, row: await getPagePieces(tx, fileId, page), reading, plan: null, now: clock.now() })
         const isAsSeen = there.text === was && (there.corrected?.at ?? null) === since
         // they have said it already, or somebody else says the same
         if (!isAsSeen && there.corrected && there.text === now) return { kind: 'done', page: await whole(read) }

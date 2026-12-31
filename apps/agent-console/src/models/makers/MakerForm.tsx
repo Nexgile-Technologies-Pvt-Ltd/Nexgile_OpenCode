@@ -316,6 +316,7 @@ export function MakerForm({ area, me, maker, known, isTurned }: MakerFormProps) 
             <span className="text-label text-secondary">{t('models.makers.test.what')}</span>
           </div>
         )}
+        {!forbidden && <p className="text-label text-secondary">{t('models.makers.madeUp')}</p>}
       </section>
       {!forbidden && (
         <section aria-label={t('models.makers.models')} aria-busy={isLooking} className={`${CARD} space-y-3`}>

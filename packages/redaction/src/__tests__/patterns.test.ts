@@ -31,12 +31,13 @@ describe('utils/redaction', () => {
   it('leaves a sentence that goes on after the colon as it is (#1918)', () => {
     for (const said of [
       'Signed in with a wrong password: the lamp is still in the basket.', 'With the old password: it says "They do not fit together".', 'An empty password: nothing happens.', 'Without a token: The page asks for one.',
+      'We do not want accounts with a password: everybody gets a link by email.', 'No password: each of them gets a code.', 'Kein Passwort: jeder bekommt einen Link.', 'Sans mot de passe : chacun reçoit un lien.', 'Sin contraseña: cada persona recibe un enlace.',
       'Falsches Passwort: die Lampe ist noch im Korb.', 'Mauvais mot de passe : le panier reste.', 'Contraseña: la cesta sigue.',
     ]) expect(redactSecretsInText(said)).toBe(said);
     // a value that begins like one, stands alone, in quotes or behind another sign
     for (const [text, hidden] of [
       ['password: theBasket9 is it', 'password: * is it'], ['password: it', 'password: *'], ['password: the', 'password: *'], ['password: the.', 'password: *'], ['password=the lamp', 'password=* lamp'], ['password: "the lamp"', 'password: "* lamp"'],
-      ['password:the lamp', 'password:* lamp'], ['the password: a9', 'the password: *'], ['password: a 9', 'password: * 9'], ['password: hunter2 the lamp', 'password: * the lamp'], ['{"password": "it was"}', '{"password": "* was"}'],
+      ['password:the lamp', 'password:* lamp'], ['the password: a9', 'the password: *'], ['password: a 9', 'password: * 9'], ['password: everybody', 'password: *'], ['password: Everybody9 gets it', 'password: * gets it'], ['password=everybody gets', 'password=* gets'], ['password: "each of"', 'password: "* of"'], ['password: hunter2 the lamp', 'password: * the lamp'], ['{"password": "it was"}', '{"password": "* was"}'],
     ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
   });
 
@@ -53,7 +54,7 @@ describe('utils/redaction', () => {
   });
 
   it('takes time with the length of a text only: what somebody sends must not hold up a server (#1619)', () => {
-    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', 'password: at least ', 'secret: write ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
+    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', 'password: everybody ', 'password: at least ', 'secret: write ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
     for (const piece of pieces) {
       const text = piece.repeat(200_000 / piece.length);
       const begun = performance.now();

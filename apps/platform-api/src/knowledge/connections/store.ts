@@ -245,10 +245,11 @@ export async function drivesInUse(tx: OrgTx, connectionId: string): Promise<Arra
   return rows.map(({ id, name }) => ({ id, ref: driveAddress(id), name }))
 }
 
-/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. */
+/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. One that has another name there now is known by its id. */
 export function mergePlaces(chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] {
   const byRef = new Map(found.map((p) => [p.ref.toLowerCase(), p]))
-  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? p)
+  const byId = new Map(found.flatMap((p) => (p.id === null ? [] : [[p.id, p] as const])))
+  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? (p.id === null ? undefined : byId.get(p.id)) ?? p)
 }
 
 /** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */

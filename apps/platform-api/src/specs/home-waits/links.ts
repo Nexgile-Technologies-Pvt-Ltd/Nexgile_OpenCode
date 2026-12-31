@@ -59,6 +59,10 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/knowledge/${enc(wait.fileId)}?panel=meeting`
     case 'chat_question':
       return `${project}/ask?chat=${enc(wait.chatId)}`
+    case 'written_page':
+      return `${project}/take-over?chat=${enc(wait.chatId)}`
+    case 'long_run':
+      return wait.needs === 'pages' ? `${project}/take-over?run=${enc(wait.runId)}` : `${project}/recovery`
     case 'page_alert':
       return `${at(wait.document)}?alert=${wait.alert}`
     case 'old_system':

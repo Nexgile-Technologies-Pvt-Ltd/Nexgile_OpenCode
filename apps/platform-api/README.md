@@ -1490,6 +1490,33 @@ stop a run of the kind `check`, too.
 - **Events** `specs.value_change.changed`: ids, counts and codes, never a value or a sentence. Switch `specs.full_depth`. Tests: `value-changes/__tests__/`,
   `packages/spec-model/src/__tests__/{written-values,written-days,written-numbers,value-places,what-changed,value-meaning}.test.ts`.
 
+**What to do in other systems (NXT-1, `src/specs/outside-actions/`, migration `0706_outside_actions.sql`).** What people read about it:
+[docs/specs/outside-actions.md](../../docs/specs/outside-actions.md). A session only: no token and no agent says yes. The first paths are under
+`/spec-projects/:projectId/outside-actions`, the last ones under the organisation.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?before=` | `specs.outsideActions.lists` | `specs.document.read` |
+| `POST …` | `specs.outsideActions.look` | `specs.workItem.write` (201); an agent looks |
+| `GET …/:listId` | `specs.outsideActions.get` | `specs.document.read` |
+| `POST …/:listId/approve` | `specs.outsideActions.approve` | `specs.workItem.write`; each entry with the version and the digest that were shown, and an account of one's own there |
+| `POST …/:listId/leave-out` | `specs.outsideActions.leaveOut` | `specs.workItem.write` |
+| `PUT …/:listId/entries/:entryId` | `specs.outsideActions.change` | `specs.workItem.write` |
+| `POST …/:listId/entries/:entryId/again`, `…/back` | `specs.outsideActions.again`, `.back` | `specs.workItem.write` |
+| `GET`, `PUT /outside-action-kinds` | `specs.outsideActionKinds.get`, `.set` | `org.read`; to change them `knowledge.connect` |
+| `GET /outside-action-accounts`, `PUT`, `DELETE …/:connectionId` | `specs.outsideActionAccounts.list`, `.set`, `.remove` | `org.read`; one's own only |
+
+- **What is sent is what was seen.** `packages/spec-model/src/outside-text.ts` makes the text that is shown, stored and sent from one place: no hidden signs, and each sign escaped
+  for the system that it goes to. `digestOf` (`content.ts`) is over the kind, the target and the content; an approval names it.
+- **Once.** `do.ts` notes `attempt_at` in a transaction of its own before it calls the other system. After that the entry is never sent again for the same yes: when the answer is
+  lost, `there.ts` looks for what was made (after 90 seconds, 3 and 10 minutes). A yes counts for 15 minutes.
+- **Whose account.** `accounts.ts` keeps a person's token with the organisation's key and asks the other system whose it is. The connection's own token only reads.
+- **What the agent gets** is in `material.ts` and `places.ts`, all as the person who asks; the prompt and what counts as an answer are in `packages/spec-model/src/outside-actions.ts`.
+  It has no tools. Its answer names a place only by a number that it was given.
+- **A new kind** needs its line in `OUTSIDE_ACTION_KINDS`, its doing, its looking (`there.ts`) and, where the system can, its way back, and its words in the web app.
+- **Events** `specs.outside_actions.*`: ids, kinds, counts and codes, never a word. Switch `specs.outside_actions`. Tests: `outside-actions/__tests__/` (one with 500 made-up courses and
+  attacks), `src/trackers/send/`, `packages/spec-model/src/__tests__/outside-*.test.ts`.
+
 **What an old system does, published (OLD-7, `src/specs/old-system-files/`, migration `0506_old_system_files.sql`).** What people read about it:
 [docs/specs/publish-old-system.md](../../docs/specs/publish-old-system.md). All paths are under `/spec-projects/:projectId/old-systems/:systemId/publications`.
 
@@ -3256,7 +3283,7 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 
 ## Automatic review of pull requests
 
-`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1 and PRQ-2, migrations `0619_auto_review.sql` and `0669_review_rules.sql`, switch `cloud.auto_review`). People and
+`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, PRQ-2 and PRQ-3, migrations `0619_auto_review.sql`, `0669_review_rules.sql` and `0696_review_hosts.sql`, switch `cloud.auto_review`), on GitHub, GitLab, Azure DevOps and Bitbucket. People and
 developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/automatic-review.md), with a table of the files.
 
 | Route | Id | Permission |
@@ -3269,15 +3296,16 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
 | `GET /review/repositories/:repositoryId/rules` | `reviews.rules.get` | `repo.list` |
 | `POST /review/repositories/:repositoryId/rules/lines` | `reviews.rules.add` | `workspace.create` |
 | `PATCH /review/repositories/:repositoryId/kinds` | `reviews.kinds.update` | `workspace.create` |
-| `GET /review/pull-request?repositoryId=\|repository=&number=` | `reviews.get` | `repo.list` |
+| `GET /review/pull-request?repositoryId=\|repository=\|url=&number=` | `reviews.get` | `repo.list` |
 | `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
-- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host) and
-  `review.retention` (daily).
+- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host),
+  `review.fix_command` (what a comment asks for), `review.look_sweep` (every 5 minutes) with `review.look` for each repository of GitLab, Azure DevOps and Bitbucket of which no
+  webhook tells, and `review.retention` (daily).
 - **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
 
-Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
+Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, `review-trouble` with the model, the runner, GitHub, the database and the service itself away, and `review-hosts` with the same tests on every code host).
 
 ## Comments
 
@@ -4516,7 +4544,9 @@ the relay, one system at a time.
   asked about every 20 seconds, and at once when something changed (`relay_systems`, `workspace_access`).
 - **Two processes** (`crossing.ts`): the relay's line can come to another process than the runner's. It is told so and tries again, and the third
   time what both say goes through `relay_tunnel_parts`, encrypted with the organisation's key.
-- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system. `relay/jobs.ts` deletes it after 90 days.
+- **Databases that chats ask** (WIS-4, `data-connections/relayed.ts`): this service is the program then. `dial()` of `tunnels.ts` gives it the end of a tunnel in its own process, without
+  the relay's listener for workspaces. A system is open for a connection when the digest that was chosen is the one of now; `relay_system_openings` has nothing to do with it.
+- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system, or for each database that chats ask and system. `relay/jobs.ts` deletes it after 90 days.
 
 Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudprivate_network)), with `specs.knowledge_relay` and
 `specs.knowledge_connections`. Audit: `network.system_access_changed`. Metrics: `relay_tunnels_total`, `relay_tunnels_open`,
@@ -6735,6 +6765,27 @@ customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/c
   `src/knowledge/connections/connections-issues.test.ts`. The made-up ones are `test/fakes/fake-github-issues.ts` and `fake-gitlab-issues.ts`: they
   answer from a cut of the official schemas (`github-issues.graphql`, `gitlab-issues.graphql`), so a question with a field that is not in them fails.
   In the local stack: `infra/dev/fake-issues.ts`.
+
+### Linear
+
+DOR-8 (#2313): `src/trackers/linear`, behind the same interfaces, and the switch `cloud.ticket_agents` in front of a new connection. For people:
+[docs/specs/linear.md](../../docs/specs/linear.md), and for an admin of the customer's workspace
+[docs/specs/connect-linear.md](../../docs/specs/connect-linear.md).
+
+- **The connection** has the kind `linear` and no address of the customer's: the app, or a person's key, belongs to one workspace, whose id and address are kept with
+  the first check. Another workspace is refused (`other_workspace`). An app signs in with `client_credentials` for 30 days at a time (`src/knowledge/connections/session.ts`);
+  the scopes are `read`, and those of the writer once the same app writes, because Linear ends an app's older sign-in when it is asked for other ones.
+- **A project is a team**, and an issue is known by its number in it. One that goes to another team is gone here and another ticket there; `previousIdentifiers` keep its former keys, and
+  `keys.ts` finds a work item's link by them. A team that gets another key is read once more completely.
+- **Reading** (`client.ts`) is one GraphQL question for a page of issues by the time of their change. What Linear has more of is read on by itself. When it says that a
+  question weighs too much, the same page is asked for with fewer issues (`TOO_LARGE` of `read.ts`), as for every tracker.
+- **No types, five priorities** (`fields.ts`): what holds sub-issues is an epic, the label Bug makes a bug, and `noPriority` says that none is a priority that is sent.
+- **Writing** (`writer.ts`) is in GraphQL too, with the ids of the team's statuses, labels and people. Triage and duplicate are never set from here.
+- **Webhooks** (`webhooks.ts`): `POST /api/v1/webhooks/linear/:hookId`, signed by `Linear-Signature`, never older than a minute, and answered with 200, the only answer that
+  Linear takes. Only an admin's own key may make one; else a person makes it there, and brings Linear's secret here (`secret_needed` until then).
+- **Tests**: `linear/__tests__` (client, writer, the whole way with a database, a thousand random changes on both sides, 20,000 tickets), `sync/__tests__/senders.test.ts` and
+  `src/knowledge/connections/connections-linear.test.ts`. The made-up Linear is `infra/dev/fake-apps/linear.ts`, the one that the agents' connections use too: it runs every
+  question through Linear's published schema (`linear.graphql`), so a question with a field that is not in it fails.
 
 ## Clickable designs and slides
 

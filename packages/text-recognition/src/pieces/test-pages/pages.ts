@@ -58,6 +58,52 @@ export function testPageWithSigns(): TestPage {
   return { number: 0, kind: 'note', language: 'en', ...weathered(sheet, pieces, chance, false, 1) }
 }
 
+/** One more: a delivery note with one thing of every kind on it, for tests that show a page, and for whoever wants to see all kinds beside each other. */
+export function testPageWithEverything(): TestPage {
+  const chance = new Chance(7927)
+  const sheet = new Sheet(WIDE, HIGH, [252, 252, 250])
+  const pen = (size: number, colour = BLACK): Pen => ({ letters: 'sans', size, colour })
+  sheet.write('Delivery note 7731', 100, 150, pen(46))
+  sheet.write('From: Example Lamps, Harbour Street 4', 100, 205, pen(24, GREY))
+  const rows = [['Article', 'Pieces'], ['Lamp R7', '200'], ['Bulb E27', '600']]
+  const [left, top, wide, high] = [100, 260, 620, 58]
+  for (let i = 0; i <= rows.length; i++) sheet.line([[left, top + i * high], [left + wide, top + i * high]], 2, GREY)
+  for (const x of [left, left + 420, left + wide]) sheet.line([[x, top], [x, top + rows.length * high]], 2, GREY)
+  for (const [i, [article, count]] of rows.entries()) {
+    sheet.write(article!, left + 18, top + (i + 0.68) * high, pen(26))
+    sheet.write(count!, left + 438, top + (i + 0.68) * high, pen(26))
+  }
+  const table = sure({ kind: 'table', rows }, { x: left + wide / 2, y: top + (rows.length * high) / 2, w: wide, h: rows.length * high })
+  const stamp = stampOf(sheet, { lines: ['RECEIVED', '11 Jan 2027'], day: '2027-01-11', colour: STAMP_INKS[0]!, angle: -9, round: 14 }, { x: 960, y: 370 })
+  const text = '3 boxes wet, please look'
+  const note = sure({ kind: 'handwriting', text }, sheet.write(text, 120, 560, { letters: 'hand-5', size: 58, colour: INKS[0]!, hand: chance, angle: -1.5 }))
+  const isBroken = 'Is a box broken?'
+  sheet.frame(115, 640, 30, 30, 3, BLACK)
+  sheet.line([[118, 653], [128, 665], [148, 634]], 5, INKS[0]!)
+  sheet.write(isBroken, 170, 666, pen(26))
+  const tick = sure({ kind: 'tick', isOn: true, text: isBroken }, { x: 130, y: 655, w: 30, h: 30 })
+  const power = formulas.find(({ latex }) => latex === 'P = U \\cdot I')!
+  const formula = formulaAt(sheet, power, 130, 780, 0.036)
+  sheet.write('Pieces by week', 170, 960, pen(28))
+  const weeks = [40, 62, 80, 55].map((value, i) => ({ name: `W${i + 1}`, values: [value] }))
+  const [axis, ground, tall] = [200, 1370, 340]
+  for (let i = 0; i <= 5; i++) {
+    const y = ground - (tall * i) / 5
+    sheet.line([[axis, y], [axis + 560, y]], 1.4, i === 0 ? BLACK : [205, 205, 208])
+    sheet.write(String(i * 20), axis - sheet.widthOf(String(i * 20), pen(22)) - 14, y + 8, pen(22))
+  }
+  for (const [i, { name, values: [value] }] of weeks.entries()) {
+    sheet.box(axis + 30 + i * 140, ground - (tall * value!) / 100, 80, (tall * value!) / 100, [38, 140, 150])
+    sheet.write(name, axis + 70 + i * 140 - sheet.widthOf(name, pen(22)) / 2, ground + 32, pen(22))
+  }
+  const chart = sure({ kind: 'chart', chart: { form: 'bars', title: 'Pieces by week', series: [''], rows: weeks, scale: 'axis' } }, { x: axis + 250, y: ground - tall / 2 + 5, w: 680, h: tall + 90 })
+  sheet.line([[110, 1560], [560, 1560]], 2, BLACK)
+  sheet.write('Signature', 110, 1594, pen(22, GREY))
+  const signature = sure({ kind: 'signature', isThere: false }, { x: 335, y: 1530, w: 450, h: 90 })
+  sheet.write('Page 2 of 3', 540, 1690, pen(18, GREY))
+  return { number: 0, kind: 'note', language: 'en', ...weathered(sheet, [table, stamp, note, tick, formula, chart, signature], chance, false, 0) }
+}
+
 const sure = (content: PieceContent, place: Place): Piece => ({ ...content, place, certainty: 100 })
 
 function printed(chance: Chance): (size: number, colour?: Colour) => Pen {
@@ -161,33 +207,43 @@ function stampOn(sheet: Sheet, chance: Chance, language: PageLanguage, at: { x: 
   const { written, day } = dayOf(chance, language)
   const angle = chance.between(-12, 12)
   const lines = [word, written, ...(chance.is(0.5) ? [place] : [])]
+  return stampOf(sheet, { lines, day, colour, angle, round: chance.is(0.25) ? null : chance.is(0.5) ? 14 : 0 }, at)
+}
+
+/** `round`: that of its corners. Null: the stamp is a ring. */
+function stampOf(sheet: Sheet, { lines, day, colour, angle, round }: { lines: readonly string[]; day: string; colour: Colour; angle: number; round: number | null }, at: { x: number; y: number }): Piece {
   const pens = lines.map((_, i): Pen => ({ letters: 'sans', size: i === 0 ? 40 : 30, colour, cover: 0.82, angle }))
   const [w, h] = [Math.max(...lines.map((line, i) => sheet.widthOf(line, pens[i]!))) + 60, 40 + lines.length * 42]
-  const isRound = chance.is(0.25)
-  if (isRound) for (const radius of [w * 0.62, w * 0.56]) sheet.ring(at.x, at.y, radius, 5, colour, 0.82)
-  else sheet.frame(at.x - w / 2, at.y - h / 2, w, h, 6, colour, { angle, cover: 0.82, round: chance.is(0.5) ? 14 : 0 })
+  if (round === null) for (const radius of [w * 0.62, w * 0.56]) sheet.ring(at.x, at.y, radius, 5, colour, 0.82)
+  else sheet.frame(at.x - w / 2, at.y - h / 2, w, h, 6, colour, { angle, cover: 0.82, round })
   const turn = (angle * Math.PI) / 180
   for (const [i, line] of lines.entries()) {
     const [u, v] = [-sheet.widthOf(line, pens[i]!) / 2, -h / 2 + 52 + i * 42]
     sheet.write(line, at.x + u * Math.cos(turn) - v * Math.sin(turn), at.y + u * Math.sin(turn) + v * Math.cos(turn), pens[i]!)
   }
-  return sure({ kind: 'stamp', text: lines.join(' '), day }, { ...at, w: isRound ? w * 1.24 : w, h: isRound ? w * 1.24 : h })
+  return sure({ kind: 'stamp', text: lines.join(' '), day }, { ...at, w: round === null ? w * 1.24 : w, h: round === null ? w * 1.24 : h })
 }
 
 function formulaOn(sheet: Sheet, chance: Chance, language: PageLanguage, number: number): Piece[] {
   const words = WORDS[language]
   const print = printed(chance)
-  const { latex, path, width, height } = formulas[(number - 1) % formulas.length]!
+  const formula = formulas[(number - 1) % formulas.length]!
   sheet.write(`${words.calculation} ${chance.whole(1, 40)}`, 110, 170, print(40))
   sheet.write(`${words.we}:`, 110, 280, print(26))
   const scale = chance.between(0.034, 0.046)
-  const [x, y] = [WIDE / 2 - (width * scale) / 2, 340]
-  sheet.draw(path, x, y, scale, BLACK)
-  const below = y + height * scale + 70
+  const y = 340
+  const piece = formulaAt(sheet, formula, WIDE / 2 - (formula.width * scale) / 2, y, scale)
+  const below = y + formula.height * scale + 70
   sheet.write(words.where, 110, below, print(26))
   sheet.write(words.result, 110, below + 44, print(26))
   sheet.write(words.page, 540, 1690, print(18, GREY))
-  return [sure({ kind: 'formula', latex }, { x: x + (width * scale) / 2, y: y + (height * scale) / 2, w: width * scale, h: height * scale })]
+  return [piece]
+}
+
+/** `x` and `y`: its left upper corner. */
+function formulaAt(sheet: Sheet, { latex, path, width, height }: (typeof formulas)[number], x: number, y: number, scale: number): Piece {
+  sheet.draw(path, x, y, scale, BLACK)
+  return sure({ kind: 'formula', latex }, { x: x + (width * scale) / 2, y: y + (height * scale) / 2, w: width * scale, h: height * scale })
 }
 
 const BAR_COLOURS: readonly Colour[] = [[62, 110, 180], [214, 122, 48], [86, 150, 96], [150, 84, 140], [196, 172, 60]]

@@ -307,6 +307,7 @@ export default agentPackage({
       { kinds: ['secret'], places: ['to_system'], then: 'refuse' },
       { kinds: ['card'], places: ['input'], then: 'ask' },
     ],
+    hiddenAs: { date: 'year', link: 'whole' },
     own: (['note', 'hide', 'ask', 'refuse', 'by_severity'] as const).map((then) => ({ name: `Words to ${then}`, words: [`word to ${then}`], then, severity: 'medium' as const })),
     topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
     harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),

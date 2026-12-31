@@ -15,6 +15,7 @@ import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/
 import { useMayAsk } from '../agent/may-ask'
 import { searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
+import { useSearchName } from '../search/search-name'
 import { useSearchShortcut } from '../search/search-shortcut'
 import type { PageBarActions } from './PageBar'
 
@@ -24,10 +25,11 @@ export function useSearchAndAgent(org: CurrentOrg, project: Pick<SpecProjectDeta
   const isAgentSeen = drawer.open && !drawer.folded
   const works = useAgentWorks({ orgId: org.orgId, projectId: project.id }) && !isAgentSeen
   const mayAsk = useMayAsk(org, project.id)
+  const searchName = useSearchName(org.orgId)
   const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
   useSearchShortcut(openSearch)
   return [
-    { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
+    { id: 'search', label: searchName, icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
     mayAsk && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), goesOn: works ? t('specs.agent.chat.helpers.works') : undefined, expanded: isAgentSeen, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
   ]
 }

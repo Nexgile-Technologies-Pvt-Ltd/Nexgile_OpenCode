@@ -176,7 +176,8 @@ export class Files {
           // when this fails, it is not the bytes that did, and there is nothing to save any more
           filled = 0
           if (!(await save(part))) return problem!
-          part = new Uint8Array(Math.min(PART_BYTES, file.size - file.received))
+          // the same room for each part: what was written of it is another copy, encrypted
+          part = part.subarray(0, Math.min(PART_BYTES, file.size - file.received))
         }
       }
     } catch (error) {
@@ -312,7 +313,7 @@ export class Files {
       }, AGAIN_MS)
       try {
         const signal = AbortSignal.any([this.stopped.signal, lost.signal])
-        const found = await lookInto({ id, name: file.name, said: file.digest, places: this.parts.readable(areaId, file), bytes: () => this.parts.read(areaId, file, signal) }, scanner, () => clock.now(), signal)
+        const found = await lookInto({ id, name: file.name, said: file.digest, places: this.parts.readable(areaId, file), bytes: () => this.parts.read(areaId, file, signal), areCopies: true }, scanner, () => clock.now(), signal)
         await store.inArea(areaId, async (tx) => {
           const done = await endLook(tx, id, found)
           if (scanner) await settleTroubles(tx, SCANNER_AWAY, [], clock.now())

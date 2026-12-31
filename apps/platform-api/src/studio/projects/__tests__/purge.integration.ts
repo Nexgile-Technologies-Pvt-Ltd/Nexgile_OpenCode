@@ -45,7 +45,7 @@ const FEW: Record<string, string> = {
   studio_judge_measurements: 'at most 20 for each judge',
 }
 /** What an organisation has beside its projects and too many of for one statement, with how many may go at once. */
-const OF_ORG: Record<string, number> = { studio_runtime_numbers: 2_000, studio_runtime_agent_numbers: 2_000, studio_runtime_agents: 2_000, studio_runtime_nonces: 2_000, studio_registry_outside: 200 }
+const OF_ORG: Record<string, number> = { studio_runtime_numbers: 2_000, studio_runtime_agent_numbers: 2_000, studio_runtime_agents: 2_000, studio_runtime_nonces: 2_000, studio_registry_outside: 200, studio_registry_values: 1_000, studio_registry_value_history: 1_000 }
 const PROJECT_TABLES = [...new Set([...PARTS.map(({ table }) => table), ...Object.keys(FEW)])]
 
 async function emptyProject(org: string, title: string, deletedAt: Date | null): Promise<string> {
@@ -102,6 +102,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_class_measurements (org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_at)
     select ${org}, gen_random_uuid(), ${id}, 'mailbox', 'sort', ${`sha256:${sum}`}, 'Finance', 'test', 1, ${at} from generate_series(1, ${n('studio_class_measurements')}::int) i`
   await s`insert into studio_registry_notes (org_id, project_id, agent, tags, changed_at) select ${org}, ${id}, 'agent-' || i, '{EU only}', ${at} from generate_series(1, ${n('studio_registry_notes')}::int) i`
+  // one note was written very often, and the others once
+  await s`insert into studio_registry_values (org_id, id, project_id, agent, name, name_key, vals, changed_at) select ${org}, gen_random_uuid(), ${id}, 'agent-' || i, 'Room', 'room', array['1'], ${at} from generate_series(1, ${n('studio_registry_values')}::int) i`
+  await s`insert into studio_registry_value_history (org_id, value_id, revision, project_id, name, vals, changed_at)
+    select ${org}, v.id, i, ${id}, 'Room', array['1'], ${at} from studio_registry_values v, generate_series(1, ${n('studio_registry_value_history')}::int) i where v.org_id = ${org} and v.project_id = ${id} and v.agent = 'agent-1'`
   await s`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${org}, ${id}, ${owner}, 'manage', 'made')`
   const lock = Bun.randomUUIDv7()
   await s`insert into studio_project_locks (id, org_id, project_id, path, reason, version, locked_by, locked_at) values (${lock}, ${org}, ${id}, 'docs/', 'x', 1, ${owner}, ${at})`
@@ -221,7 +225,7 @@ async function refuseLargeStatements(): Promise<() => Promise<void>> {
   const s = sql()
   await s.unsafe(`create function test_few_rows() returns trigger language plpgsql as $$ begin
     if (select count(*) from gone) > tg_argv[0]::int then raise exception '% rows of % in one statement', (select count(*) from gone), tg_table_name; end if; return null; end $$`)
-  const tables = [...PROJECT_TABLES, ...Object.keys(OF_ORG)]
+  const tables = [...new Set([...PROJECT_TABLES, ...Object.keys(OF_ORG)])]
   for (const table of tables) await s.unsafe(`create trigger test_few_rows after delete on ${table} referencing old table as gone for each statement execute function test_few_rows(${OF_ORG[table] ?? most(table)})`)
   await s.unsafe(`create trigger test_few_changed after update on studio_releases referencing old table as gone for each statement execute function test_few_rows(${most('studio_releases')})`)
   return async () => void (await s.unsafe('drop function test_few_rows() cascade'))
@@ -389,6 +393,9 @@ describe('the deletion of an organisation', () => {
     await sql()`insert into studio_proof_days (org_id, runtime_id, area, day, is_whole, told_at) select ${B}, ${runtime!.id}, 'live', '2026-01-01'::date + i, true, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_registry_folders (id, org_id, name, name_key) values (gen_random_uuid(), ${B}, 'Travel', 'travel')`
     await sql()`insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, created_at, changed_at) select gen_random_uuid(), ${B}, 'Agent ' || i, 'p', 'x', 'answers', 'nothing', f.id, now(), now() from studio_registry_folders f, generate_series(1, 900) i where f.org_id = ${B}`
+    await sql()`insert into studio_registry_fields (org_id, id, name, name_key, kind, changed_at) values (${B}, gen_random_uuid(), 'Room', 'room', 'text', now())`
+    await sql()`insert into studio_registry_values (org_id, id, outside_id, name, name_key, vals, changed_at) select ${B}, gen_random_uuid(), o.id, 'Note ' || i, 'note ' || i, array['1'], now() from studio_registry_outside o, generate_series(1, 3) i where o.org_id = ${B}`
+    await sql()`insert into studio_registry_value_history (org_id, value_id, revision, name, vals, changed_at) select ${B}, v.id, 1, v.name, v.vals, now() from studio_registry_values v where v.org_id = ${B} and v.outside_id is not null`
     await sql()`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (gen_random_uuid(), ${B}, ${owner}, 'Mine', 'mine', '{}', now())`
     undo.push(await refuseLargeStatements())
 
@@ -410,7 +417,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_decision_tables', 'studio_finding_chats', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_mail_designs', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
+    expect(left).toEqual(['studio_decision_tables', 'studio_finding_chats', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_mail_designs', 'studio_registry_fields', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

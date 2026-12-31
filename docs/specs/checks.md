@@ -265,7 +265,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
 | **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about. A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
 | **N work items were begun with other words** | work items of the spec that somebody began, or finished, name requirements that [say something else since](work-items.md#when-a-requirement-changes) | **Open SHOP-4**, or **See the items** for the list of them; there **It still fits** or a new state settles each |
-| **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
+| **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked. Cases without an answer keep it from nothing: the card says how many there are | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
 **Nothing is worked out for an alert**, and no model is asked: each is read from what is stored, so it is gone when its cause is. When one
 kind cannot be read, the others are there, and a line says that some of it could not be read, with **Try again**. Nobody is told that a page
@@ -301,8 +301,9 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 **What.** Two readers go over the page, beside each other:
 
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
-   needed and why, or that nothing answers it. It never sees what the writing agent thought. Each "answered" and each unexpected "not needed" is then asked about
-   once more, by itself: a sentence that is about something else does not answer a case.
+   needed and why, or that nothing answers it. It never sees what the writing agent thought. Where the words of the requirement bring
+   a case up, its "answered" or "not needed" is then asked about once more: a sentence that is about something else does not answer a case. What does not hold is
+   a gap for the writing agent. When that one finds the case answered or not needed too, two of three say so and it is settled.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
    It also gets the requirements of up to six **other pages of the product** that touch this one: those that name it or that it names, and in a long run those at the
@@ -319,7 +320,8 @@ That happens three times at most.
 - What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. One question stands for several
   cases only when whoever answers it has to say what happens in each of them. An answer writes its criterion
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
-  [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again.
+  [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again; so are those that the agent asked with a new page that nobody took over
+  yet. In the list of cases, a case that such a question asks leads to its comment.
 - When the two agents do not agree, the question says what each of them thinks.
 - After an answer with one page or two, nobody is asked about another part of the product that the sources leave open: that has its turn with the page about it.
 - Of a run that writes a whole product, what the sources leave open comes up on one page: each page has a check of its own, so the first of

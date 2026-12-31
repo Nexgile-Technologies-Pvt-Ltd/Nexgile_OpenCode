@@ -1,5 +1,5 @@
 /**
- * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4; GitHub Issues; GitLab Issues), to Figma
+ * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4; GitHub Issues; GitLab Issues; Linear, DOR-8), to Figma
  * (DSI-5), to Slack or Microsoft Teams (SRC-13), to where people have their meetings (KNW-6) or to any system with an MCP server, and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
@@ -12,6 +12,7 @@ import { KNOWLEDGE_CONNECTION_LIMITS, type KnowledgeConnectionKind, type Knowled
 import { z } from 'zod'
 import { AZURE_DEVOPS_HOST, organisationOf } from '../../modules/git/azure-devops/names.ts'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
+import { LINEAR_HOST } from '../../trackers/linear/host.ts'
 import type { SystemClient, SystemSignIn } from '../systems/oauth.ts'
 
 export const MICROSOFT_LOGIN_HOST = 'login.microsoftonline.com'
@@ -23,6 +24,8 @@ export const GOOGLE_LOGIN_HOST = 'oauth2.googleapis.com'
 export const GOOGLE_API_HOST = 'www.googleapis.com'
 export const FIGMA_API_HOST = 'api.figma.com'
 export const NOTION_API_HOST = 'api.notion.com'
+/** Every workspace of Linear is asked there; the credential says which one. */
+export const LINEAR_API_HOST = 'api.linear.app'
 /** Every workspace of Slack is asked there; the token says which one. */
 export const SLACK_API_HOST = 'slack.com'
 /** Microsoft's Bot Connector for Teams: what Teams sends us names an address on this host to ask at (`serviceUrl`). */
@@ -55,7 +58,7 @@ export interface ServiceAccount {
   /** PEM. */
   privateKey: string
 }
-/** An app that writes in Azure DevOps (JSY-4) is another one than the connection's, so its credential names it. */
+/** An app that writes in Azure DevOps (JSY-4) or in Linear may be another one than the connection's, so its credential names it. */
 interface NamedApp {
   tenant?: string
   clientId?: string
@@ -81,15 +84,17 @@ export interface StoredPlace extends KnowledgeConnectionPlace {
 
 /** What `knowledge_connections.config` holds: everything but the credential. */
 export interface ConnectionConfig {
-  /** SharePoint and Teams, also of its meetings, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
+  /** SharePoint and Teams, also of its meetings, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. Linear: the id of the app that reads there. */
   tenant?: string
   clientId?: string
-  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. MCP: the whole address of the server. */
+  /** Linear: the id of the app that writes there, while there is one. Linear ends the tokens of an app when it asks for other scopes, so one app that reads and writes always asks for the same. */
+  writerClientId?: string
+  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. MCP: the whole address of the server. Linear: `https://linear.app/<workspace>`, which the first check found. */
   address?: string
   cloudId?: string
   /** Jira Data Center: it is reached through this relay, whose file says the address and has the token (relay/tracker.ts). */
   relay?: ThroughRelay
-  /** SRC-13. Slack: its id of the workspace, which the check found with the address. Teams: the tenant's id, also where the person gave a domain name. What the chat sends us names it. */
+  /** SRC-13. Slack and Linear: its id of the workspace, which the check found with the address. Teams: the tenant's id, also where the person gave a domain name. What the chat sends us names it. */
   workspaceId?: string
   /** Google Drive: the service account's address, which a shared drive has as a member. */
   account?: string
@@ -324,6 +329,19 @@ export function gitlabProjectOf(text: string): string | null {
   return names.length >= 2 && names.length <= 21 && names.every((p) => /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,254}$/u.test(p)) ? names.join('/') : null
 }
 
+// ── Linear ───────────────────────────────────────────────────────────────────
+
+export const linearAddressOf = (workspace: string): string | null => (/^[a-z0-9][a-z0-9_-]{0,99}$/i.test(workspace) ? `https://${LINEAR_HOST}/${workspace.toLowerCase()}` : null)
+
+/** The team's key from what a person gives: `ENG`, or an address of the team or of an issue of it. Keys are read in any case. */
+export function linearTeamOf(text: string): string | null {
+  const url = /^https?:\/\//i.test(text) ? URL.parse(text) : null
+  // `linear.app/<workspace>/team/ENG/active`, `linear.app/<workspace>/issue/ENG-12/its-title`
+  const [, place, of] = url && url.hostname.toLowerCase() === LINEAR_HOST ? url.pathname.split('/').filter(Boolean).map(decoded) : []
+  const key = url ? (place === 'team' ? of : place === 'issue' ? of?.replace(/-\d+$/, '') : undefined) : text.trim()
+  return key && /^[\p{L}\p{N}]{1,20}$/u.test(key) ? key.toUpperCase() : null
+}
+
 // ── MCP ──────────────────────────────────────────────────────────────────────
 
 /** Names of parameters that carry a secret: an address is shown to every Admin. */
@@ -386,6 +404,7 @@ const PLACE: Readonly<Record<Exclude<KnowledgeConnectionKind, AtlassianKind> | '
   google_meet: { read: () => null, refused: 'Each person chooses their own meetings, in a project.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   github_issues: { read: githubRepositoryOf, refused: 'This is not the name of a repository in GitHub, such as shop, or an address in it.' },
+  linear: { read: linearTeamOf, refused: 'This is not the key of a team in Linear, such as ENG, or an address in it.' },
   gitlab_issues: { read: gitlabProjectOf, refused: 'This is not the path of a project in GitLab, such as contoso/shop, or an address in it.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
   Jira: { read: projectKeyOf, refused: 'This is not the key of a Jira project, such as SHOP.' },
@@ -413,6 +432,7 @@ export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionCo
   if (kind === 'relay') return false
   if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'slack') return host === SLACK_API_HOST
+  if (kind === 'linear') return host === LINEAR_API_HOST
   if (kind === 'teams') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || host === BOT_CONNECTOR_HOST
   if (kind === 'teams_meetings') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST
   if (kind === 'zoom_meetings') return ZOOM_HOST.test(host)

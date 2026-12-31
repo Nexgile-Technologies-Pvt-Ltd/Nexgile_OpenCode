@@ -1,5 +1,5 @@
 /** Whose address it is, and where a text goes that is sent there. A name that somebody writes beside an address proves nothing: the host does. */
-import { type AddressId, isMaker, MAKER_IDS, type MakerAddress, type MakerId, makerOf, MODEL_MAKERS } from './makers.ts'
+import { type AddressId, type Can, isMaker, MAKER_IDS, type MakerAddress, type MakerId, makerOf, MODEL_MAKERS } from './makers.ts'
 import { DATA_PLACES, type DataPlace } from './places.ts'
 
 const hostOf = (address: string): string | null => URL.parse(address)?.host.toLowerCase() ?? null
@@ -145,3 +145,9 @@ function placesOfProfile(model: string): readonly DataPlace[] | null {
 export const OLD_AFTER_DAYS = 90
 /** Both are days, such as `2026-12-31`. */
 export const isOld = (day: string, today: string): boolean => (Date.parse(today) - Date.parse(day)) / 86_400_000 > OLD_AFTER_DAYS
+
+/** What a maker can do with nearly every model, those with the same answer together: `Tools, text in pieces: yes`. */
+export function groupsOf({ tools, pictures, pieces }: { tools: Can; pictures: Can; pieces: Can }): Array<{ what: Array<'tools' | 'pictures' | 'pieces'>; can: Can }> {
+  const all = { tools, pictures, pieces }
+  return [...Map.groupBy(['tools', 'pictures', 'pieces'] as const, (one) => all[one])].map(([can, what]) => ({ what, can }))
+}

@@ -10,6 +10,7 @@ import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-mo
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
+import { useKnownSession } from '../../shell/session'
 import { KIND_LOOK, type FindingKind } from '../components/KindChip'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
@@ -89,6 +90,7 @@ const ROW_BUTTON = 'min-h-8 max-w-full px-2.5 py-1 text-label-sm pointer-coarse:
 /** The one button of a line. */
 export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems' | 'userId'> & { line: RecoveryReportLine }) {
   const { t } = useTranslation()
+  const { session } = useKnownSession()
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const of = (action: string) => t('specs.recovery.report.actionOf', { action, title: line.title.slice(0, 120) })
   const open = (words: string, does: string) => <SecondaryButton className={ROW_BUTTON} onClick={() => openSheet(lineSheet(line.id))} aria-label={of(words)} data-report-does={does}>{words}</SecondaryButton>
@@ -99,7 +101,8 @@ export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesPro
   }
   if (line.state === 'decided' || !may('decide')) return open(t('specs.recovery.report.act.open'), 'open')
   if (line.group === 'differs' || line.state === 'asked') return open(t('specs.recovery.report.act.decide'), 'decide')
-  if (!line.mayKnow || !may('ask')) return open(t('specs.recovery.report.act.answer'), 'answer')
+  // nobody has to ask themselves
+  if (!line.mayKnow || line.mayKnow.id === session?.user.id || !may('ask')) return open(t('specs.recovery.report.act.answer'), 'answer')
   const isAsking = asking.has(line.id)
   const words = t('specs.recovery.report.act.ask', { name: line.mayKnow.name ?? t('specs.members.unnamed') })
   return (

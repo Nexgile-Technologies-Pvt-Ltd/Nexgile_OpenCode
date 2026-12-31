@@ -15,8 +15,10 @@ import {
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
 import { guessedWeight, type LineToWeigh, type LineWeight } from '@nexgile/spec-model/run-report-order'
+import { isOnlyPlaces } from '@nexgile/spec-model/run-report-words'
 import { codeOwnerKey } from '@nexgile/shared/codebase-index/code-owners'
 import { ApiError } from '../../http/errors.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
@@ -24,6 +26,7 @@ import { unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
+import { ordersFor, type OrdersReader } from './orders.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
@@ -68,7 +71,7 @@ export { stateOf } from './report-same.ts'
 
 const WHO: Readonly<Record<RecoveryReportSide['who'], string>> = { file: 'Document', ticket: 'Ticket', code: 'Code', page: 'Page', agent: 'The agent' }
 /** What somebody says of a line, in one sentence: for the agent that weighs it, and for the note of an open point. */
-export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
+export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : isOnlyPlaces(s) ? 'Where to look' : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
 export const toWeigh = (line: RunLine): LineToWeigh => ({ kind: line.kind, title: line.title, sides: [...line.sides.map(sideText), ...(line.now ? [`Written for now: ${line.now}`] : [])], about: line.page?.title ?? line.about })
 
 /** The decision about a line: at its open point, in the report, where it was found, or in the report of an earlier run. */
@@ -276,8 +279,16 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
   return out.slice(0, 100)
 }
 
-export interface ReportViewer {
-  userId: string
+/** WLK-2: what the run noticed and nobody has to decide: texts that speak to agents, and files about another product. */
+async function oddOf(tx: OrgTx, run: RunRow, viewer: OrdersReader): Promise<Pick<RecoveryReport, 'odd'>> {
+  const orders = await ordersFor(tx, run, viewer)
+  const others = run.treeVersion === 0 ? [] : (await readBeside(tx, run.id)).read.filter((r) => r.otherProduct && r.id !== null)
+  const open = others.length > 0 ? await readableKnowledgeFiles(tx, viewer.userId, others.map((r) => r.id!), { countingIn: run.projectId, whenUnchecked: 'leave_out' }) : null
+  const products = others.flatMap((r) => (open?.has(r.id!) ? [{ fileId: r.id!, file: open.get(r.id!)!.name, ...r.otherProduct! }] : []))
+  return orders.length + products.length > 0 ? { odd: { orders, products } } : {}
+}
+
+export interface ReportViewer extends OrdersReader {
   mayEdit: boolean
   /** Open points are switched on: without them nobody can be asked. */
   mayAsk: boolean
@@ -346,6 +357,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     // of a run that works everything may still come
     missing: run.state === 'running' ? [] : await missingOf(tx, run, viewer.userId, all),
     leftOut: await leftOutOf(tx, run, areas),
+    ...(await oddOf(tx, run, viewer)),
     counts: countLines(lines),
     lines: shown.map((l) => lineJson(l, people, { mayKnow: knows.get(l.id), pages: pagesOfLine(l, pages), change: changes.get(l.id) })),
     more: standing(lines.slice(shown.length)).length,

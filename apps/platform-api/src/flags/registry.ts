@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, OWN_ROLE_ROUTES, ROUTES, type RouteTable, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, ROUTES, type RouteTable, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -186,7 +186,7 @@ export const FLAGS = [
   },
   {
     key: 'cloud.findings',
-    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1). Off: the page and its routes are not there, and no source brings anything into the list; what is in it stays.',
+    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1), also of other scanners that it reads, and in groups (SCN-3). Off: the page and its routes are not there, no scanner is read or written to, and no source brings anything into the list; what is in it stays.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
@@ -196,9 +196,11 @@ export const FLAGS = [
       routes: [
         'security.findings.list', 'security.findings.get', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.groups.list', 'security.numbers.get', 'security.file.get', 'security.file.take',
         'security.repairs.start', 'security.settings.get', 'security.settings.set',
+        'security.sources.list', 'security.sources.add', 'security.sources.change', 'security.sources.remove', 'security.sources.read', 'security.sources.projects', 'security.sources.project',
+        'security.batches.offer', 'security.batches.list', 'security.batches.start', 'security.batches.stop',
       ],
     },
-    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell) and tell.ts (messages, and the end of an acceptance)',
+    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell), tell.ts (messages, and the end of an acceptance), security/sources/jobs.ts (other scanners) and security/batches/run.ts (repair in groups)',
   },
   {
     key: 'cloud.weakness_search',
@@ -285,7 +287,7 @@ export const FLAGS = [
   {
     key: 'cloud.ticket_agents',
     description:
-      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report.',
+      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report. Linear is connected as a tracker (DOR-8) only while it is on: off, no new connection to it is made, and one that is there goes on.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
@@ -294,6 +296,19 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: ['ticketStarts.list', 'ticketStarts.read', 'ticketStarts.update', 'ticketStarts.updateWriting'] },
     enforcedIn: '`ticketAgentsOn` of automations/ticket-starts (decide.ts: nothing starts and no comment is taken; news.ts: only agents that work hear of their tickets). `cloud.start_outside`, `specs.trackers`, `specs.tracker_sync` and `specs.tracker_sending` stop it too',
+  },
+  {
+    key: 'cloud.chat_programs',
+    description:
+      'Threads of Cowork that people start and follow from a chat program (DOR-4): they mention the bot, it asks what it needs to know with buttons, and one message there follows the thread. Off: the bot hears and says nothing, and the page Settings, Chat programs is not there; threads that it started go on in the app; what is connected and who is linked stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['chatPrograms.list', 'chatPrograms.connect', 'chatPrograms.update', 'chatPrograms.check', 'chatPrograms.problems', 'chatPrograms.remove', 'chatPrograms.rooms', 'chatPrograms.readRoom', 'chatPrograms.updateRoom', 'chatPrograms.people', 'chatPrograms.unlink', 'chatPrograms.lookAtLink', 'chatPrograms.claimLink'] },
+    enforcedIn: '`chatProgramsOn` of cowork/chat (hear.ts: an event is refused, once its program proved to have sent it; desk.ts: what came before waits; say.ts: nothing is said; jobs.ts: nothing is swept). `cloud.start_outside` stops it too',
   },
   {
     key: 'cloud.browser_tool',
@@ -422,13 +437,13 @@ export const FLAGS = [
   {
     key: 'cloud.own_machines',
     description:
-      "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. Nothing on the machine is deleted.",
+      "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. MCH-10: the machines can stand in pools with a rule for which repositories and people use them. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. A rule that keeps a repository or a person out of our cloud holds all the same: those workspaces do not start. Nothing on the machine is deleted.",
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'workspaces.places'] },
+    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty', 'machines.pools.create', 'machines.pools.update', 'machines.pools.remove', 'workspaces.places'] },
     enforcedIn:
       'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
   },
@@ -467,7 +482,7 @@ export const FLAGS = [
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: Object.keys(BUDGET_ROUTES) },
+    gates: { routes: Object.keys({ ...BUDGET_ROUTES, ...OWN_USE_ROUTES }) },
     enforcedIn: 'modules/usage/budgets.ts (createBudgetService: every question about a budget, the heartbeat answer and runner.spend), per organisation; the web app through useFlag',
   },
   {
@@ -504,8 +519,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-25',
-    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get'] },
-    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
+    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get', 'chatMoves.look', 'chatMoves.out', 'chatMoves.content'] },
+    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
   },
   {
     key: 'cloud.push',
@@ -3018,6 +3033,20 @@ export const FLAGS = [
     gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.features.numbers', 'specs.features.next', 'specs.featureDesigns.place', 'specs.featureDesigns.begin', 'specs.featurePairs.list', 'specs.featurePairs.join', 'specs.featurePairs.takeBack', 'specs.mapFeatures.get', 'specs.mapFeatures.about', 'specs.mapFeatures.place', 'specs.recovery.setModel', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.answer', 'specs.recovery.tree.approve', 'specs.valueChanges.list', 'specs.valueChanges.get', 'specs.valueChanges.change', 'specs.valueChanges.flag', 'specs.valueChanges.other', 'specs.valueChanges.item', 'specs.recovery.work.get', 'specs.recovery.work.pages', 'specs.recovery.report.get', 'specs.recovery.report.decide', 'specs.recovery.report.ask', 'specs.recovery.report.order', 'specs.recovery.report.change', 'specs.recovery.report.weigh', 'specs.automations.answerOffer', 'specs.automations.tryOffer', 'specs.automations.closeOffer', 'specs.pastWork.start', 'specs.pastWork.correct', 'specs.pastWork.takeOver', 'specs.pastWork.makeItems', 'specs.ruleReasons.compare', 'specs.ruleReasons.decide', 'workspaces.line', 'specs.projects.workspaceLine', 'workspaces.line.ask', 'specs.agentChats.changeWaiting', 'specs.pageTakes.create', 'specs.pageTakes.get', 'specs.pageTakes.again', 'specs.pageTakes.undo', 'specs.sentPages.list', 'specs.sentPages.people', 'specs.sentPages.send', 'specs.sentPages.get', 'specs.sentPages.take', 'specs.pagesToTake.ofChat', 'specs.pagesToTake.ofRun', 'specs.pagesToTake.get', 'specs.pagesToTake.getOfRun', 'specs.flags.proposed', 'specs.flags.decide', 'specs.meetings.cases', 'specs.meetings.answer', 'specs.meetings.ask', 'specs.search.everywhere', 'specs.search.code', 'specs.agentChats.attachmentPage'] },
     enforcedIn:
       'the route gates above (DPH-3: the list of cases; EAS-1 and DPH-6: how complete each feature is, also in the tree of the documents, on the home of a project and before an approval; DGN-4: the features on the map; DGN-5: the place of a design that nobody wrote yet, in specs/feature-designs/routes.ts, design-map/routes.ts and folders/spec-tree.ts, and that a design goes with its feature, in specs/project-docs.ts, deleted-documents.ts, retirement/service.ts and product-merges/make.ts; WHL-2: the tree of a run; WHL-4: a run while it works; WHL-5: its report; BIG-2: the pages that wait for a person; BIG-3: taking them over with one press, taking them back, and sending them to somebody; TIM-4: who is busy, asking them, changing a question that waits; SOU-3: a value that changed; SOU-4: what a decision of a meeting needs; DPH-7: what comes next for the page of a feature; EAS-5: the search with a tab for each kind; DPH-8: a page of an attached PDF as a picture), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), mcp/tools/requirement-cases.ts, read-spec-document.ts and list-spec-documents.ts (DPH-6: the cases of a page and how complete it is, for an agent), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and reading.ts (WHL-1: a new run reads the whole product and begins with one tree of its features), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/recovery/service.ts, notices.ts and report-weigh.ts (WHL-5: the end of a run has its report ordered, and its message says what is in it), specs/agent-chat/service.ts, turns.ts and go-on.ts (TIM-1: a request to write goes on over several parts of its answer), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace), mcp/tools/ask-questions.ts, read-frames.ts, view-knowledge-image.ts, read-chat-attachment.ts and specs/taken (DPH-8: what was taken from a picture or notes, a frame by its link, and a model that cannot look at pictures), and SWI-1: automations/offers/service.ts (`offersOn`: nothing is offered) and automations/triggers/index.ts (no moment of a push is noted), and specs/recovery (SOU-1: what a long run reads beside the code), specs/agent-chat/turns.ts (the same order of trust in the chat), and specs/past-work (PAS-1: what the answers let a person do, each repository, each agent job and its answer; PAS-2: it is not corrected and no work item is made of it, and what was made can go back), and specs/rule-reasons (SOU-5: what the answers let a person do, each step of the reading, each agent job and its answer, and what follows by itself), and specs/agent-chat/with-text.ts (BIG-2: Create makes a page with its text), and specs/page-takes (BIG-3: a press that is not through yet stops where it is, and the setting to accept the pages of a spec one by one counts), and specs/recovery/step-models.ts (TIM-3: a run, a second look and the sorting of code take a model for each step), and specs/value-changes/notice.ts, work.ts and kind.ts (SOU-3: no change is noticed, a job stops, no agent is asked), and mcp/tools/propose.ts, specs/agent-chat/service.ts and specs/agent-chat/turns.ts (SOU-2: the flags that go with a proposed page, making them with the page, and what the agent is told of them), and specs/meetings (SOU-4: no agent goes through the cases of a decision, its criteria are neither shown nor taken over with it, and the agent that reads a meeting is asked as before, and specs/agent-chat/models.ts `chatWordsOn` (TIM-2: a chat and a job have a word in place of a model, together with `specs.model_words` and `specs.agent_chat_models`, and the words come with prices), and mcp/tools/search-specs.ts (EAS-5: the search of the agent, which finds the messages of Feedback and the files of Knowledge too)',
+  },
+  {
+    key: 'specs.outside_actions',
+    description:
+      'One list of what to do in all connected systems (NXT-1): from a meeting, a finished run, a decision or a question an agent writes what has to be made or changed in Jira, Azure DevOps, GitHub, GitLab, Confluence and Feedback, and each entry is done after a person says yes to exactly its words, with their own account there. While off, no agent looks, the lists are not there, nothing that waits is done and nothing is taken back (403 feature_disabled); what was done stays done. Besides the switch an Owner or Admin allows each kind of action for the organisation, and none is allowed at first.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-25',
+    gates: { routes: ['specs.outsideActions.lists', 'specs.outsideActions.look', 'specs.outsideActions.get', 'specs.outsideActions.leaveOut', 'specs.outsideActions.approve', 'specs.outsideActions.change', 'specs.outsideActions.again', 'specs.outsideActions.back', 'specs.outsideActionKinds.get', 'specs.outsideActionKinds.set', 'specs.outsideActionAccounts.list', 'specs.outsideActionAccounts.set'] },
+    enforcedIn:
+      'the route gates above (a person can take their own account away also while it is off), specs/outside-actions/kind.ts (the agent), specs/outside-actions/do.ts (asked again right before anything is written) and mcp/tools/outside-actions.ts (the tool that starts a look)',
   },
   {
     key: 'specs.several_answers',

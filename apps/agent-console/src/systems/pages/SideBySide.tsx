@@ -45,7 +45,7 @@ function OfSystem({ area, app, actions, connections, drawing: Drawing }: { area:
         <h2 id={`with-${app.id}`} className="min-w-0 grow text-title break-words">
           {app.name}
         </h2>
-        <StatePill state={systemState(connections)} />
+        <StatePill state={systemState(connections)} isFree={app.sign_in.none !== undefined} />
         <Link to={systemPath(area.id, app.id)} aria-label={t('connections.together.actions', { system: app.name, count })} className={CHIP}>
           {t('connections.facts.actions', { count })}
         </Link>

@@ -151,7 +151,7 @@ export default function ReviewPage() {
       )}
       {shown && (
         <>
-          <RepositoriesCard repositories={shown.repositories} canEdit={canEdit} busy={busy} problem={problem} onPut={put} onChange={setChanging} onRules={showRules} />
+          <RepositoriesCard repositories={shown.repositories} canEdit={canEdit} gitPath={settingsPath(org.slug, 'git')} busy={busy} problem={problem} onPut={put} onChange={setChanging} onRules={showRules} />
           {rulesOf && (
             <div ref={rulesPlace} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
               <RulesCard key={rulesOf.repositoryId} orgId={orgId} repository={rulesOf} choices={withRules} canDecide={canDecide} onChoose={(repository) => choose((c) => ({ ...c, repository }))} onDecided={refresh} />

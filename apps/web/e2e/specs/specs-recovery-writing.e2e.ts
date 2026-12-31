@@ -32,7 +32,7 @@ const W = 'specs.recovery.work'
 
 async function aShop(browser: Browser, build: (browser: Browser, members: typeof TEAM) => Promise<SpecsTeam>, fakeGithub: FakeGithubHelpers, isOn = true) {
   const team = await build(browser, TEAM)
-  if (isOn) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const client = clientOf(team)
   const repository = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories[0]!
   await fakeGithub.pushCommit(repository.fullName, SHOP_FILES, 'The shop', { replace: true })
@@ -44,7 +44,8 @@ async function aShop(browser: Browser, build: (browser: Browser, members: typeof
 }
 
 const board = (page: Page) => page.locator('[data-writing-board]')
-const helper = (page: Page, name: string) => page.locator('[data-work-helper]').filter({ hasText: name })
+/** The card of the family itself; `Designs: …` is the one that writes how its features work inside (DGN-3). */
+const helper = (page: Page, name: string) => page.locator('[data-work-helper]').filter({ has: page.getByText(name, { exact: true }) })
 const ready = (page: Page, title: string) => page.locator('[data-work-page]').filter({ has: page.getByText(title, { exact: true }) })
 const question = (page: Page) => page.locator('[data-work-question]').filter({ hasText: HOW_LONG })
 const sheet = (page: Page) => page.locator('[data-report-sheet]')
@@ -158,7 +159,13 @@ test.describe('With runner containers', () => {
     const report = await client.call('specs.recovery.report.get', { params: { ...params, runId } })
     const line = report.lines.find((l) => l.title === HOW_LONG)!
     expect([line.state, line.decision?.text, line.does]).toEqual(['decided', LONGER, 'waiting'])
-    await ready(eddie, ORDERS).locator('[data-work-read]').click()
+    // nothing is written any more, so the board is gone: the run leads to its report and to its pages
+    await expect(board(eddie)).toHaveCount(0)
+    await expect(eddie.locator('[data-recovery-report]')).toBeVisible()
+    await expect(eddie.locator('main')).toContainText(en('specs.recovery.now.doneTree'))
+    await expect(eddie.locator('nav [data-place="recovery"]')).toHaveCount(0)
+    await eddie.locator('[data-recovery-pages]').click({ timeout: 20_000 })
+    await eddie.locator('[data-page-to-take]').filter({ has: eddie.getByRole('heading', { name: ORDERS, exact: true }) }).locator('[data-page-read]').click({ timeout: 20_000 })
     await expect(eddie.locator('main')).toContainText('A basket is kept for 90 days.')
   })
 })

@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1020 channels.
+1024 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 804 | 0 |
+| Served by runner | 808 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 151 | |
@@ -671,7 +671,7 @@ Works in the cloud:
 | `trust:add` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
 | `trust:remove` | Served by runner | owner and up, with `cowork.settings` | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
 | `trust:check` | Served by runner | viewer and up | As on the desktop. |
-| `trust:refusal` | Served by runner | viewer and up | RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one also which repository to trust (runner override). |
+| `trust:refusal` | Served by runner | viewer and up | RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one or in a worktree of it also which repository to trust (runner override). |
 | `trust:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### skills
@@ -1434,7 +1434,7 @@ Works in the cloud:
 
 ### chatMoves
 
-3 channels: 3 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1443,6 +1443,9 @@ Works in the cloud:
 | `chatMoves:prepare` | Served by runner | platform services only | CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api's chat-moves service (runner only). |
 | `chatMoves:take` | Served by runner | platform services only | CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api's chat-moves service (runner only). |
 | `chatMoves:drop` | Served by runner | platform services only | CLI-5: takes away what a move that did not end has made, from platform-api's chat-moves service (runner only). |
+| `chatMoves:look` | Served by runner | platform services only | CLI-6: what a chat of the workspace holds and which commits it builds on, for a computer that wants it, from platform-api's chat-moves service (runner only). |
+| `chatMoves:give` | Served by runner | platform services only | CLI-6: makes the file with which a chat goes to a person's computer and stores it, from platform-api's chat-moves service (runner only). |
+| `chatMoves:gone` | Served by runner | platform services only | CLI-6: writes into the chat that it is on a person's computer now, from platform-api's chat-moves service (runner only). |
 
 ### workbench
 
@@ -1835,7 +1838,7 @@ Works in the cloud:
 
 ### threads
 
-74 channels: 72 work, 2 not offered.
+75 channels: 73 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1913,6 +1916,7 @@ Works in the cloud:
 | `threads:startOutsideThread` | Served by runner | platform services only | DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api's cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override). |
 | `threads:sendToOutsideThread` | Served by runner | platform services only | DOR-1: a later message from outside the app for such a thread, from the same service. |
 | `threads:readOutsideThread` | Served by runner | platform services only | DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace. |
+| `threads:answerOutsideAsk` | Served by runner | platform services only | DOR-4: the answer to what such a thread asks to approve, which a person pressed in a chat program, from platform-api's cowork-chat service acting for them. Only what the chat showed whole; never a merge. |
 
 Not offered:
 

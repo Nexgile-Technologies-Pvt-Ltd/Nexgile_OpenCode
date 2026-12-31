@@ -57,9 +57,16 @@ const GUEST_TOKEN_SCOPES: ReadonlySet<ApiTokenScope> = new Set<ApiTokenScope>(['
 /** The scopes of a service token: without those that only make sense for somebody (Studio's, OPN-1). */
 export const SERVICE_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES.filter(info => !info.personalOnly)
 
-/** The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), and those of own machines while the organisation has these (`cloud.own_machines`). */
-export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean }): readonly ApiTokenScopeInfo[] =>
-  scopes.filter(({ area }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines))
+/** The rights for threads (DOR-2). */
+const THREAD_SCOPES: ReadonlySet<string> = new Set<ApiTokenScope>(['threads:read', 'threads:write'])
+export const isForThreads = (token: Pick<ApiToken, 'scopes'>): boolean => token.scopes.some(scope => THREAD_SCOPES.has(scope))
+
+/**
+ * The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), those of own machines while the organisation has these
+ * (`cloud.own_machines`), and those of threads while they can be started from outside the app (`cloud.start_outside`).
+ */
+export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean; threads: boolean }): readonly ApiTokenScopeInfo[] =>
+  scopes.filter(({ area, scope }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines) && (!THREAD_SCOPES.has(scope) || on.threads))
 
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {

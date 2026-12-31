@@ -71,7 +71,7 @@ const Proposal = z.object({
   ...Differences,
 })
 
-const Result = z.object({
+export const Result = z.object({
   /** `waits`: another administrator has to agree first. */
   state: z.enum(['changed', 'waits']),
   /** Of the change. Null while it waits. */
@@ -81,12 +81,12 @@ const Result = z.object({
 
 const CODES: Record<SettingRefusal, HttpErrorCode> = {
   unknown: 'not_found', not_there: 'not_found', only_in_file: 'forbidden', locked: 'forbidden', own: 'forbidden', too_large: 'too_large', not_usable: 'bad_request', looser: 'bad_request',
-  unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict', in_use: 'conflict', to_confirm: 'conflict',
+  unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict', in_use: 'conflict', not_allowed: 'forbidden', to_confirm: 'conflict',
 }
 export const settingRefusal = ({ code, message, problems, doubts }: SettingAnswer & { kind: 'refused' }): HttpError =>
   new HttpError(CODES[code], message, { reason: code, ...(problems ? { fields: problems.map(({ path, message: words }) => ({ field: ['value', ...path].join('.'), message: words })) } : doubts ? { fields: doubts.map((doubt) => ({ field: `knows.${doubt.code}`, message: doubt.message })) } : {}) })
 
-function resultOf(answer: SettingAnswer): z.input<typeof Result> {
+export function resultOf(answer: SettingAnswer): z.input<typeof Result> {
   if (answer.kind === 'refused') throw settingRefusal(answer)
   return answer.kind === 'changed' ? { state: 'changed', number: answer.number, proposal: null } : { state: 'waits', number: null, proposal: answer.proposal }
 }
@@ -131,10 +131,10 @@ const zoneOf = async ({ store }: Runtime, area: string): Promise<string> => (awa
 
 const params = z.object({ area: z.string(), name: SettingName })
 const ofProposal = z.object({ area: z.string(), proposal: Id })
-const Why = reason('says nothing: write why, for the record')
-const Replaces = Number_.nullable()
+export const Why = reason('says nothing: write why, for the record')
+export const Replaces = Number_.nullable()
 /** After the refusal `to_confirm`, whose `fields` name them (`knows.no_tools`): the person has read what speaks against the change, and wants it. The record keeps it. */
-const Knows = z.array(z.string().regex(/^[a-z_]{1,40}$/, 'is not the name of a doubt')).max(10).optional()
+export const Knows = z.array(z.string().regex(/^[a-z_]{1,40}$/, 'is not the name of a doubt')).max(10).optional()
 const READS = { kind: 'roles', roles: ['administrator', 'auditor'] } as const
 const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as const
 const DOUBTS = 'When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same.'

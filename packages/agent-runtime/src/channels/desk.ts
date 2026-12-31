@@ -23,9 +23,9 @@ import {
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
-import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, type RawEvent, type Read, type SaidBefore, type SignsIn } from './channel.ts'
+import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
-import { LEASE_MS, NEVER, noteProblem, type OutboxDeps, sendNextMessage, wordOf } from './outbox.ts'
+import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
 import type { TalkAgent, TalkAnswer, Talks, Turn } from './talks.ts'
 import { isNew, isStop, say, type Words } from './words.ts'
 

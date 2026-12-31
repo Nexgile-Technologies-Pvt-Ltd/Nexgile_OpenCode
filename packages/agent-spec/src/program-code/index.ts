@@ -6,7 +6,8 @@
  */
 import { fileFieldsIn } from './fields.ts'
 import type { ProgramLibrary } from '../program-libraries/index.ts'
-import { jsonSchemaOf, type ObjectData } from '../schema/index.ts'
+import { jsonSchemaOf } from '../schema/json-schema.ts'
+import type { ObjectData } from '../schema/index.ts'
 import { type Call, type CodeWay } from './call.ts'
 import { csharpCode } from './csharp.ts'
 import { curlCode, type Shell } from './curl.ts'
@@ -140,15 +141,18 @@ const REPLIED = 'Please tell me more about the first one.'
 /** Where a program could listen, at the first host that is allowed. */
 export const hookFor = ({ webhookHosts, name }: Pick<CodeFacts, 'webhookHosts' | 'name'>): string => `https://${webhookHosts?.[0] ?? 'your-program.example.com'}/nexgile/${name}`
 
+/** What the example says to an agent: what somebody has typed, or what the package gives people to begin with. */
+export const saidTo = ({ examples }: Pick<CodeFacts, 'examples'>, { text, reply }: Pick<CodeWish, 'text' | 'reply'>): { text: string; reply: string } => ({ text: text?.trim() || examples[0] || SAID, reply: reply?.trim() || REPLIED })
+
 function callFor(facts: CodeFacts, wish: CodeWish): Call {
-  const { way, values, text, reply, answer, hook } = wish
+  const { way, values, answer, hook } = wish
   const place = {
     address: facts.address, area: facts.area, package: facts.package, name: facts.name, way, offer: facts.a2a.address ?? '', tool: facts.tool,
     // the end of a line would end the remark in which it stands
     hook: (hook?.trim() || hookFor(facts)).replace(/[\0-\x20\u0085\u2028\u2029]/g, ''),
   }
   if (facts.kind === 'agent') {
-    return { ...place, kind: 'agent', text: text?.trim() || facts.examples[0] || SAID, reply: reply?.trim() || REPLIED, file: { field: null, ...madeUpFile(undefined, 1) } }
+    return { ...place, kind: 'agent', ...saidTo(facts, wish), file: { field: null, ...madeUpFile(undefined, 1) } }
   }
   const { tree, files } = treeOf(facts.input!, { ...(values && { values }), withFile: way === 'file' })
   const overA2a = way === 'answer' || way === 'a2a'

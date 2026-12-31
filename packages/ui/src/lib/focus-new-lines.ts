@@ -3,7 +3,8 @@
  * on it: Tab goes on behind them, and whoever works with the keyboard has to go back through all of them to read the first.
  *
  * Inside `root` the first new line gets the focus then, not a link in it: a second Enter would open that. Nothing happens while the button
- * is still in sight, when a mouse or a finger pressed it, when no line came to its place, or once the person goes on.
+ * is still in sight, when a mouse or a finger pressed it, when no line came to its place, or once the person goes on. Any button is looked
+ * at, so a line that comes to a list beside or below it is not taken for one of its own.
  *
  * Safari brings into sight what got the focus a moment later, not at once. A press that comes in the same moment (a screen reader, an
  * access key) finds the button far away, and the page scrolls to it only after that, before or after the lines have come.
@@ -58,7 +59,10 @@ export function focusNewLinesIn(root: HTMLElement): () => void {
     const button = event.target.closest('button')
     if (!button || !root.contains(button)) return
     forget?.()
-    const { top } = button.getBoundingClientRect()
+    const { top, left, right } = button.getBoundingClientRect()
+    // Where the button stood, also once it is gone
+    const place = document.createRange()
+    place.setStartBefore(button)
     const wasInSight = isInSight(button)
     const scrollers = scrollersOf(button)
     const came = new Map<Element, Element>()
@@ -70,11 +74,18 @@ export function focusNewLinesIn(root: HTMLElement): () => void {
         const away = line.getBoundingClientRect().top - top
         return Math.min(Math.abs(away), Math.abs(away + scrolled.reduce((sum, { scroller, by }) => (scroller.contains(line) ? sum + by : sum), 0)))
       }
-      const lines = [...came.keys()].filter((line) => line.isConnected && line.checkVisibility())
+      /** Not a line of another list that something else on the page wrote, such as the history in the next column. */
+      const isInColumn = (line: Element) => {
+        const box = line.getBoundingClientRect()
+        return box.left < right && box.right > left
+      }
+      /** Behind the place where the button stood there is no list that it went on, but for one that it was a line of. */
+      const isBeforePlace = (line: Element) => place.comparePoint(line, 0) <= 0 || [line, came.get(line)].some((one) => one?.parentElement === place.startContainer)
+      const lines = [...came.keys()].filter((line) => line.isConnected && line.checkVisibility() && isInColumn(line))
       const first = lines
         .filter((line) => !button.isConnected || (line.compareDocumentPosition(button) & (Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY)) === Node.DOCUMENT_POSITION_FOLLOWING)
         .map((line) => ({ line, away: awayOf(line) }))
-        .filter(({ line, away }) => (away <= BELOW_THE_LIST && follows(line, came)) || (away <= AWAY && isDrawnAnew(line, came)))
+        .filter(({ line, away }) => (away <= BELOW_THE_LIST && follows(line, came) && (button.isConnected || isBeforePlace(line))) || (away <= AWAY && isDrawnAnew(line, came)))
         .toSorted((a, b) => a.away - b.away || (a.line.compareDocumentPosition(b.line) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0]?.line
       if (!(first instanceof HTMLElement)) return
       // In sight again only because the browser went to it after the lines had come: these are out of sight then

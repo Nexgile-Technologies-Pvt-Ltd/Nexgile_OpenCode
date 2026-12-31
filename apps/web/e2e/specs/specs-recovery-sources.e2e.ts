@@ -189,6 +189,7 @@ test.describe('A run that reads what people wrote, with runner containers', () =
     test.setTimeout(600_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team = await specsTeam(browser, [{ email: EVA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     const asked = { offered: [] as boolean[], answers: [] as string[] }
     const model = await anAgent(scriptedModel, asked)
     const { client, params, home } = await aShop(team, fakeGithub)

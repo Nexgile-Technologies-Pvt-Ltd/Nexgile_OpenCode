@@ -46,6 +46,8 @@ export interface WorkspaceRow {
   suspendedAt: Date | null
   /** MCH-9: the machine of the organisation on which it runs, for good (machines.ts); null: our cloud. */
   ownMachineId: string | null
+  /** MCH-10: the pool of the organisation's machines that it was made for. As long as it has no machine it waits for one of it, and is never in our cloud. */
+  ownMachinePoolId: string | null
 }
 
 interface RawWorkspace {
@@ -77,6 +79,7 @@ interface RawWorkspace {
   deleted_at: Date | null
   suspended_at: Date | null
   own_machine_id: string | null
+  own_machine_pool_id: string | null
 }
 
 function workspaceOf(r: RawWorkspace): WorkspaceRow {
@@ -109,6 +112,7 @@ function workspaceOf(r: RawWorkspace): WorkspaceRow {
     deletedAt: r.deleted_at,
     suspendedAt: r.suspended_at,
     ownMachineId: r.own_machine_id,
+    ownMachinePoolId: r.own_machine_pool_id,
   }
 }
 
@@ -161,14 +165,16 @@ export interface NewWorkspace {
   at: Date
   /** MCH-9: on this machine of the organisation. */
   ownMachineId?: string | null
+  /** MCH-10: made for this pool. Without `ownMachineId` it gets its machine with its first start, and has to be stopped until then. */
+  ownMachinePoolId?: string | null
 }
 
 export async function insertWorkspace(tx: OrgTx, w: NewWorkspace): Promise<void> {
   await tx.named('runners.workspace_insert')`
     insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, spec_project_id, resource_class, idle_stop_minutes, time_zone,
-      desired_state, desired_reason, state, state_changed_at, provider, created_at, own_machine_id)
+      desired_state, desired_reason, state, state_changed_at, provider, created_at, own_machine_id, own_machine_pool_id)
     values (${w.id}, ${tx.orgId}, ${w.name}, ${w.ownerUserId}, ${w.kind}, ${w.threadOf ?? null}, ${w.specProjectId}, ${w.resourceClass}, ${w.idleStopMinutes}, ${w.timeZone},
-      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at}, ${w.ownMachineId ?? null})`
+      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at}, ${w.ownMachineId ?? null}, ${w.ownMachinePoolId ?? null})`
   let position = 0
   for (const repositoryId of w.repositoryIds) {
     await tx.named('runners.repository_insert')`
@@ -468,6 +474,8 @@ export interface WorkspaceView extends Omit<WorkspaceRow, 'kind'> {
   project: { id: string; key: string; name: string } | null
   /** MCH-9: the machine of the organisation on which it lies; null: our cloud. */
   machine: { id: string; name: string; isLinked: boolean; seenAt: Date | null; removedAt: Date | null } | null
+  /** MCH-10: the pool of its machine, or, while it has none, the one that it waits for a machine of. */
+  pool: { name: string; isGone: boolean } | null
 }
 
 const managesAll = (who: Who): boolean => memberAllows(who, 'workspace.manage')
@@ -486,6 +494,7 @@ type RawView = Omit<RawWorkspace, 'kind'> & {
   my_role: WorkspaceRole | null
   project: { id: string; key: string; name: string } | null
   machine: { id: string; name: string; linked: boolean; seen: string | null; removed: string | null } | null
+  machine_pool: { name: string; gone: boolean } | null
   us: string
 }
 
@@ -505,12 +514,15 @@ function viewOf(r: RawView, who: Standing): WorkspaceView {
     machine: r.machine && {
       id: r.machine.id, name: r.machine.name, isLinked: r.machine.linked, seenAt: r.machine.seen === null ? null : new Date(r.machine.seen), removedAt: r.machine.removed === null ? null : new Date(r.machine.removed),
     },
+    pool: r.machine_pool && { name: r.machine_pool.name, isGone: r.machine_pool.gone },
   }
 }
 
 /** MCH-9: the machine of the organisation on which a workspace lies. */
 const machineOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', m.id, 'name', m.name, 'linked', m.line_id is not null, 'seen', coalesce(m.last_seen_at, m.paired_at), 'removed', m.removed_at)
         from own_machines m where m.org_id = w.org_id and m.id = w.own_machine_id)`
+const poolOf = (tx: OrgTx) => tx.fragment`(select json_build_object('name', p.name, 'gone', p.removed_at is not null) from own_machine_pools p
+        where p.org_id = w.org_id and p.id = case when w.own_machine_id is null then w.own_machine_pool_id else (select m.pool_id from own_machines m where m.org_id = w.org_id and m.id = w.own_machine_id) end)`
 
 /** The spec project of a workspace: owners and admins of the organisation, who alone see an agent's workspace, may open every project. */
 const projectOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', p.id, 'key', p.key, 'name', p.name) from spec_projects p where p.org_id = w.org_id and p.id = w.spec_project_id)`
@@ -549,7 +561,7 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
-      ${projectOf(tx)} as project, ${machineOf(tx)} as machine
+      ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
     from workspaces w left join users u on u.id = w.owner_user_id
     where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')`
   return rows[0] ? viewOf(rows[0], who) : null
@@ -580,7 +592,7 @@ export async function listWorkspaceViews(
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
-      a.role as my_role, ${projectOf(tx)} as project, ${machineOf(tx)} as machine
+      a.role as my_role, ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
     from workspaces w
       left join users u on u.id = w.owner_user_id
       left join workspace_access a on a.workspace_id = w.id and a.user_id = ${q.viewerId}

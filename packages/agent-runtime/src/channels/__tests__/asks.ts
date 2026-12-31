@@ -3,7 +3,7 @@ import { mayDecide, type PostgresApprovals, type PostgresQuestions } from '../..
 import { askedOf, askedOfQuestion, votesOf } from '../../people/change.ts'
 import { getApproval, getPersonInArea, getQuestion, listDecisions, type Store } from '../../store/index.ts'
 import type { AskedHere, AskNow, Asks, AskTaken } from '../asks.ts'
-import type { AskCard } from '../channel.ts'
+import type { AskCard } from '../../chat/index.ts'
 
 const LINK = 'https://agents.acme.test/areas/finance/inbox/'
 

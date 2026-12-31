@@ -93,6 +93,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
 })
 
 test('each count and each number is of the runs that the person may see, also behind a shared view', async ({ bench, context, browser }) => {
+  await bench.asWritten('ridge')
   const { id: lea } = await bench.signInAs(context, 'Lea', { ridge: ['finance-lead'] })
   await filled(bench, 'ridge', 40, { person: lea })
   const page = await context.newPage()
@@ -127,6 +128,7 @@ test('each count and each number is of the runs that the person may see, also be
 })
 
 test('by what stands in the record: Studio leads here from a proof, and an area that cannot find runs so says it', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   await filled(bench, 'vista', 200)
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
@@ -354,6 +356,7 @@ test('a thousand runs stand there within a second, light and dark, wide and on a
 })
 
 test('an area without the part has the list of before, and none of the new addresses', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Olga', { finance: ['operator'] })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/finance/runs?state=done&ended=168`)

@@ -28,6 +28,7 @@
  *
  *   ... serve --dir /tmp/fake-platform --features cloud.desktop_screen[,...]
  *     The features that are not for everybody yet and that this workspace has (the heartbeat's `enabledFeatures`).
+ *     `cloud.containers` also turns Docker and system packages on (at most 1 GB of memory and 4 GB of disk).
  *
  *   bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role viewer [--sub <id>] [--name Alice]
  *     [--workspace <uuid>] [--ttl 60] [--service test --act <id>]
@@ -149,7 +150,10 @@ async function serve(): Promise<void> {
       console.log(`${new Date().toISOString()} ${entry.method} ${entry.path}${showBody && entry.body !== undefined ? ` ${JSON.stringify(entry.body)}` : ''}`)
     },
   })
-  if (values.features) platform.setHeartbeatAnswer({ enabledFeatures: values.features.split(',') })
+  if (values.features) {
+    const enabledFeatures = values.features.split(',')
+    platform.setHeartbeatAnswer({ enabledFeatures, ...(enabledFeatures.includes('cloud.containers') ? { containers: { isOn: true, memoryMb: 1024, diskGb: 4 } } : {}) })
+  }
   const saved: PlatformFile = { orgId: platform.orgId, workspaceId: platform.workspaceId, runnerId: platform.runnerId, port: Number(new URL(platform.url).port), url: platform.url }
   writeFileSync(platformFile, `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 })
 

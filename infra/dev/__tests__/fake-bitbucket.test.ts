@@ -29,7 +29,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each token sees what it is for', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ workspace: 'https://bitbucket.org/fabrikam', tokens })
-    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_webhook'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'comment', 'pipeline', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toEqual(['fabrikam/empty', 'fabrikam/infrastructure', 'fabrikam/order-service', 'fabrikam/web'])
     expect(await names('fabrikam', tokens.workspace)).toEqual(all)
@@ -101,6 +101,40 @@ describe('commands', () => {
       await own('/_dev/commit', { workspace: 'e2e-four', name: 'web', files: { 'README.md': '# Another workspace\n' } })
       await untilHeard(7)
       expect(heard.map(h => h.event).sort()).toEqual(['pullrequest:created', 'pullrequest:fulfilled', 'pullrequest:updated', 'repo:push', 'repo:push', 'repo:push', 'repo:push'])
+    } finally {
+      await receiver.stop(true)
+    }
+  })
+
+  it('a person answers below a comment and closes the conversation, at both products; the webhook hears of the answer', async () => {
+    const heard: Array<{ event: string; body: any }> = []
+    const receiver = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(req) {
+      heard.push({ event: req.headers.get('x-event-key')!, body: await req.json() })
+      return new Response(null, { status: 202 })
+    } })
+    try {
+      const url = `http://127.0.0.1:${receiver.port}/hook`
+      for (const [prefix, at, hook, key] of [['', { workspace: 'e2e-talk', name: 'web' }, { workspace: 'e2e-talk' }, 'pullrequest:comment_created'], ['server_', { project: 'TALK', name: 'web' }, { project: 'TALK' }, 'pr:comment:added']] as const) {
+        heard.length = 0
+        await own(`/_dev/${prefix}commit`, { ...at, files: { 'a.txt': 'a\n' } })
+        await own(`/_dev/${prefix}commit`, { ...at, branch: 'b', files: { 'a.txt': 'b\n' } })
+        const { body: { opened } } = await own(`/_dev/${prefix}pull_request`, { ...at, source: 'b' })
+        await own(`/_dev/${prefix}webhook`, { ...hook, url })
+        const { body: first } = await own(`/_dev/${prefix}comment`, { ...at, pullRequest: opened, body: 'Wrong.' })
+        const { body: answer } = await own(`/_dev/${prefix}comment`, { ...at, pullRequest: opened, answers: first.id, body: '/nexgile fix' })
+        for (let n = 0; n < 200 && heard.length < 2; n++) await Bun.sleep(10)
+        expect(heard.map(h => [h.event, h.body.comment.id])).toEqual([[key, first.id], [key, answer.id]])
+        const closed = async () => {
+          const { comments } = (await own(`/_dev/${prefix}pull_request`, at)).body.pullRequests[0]
+          return comments.find((c: any) => c.id === first.id).resolved ?? false
+        }
+        expect(await closed()).toBe(false)
+        await own(`/_dev/${prefix}comment`, { ...at, pullRequest: opened, resolve: first.id })
+        expect(await closed()).toBe(true)
+        await own(`/_dev/${prefix}comment`, { ...at, pullRequest: opened, resolve: first.id, open: true })
+        expect(await closed()).toBe(false)
+        expect((await own(`/_dev/${prefix}comment`, { ...at, pullRequest: opened, answers: 99_999, body: 'x' })).body.error).toBe('the comment 99999 is missing')
+      }
     } finally {
       await receiver.stop(true)
     }

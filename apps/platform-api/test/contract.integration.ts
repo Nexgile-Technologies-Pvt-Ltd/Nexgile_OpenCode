@@ -131,6 +131,11 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
   // AUT-1: the switch cloud.task_starts is off here, and a task comes from a runner
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
+  // DOR-2: the switch cloud.start_outside is off here, and a thread needs a runner
+  ...Object.fromEntries(
+    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
+      .map((id) => [id, 'src/cowork/threads/api/__tests__/api.integration.ts (every answer parsed with its schema)']),
+  ),
   // MCH-1: cloud.thread_machines is off by default
   ...Object.fromEntries(
     (['list', 'start', 'get', 'update', 'stop', 'end', 'load'] as const).map((of) => [`threadMachines.${of}`, 'the switch cloud.thread_machines is off here: src/modules/runners/threads/__tests__/threads.integration.ts (every answer parsed with its schema)']),

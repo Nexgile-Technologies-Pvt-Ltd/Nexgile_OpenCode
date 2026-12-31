@@ -514,7 +514,8 @@ export default agentPackage({
   description: 'Every field of the format at least once.\nIt is no sensible process.\n',
   owner: MIA,
   contentRules: {
-    data: [{ kinds: ['name', 'birth_date'], places: ['from_outside', 'to_model'], then: 'hide' }, { kinds: ['iban'], then: 'refuse' }],
+    data: [{ kinds: ['name', 'birth_date'], places: ['from_outside', 'to_model'], then: 'hide' }, { kinds: ['iban'], then: 'refuse' }, { kinds: ['date', 'link'], places: ['to_model'], then: 'hide' }],
+    hiddenAs: { date: 'moved', link: 'person' },
     own: [{ name: 'Price list', words: ['Preisliste 2027', 'price list 2027'], pattern: 'K-[0-9]{6}', places: ['to_system'], then: 'ask', severity: 'critical' }],
     topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'by_severity', severity: 'medium' }],
     harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],

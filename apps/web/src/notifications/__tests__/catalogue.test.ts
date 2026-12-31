@@ -518,6 +518,15 @@ describe('the end of longer work of the agent (TIM-1)', () => {
     for (const why of ['asks', ...AGENT_WORK_ENDS]) if (why !== 'done' && why !== 'stopped') expect(Object.hasOwn(en, said({ why, pages: 1 })!.key), why).toBe(true)
     for (const payload of [{ why: 'constructor' }, {}, { why: 'done', pages: '2' }]) expect(said(payload)).toBeNull()
   })
+
+  test('five that end at the same time say where each of them was', () => {
+    const lines = (type: string, payload: object) => linesOf({ type, payload: { projectId: 'p', projectKey: 'PAY', ...payload } }, WORDS)
+    expect(lines('specs.agent_work.ended', { why: 'done', pages: 1 })).toEqual({ subject: 'PAY', detail: { key: 'web.notifications.inbox.agentWork.done', values: { count: 1 } } })
+    expect(lines('specs.recovery_run.paused', { reason: 'budget' }).subject).toBe('PAY')
+    // one line is enough where the sentence says it, and what has a name of its own keeps it
+    expect(lines('specs.recovery_run.ended', { documents: 3, report: { differs: 1, nobody: 1 } })).toMatchObject({ subject: null, detail: { values: { projectKey: 'PAY' } } })
+    expect(lines('specs.recovery_run.areas_ready', { documents: 3, name: 'src/billing' }).subject).toBe('src/billing')
+  })
 })
 
 describe('a project that is locked, or was unlocked (ORG-4)', () => {

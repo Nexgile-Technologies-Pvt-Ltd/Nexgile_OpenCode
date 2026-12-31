@@ -20,6 +20,7 @@ import {
   ENVIRONMENT_FILE,
   ENVIRONMENT_LIMITS as L,
   type EnvironmentDescription,
+  type EnvironmentFeature,
   type EnvironmentNote,
   type EnvironmentPort,
   type EnvironmentProblem,
@@ -43,10 +44,13 @@ export interface ReadOptions {
 /** Places of the open format, in the order in which its tools look. */
 export const DEVCONTAINER_PLACES = ['.devcontainer/devcontainer.json', '.devcontainer.json'] as const
 const DEVCONTAINER_IN_FOLDER = /^\.devcontainer\/([^/]+)\/devcontainer\.json$/
+/** The exact versions of the features, beside a file of the open format. */
+const lockFileOf = (file: string) => file.replace(/\.json$/, '-lock.json')
+const isLockFile = (path: string) => /^(?:\.devcontainer\/(?:[^/]+\/)?|\.)devcontainer-lock\.json$/.test(path)
 
 /** The paths of the files that `readEnvironment` may ask for, out of a list of the folder's files. */
 export function isEnvironmentFile(path: string): boolean {
-  return path === ENVIRONMENT_FILE || path === '.nexgile/environment.yml' || (DEVCONTAINER_PLACES as readonly string[]).includes(path) || DEVCONTAINER_IN_FOLDER.test(path)
+  return path === ENVIRONMENT_FILE || path === '.nexgile/environment.yml' || (DEVCONTAINER_PLACES as readonly string[]).includes(path) || DEVCONTAINER_IN_FOLDER.test(path) || isLockFile(path)
 }
 
 type Json = Record<string, unknown>
@@ -95,9 +99,11 @@ const NOT_USED: Readonly<Record<string, NonNullable<EnvironmentNote['code']>>> =
   securityOpt: 'our_image', init: 'our_image', overrideCommand: 'our_image', shutdownAction: 'our_image',
   containerUser: 'our_image', remoteUser: 'our_image', updateRemoteUserUID: 'our_image', userEnvProbe: 'our_image',
   initializeCommand: 'not_a_person',
-  postStartCommand: 'each_start', postAttachCommand: 'each_start', waitFor: 'each_start',
+  entrypoint: 'each_start', postStartCommand: 'each_start', postAttachCommand: 'each_start', waitFor: 'each_start',
   customizations: 'editor', extensions: 'editor', settings: 'editor', otherPortsAttributes: 'editor',
 })
+/** Those of them that a feature has too. What it says of rights changes nothing here, and most debuggers work without. */
+const FEATURE_NOT_USED = new Set(['mounts', 'privileged', 'entrypoint', 'postStartCommand', 'postAttachCommand'])
 const IGNORED = new Set(['$schema', 'name', 'devPort'])
 
 const COMMANDS = ['onCreateCommand', 'updateContentCommand', 'postCreateCommand'] as const
@@ -164,9 +170,9 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
   const d = r.description
   const path = r.o.path ?? '/workspace'
   const containerEnv = isObject(data.containerEnv) ? data.containerEnv : {}
-  const own = (name: string): string | undefined => {
+  const own = (name: string, ...through: string[]): string | undefined => {
     const v = containerEnv[name]
-    return typeof v === 'string' ? fillVariables(v, path) : undefined
+    return typeof v === 'string' && !through.includes(name) ? fillVariables(v, path, (other) => own(other, name, ...through)) : undefined
   }
   const fill = (t: string) => fillVariables(t, path, own)
   if (typeof data.name === 'string' && data.name.trim()) d.name = oneLine(data.name, 80)
@@ -192,19 +198,19 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
     if (!isObject(data.features)) r.problem(file, 'This has to be an object of features and their settings', 'features')
     else {
       for (const [id, v] of Object.entries(data.features)) {
-        if (!/^[A-Za-z0-9._\-/:@]{1,300}$/.test(id)) {
-          r.problem(file, 'This is not the address of a feature', `features.${oneLine(id, 60)}`)
+        const own = /^\.\.?\//.test(id)
+        const folder = own ? folderInside([...file.split('/').slice(0, -1), id.replace(/^\.\//, '')].join('/')) : null
+        if (own ? !folder : !isFeatureAddress(id)) {
+          r.problem(file, own ? 'The folder of a feature has to be beside this file' : 'This is not the address of a feature', `features.${oneLine(id, 60)}`)
           continue
         }
         if (d.features.length >= L.features) {
           r.problem(file, `At most ${L.features} features are allowed`, 'features')
           break
         }
-        const options: Record<string, string | boolean> = {}
-        // "node": "20" is short for { "version": "20" }
-        if (typeof v === 'string') options.version = v
-        else if (isObject(v)) for (const [k, o] of Object.entries(v)) if (typeof o === 'string' || typeof o === 'boolean') options[k] = o
-        d.features.push({ id, options })
+        d.features.push({ id, options: featureOptions(v), ...(folder ? { folder } : {}) })
+        // A change of its files is a change of the machine
+        if (folder && d.watch.length < L.watch) d.watch.push(`${folder}/**`)
       }
       if (d.features.length > 0) r.note(file, 'features', 'used')
     }
@@ -234,12 +240,7 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
   for (const [field, value] of Object.entries(data)) {
     if (IGNORED.has(field) || ['containerEnv', 'remoteEnv', 'features', 'forwardPorts', 'portsAttributes', ...COMMANDS].includes(field)) continue
     if (field === 'overrideFeatureInstallOrder' && Array.isArray(value)) {
-      const order = value.filter((v): v is string => typeof v === 'string')
-      const at = (id: string) => {
-        const i = order.findIndex((o) => id === o || id.startsWith(`${o}:`))
-        return i === -1 ? order.length : i
-      }
-      d.features.sort((a, b) => at(a.id) - at(b.id))
+      d.featureOrder = value.filter((v): v is string => typeof v === 'string')
       r.note(file, field, 'used')
       continue
     }
@@ -250,6 +251,55 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
     const code = NOT_USED[field]
     if (code) r.note(file, field, 'not_used', code, field === 'image' && typeof value === 'string' ? value : undefined)
     else r.note(file, field, 'not_understood', 'unknown')
+  }
+}
+
+/** What a feature, a repository or a feature that needs another one says for its options. */
+export function featureOptions(value: unknown): EnvironmentFeature['options'] {
+  // "node": "20" is short for { "version": "20" }
+  if (typeof value === 'string') return { version: value }
+  if (!isObject(value)) return {}
+  return Object.fromEntries(Object.entries(value).filter((e): e is [string, string | boolean] => typeof e[1] === 'string' || typeof e[1] === 'boolean'))
+}
+
+/** `<registry>/<name>[:<version>][@sha256:<digest>]`, or the address of an archive. */
+export function isFeatureAddress(id: string): boolean {
+  return id.length <= 300 && (/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?\/[A-Za-z0-9._~%/+-]+$/.test(id) || /^[A-Za-z0-9][A-Za-z0-9.-]*(?::\d+)?(?:\/[A-Za-z0-9._-]+)+(?::[A-Za-z0-9._-]+)?(?:@sha256:[0-9a-f]{64})?$/.test(id))
+}
+
+/** Which exact version `devcontainer-lock.json` has for each feature (https://containers.dev/implementors/spec/#lockfile). */
+function readLockFile(r: Reading, file: string, text: string): void {
+  let features: unknown
+  try {
+    features = (JSON.parse(stripJsonComments(text)) as Json | null)?.features
+  } catch {
+    features = null
+  }
+  if (!isObject(features)) return r.problem(file, 'This is not a lock file of features. Delete it, or let the tool that made it write it again')
+  for (const feature of r.description.features) {
+    const entry = features[feature.id]
+    const digest = isObject(entry) && typeof entry.resolved === 'string' ? /@(sha256:[0-9a-f]{64})$/.exec(entry.resolved)?.[1] : undefined
+    if (digest) feature.digest = digest
+  }
+  r.files.push(file)
+}
+
+/**
+ * What a feature's own `devcontainer-feature.json` says for the environment: its variables, the folders for `PATH`, and the
+ * commands that run before those of the repository. A field that needs another container is noted.
+ */
+export function readFeature(id: string, data: Json, path: string): ReadEnvironment {
+  const r = new Reading({ path })
+  const used: Json = Object.fromEntries(Object.entries(data).filter(([field, value]) => (field === 'containerEnv' || FEATURE_NOT_USED.has(field) || (COMMANDS as readonly string[]).includes(field)) && value !== false && !isEmptyCommand(value)))
+  // Its variables are lines of a Dockerfile, where one names another without "containerEnv:"
+  if (isObject(used.containerEnv)) used.containerEnv = Object.fromEntries(Object.entries(used.containerEnv).map(([name, v]) => [name, typeof v === 'string' ? v.replace(/\$(?:\{(\w+)\}|(\w+))/g, (_, a?: string, b?: string) => `\${containerEnv:${a ?? b}}`) : v]))
+  readDevcontainer(r, id, JSON.stringify(used))
+  return {
+    description: r.description,
+    files: [],
+    notes: r.notes.filter((n) => n.state !== 'used').map((n) => ({ ...n, file: '', field: `features.${id}.${n.field}` })),
+    problems: r.problems.map((p) => ({ ...p, file: `The feature ${id}` })),
+    alone: false,
   }
 }
 
@@ -535,7 +585,11 @@ export function readEnvironment(files: EnvironmentFiles, o: ReadOptions = {}): R
     const file = devcontainerFile(r, files, place)
     if (file) {
       if (files[file]!.length > L.fileBytes) r.problem(file, `The file is larger than ${L.fileBytes / 1024} KB`)
-      else readDevcontainer(r, file, files[file]!)
+      else {
+        readDevcontainer(r, file, files[file]!)
+        const lock = files[lockFileOf(file)]
+        if (lock !== undefined && r.description.features.length > 0) readLockFile(r, lockFileOf(file), lock)
+      }
     }
   }
   if (own && ownName) {

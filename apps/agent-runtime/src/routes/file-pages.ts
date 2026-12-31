@@ -1,12 +1,15 @@
 /** The pages of scans and photos (FIL-2): what was read there, the page as a picture, and a person who says what a word is. docs/agents/files.md is the page. */
+import { type PagesAsked, pieceContentSchema, saidContentSchema } from '@nexgile/agent-runtime/recognition'
 import { listRuns } from '@nexgile/agent-runtime/store'
+import { READING_LEVELS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { tableOf, TableView } from '../inbox/file-table.ts'
-import { correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
+import { askForReading, correctPiece, correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
 import { filesOfCase, type Found, GivenFile, givenFile } from '../inbox/given-file.ts'
+import { readingOf, ReadingOfFile } from '../inbox/page-found.ts'
 import { runsOf } from '../runs/may-see.ts'
 
 const PAGES = '/api/v1/areas/:area/files/:file/pages'
@@ -22,6 +25,27 @@ export async function fileOf({ runtime, area, caller }: Context, id: string): Pr
   const found = await givenFile(runtime, area, caller, id)
   if (!found) throw nothing()
   return found
+}
+
+const ONLY_LOOKS = 'You can look at this file. Only an operator, and whoever is asked something about it, says what stands in it and how much of it is read.'
+
+/** So many pages are read next. */
+const Asked = z.object({ pages: z.int() })
+function answerOf(asked: PagesAsked): z.input<typeof Asked> {
+  switch (asked.kind) {
+    case 'done':
+      return { pages: asked.pages }
+    case 'unknown':
+      throw nothing()
+    case 'changed':
+      throw new HttpError('conflict', 'Somebody else has chosen meanwhile how much is read of this file. Look at it again.', { reason: 'reading_changed' })
+    case 'no_reader':
+      throw new HttpError('conflict', 'Nobody is set up in this area who could read more than the words of a page.', { reason: 'no_reader' })
+    case 'not_read':
+      throw new HttpError('conflict', 'No agent has read this page as a picture yet.', { reason: 'not_read' })
+    case 'too_many':
+      throw new HttpError('conflict', `Everything is read on at most ${asked.most} pages of one file. An administrator sets this number.`, { reason: 'too_many_pages' })
+  }
 }
 
 export const filePageRoutes = [
@@ -60,11 +84,16 @@ export const filePageRoutes = [
       papers: z.array(PaperInFile),
       /** The program that prints a file of Word or PowerPoint, so that its pages can be shown, gives no answer now. Ask again in a moment. */
       isAway: z.boolean(),
+      /** How much is read on the pages that are pictures. Null: no agent has read one of them yet. */
+      reading: ReadingOfFile.nullable(),
     }),
     async handle(ctx) {
+      const { runtime, area, caller, request: { signal } } = ctx
+      // the limits of the area are shown beside the pages: another copy can have changed them a moment ago
+      await runtime.areaSettings.look()
       const found = await fileOf(ctx, ctx.params.file)
-      const [pages, { count, isAway }, papers] = await Promise.all([pagesOf(ctx.runtime, ctx.area, found), countOfPages(ctx.runtime, ctx.area, found, ctx.request.signal), papersOf(ctx.runtime, ctx.area, found, ctx.request.signal)])
-      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers, isAway }
+      const [pages, { count, isAway }, papers, mayChange] = await Promise.all([pagesOf(runtime, area, found), countOfPages(runtime, area, found, signal), papersOf(runtime, area, found, signal), mayCorrect(runtime, area, caller, found)])
+      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers, isAway, reading: await readingOf(runtime, area, found.file.reading, pages, mayChange) }
     },
   }),
   route({
@@ -73,7 +102,7 @@ export const filePageRoutes = [
     path: `${PAGES}/:page`,
     who: { kind: 'any_role' },
     feature: 'files',
-    summary: 'What a program has read on one page of a scan or a photo: each word with its place and whether it is sure.',
+    summary: 'What a program has read on one page of a scan or a photo: each word with its place and whether it is sure, and everything else that was found there.',
     params: Page,
     answer: FilePage,
     async handle(ctx) {
@@ -137,6 +166,72 @@ export const filePageRoutes = [
       if (done.kind === 'unknown') throw nothing()
       if (done.kind === 'changed') throw new HttpError('conflict', 'Somebody else has corrected this word meanwhile. Look at it again.', { reason: 'word_changed' })
       return viewOfPage(runtime, area, done.page, true)
+    },
+  }),
+  route({
+    id: 'files.correct_piece',
+    method: 'POST',
+    path: `${PAGES}/:page/pieces/:piece`,
+    who: { kind: 'any_role', people: true },
+    feature: 'files',
+    summary: 'A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file.',
+    params: Page.extend({ piece: Number_ }),
+    body: z.object({
+      /** The thing as the person has seen it, and the `at` of its `corrected`. When somebody has corrected it meanwhile, nothing is changed. */
+      was: pieceContentSchema,
+      since: z.string().max(40).nullable().default(null),
+      /** What stands in the picture, of the same kind. The same as `was`: it was read rightly. Null: nothing stands there. */
+      now: saidContentSchema.nullable(),
+    }).refine(({ was, now }) => now === null || was.kind === now.kind || [was, now].every(({ kind }) => kind === 'print' || kind === 'handwriting'), { path: ['now', 'kind'], message: 'is another kind of thing than was found' }),
+    answer: FilePage,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { runtime, area, caller, params: { file, page, piece }, body } = ctx
+      const found = await fileOf(ctx, file)
+      if (caller.kind !== 'person' || !(await mayCorrect(runtime, area, caller, found))) throw new HttpError('forbidden', ONLY_LOOKS)
+      const done = await correctPiece(runtime, area, caller.id, found, { page, piece, ...body })
+      if (done.kind === 'unknown') throw nothing()
+      if (done.kind === 'changed') throw new HttpError('conflict', 'Somebody else has corrected this meanwhile, or the page was read again. Look at it again.', { reason: 'piece_changed' })
+      return viewOfPage(runtime, area, done.page, true)
+    },
+  }),
+  route({
+    id: 'files.set_reading',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/files/:file/reading',
+    who: { kind: 'any_role', people: true },
+    feature: 'files',
+    summary: 'How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file.',
+    params: z.object({ area: z.string(), file: Id }),
+    body: z.object({
+      level: z.enum(READING_LEVELS),
+      /** The `level` of the file as the person has seen it. When somebody has chosen another one meanwhile, nothing is changed. */
+      was: z.enum(READING_LEVELS).nullable(),
+    }),
+    answer: Asked,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { runtime, area, caller, params, body } = ctx
+      const found = await fileOf(ctx, params.file)
+      if (caller.kind !== 'person' || !(await mayCorrect(runtime, area, caller, found))) throw new HttpError('forbidden', ONLY_LOOKS)
+      return answerOf(await askForReading(runtime, area, caller.id, found, body))
+    },
+  }),
+  route({
+    id: 'files.read_page',
+    method: 'POST',
+    path: `${PAGES}/:page/read`,
+    who: { kind: 'any_role', people: true },
+    feature: 'files',
+    summary: 'Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file.',
+    params: Page,
+    answer: Asked,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { runtime, area, caller, params: { file, page } } = ctx
+      const found = await fileOf(ctx, file)
+      if (caller.kind !== 'person' || !(await mayCorrect(runtime, area, caller, found))) throw new HttpError('forbidden', ONLY_LOOKS)
+      return answerOf(await askForReading(runtime, area, caller.id, found, { page }))
     },
   }),
 ]

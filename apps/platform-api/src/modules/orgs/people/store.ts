@@ -130,17 +130,21 @@ function orderOf(tx: OrgTx, sort: PeopleQuery['sort'], down: boolean): SqlFragme
 export interface PeopleQuestion {
   query: Pick<PeopleQuery, 'q' | 'group' | 'sort' | 'down'>
   filters: readonly PeopleFilter[]
+  /** Whether they may invite (`member.invite`): nobody else is told who was asked. The seats that invitations hold count all the same. */
+  invitations: boolean
   after: number
   limit: number
 }
 
 /** The ids of a page in their order, how many the filters leave, and the numbers above the list, which no filter changes. */
-export async function findPeople(tx: OrgTx, { query, filters, after, limit }: PeopleQuestion, about: About, now: number): Promise<{ ids: string[]; total: number; tiles: Tiles }> {
+export async function findPeople(tx: OrgTx, { query, filters, invitations, after, limit }: PeopleQuestion, about: About, now: number): Promise<{ ids: string[]; total: number; tiles: Tiles }> {
   const f = tx.fragment
   const at = new Date(now)
   const numbers = [...new Set<PeopleColumn | 'name'>([query.sort, ...filters.map(({ column }) => column)])].filter(isNumber)
   const text = foldedName(query.q ?? '')
+  const told = invitations ? f`true` : f`not p.is_invited`
   const conditions = [
+    told,
     ...(text === '' ? [] : [f`position(${text} in ${folded(tx, f`concat_ws(chr(10), p.name, p.email)`)}) > 0`]),
     ...(query.group ? [groupOf(tx, query.group, about.today, at)] : []),
     ...filters.map((filter) => filterOf(tx, filter, about, at)),
@@ -153,8 +157,8 @@ export async function findPeople(tx: OrgTx, { query, filters, after, limit }: Pe
         group by person) c on c.person = p.id`}
     ), chosen as materialized (select p.* from listed p where ${conditions})
     select array(select p.id::text from chosen p order by ${orderOf(tx, query.sort, query.down)} offset ${after} limit ${limit}) as ids, (select count(*)::int from chosen) as total,
-      (select jsonb_build_object('members', count(*) filter (where not p.is_invited), 'invited', count(*) filter (where p.is_invited), 'active', count(*) filter (where ${groupOf(tx, 'active', about.today, at)}),
-        'never', count(*) filter (where ${groupOf(tx, 'never', about.today, at)}), 'endsSoon', count(*) filter (where ${groupOf(tx, 'ends_soon', about.today, at)}),
+      (select jsonb_build_object('members', count(*) filter (where not p.is_invited), 'invited', count(*) filter (where p.is_invited and ${told}), 'active', count(*) filter (where ${groupOf(tx, 'active', about.today, at)}),
+        'never', count(*) filter (where ${groupOf(tx, 'never', about.today, at)} and ${told}), 'endsSoon', count(*) filter (where ${groupOf(tx, 'ends_soon', about.today, at)}),
         'used', count(*) filter (where ${groupOf(tx, 'seats', about.today, at)})) from person p) as tiles`
   return { ids: row!.ids ?? [], total: row!.total, tiles: row!.tiles }
 }

@@ -66,7 +66,7 @@ models:
 | `google-vertex` | The project and the location. As `model` the name of a Gemini, or `maker/name` for a [model of another maker](#models-of-other-makers-at-google) | `access: machine` takes the service account of the machine |
 | `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). And the one [that sorts](search.md#the-model-that-sorts), beside it. They write no texts, so they have only the roles `embedding` and `search-sorting` | It needs none, and no network |
 
-More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, and a model does not step in for a conversation that is longer than it can read), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, a model does not step in for a conversation that is longer than it can read, and none is asked to write more than it can), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
 
 The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose. Two more roles are for [knowledge bases](knowledge-bases.md#how-it-is-searched), and no package names them either: `search-sorting` reads what was found once more, and `search-draft` writes a possible answer before the search. Without `search-draft`, the model with the role `main` writes it.
 
@@ -159,6 +159,10 @@ The sign-in is the one of the connection. The account needs the role "Vertex AI 
 The program knows eleven makers of models by name: where each one is asked, how its models want to be asked, what they cost and read, and what its answers mean when something is wrong. So a connection is a name and a key:
 
 ```yaml
+areas:
+  finance:
+    features: [models]
+
 models:
   connections:
     gemini:
@@ -173,6 +177,10 @@ models:
       maker: nvidia-nim
       address: http://nim.internal.example.com:8000/v1   # a server of your own
       key: none
+  areas:
+    finance:
+      main: { connection: gemini, model: gemini-3.8-flash }
+      reserve: { connection: deepseek, model: deepseek-flash }
 ```
 
 `maker` gives the address and the `api`. Write an `address` beside it for another place of the same maker, or for a server of your own. When the address is one that the program knows, it says who the maker is, and `maker` can be left out: another name beside it is a mistake, and the settings are refused. So a connection that was there before gets the same without a change.

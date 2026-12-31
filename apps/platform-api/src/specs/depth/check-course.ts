@@ -4,7 +4,8 @@
  *
  * - One reader goes through the requirements with the project's cases, another one holds the page beside its sources, and a third one closes what
  *   they miss. Then the first looks again at what is new: at most `DEPTH_ROUNDS` times. What is open then is a question to a person.
- * - What the first says of a case is asked about once more before it counts (`depth-proof.ts`): whoever goes through sixty cases at once is too kind.
+ * - What the first says of a case at its first look is asked about once more before it counts (`depth-proof.ts`): whoever goes through sixty cases at once is
+ *   too kind. Where the two differ, the writer settles it. A later look is at a few new sentences, and nobody goes over that again.
  * - After each step the page is written and what was said of it is kept, so that a check that ends in the middle leaves a whole page, and a check
  *   that goes on elsewhere asks nothing twice.
  * - The criteria have an id of their own here: numbers move when one goes, or when a person writes into the page meanwhile. Whatever rested on
@@ -12,11 +13,11 @@
  */
 import {
   buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, DEPTH_BATCH, parseDepthFill, parseDepthFind, parseDepthLook,
-  type DepthGap, type Look, type LookedFinding,
+  type DepthGap, type FirstSaid, type Look, type LookedFinding,
 } from '@nexgile/spec-model/depth-check'
 import { afterFill, afterLook, casesToLookAt, DEPTH_ROUNDS, endedEarly, newCourse, withFindings, type CourseOptions, type FillOf, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import { depthPageParts, type DepthPageParts } from '@nexgile/spec-model/depth-page'
-import { buildDepthProofPrompt, isWorthProof, parseDepthProof, type DepthClaim } from '@nexgile/spec-model/depth-proof'
+import { buildDepthProofPrompt, DEPTH_PROOF_BATCH, isWorthProof, parseDepthProof, type DepthClaim, type DepthProof } from '@nexgile/spec-model/depth-proof'
 import { wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
 import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, buildDepthSharePrompt, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, parseDepthShare, partsToRead, type SourceNote } from '@nexgile/spec-model/depth-sources'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -425,40 +426,49 @@ class Page {
         }))
         const reply = await ask(buildDepthLookPrompt({ page: shown.page, look, cases, language }))
         const said = reply === null ? null : parseDepthLook(reply, { page: shown.page, look })
-        const looks = some.map((r, i) => [r, said?.get(look[i]!.requirement) ?? null] as const)
-        await this.prove(ask, shown, looks)
-        return looks
+        return some.map((r, i) => [r, said?.get(look[i]!.requirement) ?? null] as const)
       }),
     )
-    for (const [r, look] of answers.flat()) {
-      const byId: Look | null = look && new Map([...look].map(([c, l]) => [c, 'where' in l ? { ...l, where: shown.id(l.where) } : l]))
+    const looks = answers.flat()
+    await this.prove(ask, shown, looks)
+    for (const [r, look] of looks) {
+      const byId: Look | null = look && new Map([...look].map(([c, l]) => [c, 'where' in l ? { ...l, where: shown.id(l.where) } : 'first' in l ? { ...l, first: firstAt(l.first, shown.id) } : l]))
       r.course = afterLook(r.course!, byId, this.options(r))
     }
   }
 
   /**
-   * What a reader says is asked about once more, and what does not hold becomes a gap. Not what the writer says too: that was between the two, and
-   * would go round for ever.
+   * What a reader says at the first look is asked about once more, for the whole page together: it stands in the question once. What does not hold is a
+   * gap. Of a case that the words of the requirement do not bring up nobody asks again.
    */
   private async prove(ask: Going['ask'], shown: ReturnType<Page['shown']>, looks: ReadonlyArray<readonly [AtWork, Look | null]>): Promise<void> {
-    const claims: Array<DepthClaim & { look: Look }> = []
+    const claims: Array<DepthClaim & { look: Look; first: FirstSaid }> = []
     for (const [r, look] of looks) {
+      if (r.course!.rounds > 0) continue
       const { isLikely } = this.options(r)
       for (const [caseId, c] of look ?? []) {
-        if (r.course!.cases[caseId]?.said) continue
-        const says = c.is === 'answered' ? { is: c.is, where: c.where, words: c.words } : c.is === 'not_needed' && isLikely(caseId) ? { is: c.is, where: '', words: c.why } : null
-        if (says && isWorthProof(caseId, says.is)) claims.push({ key: `C${claims.length + 1}`, requirement: shown.of(r), caseId, ...says, look: look! })
+        if ((c.is !== 'answered' && c.is !== 'not_needed') || !isLikely(caseId) || !isWorthProof(caseId, c.is)) continue
+        const first: FirstSaid = c.is === 'not_needed' ? { is: c.is, why: c.why } : { is: 'answered', at: { where: c.where, words: c.words } }
+        const says = first.is === 'answered' ? first.at : { where: '', words: first.why }
+        claims.push({ key: `C${claims.length + 1}`, requirement: shown.of(r), caseId, is: c.is, ...says, look: look!, first })
       }
     }
-    const refused = await this.refused(ask, shown, claims)
-    for (const c of claims) if (refused.has(c.key)) c.look.set(c.caseId, { is: 'missing', source: null, why: refused.get(c.key)! })
+    const { refused, held } = await this.proof(ask, shown, claims)
+    for (const { key, caseId, look, first } of claims) {
+      if (refused.has(key)) look.set(caseId, { is: 'missing', source: null, why: refused.get(key)!, first })
+      else if (first.is === 'not_needed' && held.has(key)) look.set(caseId, { ...first, isProven: true })
+    }
   }
 
-  /** The claims that do not hold, with what they leave open. */
-  private async refused(ask: Going['ask'], shown: ReturnType<Page['shown']>, claims: readonly DepthClaim[]): Promise<Map<string, string>> {
-    if (claims.length === 0) return new Map()
-    const reply = await ask(buildDepthProofPrompt({ page: shown.page, claims, cases: this.work.cases, language: this.work.language }))
-    return (reply === null ? null : parseDepthProof(reply, { claims })) ?? new Map()
+  /** The claims that do not hold, with what they leave open, and those that hold. */
+  private async proof(ask: Going['ask'], shown: ReturnType<Page['shown']>, claims: readonly DepthClaim[]): Promise<DepthProof> {
+    const proofs = await Promise.all(
+      inBatches(claims, DEPTH_PROOF_BATCH).map(async (some) => {
+        const reply = await ask(buildDepthProofPrompt({ page: shown.page, claims: some, cases: this.work.cases, language: this.work.language }))
+        return reply === null ? null : parseDepthProof(reply, { claims: some })
+      }),
+    )
+    return { refused: new Map(proofs.flatMap((p) => [...(p?.refused ?? [])])), held: new Set(proofs.flatMap((p) => [...(p?.held ?? [])])) }
   }
 
   /** What does not fit between the page and its sources, by the requirement's anchor. */
@@ -493,7 +503,7 @@ class Page {
           gaps.push({ key, requirement: shown.of(at.r), what })
         }
         for (const r of some) {
-          for (const [caseId, c] of Object.entries(r.course!.cases)) if (c.is === 'gap') add({ r, caseId }, { caseId, source: c.source, why: c.why, wrote: c.wrote, said: c.said, doubt: c.doubt })
+          for (const [caseId, c] of Object.entries(r.course!.cases)) if (c.is === 'gap') add({ r, caseId }, { caseId, source: c.source, why: c.why, wrote: c.wrote, said: c.said, doubt: c.doubt, first: firstAt(c.first, shown.key) })
           r.course!.findings.forEach((f, finding) => {
             if (f.is === 'gap') add({ r, finding }, { kind: f.kind, where: shown.key(f.where), words: f.words, other: f.other && { ...f.other, where: shown.key(f.other.where) }, why: f.why })
           })
@@ -505,7 +515,7 @@ class Page {
           const { r, caseId } = of.get(gap)!
           return also !== null && filled.do === 'question' && caseId !== undefined ? [{ key: gap, requirement: shown.of(r), caseId, is: 'asked', where: '', words: filled.question.question }] : []
         })
-        const refused = await this.refused(ask, shown, shared)
+        const { refused } = await this.proof(ask, shown, shared)
         if (refused.size > 0) said = said!.filter((s) => !refused.has(s.gap))
         for (const r of some) {
           const byCase = new Map<string, FillOf>()
@@ -549,11 +559,14 @@ class Page {
 }
 
 /** A course with every place of it named another way. */
+/** What a reader said first, with its criterion named in another way. */
+const firstAt = <T extends FirstSaid | null | undefined>(first: T, name: (where: string, words: string) => string): T => (first?.is === 'answered' ? { ...first, at: { ...first.at, where: name(first.at.where, first.at.words) } } : first)
+
 function mapPlaces(course: RequirementCourse, name: (where: string, words: string) => string): RequirementCourse {
   const at = <T extends { where: string; words: string } | null>(place: T): T => (place ? { ...place, where: name(place.where, place.words) } : place)
   return {
     ...course,
-    cases: Object.fromEntries(Object.entries(course.cases).map(([id, c]) => [id, { ...c, at: at(c.at), source: at(c.source) }])),
+    cases: Object.fromEntries(Object.entries(course.cases).map(([id, c]) => [id, { ...c, at: at(c.at), source: at(c.source), ...(c.claim ? { claim: at(c.claim) } : {}), ...(c.first ? { first: firstAt(c.first, name) } : {}) }])),
     findings: course.findings.map((f) => ({ ...at(f), other: at(f.other), offer: f.offer && { ...f.offer, where: name(f.offer.where, f.words) } })),
   }
 }

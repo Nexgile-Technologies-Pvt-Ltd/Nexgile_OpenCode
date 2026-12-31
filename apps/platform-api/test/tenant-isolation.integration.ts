@@ -19,6 +19,9 @@ import { defineRoute, responseKind, ROUTES, type RouteTable } from '@nexgile/pla
 import { z } from 'zod'
 import { orgScope } from '../src/authz/authorize.ts'
 import { createHandlers } from '../src/handlers.ts'
+import { configureCallbacks } from '../src/cowork/threads/api/callbacks.ts'
+import { callbacksEnvOf, coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
+import { configureCoworkThreads } from '../src/cowork/threads/service.ts'
 import type { HandlerDef } from '../src/http/bind-routes.ts'
 import { FLAGS } from '../src/flags/registry.ts'
 import { ApiError } from '../src/http/errors.ts'
@@ -44,9 +47,14 @@ beforeAll(async () => {
   for (const flag of FLAGS.filter((f) => !f.killSwitch && f.key !== 'cloud.beta_allowlist')) await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag.key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test')`
   await w.deps.flags.refresh()
   ctx = await twoOrgs(w, 'iso')
+  // as main.ts does: the routes of threads, and of the hosts that hear of them
+  configureCoworkThreads(coworkThreadsEnvOf(w.deps))
+  configureCallbacks(callbacksEnvOf(w.deps))
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
 })
 afterAll(async () => {
+  configureCoworkThreads(null)
+  configureCallbacks(null)
   await w?.close()
 })
 

@@ -98,6 +98,8 @@ place that says what each of them does.
 | `content.topics` | Subjects that a model looks for. An area needs a [`judge` model](models.md) for it |
 | `content.readable` | Names that may stay readable where the organization hides names, addresses, emails or phone numbers |
 | `content.shownToPeople` | What people who decide may read behind a sign |
+| `content.notKept` | Kinds whose true value is never kept, not even encrypted. No person and no system gets it back |
+| `content.hiddenAs` | What a model still reads of a [hidden date or link](personal-data.md#how-a-hidden-date-or-link-looks): another day, the year, the link without the person, or nothing |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
 | `content.onlyTopics` | [The topics that agents may speak about](only-these-topics.md), and what follows for everything else. An area needs the part `organization_rules` for it, and a `judge` model or one for the search by meaning |
 | `content.judged` | [Rules in words](checks-by-a-model.md) that a model judges: ready ones for laws and standards, and own ones. An area needs the part `organization_rules` and a `judge` model for it |
@@ -107,7 +109,7 @@ place that says what each of them does.
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
 | `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves. `notFrom` and `notIn`: [makers and places that get no text](#makers-and-places-that-get-no-text) |
-| `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`. An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
+| `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`, `supermemory`, `own` for [one of the company itself](own-memory-service.md), and `mcp` for [the tools of an MCP server](memory.md#the-tools-of-an-mcp-server). An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
 
 **What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
 `content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
@@ -181,6 +183,7 @@ content_rules:
 | Field | What it adds |
 | --- | --- |
 | `data` | What follows for [kinds of personal data](personal-data.md) and for `secret`: `note`, `hide`, `ask` or `refuse` |
+| `hidden_as` | What a model still reads of a [hidden date or link](personal-data.md#how-a-hidden-date-or-link-looks): `{ date: moved, link: person }`. Where the area or the organization hides them too, the one that tells less wins |
 | `own` | Words, a pattern, or both, with a name that the record shows |
 | `topics` | Subjects that a model looks for, in what goes out unless `places` says more. The area needs a [`judge` model](models.md): a release that names a subject says so when it is installed |
 | `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |

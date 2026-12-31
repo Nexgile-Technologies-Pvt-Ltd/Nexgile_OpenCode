@@ -10,15 +10,16 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
-import type { Machine, MachineList } from '@nexgile/platform-client'
+import type { Machine } from '@nexgile/platform-client'
 import { GPU, id, key, machine as machineOf, withCards } from '../src/settings/__tests__/machines-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { Company } from './support/company.ts'
-import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { expect, test } from './support/fixtures.ts'
 import { DEV_GH_HOST, connectModel, goldenModel, GREET_PATH, pushedBranch, THREAD_TITLE } from './support/golden.ts'
 import { loadUntilShown } from './support/load.ts'
 import { OwnMachine } from './support/machine.ts'
+import { ago, answerWith, FLAG, m, machinesPage, picture, refuse, row, type Answers } from './support/machines-page.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -27,17 +28,10 @@ import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, trustRepositories } from './support/workspace.ts'
 
-const FLAG = 'cloud.own_machines'
 const MODELS = 'models.company.test'
-const machinesPage = (org: TestOrg, query = '') => `/o/${org.slug}/settings/machines${query}`
-const m = (key: string, values?: Record<string, string | number>) => en(`web.settings.machines.${key}`, values)
-const row = (page: Page, name: string) => page.locator('[data-settings-table="machines"] tbody tr', { hasText: name })
 /** The runners of a workspace on this computer, as Docker has them. */
 const runnersHere = (workspaceId: string) =>
   execFileSync('docker', ['ps', '--filter', `label=nexgile.workspace=${workspaceId}`, '--filter', 'name=nexgile-runner', '--format', '{{.Names}}'], { encoding: 'utf8' }).split('\n').filter(Boolean)
-const picture = async (page: Page, name: string, fullPage = false) => {
-  if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/${name}.png`, fullPage })
-}
 
 /** A company behind its proxy, and a machine that stands in it. The names lead to the servers of the stack: the machine finds none of them without the proxy. */
 async function companyWithMachine(): Promise<{ company: Company; machine: OwnMachine }> {
@@ -284,33 +278,6 @@ test.describe('with a real machine', () => {
     }
   })
 })
-
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
-const refuse = (route: Route, status: number, code: string, details: unknown = {}) => route.fulfill({ status, json: { error: { code, message: 'refused', requestId: 'r', details } } })
-
-interface Answers extends Partial<MachineList> {
-  items: Machine[]
-  workspaces?: Array<{ id: string; name: string; state: string; owner: { userId: string; displayName: string } }>
-  people?: Array<{ userId: string; displayName: string }>
-}
-
-/** The platform's answers of this page, put in. It gives back each request that would change something; `change` answers those. */
-async function answerWith(page: Page, org: TestOrg, answers: Answers, change: (route: Route, path: string) => Promise<void> = route => route.abort()): Promise<string[]> {
-  const asked: string[] = []
-  const root = `/api/v1/orgs/${org.id}/machines`
-  await page.route(url => url.pathname.startsWith(root), async (route) => {
-    const path = new URL(route.request().url()).pathname.slice(root.length)
-    if (route.request().method() !== 'GET') {
-      asked.push(`${route.request().method()} ${path} ${route.request().postData() ?? ''}`.trim())
-      return change(route, path)
-    }
-    const { items, keys = [], pairings = [], newestVersion = '1.8.0', workspaces = [], people = [] } = answers
-    if (path === '') return route.fulfill({ json: { items, keys, pairings, newestVersion } })
-    const one = items.find(m => path === `/${m.id}`)
-    return one ? route.fulfill({ json: { machine: one, workspaces, people } }) : refuse(route, 404, 'not_found')
-  })
-  return asked
-}
 
 test.describe('with the answers put in', () => {
   test.beforeEach(async ({ org }) => setFlag(FLAG, '--allow-org', org.slug))

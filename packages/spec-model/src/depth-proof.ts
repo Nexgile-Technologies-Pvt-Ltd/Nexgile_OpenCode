@@ -4,6 +4,8 @@
  * Whoever goes through five requirements with thirteen cases each is too kind in one of five: "answered" by a sentence that is
  * about something else, "not needed" because there is no screen. Asked about these claims alone, one by one, the same model sees
  * nearly all of them. So each claim is asked about once more before it counts, and one that does not hold is a gap like any other.
+ * That look is as strict as the first one is kind: when the writer finds the case answered or not needed too, two of three say so,
+ * and that settles it. It writes without having heard the first reader, or it would only agree.
  *
  * Pure and browser-safe.
  */
@@ -23,6 +25,9 @@ export interface DepthClaim {
   /** Its words, the reason, or the question. */
   words: string;
 }
+
+/** Claims in one question: those of about eight requirements. The page stands in each question once, and its claims cost little beside it. */
+export const DEPTH_PROOF_BATCH = 100;
 
 /** That a requirement says its normal way is true of nearly each of them: this claim is not worth a question. */
 export const isWorthProof = (caseId: string, is: DepthClaim['is']): boolean => is !== 'answered' || caseId !== 'normal_way';
@@ -54,9 +59,9 @@ export function buildDepthProofPrompt(input: { page: DepthPage; claims: readonly
     '',
     '## Answer',
     '',
-    `Answer with one fenced code block tagged \`${DEPTH_PROOF_LANGUAGE}\` that holds one JSON object, and nothing after it, with each claim once. \`why\` stands before \`holds\`: what the sentence says of this case, or what it leaves open, in ${language}, in 4 to 15 words:`,
+    `Answer with one fenced code block tagged \`${DEPTH_PROOF_LANGUAGE}\` that holds one JSON object, and nothing after it, with each claim once. Only a claim that does not hold has a \`why\`, before \`holds\`: what it leaves open, in ${language}, in 4 to 15 words:`,
     '```json',
-    '{"claims":[{"claim":"C1","why":"…","holds":true},{"claim":"C2","why":"…","holds":false}]}',
+    '{"claims":[{"claim":"C1","holds":true},{"claim":"C2","why":"…","holds":false}]}',
     '```',
     '',
     DATA,
@@ -70,12 +75,19 @@ export function buildDepthProofPrompt(input: { page: DepthPage; claims: readonly
   ].join('\n')}\n`;
 }
 
-/** What is left open where a claim does not hold, by its key. Only what is said with a reason: whoever says nothing of a claim does not refuse it. */
-export function parseDepthProof(reply: string, input: { claims: readonly DepthClaim[] }): Map<string, string> | null {
+export interface DepthProof {
+  /** What is left open, by the key of the claim. Only what is said with a reason: whoever says nothing of a claim does not refuse it. */
+  refused: Map<string, string>;
+  /** The claims that hold. One that is in neither was not looked at. */
+  held: Set<string>;
+}
+
+export function parseDepthProof(reply: string, input: { claims: readonly DepthClaim[] }): DepthProof | null {
   const list = listOf(reply, DEPTH_PROOF_LANGUAGE, 'claims');
   if (!list) return null;
   const known = new Set(input.claims.map((c) => c.key));
   const refused = new Map<string, string>();
+  const held = new Set<string>();
   const seen = new Set<string>();
   for (const entry of list) {
     const key = keyOf(entry.claim);
@@ -83,6 +95,7 @@ export function parseDepthProof(reply: string, input: { claims: readonly DepthCl
     seen.add(key);
     const why = string(entry.why);
     if (entry.holds === false && why) refused.set(key, why);
+    else if (entry.holds === true) held.add(key);
   }
-  return refused;
+  return { refused, held };
 }

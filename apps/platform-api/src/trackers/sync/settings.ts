@@ -15,6 +15,7 @@ import { TRACKER_SYNC_LIMITS, type TrackerConnectionKind, type TrackerNewTickets
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { agentAccounts } from '../../automations/ticket-starts/store.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { nameKey } from '../mapping.ts'
@@ -37,7 +38,7 @@ export interface SyncViewer {
 }
 
 /** The path says which tracker calls: each proves in its own way that it is the one. */
-const HOOK_PATHS: Readonly<Record<TrackerConnectionKind, string>> = { jira_cloud: 'jira', jira_datacenter: 'jira', azure_devops: 'azure-boards', github_issues: 'github-issues', gitlab_issues: 'gitlab-issues' }
+const HOOK_PATHS: Readonly<Record<TrackerConnectionKind, string>> = { jira_cloud: 'jira', jira_datacenter: 'jira', azure_devops: 'azure-boards', github_issues: 'github-issues', gitlab_issues: 'gitlab-issues', linear: 'linear' }
 export const hookUrl = (publicUrl: string, kind: TrackerConnectionKind, hookId: string): string => `${publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/${HOOK_PATHS[kind]}/${hookId}`
 
 export async function requireTracker(tx: OrgTx, trackerId: string, opts: { lock?: boolean } = {}): Promise<TrackerRow> {
@@ -46,16 +47,26 @@ export async function requireTracker(tx: OrgTx, trackerId: string, opts: { lock?
   return tracker
 }
 
+/** Whether the connection may ask for a webhook: not where the tracker has none, and not as an app where only people may. */
+async function canMake(tx: OrgTx, { kind, connectionId }: TrackerRow): Promise<boolean> {
+  const { webhooks } = productOf(kind)
+  if (!webhooks?.notByApps) return webhooks !== null
+  return (await tx.named('trackers.sync.person')`select 1 from knowledge_connections where org_id = ${tx.orgId} and id = ${connectionId}::uuid and not config ? 'clientId'`).length > 0
+}
+
 export async function syncView(tx: OrgTx, trackerId: string, viewer: SyncViewer): Promise<TrackerSync> {
   const tracker = await requireTracker(tx, trackerId)
   const sync = await syncOf(tx, trackerId)
   const { hook } = sync
   const { types, statuses } = (await mappingOf(tx, tracker)).mapping
+  const [{ priorities, people }, agents] = [await wordsOf(tx, tracker, sync.priorities), await agentAccounts(tx, trackerId)]
   return {
     tracker: { id: tracker.id, projectId: tracker.projectId, kind: tracker.kind, key: tracker.key, name: tracker.name, state: tracker.state as TrackerSync['tracker']['state'] },
     on: sync.on,
     owners: sync.owners,
-    ...(await wordsOf(tx, tracker, sync.priorities)),
+    priorities,
+    // the account of an agent is nobody to be found here
+    people: people.filter((p) => p.user !== null || !agents.has(p.accountId)),
     pairs: await pairCounts(tx, trackerId),
     changedAt: sync.changedAt?.toISOString() ?? null,
     webhook: hook && {
@@ -71,7 +82,7 @@ export async function syncView(tx: OrgTx, trackerId: string, viewer: SyncViewer)
     types: types.map(({ id, name, level }) => ({ id, name, level })),
     // the ones a person can choose for the ticket of a work item
     statuses: statuses.filter((s) => !tracker.shape.notFromHere?.includes(s.id)).map(({ id, name }) => ({ id, name })),
-    canMakeWebhook: productOf(tracker.kind).webhooks !== null,
+    canMakeWebhook: await canMake(tx, tracker),
     canManage: viewer.canManage,
     enabled: viewer.enabled,
   }

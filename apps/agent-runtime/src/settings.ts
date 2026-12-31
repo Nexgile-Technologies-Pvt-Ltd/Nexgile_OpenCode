@@ -12,7 +12,7 @@ import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/ag
 import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
-import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { chosenIn, parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
@@ -114,6 +114,8 @@ export interface AreaSettings {
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /** The roles whose people and keys may make a schedule that calls a web address and can change something there (STP-6). They look after the settings of the area beside that. Empty: nobody may. */
+  callMakers: string[]
   /** When somebody is told that something is wrong, who, and by which way. They work where the feature `alerts` is on. */
   alerts: AlertRules
   /** What the area says about its schedules, by their names: when they start, on which days they do not, and with what. They hold where the feature `schedules` is on. */
@@ -442,10 +444,14 @@ const NO_CHECK_ID = 'is not the id of a check: small letters, digits and "-", at
 const MOST_CHECKS = 50
 
 /** The fields of an area that a page of the Console can change too: each reads what the file has, and what comes from a page. */
+/** Without a word of the area, whoever looks after its settings may make each call. */
+export const CALL_MAKERS: readonly string[] = ['administrator']
+
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
   fileDays: z.union([z.literal(false), z.int().min(1).max(36_500)], { error: 'is not a number of days from 1 to 36500, and not false' }),
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
+  callMakers: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
@@ -659,6 +665,7 @@ function schemas({ folder, env }: SettingsSource) {
     modelLabels: labelsOfModels.nullish().transform((v) => v ?? []),
     modelFacts: AREA_VALUES.modelFacts.nullish().transform((v): FactsOfArea => v ?? {}),
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
+    callMakers: AREA_VALUES.callMakers.nullish().transform((v) => v ?? [...CALL_MAKERS]),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
@@ -971,6 +978,7 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+export const CHOSEN_NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part finds links, dates, times, ages and the numbers of devices'
 const JUDGE = 'judge'
 export const NEEDS_A_JUDGE = 'needs a model that judges'
 /** The role of the model that judges the rules in words. Null: there is one, or nobody asks for it. */
@@ -981,11 +989,16 @@ export const judgeMissing = ({ judged }: Pick<ContentPolicy, 'judged'>, models: 
 export const NEEDS_TOPICS_SORTED = 'needs a model that says what a text is about: "models.judge", or "models.embedding", which is less exact'
 /** Which rules of an area about its texts wait for the part `organization_rules`. */
 export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'onlyTopics' | 'sense' | 'judged'>): Array<'onlyTopics' | 'sense' | 'judged'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : []), ...(judged ? ['judged' as const] : [])]
+/** The same, with the kinds of values that this part finds, and why each is refused without it. The paths are those of `content`. */
+export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; message: string }> => [
+  ...fitRulesOf(content).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES })),
+  ...chosenIn(content).map((path) => ({ path, message: CHOSEN_NEEDS_ORGANIZATION_RULES })),
+]
 /** A rule that nobody holds would be a promise. */
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, content } of areas) {
     if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
-    if (!features.includes('organization_rules')) for (const rule of fitRulesOf(content)) problem(['areas', id, 'content', rule], NEEDS_ORGANIZATION_RULES)
+    if (!features.includes('organization_rules')) for (const { path, message } of waitingRules(content)) problem(['areas', id, 'content', ...path], message)
   }
 }
 

@@ -32,6 +32,7 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   github_issues: 'web.settings.connections.kind.githubIssues',
   gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
+  linear: 'web.settings.connections.kind.linear',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
@@ -110,6 +111,19 @@ const thread =
 
 function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+}
+
+/** MCH-10: what is wrong with one of the organisation's machines, or with several. */
+function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_full' | 'machine.outdated', params: Record<string, string | number>, more = 0) {
+  const base = `${P}.${type}`
+  const subject: Msg = more > 0 ? { key: `${base}.subjectMany`, params: { ...params, count: more } } : { key: `${base}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${base}.body`, params }, { key: `${base}.what` }],
+    action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/machines` },
+    reason: reason(ctx),
+  }
 }
 
 /** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
@@ -574,6 +588,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // MCH-10: which machine it is about and, of several, how many more
+  'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
+  'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
+  'machine.outdated': (data, ctx) => aboutMachines(ctx, 'machine.outdated', { name: data.name, version: data.version }, data.more),
   'sso.domain_lapsed': (data, ctx) => {
     const params = { orgName: ctx.orgName, domain: data.domain }
     const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }
@@ -788,6 +806,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.theme_live.ready': themeLiveReadyEmail,
   'specs.theme_live.back': themeLiveBackEmail,
   'specs.feedback.live': feedbackLiveEmail,
+  'specs.feedback.answered': feedbackAnsweredEmail,
   'feedback.live': toldEmail,
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
@@ -997,6 +1016,10 @@ function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked' | 'reworded'
 }
 
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
+export function feedbackItemPath(ctx: RenderContext, data: { projectKey: string; itemKey: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/${enc(data.itemKey)}`
+}
+
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
 }
@@ -1372,6 +1395,19 @@ function feedbackLiveEmail(data: NotificationPayload<'specs.feedback.live'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.specs.feedback.live.body`, params }],
     action: { label: { key: `${P}.specs.theme_live.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** NXT-1: to a member who wrote a message: it was answered. The answer is on the message's page. */
+function feedbackAnsweredEmail(data: NotificationPayload<'specs.feedback.answered'>, ctx: RenderContext): EmailBody {
+  const params = { itemKey: data.itemKey }
+  const subject: Msg = { key: `${P}.specs.feedback.answered.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.feedback.answered.body`, params }],
+    action: { label: { key: `${P}.specs.feedback.answered.action` }, href: feedbackItemPath(ctx, data) },
     reason: reason(ctx),
   }
 }

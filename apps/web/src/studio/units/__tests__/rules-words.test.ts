@@ -5,7 +5,7 @@ import { PlatformApiError, type StudioUnitContent } from '@nexgile/platform-clie
 import { CONTENT_PLACES, CONTENT_SHAPES, STRICTER_RULES } from '@nexgile/agent-spec/content'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { appName, FIELDS, nextContent, NOTHING, ruleProblem, rowOf, rulesFor, setOf } from '../rules-words'
+import { appName, FIELDS, kindsFor, nextContent, NOTHING, ruleProblem, rowOf, rulesFor, setOf } from '../rules-words'
 import { EUROPE, FINANCE, NOTHING_HOLDS, rulesOf } from './made-up'
 
 setupI18n()
@@ -79,6 +79,10 @@ describe('writing', () => {
     const all: StudioUnitContent[] = []
     for (let next = nextContent(all, []); next; next = nextContent(all, [])) all.push(next)
     expect(all).toHaveLength(CONTENT_SHAPES.length * CONTENT_PLACES.length)
+    // the kinds of GRD-7 come with their group, and one that is written already can stay
+    expect(kindsFor(true)).toEqual(CONTENT_SHAPES)
+    expect(kindsFor(false)).toEqual(CONTENT_SHAPES.filter((kind) => !['link', 'date', 'time', 'age', 'device_number'].includes(kind)))
+    expect(kindsFor(false, 'date').filter((kind) => !kindsFor(false).includes(kind))).toEqual(['date'])
     expect(new Set(all.map(({ kind, place }) => `${kind} ${place}`)).size).toBe(all.length)
   })
   test('looser than above: which names, or how much', () => {

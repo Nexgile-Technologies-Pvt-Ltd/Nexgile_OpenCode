@@ -186,8 +186,8 @@ describe('the catalogue', () => {
         } else expect(spec.guests).toBeUndefined()
         continue
       }
-      if (type.startsWith('specs.theme_case.') || type.startsWith('specs.theme_answer.') || type.startsWith('specs.theme_live.') || type === 'specs.feedback.live') {
-        // SCP-8, FDB-2, FDB-3: the project of the theme
+      if (type.startsWith('specs.theme_case.') || type.startsWith('specs.theme_answer.') || type.startsWith('specs.theme_live.') || type === 'specs.feedback.live' || type === 'specs.feedback.answered') {
+        // SCP-8, FDB-2, FDB-3: the project of the theme; NXT-1: of the message
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', themeKey: 'THM-1' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue

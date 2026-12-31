@@ -190,7 +190,7 @@ func (m *machine) startKernel(card *os.File) error {
 	}
 	args = append(args, hideVariable+"="+filepath.Dir(m.s.Disk))
 	if m.s.Certificates != "" {
-		args = append(args, "SSL_CERT_FILE="+m.s.Certificates)
+		args = append(args, certificatesVariable+"="+m.s.Certificates)
 	}
 	m.kernel = exec.Command(m.s.Kernel, append(args, "--", "guest")...)
 	m.kernel.ExtraFiles = []*os.File{card}

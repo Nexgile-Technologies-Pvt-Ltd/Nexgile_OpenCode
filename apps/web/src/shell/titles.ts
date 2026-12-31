@@ -60,6 +60,8 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   security: 'web.titles.security',
   searches: 'web.titles.searches',
   wiki: 'web.titles.wiki',
+  pullRequests: 'web.titles.pullRequests',
+  connectChat: 'web.titles.connectChat',
   home: 'web.titles.home',
   cowork: 'web.titles.cowork',
   agentsNew: 'web.titles.newWorkspace',

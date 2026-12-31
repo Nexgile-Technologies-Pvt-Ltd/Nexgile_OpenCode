@@ -14,7 +14,7 @@
  * PATCH /api/v1/orgs/:orgId/review/findings/:findingId          reviews.findings.update      workspace.create
  * POST  /api/v1/orgs/:orgId/review/findings/:findingId/fix      reviews.findings.fix         workspace.create, with `cloud.start_outside` on
  *
- * A pull request is named by its repository, `repositoryId` or `repository` (`owner/name`), and its number. Nothing here approves,
+ * A pull request is named by its repository, `repositoryId`, `repository` (`owner/name`) or `url` (its page on the code host), and its number. Nothing here approves,
  * merges or asks for changes: a finding is a comment, and what becomes of the pull request is for people.
  *
  * The gate is the switch `cloud.auto_review`. A person who may read only some repositories on the code host (BRN-4's setting) gets 404
@@ -180,6 +180,8 @@ export const ReviewFinding = z.strictObject({
   failure: z.string().max(2000),
   /** The text that would stand in place of its lines. */
   suggestion: z.string().max(4000).nullable(),
+  /** PRQ-3: the comment on the code host has the suggestion in a form that a person takes over with one press. Not there: a platform of the release before, whose host always has it. */
+  canTake: z.boolean().optional(),
   status: z.enum(FINDING_STATUSES),
   statusAt: Timestamp,
   /** The commit that solved it. */
@@ -196,11 +198,13 @@ export type ReviewFinding = z.infer<typeof ReviewFinding>
 const PullRequestQuery = z
   .strictObject({
     repositoryId: Id.optional(),
-    /** `owner/name`, of a repository on GitHub. */
+    /** `owner/name`, or longer, as the code host writes it. Where two hosts have a repository of that name, `url` says which one is meant. */
     repository: z.string().min(3).max(512).optional(),
+    /** The page of the pull request on its code host, or of the repository. */
+    url: z.string().min(8).max(2048).optional(),
     number: z.coerce.number().int().min(1).max(2_147_483_647),
   })
-  .refine((q) => (q.repositoryId === undefined) !== (q.repository === undefined), { message: 'Name the repository once: repositoryId or repository.', path: ['repositoryId'] })
+  .refine((q) => [q.repositoryId, q.repository, q.url].filter((v) => v !== undefined).length === 1, { message: 'Name the repository once: repositoryId, repository or url.', path: ['repositoryId'] })
 
 export const PullRequestReviewAnswer = z.strictObject({
   repositoryId: Id,
@@ -249,6 +253,17 @@ export type ReviewNumbers = z.infer<typeof ReviewNumbers>
 /** `day`, `month`: that limit is used up now, so no review begins. */
 export const REVIEW_LIMITS = ['pull_request', 'day', 'month'] as const
 
+/** How the reviews of a repository begin. */
+export const ReviewStart = z.strictObject({
+  /** `webhook`: the code host tells of a pull request at once. `look`: it told nothing for a day, so Nexgile looks at the open pull requests every `everyMinutes`. */
+  by: z.enum(['webhook', 'look']),
+  /** When the host last told of a pull request, to ten minutes; null: never, or a host that always does. */
+  heardAt: Timestamp.nullable(),
+  lookedAt: Timestamp.nullable(),
+  everyMinutes: z.number().int().min(1).nullable(),
+})
+export type ReviewStart = z.infer<typeof ReviewStart>
+
 export const ReviewOverviewRepository = z.strictObject({
   repositoryId: Id,
   fullName: z.string().max(512),
@@ -264,6 +279,12 @@ export const ReviewOverviewRepository = z.strictObject({
   limitReached: z.enum(['day', 'month']).nullable(),
   /** Kinds of findings for which a line in `REVIEW.md` is proposed. */
   proposed: whole,
+  start: ReviewStart,
+  /**
+   * The connection's token lacks a right that a review needs, in the words of the code host. `for`: reading the pull request, writing comments, or
+   * showing the check. Null: nothing is missing as far as we know.
+   */
+  missingRight: z.strictObject({ right: z.string().max(200), for: z.enum(['read', 'comments', 'status']), since: Timestamp }).nullable(),
 })
 export type ReviewOverviewRepository = z.infer<typeof ReviewOverviewRepository>
 

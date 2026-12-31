@@ -14,6 +14,7 @@ import { detailsOf, isHandledBySession } from '../../shell/errors'
 import { SOURCE_CALLBACK_PATH } from '../../host/source-oauth'
 import { tellTabs } from './message'
 import { sourceProblem, whyOf, type SourcesClient } from './model'
+import { THUMB } from './parts'
 
 const CHOICES: ReadonlyArray<{ value: PersonSourceMode; name: string; hint: string }> = [
   { value: 'all', name: 'web.ownSignIns.choose.all', hint: 'web.ownSignIns.choose.allHint' },
@@ -112,7 +113,7 @@ export function ChooseDialog({ client, params, name, now, onClose, onChosen }: {
             <SettingsSwitch id={`${id}-unattended`} aria-describedby={`${id}-unattended-hint`} checked={unattended} disabled={isSaving} onChange={(event) => setUnattended(event.target.checked)} />
           </div>
         )}
-        {isPage && mode !== 'all' && !asksClient && <button type="button" className="self-start text-label-sm font-medium text-accent underline underline-offset-2" onClick={() => setAsksClient(true)} data-own-client="">{t('web.ownSignIns.choose.ownClient')}</button>}
+        {isPage && mode !== 'all' && !asksClient && <button type="button" className={`self-start text-label-sm font-medium text-accent underline underline-offset-2 ${THUMB}`} onClick={() => setAsksClient(true)} data-own-client="">{t('web.ownSignIns.choose.ownClient')}</button>}
         {needsClient && (
           <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4" disabled={isSaving} data-own-client-form="">
             <legend className="px-1 text-label-sm font-medium">{t('web.ownSignIns.choose.client')}</legend>

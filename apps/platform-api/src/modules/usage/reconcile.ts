@@ -9,6 +9,7 @@
 import type { Db } from '@nexgile/db'
 import type { Logger } from '../../observability/logger.ts'
 import { PURSE_KEPT_DAYS } from './budgets.ts'
+import { ENTRY_DAYS } from './spend.ts'
 import type { UsageMetrics } from './metrics.ts'
 
 export const RECONCILE_DAYS = 3
@@ -99,7 +100,11 @@ export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetenti
   // CTL-1: the entries as long as the events they come from, the sums as long as the rollups, settled purses for a month
   out.spend = await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('spend.retention_entries')`
-      delete from spend_entries where ctid in (select ctid from spend_entries where at < ${before(400 * DAY)} limit ${BATCH}) returning 1`)).length,
+      delete from spend_entries where ctid in (select ctid from spend_entries where at < ${before(ENTRY_DAYS * DAY)} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_places')`
+      delete from spend_places where ctid in (select ctid from spend_places where at < ${before(ENTRY_DAYS * DAY)} limit ${BATCH}) returning 1`)).length,
   )
   out.spend += await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('spend.retention_buckets')`

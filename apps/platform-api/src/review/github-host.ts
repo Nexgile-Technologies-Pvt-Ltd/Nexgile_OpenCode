@@ -19,7 +19,8 @@ import { graphqlUrl, splitRepo } from '../specs/github/queries.ts'
 import { mayWrite } from '../drift/command.ts'
 import { pullRequestDataOf } from '../drift/pull-request-job.ts'
 import type { ChangedFile } from './diff.ts'
-import { FINDING_MARK, HostTrouble, REVIEW_CHECK_NAME, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewHost, type WrittenHow } from './host.ts'
+import { GITHUB_WORDS } from './hosts/words.ts'
+import { findingIn, HostTrouble, REVIEW_CHECK_NAME, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewHost, type WrittenHow } from './host.ts'
 
 /** GitHub lists at most 3,000 files of a pull request (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). */
 export const GITHUB_MAX_FILES = 3_000
@@ -105,7 +106,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         if (!threads) break
         for (const t of threads.nodes) {
           const first = t.comments.nodes[0]
-          const id = first && sameLogin(first.author?.login, bot) ? FINDING_MARK.exec(first.body)?.[1] : undefined
+          const id = first && sameLogin(first.author?.login, bot) ? findingIn(first.body) : null
           // the first one stands for the finding; a second one can only be there when two copies wrote at the same moment
           if (id && !found.has(id)) found.set(id, { commentId: first!.databaseId, threadId: t.id, resolved: !t.isResolved ? 'no' : bot !== null && t.resolvedBy && sameLogin(t.resolvedBy.login, bot) ? 'us' : 'person' })
         }
@@ -150,6 +151,10 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
   }
 
   return {
+    words: GITHUB_WORDS,
+    // GitHub keeps the head of every pull request there, that of a fork too
+    checkoutOf: (pr) => ({ ref: `refs/pull/${pr.number}/head` }),
+
     readPullRequest: (number) =>
       guarded('pull_request', async () => {
         try {
@@ -201,7 +206,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           for (const f of todo) written.set(f.id, { how: 'line', commentId: null })
           const comments = await call<Array<{ id: number; body?: string }>>('review_comments', 'GET', `${repo}/pulls/${number}/reviews/${review.id}/comments`, { query: { per_page: PAGE } }).catch(() => [])
           for (const c of comments) {
-            const id = FINDING_MARK.exec(c.body ?? '')?.[1]
+            const id = findingIn(c.body)
             if (id && written.has(id)) written.set(id, { how: 'line', commentId: c.id })
           }
           return written
@@ -224,7 +229,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
 
     setConversation: (_number, comment, closed) => guarded(closed ? 'resolve' : 'unresolve', () => setConversation(comment, closed)),
 
-    readComment: (commentId) =>
+    readComment: (_number, commentId) =>
       guarded('comment_read', async () => {
         try {
           const c = await call<{ body?: unknown; in_reply_to_id?: unknown; user?: { login?: unknown; id?: unknown; type?: unknown } | null }>('comment_read', 'GET', `${repo}/pulls/comments/${commentId}`)
@@ -232,7 +237,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           return {
             body: typeof c.body === 'string' ? c.body : '',
             conversation: typeof c.in_reply_to_id === 'number' ? c.in_reply_to_id : null,
-            writer: user && user.type === 'User' && typeof user.login === 'string' && typeof user.id === 'number' ? { login: user.login, accountId: user.id } : null,
+            writer: user && user.type === 'User' && typeof user.login === 'string' && typeof user.id === 'number' ? { login: user.login, accountId: String(user.id) } : null,
           }
         } catch (err) {
           if (err instanceof GitHubNotFoundError) return null
@@ -240,7 +245,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         }
       }),
 
-    mayWrite: (login) =>
+    mayWrite: ({ login }) =>
       guarded('permission', async () => {
         try {
           return mayWrite(await call<unknown>('permission', 'GET', `${repo}/collaborators/${encodeURIComponent(login)}/permission`))
@@ -251,7 +256,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         }
       }),
 
-    markSeen: (commentId) =>
+    markSeen: (_number, commentId) =>
       guarded('seen', async () => {
         await call('seen', 'POST', `${repo}/pulls/comments/${commentId}/reactions`, { json: { content: 'eyes' } }).catch((err: unknown) => {
           // it says nothing that the answer does not say
@@ -269,7 +274,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           const bot = await o.botLogin()
           for (let page = 1; page <= ANSWER_PAGES; page++) {
             const list = await call<Array<{ id: number; body?: string | null; in_reply_to_id?: number; user?: { login?: string } | null }>>('answer_find', 'GET', `${repo}/pulls/${number}/comments`, { query: { sort: 'created', direction: 'desc', per_page: PAGE, page } })
-            const ours = list.find((c) => c.in_reply_to_id === conversation && c.body?.includes(mark) && sameLogin(c.user?.login, bot))
+            const ours = list.find((c) => c.in_reply_to_id === conversation && c.body?.includes(GITHUB_WORDS.hidden(mark)) && sameLogin(c.user?.login, bot))
             if (ours) {
               await call('answer_update', 'PATCH', `${repo}/pulls/comments/${ours.id}`, { json: { body } })
               return ours.id
@@ -297,7 +302,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         const bot = await o.botLogin()
         for (let page = 1; page <= COMMENT_PAGES; page++) {
           const list = await call<Array<{ id: number; body?: string | null; user?: { login?: string } | null }>>('summary_find', 'GET', `${repo}/issues/${number}/comments`, { query: { per_page: PAGE, page } })
-          const ours = list.find((c) => c.body?.startsWith(SUMMARY_MARK) && sameLogin(c.user?.login, bot))
+          const ours = list.find((c) => c.body?.startsWith(GITHUB_WORDS.hidden(SUMMARY_MARK)) && sameLogin(c.user?.login, bot))
           if (ours) {
             await call('summary_update', 'PATCH', `${repo}/issues/comments/${ours.id}`, { json: { body } })
             return ours.id
@@ -307,7 +312,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         return (await call<{ id: number }>('summary_create', 'POST', `${repo}/issues/${number}/comments`, { json: { body } })).id
       }),
 
-    showCheck: (headSha, checkId, state, link) =>
+    showCheck: ({ headSha }, checkId, state, link) =>
       guarded('check', async () => {
         const at = new Date().toISOString()
         const json = {

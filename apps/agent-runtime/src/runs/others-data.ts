@@ -182,6 +182,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'job.stopped':
     // how much was found on a page, and none of it
     case 'file.page_read':
+    case 'file.reading_asked':
     case 'computer.opened':
     case 'computer.taken':
     case 'computer.given_back':

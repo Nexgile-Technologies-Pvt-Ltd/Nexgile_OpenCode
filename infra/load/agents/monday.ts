@@ -163,6 +163,17 @@ export interface Timed {
 export const outside = (times: readonly Timed[], spans: ReadonlyArray<readonly [from: number, to: number]>): number[] =>
   times.filter(({ at, ms }) => !spans.some(([from, to]) => at < to && at + ms > from)).map(({ ms }) => ms)
 
+/** The ten seconds of the day in which most had to wait: `after` is the time since the day began. */
+export function slowestMoments(times: readonly Timed[], began: number, most = 5): Array<{ after: number; ms: number; of: number }> {
+  const moments = new Map<number, number[]>()
+  for (const { at, ms } of times) {
+    const moment = Math.floor((at - began) / 10_000)
+    moments.set(moment, [...(moments.get(moment) ?? []), ms])
+  }
+  // half of them in that moment took so long: one slow request alone says nothing about the program
+  return [...moments].map(([moment, all]) => ({ after: moment * 10, ms: all.sort((a, b) => a - b)[Math.floor(all.length / 2)]!, of: all.length })).sort((a, b) => b.ms - a.ms).slice(0, most)
+}
+
 const programAt = ({ programs }: Installation, number: number): Program => programs[number % programs.length]!
 /** What a load balancer does: a program that does not answer is left out at the next try. */
 export async function ask(installation: Installation, number: number, headers: Headers, method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<Response> {

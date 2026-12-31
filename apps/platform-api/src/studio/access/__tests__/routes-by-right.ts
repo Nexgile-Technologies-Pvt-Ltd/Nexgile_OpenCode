@@ -24,6 +24,9 @@ export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Actio
   'studio.tests.files': { right: 'release', action: 'studio.entry.approve' },
   // somebody else has proposed what this takes back
   'studio.tests.takeBack': { right: 'release', action: 'studio.entry.approve' },
+  // whoever the approved basis of a table names for a variant approves that one alone, all others need the right
+  'studio.map.decide': { right: 'release', action: 'studio.entry.approve' },
+  'studio.map.approve': { right: 'release', action: 'studio.entry.approve' },
 }
 const at = (right: StudioProjectRight) => STUDIO_PROJECT_RIGHTS.indexOf(right)
 /** With which reason a route below a project refuses somebody whose role allows it, and who has `has` on the project. Null: it answers. */
@@ -46,6 +49,7 @@ export const OF_THE_ORGANISATION = idsOf(`
   given.list given.get given.compare given.package given.report giving.get giving.allow giving.send giving.takeBack
   packages.list packages.get registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
   registry.readCard registry.views registry.keepView registry.deleteView registry.settings
+  registry.fields registry.makeField registry.changeField registry.deleteField registry.agentNotes registry.outsideNotes registry.offerValues registry.setValues registry.lookValuesFile registry.takeValuesFile
   units.list units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
   units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
   contentRules.page contentRules.versions contentRules.version contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.approve

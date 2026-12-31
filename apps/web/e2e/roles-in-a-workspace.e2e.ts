@@ -46,6 +46,8 @@ const containerOf = (workspace: Workspace) => docker('ps', '-q', '--filter', `la
 const openWorkspace = (page: Page, org: TestOrg, workspace: Workspace, at?: string | null) => loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}${at ? `?route=${encodeURIComponent(at)}` : ''}`), page.locator('[data-workspace-app]'), { timeout: 120_000 })
 
 async function newChat(page: Page): Promise<void> {
+  // the first page of the workspace is there: until then its own address may still come
+  await expect(composer(page).or(page.getByTestId('project-chat-input')).first()).toBeVisible({ timeout: 60_000 })
   const before = route(page)
   await page.keyboard.press('Alt+n')
   await expect.poll(() => route(page), { timeout: 30_000 }).not.toBe(before)
@@ -159,7 +161,7 @@ test('whoever only reviews answers what an agent asks, and starts nothing; a cha
   await her.change(['cowork.approve', 'cowork.threads.start'])
   await expect(composer(her.page)).toBeVisible({ timeout: 60_000 })
   console.log(`[roles] the message box was there ${Date.now() - from} ms after the right was given`)
-  await write(her.page, 'Run: echo CTL3-TWO')
+  await write(her.page, 'Run: touch asked-two && echo CTL3-TWO')
   await expect(allow(her.page)).toBeVisible({ timeout: 60_000 })
   await allow(her.page).click()
   await expect(said(her.page, 'Done number 2.')).toBeVisible({ timeout: 60_000 })
@@ -216,6 +218,20 @@ test('the agent merges for whoever may, and for nobody else, also after its cont
   await her.change(['cowork.threads.start', 'cowork.approve', 'cowork.merge'])
   const from = Date.now()
   let tries = 0
+  // written at the moment in which the page loads again for the new right: it is sent, or it is back in the box
+  const at = results.length
+  await write(her.page, 'Run: echo at-this-moment')
+  await expect.poll(async () => results.length > at || (await composer(her.page).textContent().catch(() => ''))?.includes('at-this-moment'), { timeout: 60_000, intervals: [500] }).toBe(true)
+  await expect.poll(() => her.page.evaluate(() => performance.timeOrigin), { timeout: 60_000 }).toBeGreaterThan(from)
+  await expect(async () => {
+    await expect(composer(her.page)).toBeVisible()
+    if (results.length === at) {
+      await expect(composer(her.page)).toContainText('at-this-moment')
+      console.log('[roles] the words were back in the box')
+      await composer(her.page).press('Enter')
+    }
+    await expect.poll(() => results.length, { timeout: 20_000 }).toBeGreaterThan(at)
+  }).toPass({ timeout: 90_000 })
   await expect(async () => {
     await ask(push(`With the right ${++tries}`))
     expect(await heads()).toContain(`With the right ${tries}`)

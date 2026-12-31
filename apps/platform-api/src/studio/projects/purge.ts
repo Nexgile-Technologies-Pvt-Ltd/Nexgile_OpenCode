@@ -289,6 +289,19 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_files where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_registry_value_history', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_values_history')`
+      delete from studio_registry_value_history where org_id = ${tx.orgId} and ctid = any(array(
+        select h.ctid from studio_registry_values v join studio_registry_value_history h on h.org_id = v.org_id and h.value_id = v.id
+        where v.org_id = ${tx.orgId} and v.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_registry_values', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_values')`
+      delete from studio_registry_values where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_registry_values where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_registry_notes', rows: 1_000,
     go: (tx, id, rows) => tx.named('studio.projects.purge_notes')`
       delete from studio_registry_notes where org_id = ${tx.orgId} and ctid = any(array(
@@ -432,6 +445,17 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_runtime_agents', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_agents')`
       delete from studio_runtime_agents where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_agents where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  // what is left of them after the projects: the notes about agents of other platforms
+  {
+    table: 'studio_registry_value_history', rows: 1_000,
+    go: (tx, rows) => tx.named('studio.org.purge_values_history')`
+      delete from studio_registry_value_history where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_registry_value_history where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_registry_values', rows: 1_000,
+    go: (tx, rows) => tx.named('studio.org.purge_values')`
+      delete from studio_registry_values where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_registry_values where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_registry_outside', rows: 200,

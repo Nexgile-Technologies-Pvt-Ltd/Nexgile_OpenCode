@@ -7,7 +7,7 @@ import { createWriteStream } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import type { StoredMessage } from '@nexgile/core/types'
+import type { ChatMoveMark, StoredMessage } from '@nexgile/core/types'
 import { isKeyFileName, keyLines, looksLikeText } from '@nexgile/shared/chat-moves/keys'
 import { engineRecordOf, turnEngineRecord, turnMessages, withoutKeys } from '@nexgile/shared/chat-moves/record'
 import type { KeyDecision, MoveKeyFinding, PackedChat } from '@nexgile/shared/chat-moves/types'
@@ -23,6 +23,8 @@ const ANCHORS = 'pi-turn-anchors.json'
 /** The other files are written by the agent: keys go out of them like out of the messages, up to this size. */
 const TEXT_BYTES = 8 * 1024 * 1024
 const ENGINE_FOLDER = '.pi-sessions'
+/** The other side knows the last one; older ones are for a chat that was brought back from another place. */
+const MOVES_NAMED = 1_000
 
 export interface ChatSource {
   id: string
@@ -32,6 +34,8 @@ export interface ChatSource {
   messages: readonly StoredMessage[]
   /** What the other side takes over of its settings. */
   settings: PackedChat['settings']
+  /** Its moves before this one. */
+  moves?: readonly ChatMoveMark[]
 }
 
 interface ChatFile { path: string; bytes: number; ofPerson: boolean }
@@ -98,7 +102,7 @@ export async function lookAtChat(chat: ChatSource): Promise<ChatLook> {
 }
 
 /** Messages that wait for something on this side (a sign-in, a turn) are no part of what was said. */
-const goesAlong = (message: StoredMessage): boolean => !message.isQueued && message.type !== 'auth-request'
+export const goesAlong = (message: StoredMessage): boolean => !message.isQueued && message.type !== 'auth-request'
 
 export async function packChat(writer: PackWriter, chat: ChatSource, answers: Readonly<Record<string, KeyDecision>>, keys: readonly MoveKeyFinding[], signal?: AbortSignal): Promise<PackedChat> {
   const messages = turnMessages(chat.messages.filter(goesAlong), withoutKeys)
@@ -116,11 +120,14 @@ export async function packChat(writer: PackWriter, chat: ChatSource, answers: Re
     else await writer.addFile(entry, at)
     files.push({ path: file.path, entry, ...(isText ? { isText } : {}) })
   }
+  // The other half of a chat that went on here came as a chat of its own: that was no move of this one
+  const moves = (chat.moves ?? []).filter(move => move.cameAs === undefined).slice(-MOVES_NAMED).map(({ id, lastMessageId }) => ({ id, lastMessageId }))
   const engine = await engineFile(chat.folder)
   if (engine) await writer.add('chat/engine', turnEngineRecord(await readFile(engine, 'utf8'), { paths: text => text, keys: withoutKeys }))
   return {
     id: chat.id, name: withoutKeys(chat.name), folder: chat.folder, lastMessageId: messages.at(-1)?.id ?? null, messages: messages.length,
     files, left: keys.filter(key => left.has(key.id)).map(key => key.path), hasEngineRecord: engine !== null, settings: chat.settings,
+    ...(moves.length ? { moves } : {}),
   }
 }
 
@@ -131,7 +138,7 @@ export interface PlacedChat {
 }
 
 /** Writes the chat's files into its new folder and reads its messages, with every path turned by `turn`. */
-export async function placeChat(reader: PackReader, chat: PackedChat, { folder, cwd, turn, now }: { folder: string; cwd: string; turn: (text: string) => string; now: number }): Promise<PlacedChat> {
+export async function placeChat(reader: PackReader, chat: PackedChat, { folder, cwd, turn, now }: { /** The chat's folder, or one in which its files wait. */ folder: string; cwd: string; turn: (text: string) => string; now: number }): Promise<PlacedChat> {
   const messages: StoredMessage[] = []
   for (const line of (await reader.text('chat/messages')).split('\n')) {
     if (!line) continue

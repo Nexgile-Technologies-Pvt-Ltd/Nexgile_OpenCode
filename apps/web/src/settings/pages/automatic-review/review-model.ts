@@ -31,6 +31,27 @@ export type Say = (key: string, values?: Record<string, string | number>) => str
 export const nameOfRepository = (fullName: string): string => apart(fullName.slice(fullName.lastIndexOf('/') + 1) || fullName)
 export const folderOfRepository = (fullName: string): string => fullName.slice(0, Math.max(0, fullName.lastIndexOf('/')))
 
+const CLOUDS: Readonly<Record<string, string>> = { gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' }
+const hostAt = (url: string | null | undefined): string | null => (url && URL.canParse(url) ? new URL(url).host : null)
+/** A GitLab or a Bitbucket that somebody runs for themselves. */
+export const isOwnServer = ({ provider, url }: { provider: string; url?: string | null }): boolean => Object.hasOwn(CLOUDS, provider) && hostAt(url) !== null && hostAt(url) !== CLOUDS[provider]
+/** Bitbucket Cloud keeps the commits of a fork in the fork: there is nothing to choose. */
+export const hasForks = (r: Pick<ReviewOverviewRepository, 'provider' | 'url'>): boolean => r.provider !== 'bitbucket' || isOwnServer(r)
+
+/** What stops a merge, which each host has its own switch for. */
+const HOLDS_KEYS: Readonly<Record<string, string>> = { gitlab: 'web.settings.review.form.holdsHintGitLab', azure_devops: 'web.settings.review.form.holdsHintAzure', bitbucket: 'web.settings.review.form.holdsHintBitbucket' }
+export const holdsKey = (provider: string): string => (Object.hasOwn(HOLDS_KEYS, provider) ? HOLDS_KEYS[provider]! : 'web.settings.review.form.holdsHint')
+
+const MISSING_KEYS = { read: 'web.settings.review.missing.read', comments: 'web.settings.review.missing.comments', status: 'web.settings.review.missing.status' } as const
+/** What the relay of the connection refused (`review/hosts/connected.ts` of the platform). */
+const RELAY_KEYS: Readonly<Record<string, string>> = {
+  'relay:repository_not_listed': 'web.settings.review.missing.relayRepository',
+  'relay:push_not_allowed': 'web.settings.review.missing.relayPush',
+  'relay:request_not_allowed': 'web.settings.review.missing.relayVersion',
+}
+/** What the connection may not do that a review needs. `right`: as the host names it. */
+export const missingKey = ({ right, for: what }: NonNullable<ReviewOverviewRepository['missingRight']>): string => (Object.hasOwn(RELAY_KEYS, right) ? RELAY_KEYS[right]! : MISSING_KEYS[what])
+
 export const STRICTNESS_KEYS: Readonly<Record<FindingSeverity, { short: string; long: string; hint: string }>> = {
   must: { short: 'web.settings.review.strict.must', long: 'web.settings.review.form.strict.must', hint: 'web.settings.review.form.strict.mustHint' },
   should: { short: 'web.settings.review.strict.should', long: 'web.settings.review.form.strict.should', hint: 'web.settings.review.form.strict.shouldHint' },

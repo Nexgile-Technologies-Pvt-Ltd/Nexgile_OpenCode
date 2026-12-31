@@ -70,6 +70,7 @@ export const JOBS_AND_REQUIREMENTS: Readonly<Record<string, RequirementWork>> = 
   drift_check: FINDS,
   standards_check: FINDS,
   same_value: FINDS,
+  outside_actions: nothing('It writes what has to be done in other systems, and a person says yes to each.'),
   check_rules: FINDS,
   check_new_words: FINDS,
   compare_features: FINDS,
@@ -93,7 +94,7 @@ export const JOBS_AND_REQUIREMENTS: Readonly<Record<string, RequirementWork>> = 
   expert_questions: nothing('It asks questions.'),
   describe_chapters: nothing('It describes files of Knowledge.'),
   describe_drawings: nothing('It describes pictures of Knowledge.'),
-  several_answers: nothing('Several models answer a question. What is written from it a person asks the chat for.'),
+  several_answers: nothing('It lets several models answer a question. What is written from it a person asks the chat for.'),
   skill_try: nothing('It tries a skill, and nothing of it is kept in the project.'),
 }
 
@@ -126,6 +127,7 @@ export const TOOLS_AND_REQUIREMENTS: Readonly<Partial<Record<SpecsMcpToolName, R
   propose_delete: nothing('It asks to delete something.'),
   propose_work_items: nothing('It writes work items, which have rules of their own.'),
   propose_work_item_changes: nothing('It changes work items, which have rules of their own.'),
+  look_what_follows: nothing('It asks for a list of what to do in other systems.'),
   propose_test_cases: nothing('It writes test cases, which have rules of their own.'),
   propose_test_links: nothing('It links tests.'),
   propose_test_data: nothing('It writes data for tests.'),

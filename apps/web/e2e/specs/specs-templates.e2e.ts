@@ -23,7 +23,7 @@ import { builtInTemplate } from '@nexgile/spec-model/templates'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, testBefore as test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 
 const VIEWER = 'viewer@acme.test'

@@ -29,7 +29,7 @@ import { readPage, writePage } from './check-pages.ts'
 import { askInDocument } from './check-queue.ts'
 import { sourcesToRead, type Cited, type SourcesRead } from './check-sources.ts'
 import {
-  changeCheck, countsOf, endRequirements, isOver, keepRequirements, knownOf, keepShared, notesOf, readCheck, requirementsOf, turnToRead, turnToShare, writeNotes,
+  changeCheck, countsOf, courseFor, endRequirements, isOver, keepRequirements, knownOf, keepShared, notesOf, readCheck, requirementsOf, turnToRead, turnToShare, writeNotes,
   type CheckedPage, type CheckedRequirementRow, type DepthCheckRow,
 } from './check-store.ts'
 
@@ -157,21 +157,6 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
     },
     who,
   )
-}
-
-/** What was said of these words. Its comments stand in the document in which they were made, and in no other one. */
-export function courseFor(row: Pick<CheckedRequirementRow, 'course' | 'documentId'>, documentId: string | null): RequirementCourse {
-  if (row.documentId !== null && row.documentId === documentId) return row.course
-  return {
-    ...row.course,
-    cases: Object.fromEntries(Object.entries(row.course.cases).map(([id, { question, ...c }]) => [id, { ...c, question: question && withoutThread(question) }])),
-    findings: row.course.findings.map((f) => withoutThread({ ...f, question: f.question && withoutThread(f.question) })),
-  }
-}
-
-function withoutThread<T extends { threadId?: string }>(one: T): T {
-  const { threadId: _threadId, ...rest } = one
-  return rest as T
 }
 
 /** What the pages rest on already: the files are read first, and the code is shown. */

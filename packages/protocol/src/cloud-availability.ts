@@ -470,7 +470,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'trust:add': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.approve'], kind: 'invoke', note: 'Only a connected repository\'s checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override).' },
   'trust:remove': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'Only a connected repository\'s checkout; its projects\' threads pause, as cloud-workspace:untrust-repository (runner override).' },
   'trust:check': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop.' },
-  'trust:refusal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one also which repository to trust (runner override).' },
+  'trust:refusal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one or in a worktree of it also which repository to trust (runner override).' },
   'trust:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // skills (31): Skills: content for editors, settings and installs for owners.
@@ -879,10 +879,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'previews:comment': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api\'s previews service (runner only).' },
   'previews:link': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: puts the address of a shared app into the text of its thread\'s pull request and into its report, or takes it out, from platform-api\'s previews service (runner only).' },
 
-  // chatMoves (3): Chats that move here from a person's computer (CLI-5), for platform-api only.
+  // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:take': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:drop': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: takes away what a move that did not end has made, from platform-api\'s chat-moves service (runner only).' },
+  'chatMoves:look': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: what a chat of the workspace holds and which commits it builds on, for a computer that wants it, from platform-api\'s chat-moves service (runner only).' },
+  'chatMoves:give': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: makes the file with which a chat goes to a person\'s computer and stores it, from platform-api\'s chat-moves service (runner only).' },
+  'chatMoves:gone': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: writes into the chat that it is on a person\'s computer now, from platform-api\'s chat-moves service (runner only).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -1214,6 +1217,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:startOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api\'s cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override).' },
   'threads:sendToOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a later message from outside the app for such a thread, from the same service.' },
   'threads:readOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace.' },
+  'threads:answerOutsideAsk': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-4: the answer to what such a thread asks to approve, which a person pressed in a chat program, from platform-api\'s cowork-chat service acting for them. Only what the chat showed whole; never a merge.' },
 
   // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

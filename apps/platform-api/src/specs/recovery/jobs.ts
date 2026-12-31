@@ -129,7 +129,7 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
     let code: Awaited<ReturnType<typeof headCode>>
     let owners: Awaited<ReturnType<typeof ownersAt>>
     try {
-      code = await headCode(env, orgId, repo, { stale: false })
+      code = await headCode(env, orgId, repo, { stale: false, cachedHead: false })
       owners = await ownersAt(env, orgId, env.host(orgId, repo), repo, code.tree)
     } catch (err) {
       none(errorOrWait(env, repo, err, job))
@@ -248,7 +248,7 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
     const of = areas.filter((a) => a.repositoryId === repo.id)
     if (!of.some((a) => a.state === 'done') || unreadable(env, orgId, repo)) continue
     try {
-      const { tree, code } = await headCode(env, orgId, repo, { stale: false })
+      const { tree, code } = await headCode(env, orgId, repo, { stale: false, cachedHead: false })
       const excluded = { ...exclusionsOf(project, repo), code: code.of }
       const isCode = (path: string) => {
         const file = tree.files.get(path)

@@ -12,6 +12,7 @@ import { createFakeJira, type FakeJira, type JiraPerson, type JiraText, jiraText
 import type { SourceAnswer } from '../../../apps/platform-api/test/fakes/source-server.ts'
 import { type Answer, type AppCall, appAddress, type AppService, type Around, BadCommand, bearerOf, isRecord, jsonOf, type Input, listIn, mediaType, onlyFields, PEOPLE, type Person, personOf, textIn } from './core.ts'
 import { deskToken, DeskSignIn, maybeText } from './desk.ts'
+import { Planning } from './jira-more.ts'
 import { html } from './oauth.ts'
 
 export const SIGN_IN = 'auth.atlassian.com'
@@ -21,7 +22,11 @@ const OWN_HOST = 'jira.acme.test'
 /** Below a path, as companies often have it. */
 const OWN_ADDRESS = `https://${OWN_HOST}/jira`
 
-const SCOPES = ['read:jira-work', 'write:jira-work', 'read:jira-user', 'offline_access'] as const
+/** Boards and sprints have scopes of their own: https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/ */
+const SCOPES = [
+  'read:jira-work', 'write:jira-work', 'read:jira-user', 'manage:jira-project', 'manage:jira-configuration', 'offline_access',
+  'read:board-scope:jira-software', 'write:board-scope:jira-software', 'read:board-scope.admin:jira-software', 'read:sprint:jira-software', 'write:sprint:jira-software', 'read:project:jira', 'read:issue-details:jira',
+] as const
 const PROGRAM = { clientId: 'made-up-atlassian-app', clientSecret: 'made-up-atlassian-secret' } as const
 /** `cloud`: the number of the site, which every address of the cloud has. */
 export const DEV_JIRA = { site: 'acme', cloud: createFakeJira({ address: `https://${SITE}` }).cloudId, host: `${OWN_HOST}/jira`, ...PROGRAM } as const
@@ -52,10 +57,11 @@ function asRead(text: JiraText | null, isCloud: boolean): string | null {
 /** One Jira with what a company has in it. */
 class Company {
   readonly jira: FakeJira
+  planning!: Planning
   private readonly people: Map<string, JiraPerson>
   constructor(private readonly around: Around, readonly isCloud: boolean) {
     const now = () => around.now().getTime()
-    const jira = createFakeJira({ product: isCloud ? 'cloud' : 'datacenter', address: isCloud ? `https://${SITE}` : OWN_ADDRESS, now, wholeScreens: true, ...(isCloud && { searchBehindMs: INDEX_MS }) })
+    const jira = createFakeJira({ product: isCloud ? 'cloud' : 'datacenter', address: isCloud ? `https://${SITE}` : OWN_ADDRESS, now, wholeScreens: true, ...(isCloud && { searchBehindMs: INDEX_MS }), beside: (inside) => (this.planning = new Planning(inside)) })
     this.jira = jira
     this.people = new Map(PEOPLE.filter(({ outside }) => !outside).map(({ key, name, email }) => [key, jira.person(name, email, { username: key, editor: key !== 'victor', admin: key === 'olivia', timeZone: key === 'mia' ? 'Europe/Berlin' : 'Etc/UTC' })]))
     const customer = jira.person('Kim Kunde', 'kim@kunde.test', { username: 'kim', editor: true })
@@ -94,6 +100,22 @@ class Company {
     help.addTicket({ title: 'The printer is on fire', type: 'Incident', by: customer, assignee: mia, at: at(2), text: jiraText('Please help.'), fields: { [urgency]: { value: 'Today' } } })
     jira.comment('HELP-1', { text: 'She has called twice.', by: eddie, internal: true, at: at(1) })
     help.addTicket({ title: 'A new keyboard', type: 'Service request', by: customer, at: at(1) })
+
+    // two people on one board, and one over everything
+    const { planning } = this
+    const board = planning.board('Payments board', 'scrum', ['PAY'])
+    planning.board('Everything', 'scrum', ['PAY', 'HELP', 'STAFF'])
+    planning.board('Help desk board', 'kanban', ['HELP'])
+    const before = planning.sprint(board, 'Sprint 13', { state: 'closed', goal: 'The old checkout is gone', startsAt: at(28), endsAt: at(14), closedAt: at(14) })
+    const running = planning.sprint(board, 'Sprint 14', { state: 'active', goal: 'Shops can pay', startsAt: at(10), endsAt: at(-4) })
+    planning.sprint(board, 'Sprint 15')
+    planning.version('PAY', '0.9', { isReleased: true, isArchived: true, releasedOn: new Date(at(200)).toISOString().slice(0, 10) })
+    planning.version('PAY', '1.0', { about: 'Cards', isReleased: true, releasedOn: new Date(at(60)).toISOString().slice(0, 10) })
+    planning.version('PAY', '1.1', { about: 'Invoices', releasedOn: new Date(at(-14)).toISOString().slice(0, 10) })
+    for (const [key, sprint, version] of [['PAY-4', before, '1.0'], ['PAY-2', running, '1.1'], ['PAY-3', null, '1.1']] as const) {
+      const ticket = [...planning.inside.tickets.values()].find((one) => one.key === key)!
+      Object.assign(ticket, { sprints: sprint === null ? [] : [sprint], fixVersions: [version] })
+    }
 
     // whoever is not in it does not even hear that it is there
     const staff = jira.project('STAFF', 'Staff', { readers: [olivia, adam], types: ['Task'] })
@@ -155,7 +177,7 @@ class Company {
       })),
       // what a customer has got as a mail
       mails: jira.keys('HELP').flatMap((key) => jira.commentsOf(key).filter(({ isInternal, by }) => !isInternal && by !== 'Kim Kunde').map(({ text }) => ({ issue: key, to: 'kim@kunde.test', text: asRead(text, this.isCloud) }))),
-      changes: [...jira.writes],
+      changes: [...jira.writes], ...this.planning.state(),
       webhooks: jira.webhooks.map(({ id, url, project, events }) => ({ id, url, project, events })),
     }
   }
@@ -234,7 +256,7 @@ function service(around: Around, isCloud: boolean): AppService {
         ? ['https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/', 'https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/', 'https://developer.atlassian.com/cloud/jira/platform/webhooks/', 'https://developer.atlassian.com/cloud/jira/platform/rate-limiting/', 'https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/', 'https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/', 'https://support.atlassian.com/jira-software-cloud/docs/use-advanced-search-with-jira-query-language-jql/']
         : ['https://docs.atlassian.com/software/jira/docs/api/REST/latest/', 'https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html', 'https://developer.atlassian.com/server/jira/platform/webhooks/', 'https://jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all'],
       read: '2026-12-28',
-      notPlayed: ['boards and sprints as such, versions, worklogs, votes and watchers', 'requests of a customer in their portal, queues and times of a service project', 'the points that a call costs in an hour', ...(isCloud ? ['the other scopes, one for each kind of thing', 'a list of the sites of an app (accessible-resources)'] : ['a sign-in with OAuth 2.0 of the data center'])],
+      notPlayed: ['quick filters, swimlanes and reports of a board, its settings, and epics as such', 'a custom estimate with a work log', 'parts of a project (components), roles, schemes, and deleting a project', 'requests of a customer in their portal, queues and times of a service project', 'the points that a call costs in an hour', ...(isCloud ? ['the other scopes, one for each kind of thing', 'a list of the sites of an app (accessible-resources)'] : ['a sign-in with OAuth 2.0 of the data center'])],
       refusals: [
         { what: 'A token that ended or is unknown', answer: '401', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/#status-codes' },
         ...cloudOnly,
@@ -243,6 +265,15 @@ function service(around: Around, isCloud: boolean): AppService {
         { what: 'More than 20 changes of one issue in two seconds', answer: '429 with Retry-After', document: 'https://developer.atlassian.com/cloud/jira/platform/rate-limiting/' },
         { what: 'A file without "X-Atlassian-Token: no-check"', answer: '403', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/#api-rest-api-3-issue-issueidorkey-attachments-post' },
         { what: 'An issue that this account may not see', answer: '404, as if it were not there', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get' },
+        { what: 'Sprints of a board that has none', answer: '400', document: 'https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get' },
+        { what: 'A sprint that starts without both days, or ends before it began', answer: '400', document: 'https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post' },
+        { what: 'More than 50 issues for a sprint at once, or one for a sprint that is over', answer: '400, and none has moved', document: 'https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-issue-post' },
+        ...(isCloud ? [{ what: 'The issues of a board or a sprint at /rest/agile/1.0, which ends on 30 January 2027', answer: '410. They stand at /rest/software/1.0', document: 'https://developer.atlassian.com/cloud/jira/software/rest/api-group-other-operations/' }] : []),
+        { what: 'More than 50 new issues with one call', answer: '400. Of 50, those that cannot be made stand in "errors" with their place', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-bulk-post' },
+        { what: 'The work log of somebody else', answer: isCloud ? '400' : '403', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-id-put' },
+        { what: 'A version by somebody who does not administer the project', answer: isCloud ? '404 for a new one, 400 for a change' : '404 for a new one, 403 for a change', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-post' },
+        { what: 'A project by somebody who does not administer Jira', answer: '403', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-post' },
+        { what: 'A notice to nobody but the sender', answer: '400', document: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-notify-post' },
       ],
     },
     commands: {
@@ -310,10 +341,13 @@ function service(around: Around, isCloud: boolean): AppService {
         },
       },
       role: {
-        takes: '{ "person": "eddie", "only_reads": true }: this person can only read from now on',
+        takes: '{ "person": "eddie", "only_reads"?: true, "administers"?: true, "without"?: ["ADMINISTER_PROJECTS"] }: this person can only read from now on, administers Jira, or has everything but these permissions',
         run(input) {
-          onlyFields(input, 'person', 'only_reads')
-          here().who(input.person).editor = input.only_reads !== true
+          onlyFields(input, 'person', 'only_reads', 'administers', 'without')
+          const person = here().who(input.person)
+          person.editor = input.only_reads !== true
+          if (input.administers !== undefined) person.admin = input.administers === true
+          person.without = input.without === undefined ? [] : listIn(input, 'without')
         },
       },
       webhook: {
@@ -325,7 +359,49 @@ function service(around: Around, isCloud: boolean): AppService {
           if (input.request_url === '') return
           const [secret, project] = [maybeText(input, 'secret'), maybeText(input, 'project')]
           jira.webhook({ url: appAddress(input.request_url, 'request_url'), ...(secret && { secret }), ...(project && { project }) })
+          // https://developer.atlassian.com/cloud/jira/platform/webhooks/#registering-events-for-a-webhook
+          jira.webhooks.at(-1)!.events.push('sprint_created', 'sprint_updated', 'sprint_started', 'sprint_closed', 'sprint_deleted', 'jira:version_created', 'jira:version_updated', 'jira:version_released')
         },
+      },
+      board: {
+        takes: '{ "name": "…", "kind"?: "scrum", "kanban" or "simple", "projects": ["PAY"] } makes a board',
+        run: does((at, input) => {
+          onlyFields(input, 'name', 'kind', 'projects')
+          const [kind, projects] = [textIn(input, 'kind', 'scrum'), listIn(input, 'projects')]
+          if (kind !== 'scrum' && kind !== 'kanban' && kind !== 'simple') throw new BadCommand('kind is one of scrum, kanban, simple')
+          return { board: at.planning.board(textIn(input, 'name'), kind, projects).id }
+        }),
+      },
+      sprint: {
+        takes: '{ "sprint": "Sprint 14", "state"?: "active" or "closed", "name"?, "issues"?: ["PAY-3"], "to"?: "Sprint 15" or "" for the backlog, "person"? }: a person begins or ends a sprint, names it anew, or puts issues into it. When it ends, what is open goes to "to". With "board" in place of "sprint" they make one: { "board": "Payments board", "name": "Sprint 16", "starts"?, "ends"? }',
+        run: does((at, input) => {
+          onlyFields(input, 'sprint', 'state', 'name', 'issues', 'to', 'person', 'board', 'starts', 'ends')
+          return { sprint: at.planning.byHand(input, at.who(input.person ?? 'eddie')) }
+        }),
+      },
+      version: {
+        takes: '{ "project": "PAY", "name": "2.0", "released"?: true, "archived"?: true, "day"?: "2027-04-30", "issues"?: ["PAY-3"] }: a person makes this version or changes it, and names it at these issues',
+        run: does((at, input) => {
+          onlyFields(input, 'project', 'name', 'released', 'archived', 'day', 'issues')
+          return { version: at.planning.versionByHand(input) }
+        }),
+      },
+      log_work: {
+        takes: '{ "issue": "PAY-2", "minutes": 90, "text"?: "…", "person"?: "eddie" }: a person logs work, now',
+        run: does((at, input) => {
+          onlyFields(input, 'issue', 'minutes', 'text', 'person')
+          return { work: at.planning.workByHand(known(input.issue), Number(input.minutes), textFrom(input, 'text') ?? null, at.who(input.person ?? 'eddie')) }
+        }),
+      },
+      turned_off: {
+        takes: '{ "what": ["links", "work", "watching", "voting", "mail"] }: an administrator has turned these off for the whole Jira. An empty list: all is on again',
+        run: does((at, input) => {
+          onlyFields(input, 'what')
+          const off = listIn(input, 'what')
+          const all = Object.keys(at.planning.isOn) as Array<keyof Planning['isOn']>
+          if (off.some((one) => !all.includes(one as (typeof all)[number]))) throw new BadCommand(`what is a list of ${all.join(', ')}`)
+          for (const one of all) at.planning.isOn[one] = !off.includes(one)
+        }),
       },
       ...(isCloud ? signIn.commands : {}),
     },

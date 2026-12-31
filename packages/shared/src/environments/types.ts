@@ -50,6 +50,10 @@ export interface EnvironmentStep {
 export interface EnvironmentFeature {
   id: string
   options: Record<string, string | boolean>
+  /** A feature of the repository itself (`./my-feature`): its folder below the described one. */
+  folder?: string
+  /** The digest that `devcontainer-lock.json` names for it. */
+  digest?: string
 }
 
 export interface EnvironmentPort {
@@ -61,8 +65,10 @@ export interface EnvironmentDescription {
   name?: string
   /** Debian packages. They need the rights of an administrator (MCH-5). */
   packages: string[]
-  /** Parts of the open format that install programs with the rights of an administrator (MCH-5). */
+  /** Parts of the open format that install programs with the rights of an administrator (MCH-5, features.ts). */
   features: EnvironmentFeature[]
+  /** `overrideFeatureInstallOrder`: features without a version, the first one first. */
+  featureOrder: string[]
   steps: EnvironmentStep[]
   check?: EnvironmentStep
   /** What every command gets, in the build and in each workspace that starts from it. */
@@ -109,5 +115,5 @@ export interface ReadEnvironment {
 }
 
 export function emptyDescription(): EnvironmentDescription {
-  return { packages: [], features: [], steps: [], variables: {}, pathBefore: [], pathAfter: [], secrets: [], rebuild: ['nightly', 'change'], watch: [], ports: [], repositories: [] }
+  return { packages: [], features: [], featureOrder: [], steps: [], variables: {}, pathBefore: [], pathAfter: [], secrets: [], rebuild: ['nightly', 'change'], watch: [], ports: [], repositories: [] }
 }

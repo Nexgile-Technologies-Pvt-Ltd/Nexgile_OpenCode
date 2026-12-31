@@ -1,10 +1,11 @@
 /** WIS-4: the form of a connection, for each kind of database and each way to sign in. */
 import { describe, expect, test } from 'bun:test'
-import { DATA_FORMS, DATA_SHOWN, DATA_CHECKS, DATA_QUESTION_STATES, DATA_REASONS, DATA_SYSTEMS, type DataConnection } from '@nexgile/platform-client'
+import { DATA_FORMS, DATA_SHOWN, DATA_CHECKS, DATA_QUESTION_STATES, DATA_REASONS, DATA_SYSTEMS, type DataConnection, type NetworkSystem } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { fieldKey, hintKey } from '../ConnectDialog'
 import { countIn, gigabytesIn, priceIn } from '../LimitsCard'
-import { changedBody, EMPTY_FORM, fieldsOf, formOf, keepsSecret, newBody, wayOf, wrongIn, type PlaceForm } from '../place-form'
+import { changedBody, EMPTY_FORM, fieldsOf, formOf, keepsSecret, newBody, NONE_CHOSEN, wayOf, wrongIn, type PlaceForm } from '../place-form'
+import { databasesOf } from '../RelayPlace'
 import { wrongKey } from '../words'
 
 const words = en as Readonly<Record<string, string>>
@@ -71,6 +72,66 @@ describe('a change of one that is there', () => {
     expect(keepsSecret(edit({ isPlain: true }), CONNECTION)).toBe(false)
     expect(keepsSecret(edit({ ways: { postgresql: 'certificate' } }), CONNECTION)).toBe(false)
     expect(keepsSecret(edit({}), { ...CONNECTION, secretSetAt: null })).toBe(false)
+  })
+})
+
+describe('behind a relay', () => {
+  const [ID, OTHER] = ['0190a0a0-0000-7000-8000-000000000001', '0190a0a0-0000-7000-8000-000000000002']
+  const TCP = { systemId: ID, kind: 'tcp', signsIn: false } as const
+  const SIGNED = { systemId: ID, kind: 'postgres', signsIn: true } as const
+  const relay = { ...TCP, name: 'Orders database', isChanged: false, isGone: false }
+  const BEHIND = { ...CONNECTION, settings: { ...CONNECTION.settings, port: 6432 }, relay } as DataConnection
+  const SIGNED_IN = { ...CONNECTION, settings: { host: 'db.acme.test', port: 5432, database: 'shop', sign_in: 'password' }, secretSetAt: null, relay: { ...relay, ...SIGNED } } as DataConnection
+  const names = (form: PlaceForm) => Object.values(fieldsOf(form)).flat().map(({ name }) => name).sort()
+
+  test('nobody is asked for what the relay says', () => {
+    expect(names({ ...FORM, behind: TCP })).toEqual(['ca', 'database', 'password', 'user'])
+    expect(names({ ...FORM, behind: SIGNED })).toEqual(['database'])
+    expect(names({ ...FORM, behind: NONE_CHOSEN })).toEqual(names({ ...FORM, behind: TCP }))
+    // the relay answers with a certificate of its own there
+    expect(names({ ...FORM, system: 'databricks', behind: { systemId: ID, kind: 'https', signsIn: false } })).not.toContain('ca')
+    expect(newBody({ ...FORM, behind: TCP, isPlain: true })).toEqual({ name: 'Sales', about: '', system: 'postgresql', way: 'password', settings: { database: 'shop', user: 'reads' }, secret: { password: ' a word ' }, relaySystemId: ID })
+    expect(newBody({ ...FORM, ways: { postgresql: 'certificate' }, behind: SIGNED })).toEqual({ name: 'Sales', about: '', system: 'postgresql', way: 'password', settings: { database: 'shop' }, secret: {}, relaySystemId: ID })
+    expect(newBody({ ...FORM, behind: TCP, certificateName: 'db.acme.test' }).settings).toEqual({ database: 'shop', user: 'reads', host: 'db.acme.test' })
+  })
+
+  test('one has to be chosen', () => {
+    expect(wrongIn({ ...FORM, behind: NONE_CHOSEN }, null)).toEqual({ relaySystemId: 'web.data.wrong.relaySystemId' })
+    expect(wrongIn({ ...FORM, behind: TCP }, null)).toEqual({})
+    // one that the relay does not offer any more
+    expect(wrongIn(formOf({ ...BEHIND, relay: { ...relay, isGone: true } }), { ...BEHIND, relay: { ...relay, isGone: true } })).toMatchObject({ relaySystemId: 'web.data.wrong.relaySystemId' })
+  })
+
+  test('nothing changed is nothing to send, though the platform wrote the address beside the rest', () => {
+    expect([changedBody(formOf(BEHIND), BEHIND), changedBody(formOf(SIGNED_IN), SIGNED_IN)]).toEqual([null, null])
+    expect(wrongIn(formOf(BEHIND), BEHIND)).toEqual({})
+    expect(changedBody({ ...formOf(BEHIND), values: { ...FORM.values, user: 'other' } }, BEHIND)?.place).toMatchObject({ settings: { database: 'shop', user: 'other' }, relaySystemId: ID })
+  })
+
+  test('the password goes on only to the same machine of the same relay', () => {
+    const moved = { ...BEHIND, relay: { ...relay, isChanged: true } }
+    for (const [form, before] of [[{ ...formOf(BEHIND), behind: { ...TCP, systemId: OTHER } }, BEHIND], [formOf(moved), moved], [{ ...formOf(BEHIND), behind: null }, BEHIND], [{ ...formOf(CONNECTION), behind: TCP }, CONNECTION], [{ ...formOf(BEHIND), certificateName: 'other.acme.test' }, BEHIND]] as Array<[PlaceForm, DataConnection]>) {
+      expect(keepsSecret(form, before)).toBe(false)
+      expect(wrongIn(form, before)).toEqual({ password: 'web.data.wrong.secretAgain' })
+      expect(changedBody({ ...form, secrets: { password: 'again' } }, before)?.place).toMatchObject({ secret: { password: 'again' }, relaySystemId: form.behind?.systemId ?? null })
+    }
+    expect(keepsSecret(formOf(BEHIND), BEHIND)).toBe(true)
+    // where the relay signed in there never was one
+    expect(wrongIn({ ...formOf(SIGNED_IN), behind: TCP, values: FORM.values }, SIGNED_IN)).toEqual({ password: 'web.data.wrong.missing' })
+  })
+
+  test('whose address changed is chosen again by saving it, and whoever may not change it sends its name alone', () => {
+    const moved = { ...SIGNED_IN, relay: { ...SIGNED_IN.relay!, isChanged: true } }
+    expect(changedBody(formOf(moved), moved)).toEqual({ expectedVersion: 3, place: { way: 'password', settings: { database: 'shop' }, relaySystemId: ID } })
+    expect(changedBody({ ...formOf(moved), name: 'Shop' }, moved, true)).toEqual({ expectedVersion: 3, name: 'Shop' })
+    expect(changedBody(formOf(moved), moved, true)).toBeNull()
+  })
+
+  test('what fits a kind can be chosen, unless the relay has it no more', () => {
+    const one = (over: Partial<NetworkSystem>) => ({ id: ID, kind: 'tcp', signsIn: false, problem: null, ...over }) as NetworkSystem
+    const systems = [one({}), one({ problem: 'gone' }), one({ problem: 'name_taken' }), one({ kind: 'postgres' }), one({ kind: 'postgres', signsIn: true }), one({ kind: 'https' }), one({ kind: 'https', signsIn: true }), one({ kind: 'http' })]
+    const counted = Object.fromEntries(DATA_SYSTEMS.map((system) => [system, databasesOf({ systems }, system).length]))
+    expect(counted).toEqual({ snowflake: 3, bigquery: 3, databricks: 3, redshift: 3, postgresql: 4, sqlserver: 2 })
   })
 })
 

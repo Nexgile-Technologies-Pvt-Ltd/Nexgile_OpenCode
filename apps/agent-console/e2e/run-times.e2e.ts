@@ -223,6 +223,7 @@ test('the page of the models has half, 95 and 99 of 100 for each model, and for 
 })
 
 test('an area without the page of the models has the page of the run as before', async ({ bench, context }) => {
+  await bench.asWritten('vista')
   const { id } = await bench.tell('timedRun', { area: 'vista', kind: 'letter' })
   await bench.signInAs(context, 'Olga', { vista: ['operator'] })
   const page = await context.newPage()

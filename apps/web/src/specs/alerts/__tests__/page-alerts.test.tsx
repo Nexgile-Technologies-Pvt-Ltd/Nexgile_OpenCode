@@ -72,8 +72,11 @@ describe('the words', () => {
   })
 
   test('a page that is ready asks whoever may approve it, and nobody else, to do so', () => {
-    expect(alertWords(ALERTS.ready, 'requirements', en, true)).toEqual({ title: 'Ready for approval', text: 'Nothing is open on this page. You can approve it.' })
-    expect(alertWords(ALERTS.flags, 'requirements', en, true)).toEqual(words(ALERTS.flags))
+    expect(alertWords(ALERTS.ready, 'requirements', en, { mayApprove: true })).toEqual({ title: 'Ready for approval', text: 'Nothing is open on this page. You can approve it.' })
+    expect(alertWords(ALERTS.flags, 'requirements', en, { mayApprove: true, openCases: 12 })).toEqual(words(ALERTS.flags))
+    // the bar of the page counts the cases without an answer: then nobody is told that nothing is open
+    expect(alertWords(ALERTS.ready, 'requirements', en, { mayApprove: true, openCases: 12 }).text).toBe('No comment and no suggestion waits on this page, and 12 cases have no answer yet. You can approve it as it is.')
+    expect(alertWords(ALERTS.ready, 'requirements', en, { openCases: 1 }).text).toBe('No comment and no suggestion waits on this page, and 1 case has no answer yet. Ask somebody to look at it and approve it.')
   })
 
   test('of several, of a design, and of a question that may not be told', () => {

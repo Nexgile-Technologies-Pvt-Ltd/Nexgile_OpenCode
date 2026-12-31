@@ -1,7 +1,7 @@
 /** DPH-4: which requirements of a text that an agent handed in say too little, and what it is told of them. */
 import { describe, expect, test } from 'bun:test'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
-import { FEW_CRITERIA, FEW_REASONS, shallowNote, shallowOf } from '../page-depth.ts'
+import { FEW_CRITERIA, FEW_REASONS, shallowNote, shallowOf, suggestedPage } from '../page-depth.ts'
 import { unansweredCases } from '../said-cases.ts'
 
 const criteria = (n: number, of = 'match') => Array.from({ length: n }, (_, i) => `${i + 1}. WHEN step ${i + 1} of ${of} ends THEN THE product SHALL write line ${i + 1}.`).join('\n')
@@ -66,7 +66,7 @@ describe('what the agent is told', () => {
     expect(pieces).toContain('through all 3 cases of the project: "Usual way", "Wrong input", "No right".')
     expect(pieces).toContain('with goesOn: true and the same type and title')
     expect(pieces).toContain('say in cases why')
-    expect(shallowNote({ ...NOTHING, few }, CASES, 'page')).not.toContain('in cases')
+    expect(shallowNote({ ...NOTHING, few }, CASES, 'page')).toContain('say in cases why')
     expect(shallowNote({ ...NOTHING, few, lines: [] }, CASES, 'page')).toContain('name this suggestion in insteadOf')
     const whole = shallowNote({ ...NOTHING, few, lines: ['Kept for 10 years.'] }, CASES, 'whole')
     expect(whole).toContain('This rule stands as a line of its own: "Kept for 10 years.".')
@@ -174,5 +174,36 @@ describe('what the agent says of the cases', () => {
     expect(note).toContain('hand in each requirement that changes once more, whole, with goesOn: true')
     expect(note).not.toContain('are usual')
     expect(shallowNote(of({ Compare: all }), CASES, 'pieces')).toContain('You did not say in cases what answers the cases of "Send", "Decide". Take each of them now, before another page, through all 3 cases of the project')
+  })
+})
+
+describe('the requirements that a suggestion brings into a page', () => {
+  const few = (text: string, replaced: string | null = null, kind = 'feature') => {
+    const page = suggestedPage(text, kind, replaced)
+    return page === null ? null : shallowOf(page, kind).few.map((r) => [r.title, r.criteria])
+  }
+  const [one, two] = [deep('REQ-MAT-002', 'Send', 4), deep('REQ-MAT-003', 'Decide', 3)]
+  const more = '\n2. WHEN the amount differs THEN THE product SHALL say so.\n3. IF there is no order THEN THE product SHALL say so.\n\n'
+
+  test('each of them is counted: alone, behind further criteria of the one before, with a section behind them, and as a whole page', () => {
+    const both = [['Send', 4], ['Decide', 3]]
+    expect(few(`${one}\n\n${two}`)).toEqual(both)
+    expect(few(`${more}${one}\n\n${two}`)).toEqual(both)
+    expect(few(`${one}\n\n${two}\n\n## Not part of this\n\nPaying.`)).toEqual(both)
+    expect(few(feature(`${one}\n\n${two}`))).toEqual(both)
+    // further criteria alone, words alone, and a section behind which something else has such a heading
+    for (const text of [more, 'Clerks compare invoices.', '## Words\n\n### Order\n\n1. What was ordered.']) expect(few(text)).toEqual([])
+  })
+
+  test('in the place of another text: what stands for the example of a template is new, what stands for criteria is not', () => {
+    expect(few(one, '### REQ-MAT-001: <title>')).toEqual([['Send', 4]])
+    expect(few(one, '')).toEqual([['Send', 4]])
+    expect(few(one, `### REQ-MAT-002: Send\n\n1. WHEN a day ends THEN THE product SHALL send it.`)).toBeNull()
+    // a heading for a heading is a new name
+    expect(few('### REQ-MAT-002: Send to the ledger', '### REQ-MAT-002: Send')).toBeNull()
+  })
+
+  test('a kind without cases has none', () => {
+    expect(few(one, null, 'design')).toBeNull()
   })
 })

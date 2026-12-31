@@ -78,7 +78,15 @@ func (g *guest) say(m fromGuest) {
 }
 
 func (g *guest) run() error {
+	// They lie in a folder that the machine's own /tmp or /run covers in a moment
+	certificates, err := readCertificates(os.Getenv(certificatesVariable))
+	if err != nil {
+		return err
+	}
 	if err := mountAll(); err != nil {
+		return err
+	}
+	if err := keepCertificates(certificates, "/run/certificates.pem"); err != nil {
 		return err
 	}
 	if err := networkUp(); err != nil {
@@ -151,6 +159,32 @@ func (g *guest) follow(asked <-chan toGuest) error {
 			return errors.New("Docker ended by itself: " + lastLines("/run/dockerd.log", 5))
 		}
 	}
+}
+
+// certificatesVariable names the file of authorities, to `guest` as to every program in Go.
+const certificatesVariable = "SSL_CERT_FILE"
+
+// readCertificates reads the file that the runner made: all authorities that a registry's certificate may come from.
+func readCertificates(file string) ([]byte, error) {
+	if file == "" {
+		return nil, nil
+	}
+	all, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("the certificates: %w", err)
+	}
+	return all, nil
+}
+
+// keepCertificates writes them to a place that Docker can read, and names it to Docker.
+func keepCertificates(all []byte, file string) error {
+	if all == nil {
+		return nil
+	}
+	if err := os.WriteFile(file, all, 0o644); err != nil {
+		return fmt.Errorf("the certificates: %w", err)
+	}
+	return os.Setenv(certificatesVariable, file)
 }
 
 func mountAll() error {

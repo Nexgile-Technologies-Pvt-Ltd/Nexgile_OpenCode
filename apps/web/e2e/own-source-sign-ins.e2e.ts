@@ -21,7 +21,7 @@ import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { engineWorkspace, grant, openRpc } from './support/sources.ts'
-import { addDesk, askedAs, chooseWhose, cueOf, DESK_NAME, DESK_PAGE, deskModel, deskRecord, openAs, saysWho, signInThere, turnOwnSignInsOn, writes } from './support/ticket-desk.ts'
+import { addDesk, askedAs, chooseWhose, cueOf, DESK_NAME, DESK_PAGE, deskModel, deskRecord, openAs, saysWho, signInThere, tooLowForAThumb, turnOwnSignInsOn, writes } from './support/ticket-desk.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const words = (key: string, values?: Record<string, string | number>) => en(`web.ownSignIns.${key}`, values)
@@ -50,6 +50,7 @@ async function look(page: Page, name: string, include?: string, opens?: () => Pr
     if (include) await expect(page.locator(include).first()).toBeVisible()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     if (width === 390) await expectNoSeriousViolations(page, include ? { include } : {})
+    if (width === 390) expect(await tooLowForAThumb(page, include ?? '[data-own-sources]')).toEqual([])
     await shot(page, `${name}-${width}`)
   }
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -135,6 +136,10 @@ test.describe('sources that people sign in to themselves (CTL-7)', () => {
       await admin.reload()
       await expect(admin.locator('[data-signed-in-people]')).toHaveAttribute('data-signed-in-people', '2', { timeout: 60_000 })
       await look(admin, 'source-page', '[data-whose-sign-in]')
+      await admin.setViewportSize({ width: 390, height: 844 })
+      await expect(admin.locator('[data-source-choose]')).toBeVisible()
+      expect((await admin.locator('[data-source-choose]').boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+      await admin.setViewportSize({ width: 1280, height: 900 })
       await admin.locator('[data-show-people]').click()
       const people = admin.getByRole('dialog', { name: words('people.title', { name: DESK_NAME }) })
       await expect(people.locator('[data-signed-in-person]')).toHaveCount(2)
@@ -176,6 +181,51 @@ test.describe('sources that people sign in to themselves (CTL-7)', () => {
     } finally {
       await mia.context.close()
       await eddie.context.close()
+    }
+  })
+
+  test('a call with somebody\'s own sign-in asks for approval as any other: nothing is written before it, nor after a No', async ({ page, browser, org, fakeGithub, scriptedModel, addMember, consoleGuard }) => {
+    test.setTimeout(300_000)
+    await turnOwnSignInsOn(org)
+    const model = await deskModel(scriptedModel, { tool: /write_ticket$/, args: (word) => ({ text: word }) })
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard })
+    await grant(org, workspace, await addMember(org, 'member@acme.test', 'editor'), 'editor')
+    const owner = await openRpc(page, { orgId: org.id, workspaceId: workspace.id })
+    const engine = await engineWorkspace(owner)
+    const slug = await addDesk(owner, engine)
+    await chooseWhose(org, workspace, slug, 'own')
+    const chat = async (permissionMode: string) => (await owner.call<{ id: string }>('sessions:create', engine, { permissionMode, llmConnection: 'pi-api-key', workingDirectory: 'none', enabledSourceSlugs: [slug] })).id
+    const mia = await openAs(() => browser.newContext(), 'member@acme.test', at(org, workspace, chatOf(await chat('ask'))))
+    const yes = mia.page.getByRole('button', { name: en('chat.permissionYes'), exact: true })
+    const asked = async (word: string) => {
+      await expect(mia.page.getByText('write_ticket', { exact: false }).last()).toBeVisible({ timeout: 90_000 })
+      await expect(yes).toBeVisible()
+      expect(await askedAs(word)).toEqual([])
+    }
+    try {
+      const first = cueOf()
+      await writes(mia.page, `DESK ${first}`)
+      await yes.click({ timeout: 90_000 }) // to be asked for the sign-in
+      await expect(waiting(mia.page)).toBeVisible({ timeout: 90_000 })
+      await signInThere(mia.page, () => signIn(mia.page).click(), 'mia@tickets.test')
+      await asked(first)
+      await mia.page.getByRole('button', { name: en('chat.permissionNo'), exact: true }).click()
+      await expect(yes).toHaveCount(0)
+
+      const second = cueOf()
+      await writes(mia.page, `DESK ${second}`)
+      await asked(second)
+      await yes.click()
+      await expect.poll(() => askedAs(second), { timeout: 60_000 }).toEqual(['mia'])
+      expect(await askedAs(first)).toEqual([])
+
+      // where it only plans, it asks as well
+      const third = cueOf()
+      await mia.page.goto(at(org, workspace, chatOf(await chat('safe'))))
+      await writes(mia.page, `DESK ${third}`)
+      await asked(third)
+    } finally {
+      await mia.context.close()
     }
   })
 

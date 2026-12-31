@@ -12,6 +12,7 @@ import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
+import { ThreadFollowers } from '../cowork/threads/api/follow.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -129,6 +130,7 @@ import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { CHAT_PROGRAM_KINDS, type ChatProgramKind } from '../cowork/chat/kinds.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
 import { containersOffer } from '../containers/index.ts'
@@ -209,6 +211,8 @@ export interface AppDeps {
   ownMachines: OwnMachineServices
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
+  /** DOR-2: the calls that wait for the next change of a thread. */
+  threadFollowers: ThreadFollowers
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
   packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
@@ -291,6 +295,8 @@ export interface AppDeps {
    * `infra/.data/dev-recommended-automations/` are offered too (automations/dev-recommended.ts).
    */
   recommendedAutomations: RecommendedCatalogue
+  /** DOR-4: the chat programs that can be connected; tests pass a made-up one. */
+  chatProgramKinds: readonly ChatProgramKind[]
 }
 
 /** The error reporter SENTRY_DSN asks for; a DSN that cannot be used is logged, and nothing is reported then. */
@@ -482,6 +488,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     systems: (orgId) => flags.isEnabled('specs.connected_systems', { orgId }),
+    linear: (orgId) => flags.isEnabled('cloud.ticket_agents', { orgId }),
     meetings: (orgId, kind) => (kind ? flags.isPlaceOn('specs.arriving_meetings', kind, { orgId }) : flags.isEnabled('specs.arriving_meetings', { orgId })),
     signIn: { redirect: `${config.publicUrl}${SYSTEM_CALLBACK_PATH}`, development: config.knowledge.connectionsFakeUrl ?? undefined },
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
@@ -586,6 +593,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
     { db: ownDb, budgets: usage.budgets },
   )
+  const lifecycle = overrides.lifecycle ?? new Lifecycle()
+  const threadFollowers = overrides.threadFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining })
   const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
@@ -626,7 +635,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
-    lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    lifecycle,
     ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
@@ -663,11 +672,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     relays,
+    threadFollowers,
     ownMachines,
     packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
+    chatProgramKinds: overrides.chatProgramKinds ?? CHAT_PROGRAM_KINDS,
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),
     oauth,
     legal: overrides.legal ?? createLegalGate({ db, now }),

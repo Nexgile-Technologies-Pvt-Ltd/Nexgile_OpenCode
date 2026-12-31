@@ -6,15 +6,18 @@
  * Of rules that a meeting decided anew (SOU-4) it also reads the sentences that speak of the same things: which of them still tell an old
  * rule in other words, and how they have to read then. Only those that it names become places. Rules that were decided together are asked
  * about together, so a sentence that tells two of them is a place of one. A sentence with a word that only an old rule has needs an answer:
- * one that the agent is silent about waits as a place, and the next job (work.ts) asks about it again.
+ * one that the agent is silent about waits as a place, and the next job (work.ts) asks about it again. When more sentences have such a word
+ * than one question holds, the next job asks about the others.
  * Only the work of a change creates these jobs (work.ts), as the person who decided the change. The model gets its prompt and nothing else
  * (`noFiles`): what a sentence asks for is not done. Its answer says what a place means. It never writes into a page: a person looks at the
  * places and says which change.
  */
+import { createHash } from 'node:crypto'
 import { wholeProject, type OrgTx } from '@nexgile/db'
 import { VALUE_CHANGE_LIMITS } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { inTurn, nearRule, type NearRule } from '@nexgile/spec-model/decided-rules'
+import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS, type RuleMeaningAnswer, type RuleMeaningInput, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
 import { likeness, stemsIn } from '@nexgile/spec-model/value-places'
 import { buildValueMeaningPrompt, parseValueMeaningReply, VALUE_MEANING_LIMITS, type MeaningPlace } from '@nexgile/spec-model/value-meaning'
@@ -47,7 +50,7 @@ interface Asked {
   /** The places by their keys in the prompt. */
   places: Map<string, PlaceRow>
   /** Of rules that were decided: what was asked, the change of each, and the sentences that are no place yet, by their keys. */
-  rules: { input: RuleMeaningInput; changes: Map<string, string>; near: Map<string, NearPlace> } | null
+  rules: { input: RuleMeaningInput; changes: Map<string, string>; near: Map<string, NearPlace>; isMoreOld: boolean } | null
 }
 /** A sentence that speaks of the same as a rule that was decided. */
 interface NearPlace {
@@ -84,6 +87,8 @@ export function placeName(p: Pick<PlaceRow, 'foundOn' | 'pageKind' | 'name' | 'r
       return `Code, ${p.path}, line ${p.line}`
     case 'release':
       return `Release ${p.name}`
+    case 'file':
+      return `File "${p.name}"${p.heading ? `, ${p.heading}` : ''}`
   }
 }
 
@@ -135,7 +140,7 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
               places.push(...(await readPlaces(tx, c.id)))
             }
             const known = new Set([...places, ...(await placesOfItsMeeting(tx, held))].map(wordsKeyOf))
-            return { changes: held, places, near: near.filter((p) => !known.has(wordsKeyOf(p.found))), also: await alsoDecided(tx, held), origins: await namesOf(tx, held) }
+            return { changes: held, places, near: near.filter((p) => !known.has(wordsKeyOf(p.found)) && !isSeen(held, p.found)), also: await alsoDecided(tx, held), origins: await namesOf(tx, held) }
           })
           const change = now.changes[0]
           if (!change) return { error: 'target_gone', detail: 'change_over', status: 'canceled' }
@@ -147,13 +152,15 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
             if (asked.length + more.length === 0) return { suggestionCount: 0, skippedCount: 0 }
             context.places = new Map(asked.map((p, i) => [`P${i + 1}`, p]))
             const unknown = new Map(more.map((p, i) => [`P${asked.length + i + 1}`, p]))
+            // the meeting changed a value in it, and it still has a word of the old rule: then it is asked about, and is no decision to be right with
+            const isAskedAbout = (text: string) => old.some((p) => more.includes(p) && likeness(stemsIn(splitRuleRef(p.found.written).rest), stemsIn(text)) >= 0.95)
             const input: RuleMeaningInput = {
               rules: now.changes.map((c, i) => ({ key: `C${i + 1}`, was: c.was, now: c.now, on: onOf(c, now.origins) })),
-              also: now.also,
+              also: now.also.filter((text) => !isAskedAbout(text)),
               places: [...context.places, ...[...unknown].map(([key, p]) => [key, p.found] as const)].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, isName: p.foundOn === 'title' || p.field === 'title', oldWords: oldWords(p.written) })),
               language: EARS_LANGUAGES[language].englishName,
             }
-            context.rules = { input, changes: new Map(input.rules.map((r, i) => [r.key, now.changes[i]!.id])), near: unknown }
+            context.rules = { input, changes: new Map(input.rules.map((r, i) => [r.key, now.changes[i]!.id])), near: unknown, isMoreOld: now.near.some((p) => p.hasOldWord && !more.includes(p)) }
             return buildRuleMeaningPrompt(input)
           }
           if (asked.length === 0) return { suggestionCount: 0, skippedCount: 0 }
@@ -211,7 +218,16 @@ const onOf = (c: ChangeRow, names: ReadonlyMap<string, string>): string => {
   return [last && names.get(last.documentId), last?.ref].filter(Boolean).join(', ') || 'A page'
 }
 
-const wordsKeyOf = (p: Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>) => JSON.stringify([p.documentId, p.objectId, p.field, p.written])
+type Words = Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>
+const wordsKeyOf = (p: Words) => JSON.stringify([p.documentId, p.objectId, p.field, p.written])
+/** The same, short enough to be kept with the change. */
+const seenKeyOf = (p: Words) => createHash('sha256').update(wordsKeyOf(p)).digest('base64url').slice(0, 10)
+/** Whether an agent has looked at it already for each of the rules that wait. */
+function isSeen(changes: readonly ChangeRow[], p: Words): boolean {
+  const key = seenKeyOf(p)
+  const waiting = changes.filter(waitsForReading)
+  return waiting.length > 0 && waiting.every(({ facts }) => facts.kind === 'rule' && facts.seen?.includes(key) === true)
+}
 
 /**
  * The sentences that speak of the same as the rules that were decided, as long as nobody read them. Those that are a place already are among
@@ -226,12 +242,12 @@ async function nearPlaces(tx: OrgTx, changes: readonly ChangeRow[]): Promise<{ n
     const words = nearRule(facts, { also: changes.flatMap((c) => (c === change ? [] : (c.now ?? []))) })
     rules.push({ changeId, words })
     if (!waitsForReading(change)) continue
-    const places = await findNearPlaces(tx, projectId, facts, words, { documentId }, 2 * RULE_MEANING_LIMITS.places)
+    const places = await findNearPlaces(tx, projectId, facts, words, { documentId }, RULE_MEANING_LIMITS.seen)
     near.push(places.filter((p) => p.written.length <= NEAR_CHARS).map((found) => ({ found, changeId })))
   }
   // which words few sentences have is known when those of every rule were read
   return {
-    near: inTurn(near, (p) => wordsKeyOf(p.found), 2 * RULE_MEANING_LIMITS.places * RULE_MEANING_LIMITS.rules).map((p) => {
+    near: inTurn(near, (p) => wordsKeyOf(p.found), RULE_MEANING_LIMITS.seen * RULE_MEANING_LIMITS.rules).map((p) => {
       const old = rules.find((r) => r.words.oldWords(p.found.written).length > 0)
       return { ...p, changeId: old?.changeId ?? p.changeId, hasOldWord: old !== undefined }
     }),
@@ -240,11 +256,11 @@ async function nearPlaces(tx: OrgTx, changes: readonly ChangeRow[]): Promise<{ n
 }
 
 /** What waits for a person already because of another rule of the same meeting: it is in one list only. */
-async function placesOfItsMeeting(tx: OrgTx, changes: readonly ChangeRow[]): Promise<Array<Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>>> {
+async function placesOfItsMeeting(tx: OrgTx, changes: readonly ChangeRow[]): Promise<Words[]> {
   const [first] = changes
   const files = [...new Set(changes.filter(isDecidedRule).flatMap((c) => c.fileId ?? []))]
   if (!first || files.length === 0) return []
-  return tx.named('specs.value_changes.places_of_meeting')<Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>>`
+  return tx.named('specs.value_changes.places_of_meeting')<Words>`
     select p.document_id as "documentId", p.object_id as "objectId", p.field, p.written
     from value_changes c join value_change_places p on p.org_id = c.org_id and p.change_id = c.id
     where c.org_id = ${tx.orgId} and c.project_id = ${first.projectId} and c.kind = 'rule' and c.state in ('open', 'changing') and c.file_id = any(string_to_array(${files.join(',')}, ',')::uuid[])
@@ -295,8 +311,16 @@ async function keepRuleAnswer(tx: OrgTx, jobId: string, { places: askedPlaces, r
     const waits = [...rules.near].flatMap(([key, p]) => (silent.has(key) && p.changeId === change.id && !taken.has(wordsKeyOf(p.found)) ? [p.found] : [])).slice(0, Math.max(0, VALUE_CHANGE_LIMITS.places - places.length - found.length))
     const rows = placeRows(change, [...found.map((f) => f.found), ...waits], (places.at(-1)?.place ?? 0) + 1).map((row, i): PlaceRow => (found[i] ? { ...row, means: 'same', why: found[i].why, judgedBy: 'agent' } : row))
     await insertPlaces(tx, rows, at)
-    await writeChange(tx, { ...change, facts: { ...change.facts, near: 'read' } as ChangeRow['facts'] }, at)
+    await writeChange(tx, { ...change, facts: factsAfter(change, rules) }, at)
   }
+}
+
+/** Whether the next question goes on with the sentences that this one had no room for: only as long as one of them has an old word. */
+function factsAfter({ facts }: ChangeRow, { near, isMoreOld }: NonNullable<Asked['rules']>): ChangeRow['facts'] {
+  if (facts.kind !== 'rule') return facts
+  const { seen: before = [], ...rule } = facts
+  const seen = [...new Set([...before, ...[...near.values()].map((p) => seenKeyOf(p.found))])]
+  return isMoreOld && facts.near === 'waits' && seen.length > before.length && seen.length < RULE_MEANING_LIMITS.seen ? { ...rule, near: 'waits', seen } : { ...rule, near: 'read' }
 }
 
 /** The pages where it changed, by what people call them. */

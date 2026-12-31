@@ -188,6 +188,7 @@ test('three models are asked, the page follows them, and the answer that is left
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectNoSeriousViolations(page, { include: 'main' })
+  await testInfo.attach('several-answers-dark', { body: await page.screenshot(), contentType: 'image/png' })
   await page.emulateMedia({ colorScheme: 'light' })
 
   // It is asked again only after the price was said, once however often it is pressed, and stopped

@@ -221,3 +221,37 @@ test('the middle time comes near the true one, from the steps of a scale', () =>
     expect(found).toBeLessThanOrEqual(Math.ceil(middle * 1.21))
   }
 })
+
+describe('days that are moved for the model of a program (GRD-7)', () => {
+  const MOVES = { data: [{ kinds: ['date'], places: ['to_model'], then: 'hide' }], hidden_as: { date: 'moved' } }
+  const day = (text: string): number => Date.parse(text) / 86_400_000
+  const iso = (days: number): string => new Date(days * 86_400_000).toISOString().slice(0, 10)
+  const daysIn = (text: string): string[] => [...text.matchAll(/\[date \d+(?:\.\d+)? \w{5} ([^\]]+)\]/g)].map((one) => one[1]!)
+
+  test.each(['here', 'program'] as const)('the map is kept %s: the model counts right, and its days come back as the true ones', async (kept) => {
+    const desk = deskWith()
+    const policies = [policy('visits', { rules: MOVES, tools: [{ tool: 'plan', value: 'on', is: ['2026-05-24'], then: 'ask', reason: 'Nobody is there on 24 May.' }], map: { kept, minutes: 60 } })]
+    const first = await desk.ask(SHOP, { kind: 'prompt', policies, text: 'She came on 3 May 2026.' })
+    const second = await desk.ask(SHOP, { kind: 'prompt', policies, text: 'She left on 2026-05-10.', map: first.map!.id })
+    const map = second.map!.id
+    const [came, left] = [...daysIn(first.given!.text!), ...daysIn(second.given!.text!)].map(day)
+    expect(left! - came!).toBe(7)
+    expect(came).not.toBe(day('2026-05-03'))
+    const visit = iso(left! + 14)
+    // a rule for a tool looks at the true day
+    const call = (on: string) => desk.ask(SHOP, { kind: 'tool_call', policies, tool: { name: 'plan', values: { on, after: 7 } }, map })
+    expect((await call(visit)).asks!.question).toContain('Nobody is there on 24 May.')
+    // and what the tool gets is the true one
+    expect((await call(iso(left! + 15))).given!.tool!.values).toEqual({ on: '2026-05-25', after: 7 })
+    const reply = await desk.ask(SHOP, { kind: 'reply', policies, text: `The visit is on ${visit}, 14 days after ${signIn(second.given!.text, 'date')}.`, restore: true, map })
+    expect(reply.given!.text).toBe('The visit is on 2026-05-24, 14 days after 2026-05-10.')
+    // while the answer is being written, no day that is not a true one is shown
+    expect((await desk.ask(SHOP, { kind: 'reply', policies, text: `It is on ${visit}. And`, isBeginning: true, restore: true, map })).given!.text).toBe('')
+  })
+
+  test('nothing is kept: the sign says no day, because nobody could put it back', async () => {
+    const policies = [policy('visits', { rules: MOVES, map: { kept: 'nowhere', minutes: 60 } })]
+    const { given } = await deskWith().ask(SHOP, { kind: 'prompt', policies, text: 'She came on 3 May 2026.' })
+    expect(given!.text).toMatch(/^She came on \[date 1 \w{5}\]\.$/)
+  })
+})

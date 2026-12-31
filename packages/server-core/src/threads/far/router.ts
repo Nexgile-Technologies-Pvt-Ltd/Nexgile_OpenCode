@@ -10,7 +10,7 @@
  * A machine that sleeps is not started because somebody looks. What only shows something is answered here instead, with what is known. What
  * does something starts it.
  */
-import { CodedError, isErrorCode, RPC_CHANNELS, type BrowserInstanceInfo, type SessionCommand } from '@nexgile/shared/protocol'
+import { CodedError, EDITOR_COMMANDS_THAT_SHOW, isErrorCode, RPC_CHANNELS, type BrowserInstanceInfo, type SessionCommand } from '@nexgile/shared/protocol'
 import { looksOnly } from '@nexgile/shared/protocol/cloud-rights'
 import { waitsForMachine } from '@nexgile/shared/threads'
 import type { HandlerFn, RequestContext } from '../../transport/types'
@@ -34,6 +34,8 @@ interface There {
   by: By
   /** `here`: when the machine sleeps, the workspace answers. `wake`: the machine starts. */
   asleep: 'here' | 'wake'
+  /** Of a call that wakes: those that only show something, for which the workspace answers instead. */
+  onlyShows?: (args: readonly unknown[]) => boolean
   /** How long it may take; the line itself ends after five minutes and a half. */
   ms?: number
   /** Only for some of the calls of this name. */
@@ -78,7 +80,12 @@ export const THERE: Readonly<Record<string, There>> = {
   [sessions.RESPOND_TO_CREDENTIAL]: does('first'),
   [sessions.RESPOND_TO_ELICITATION]: does('first'),
   [sessions.RESPOND_TO_USER_QUESTION]: does('first'),
-  [sessions.COMMAND]: { ...does('first', LONG), when: ([, command]) => !COMMANDS_HERE.has((command as SessionCommand | null)?.type as SessionCommand['type']) },
+  [sessions.COMMAND]: {
+    ...does('first', LONG),
+    when: ([, command]) => !COMMANDS_HERE.has((command as SessionCommand | null)?.type as SessionCommand['type']),
+    // A page asks for the goal of each chat that it opens
+    onlyShows: ([, command]) => isRecord(command) && command.type === 'editorCommand' && isRecord(command.request) && EDITOR_COMMANDS_THAT_SHOW.has(command.request.kind),
+  },
   [sessions.SET_MODEL]: does('first'),
   [review.GET_TURN]: shows('first'),
   [review.APPLY]: does('first'),
@@ -212,7 +219,7 @@ export class FarRouter {
     const person = personOf(ctx)
     // One that waits for its machine is still here, and nobody but a person calls from a page
     if (!place || waitsForMachine(place.thread) || !person) return here(ctx, ...args)
-    const wake = there.asleep === 'wake' && !looksOnly(person)
+    const wake = there.asleep === 'wake' && !there.onlyShows?.(args) && !looksOnly(person)
     if (!wake && !far.runs(threadId)) return here(ctx, ...args)
     const ms = there.ms ?? 60_000
     const sent = encodeWire(args) as unknown[]

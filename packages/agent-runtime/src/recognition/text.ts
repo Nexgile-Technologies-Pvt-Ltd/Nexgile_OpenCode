@@ -17,6 +17,8 @@ export interface PageOfFile {
   content: KeptPage | null
   /** Everything else that was looked for on it (BLD-4): what is written by hand, charts, stamps and more. Left out: nobody wants it here. */
   pieces?: PiecesOfPage
+  /** What is known of an earlier look for them that nobody gets now, because somebody has said that only the words of this file are read, or nobody is there who could go on. */
+  unused?: Pick<PiecesOfPage, 'state' | 'why' | 'costUsd'>
 }
 
 /** Whether somebody can say what stands on the page. */

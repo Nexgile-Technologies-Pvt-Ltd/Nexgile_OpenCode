@@ -268,6 +268,12 @@ export function useOpenSystems(orgId: string, store: FlagsStore = flagsStore): {
   )
 }
 
+/** The spaces in which a flag that is off by default is on; `isKnown`: each of them has said it. */
+export function useSpacesWith(key: FlagKey, orgIds: readonly string[], store: FlagsStore = flagsStore): { ids: string[]; isKnown: boolean } {
+  const said = useFlagInAny(key, orgIds, store)
+  return { ids: orgIds.filter((id) => store.isSetOn(id, key)), isKnown: said !== 'wait' && orgIds.every((id) => store.readOffByDefault(id, key) !== 'wait') }
+}
+
 /** After a switch was turned here: the menu and the pages follow at once, not with the next look a minute later. The answer may come from an instance that has not heard it yet. */
 export async function followUntil(orgId: string, isSo: () => boolean, store: Pick<FlagsStore, 'load'> = flagsStore, pause = 300): Promise<void> {
   for (let i = 0; i < 10; i++) {

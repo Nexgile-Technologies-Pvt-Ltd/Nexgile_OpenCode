@@ -271,7 +271,7 @@ test('TIM-3: a run with 1,000 parts, each with the model that wrote it, opens in
   await expect(page.locator('[data-recovery-area-instead]').first()).toContainText('house-small')
   const opened: number[] = []
   for (let i = 0; i < 8; i++) {
-    await page.getByRole('link', { name: en('specs.recovery.back') }).click()
+    await page.getByRole('link', { name: en('specs.wholeProduct.back') }).click()
     await expect(page.locator('[data-recovery-run]')).toHaveCount(0)
     await expect(page.locator('main h1')).toBeVisible()
     opened.push(await page.evaluate(async () => {

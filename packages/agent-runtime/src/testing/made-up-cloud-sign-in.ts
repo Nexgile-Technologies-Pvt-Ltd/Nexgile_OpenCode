@@ -50,10 +50,10 @@ export function serve(does: Faults, answer: (asked: Asked, url: URL, body: Json)
 
 const CLOUD_HOSTS = /(\.amazonaws\.com|\.googleapis\.com|\.services\.ai\.azure\.com|\.cognitiveservices\.azure\.com|^login\.microsoftonline\.com|^metadata\.google\.internal|^169\.254\.169\.254)$/
 /** The name that somebody has asked for stands in a header, because a signature of AWS holds it. */
-export const leadsTo = (service: MadeUpService): Fetch => (input, init = {}) => {
+export const leadsTo = (service: MadeUpService, others: ReadonlySet<string> = new Set()): Fetch => (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : String(input))
   if (url.origin === service.url) return fetch(url, init)
-  if (!CLOUD_HOSTS.test(url.hostname)) return Promise.reject(new TypeError(`Nobody leads to ${url.hostname}`))
+  if (!CLOUD_HOSTS.test(url.hostname) && !others.has(url.hostname)) return Promise.reject(new TypeError(`Nobody leads to ${url.hostname}`))
   const headers = new Headers(init.headers)
   headers.delete('host')
   headers.set('x-made-up-host', url.host)

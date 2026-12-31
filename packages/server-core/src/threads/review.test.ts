@@ -3,9 +3,9 @@
  * real git repositories.
  */
 
-import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, setSystemTime } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ThreadRecord } from '@nexgile/shared/threads'
@@ -64,6 +64,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  setSystemTime()
   // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
   for (let attempt = 0; ; attempt++) {
     try {
@@ -100,6 +101,20 @@ describe('Review changes', () => {
     expect(byPath['bin.dat']).toMatchObject({ status: 'added', binary: true })
     // Reading changes nothing in the worktree: its index still has only the commit.
     expect(sh(t.worktree!, ['diff', '--cached', '--name-only'])).toBe('')
+  })
+
+  it('reads the same when many ask in the same moment, and never lists every file as deleted', async () => {
+    const t = await worktreeThread()
+    writeFileSync(join(t.worktree!, 'app.ts'), 'export const a = 10\nexport const b = 2\n')
+    const alone = (await review.changes({ thread: t, folder: repo, show: 'all' })).files
+    expect(alone.map(f => [f.path, f.status])).toEqual([['app.ts', 'modified']])
+
+    // The clock stands still: two people, or two windows of one, open the review in one millisecond
+    setSystemTime(new Date('2026-12-31T08:00:00Z'))
+    const together = await Promise.all(Array.from({ length: 6 }, () => review.changes({ thread: t, folder: repo, show: 'all' })))
+    for (const changes of together) expect(changes.files).toEqual(alone)
+    // Nothing of it stays behind
+    expect(readdirSync(join(dir, 'home', '.nexgile', 'worktrees')).filter(name => name.endsWith('.index') || name.endsWith('.lock'))).toEqual([])
   })
 
   it('lists only the last turn\'s changes after a turn snapshot', async () => {

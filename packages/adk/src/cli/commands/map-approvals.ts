@@ -1,5 +1,5 @@
 import { keyOf } from '@nexgile/agent-ontology/entry'
-import { checkApproval, pathOf, type ApprovalCheck } from '../../map/index.ts'
+import { checkApproval, pathOf, saysState, type ApprovalCheck } from '../../map/index.ts'
 import type { Command, Result } from '../command.ts'
 import { EXIT } from '../exit.ts'
 import type { Finding } from '../findings.ts'
@@ -28,14 +28,13 @@ export const mapApprovals: Command = {
     const { folder } = read
     const good: Array<{ entry: string; by: string; as: string | null; at: string; public_key_file: string }> = []
     const findings: Finding[] = []
-    const saysApproved = (path: string): boolean => /^state: *["']?approved["']?\s*(?:#.*)?$/m.test(new TextDecoder().decode(folder.files.get(path)))
     for (const entry of folder.disk.map.entries) {
       const path = pathOf(entry.kind, entry.content.id)
-      if (entry.state !== 'approved' && !saysApproved(path)) continue
+      if (entry.state !== 'approved' && saysState(folder.files, entry) !== 'approved') continue
       const signed = folder.disk.approvals[keyOf(entry)]
       const check = await checkApproval(nameOf(folder), entry, signed, keys)
       if (check.ok) good.push({ entry: keyOf(entry), by: entry.approved!.by, as: signed!.as ?? null, at: entry.approved!.at, public_key_file: check.key })
-      else findings.push({ file: folder.show(path), code: check.why, severity: 'error', place: 'approved', message: WHY[check.why] })
+      else findings.push({ file: folder.show(path), code: check.why, severity: 'error', place: entry.kind === 'variant' ? `the variant ${entry.content.id}, approved` : 'approved', message: WHY[check.why] })
     }
     return {
       exit: findings.length > 0 ? EXIT.problem : EXIT.ok,

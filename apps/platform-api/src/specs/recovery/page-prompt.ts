@@ -82,9 +82,9 @@ const FOR_READERS: Record<SystemPageKind, readonly string[]> = {
   part: [
     'Somebody who changes this part tomorrow, a person or an agent, reads this page first. After it they know what it answers for, what others count on, and what they must not break.',
     '- Begin with one sentence that says what the part is for in the words of the product. Then say what it does not do, and which part does that.',
-    '- **What it offers**: every route, event, message, command and schedule that others use, in a table: what it is, who calls it, and its lines. Group more than thirty of one kind and link the file that lists them.',
+    '- **What it offers**: every route, event, message, command and schedule that others use, in a table: what it is, who calls it, and its lines. Group more than thirty of one kind and link the file that lists them. A message or an event that comes in has a row of its own, which says what it leads to here: what is written, and which message goes out because of it, or that none does.',
     '- **What it uses**: for each one what for, and what happens here while it is away or slow: what is refused, tried again, kept for later or lost, with the lines that decide it. "It fails" is no answer: say what the caller gets. When nothing catches it, say so.',
-    '- **Settings**: the names that the code reads, what each changes, and what happens without it. Never a value, not even an example of a key, an address or a password.',
+    '- **Settings**: the names that the code reads, what each changes, and what holds when nobody sets it. A plain number, a time or a switch that the code or a start file gives stands there with its unit ("1 minute when nothing is set; compose.yaml sets 5"), because whoever reads this page asks for it. Of a key, an address, a user and a password never a value, not even an example.',
     '- **Do not clean this up** is for what a tidy person would remove and must not: an order of two calls, a wait, a doubled check, a strange number, a workaround with a remark. Say what breaks without it. A remark in the code or a commit is the best proof. When you found nothing, write one sentence that says so.',
   ],
   piece: [

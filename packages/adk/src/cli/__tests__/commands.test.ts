@@ -443,8 +443,8 @@ test('no new package from outside is in the built file without a word', async ()
   }
   // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. 1.4 MB are the drivers for
   // Oracle, MySQL and MariaDB, with which `map` reads what is in such a database (DAT-1), and 0.1 MB reads the Python of a step with
-  // code of its own (SBX-2). The limit is a little above
-  // what there is, so whoever brings something larger decides here that it is worth it
+  // code of its own (SBX-2), and 0.1 MB the Markdown and the HTML of the files that an agent writes from a template, which `check` holds
+  // against its fields. The limit is a little above what there is, so whoever brings something larger decides here that it is worth it
   expect([...outside.keys()]).toContain('tedious')
-  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_200_000)
+  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_300_000)
 })

@@ -6,6 +6,7 @@ import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { keyOfRule, nameOfAny, nameOfRule } from '../rules/names.ts'
 import { FOLLOWED } from '../rules/words.ts'
+import { seconds } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import { failedWords, type Failed } from '../tries/why.ts'
 import { shortDayIn } from '../ui/time.ts'
@@ -130,6 +131,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'ends_soon': return t('alerts.when.ends_soon')
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
+    case 'calls_wrong': return t('alerts.when.calls_wrong')
   }
 }
 
@@ -242,6 +244,10 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       if (about.try !== undefined) return t('alerts.found.tries.again', { run })
       return found.state === 'asks' ? t('alerts.found.tries.asks', { run }) : t('alerts.found.tries.over', { run, count: tries.length })
     }
+    case 'calls_wrong': {
+      const title = quoted(texts, String(found.title))
+      return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t('alerts.found.calls_wrong', { title, count: number('times') })
+    }
   }
 }
 
@@ -280,6 +286,10 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
     case 'tries_over': return [
       { name: 'alerts.fact.tries', text: triesIn(found).map((one) => t('alerts.fact.tries.one', { at: whenIn(texts, one.at, now, timeZone), why: failedWords(texts, one) })).join('; ') },
       ...(found.next === undefined ? [] : [{ name: 'alerts.fact.next' as const, text: moment('next') }]),
+    ]
+    case 'calls_wrong': return [
+      { name: 'alerts.fact.answer', text: found.status === undefined ? t('alerts.fact.answer.none') : `HTTP ${Number(found.status)}` },
+      ...(found.tookMs === undefined ? [] : [{ name: 'alerts.fact.took' as const, text: seconds(texts, Number(found.tookMs)) }]),
     ]
     default: return []
   }
@@ -355,6 +365,7 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
+    case 'calls_wrong': return { parts: ['starts', 'clock'], ...(known && about.schedule && { query: new URLSearchParams({ open: about.schedule }).toString() }), text: 'alerts.to.starts' }
     case 'tries_over': return known && about.run ? { parts: ['runs', about.run], text: 'alerts.to.run' } : { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':

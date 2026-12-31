@@ -97,7 +97,8 @@ It needs an administrator of the repository.
 3. Under **Triggers**, choose from the full list: under **Repository**, **Push**; under **Pull request**, **Created**, **Updated**,
    **Merged** and **Declined**.
 4. If you use Nexgile's workspaces, choose **Approved**, **Changes Request created** and **Comment created** as well: a workspace
-   that waits for a review then goes on at once.
+   that waits for a review then goes on at once. **Comment created** is also what answers `/nexgile fix` at once, if Nexgile reviews
+   your pull requests.
 5. Select **Save**, and do the same in each repository that you use in Nexgile.
 
 Atlassian describes the form in [Manage webhooks](https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/).
@@ -192,6 +193,10 @@ restricted. So nothing is pushed in a person's name to the main branch, the deve
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile
   drift check** on the pull request's newest commit, and one comment. They need the webhook. Pull requests from forks are not
   checked.
+- **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each pull request and writes what
+  it finds beside the lines, a summary, and the build status **Nexgile review**. What must be fixed is a task. It never approves and
+  never merges. With the webhook it begins at once, and without it within 5 minutes. Pull requests from forks are left out, because
+  Bitbucket keeps their commits in the fork. This was tried with a made-up Bitbucket, not yet with a real one.
 
 An export never pushes to an existing branch of yours: branch restrictions on `main` stay as they are, and a person merges the
 pull request. When a restriction covers the names `nexgile/specs/*`, allow the token there.
@@ -209,6 +214,7 @@ agent does not see it; Git gets it from Nexgile when it asks.
 | Exports, and workspaces that push and open pull requests | Repositories: **Write** and Pull requests: **Write** |
 | Why a step of a pipeline failed | Pipelines: **Read** |
 | Drift checks on pull requests | Pull requests: **Read**, and the webhook |
+| The automatic review of pull requests | Repositories: **Read** and Pull requests: **Read** |
 
 ## What the check does
 

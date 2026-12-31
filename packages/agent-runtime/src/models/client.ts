@@ -558,7 +558,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         } }),
         // Amazon Bedrock has no word for it, and Pi would leave the tools out, which it refuses when the messages speak of them
         ...(request.mayCall === false && request.tools.length > 0 && vendor.model.api !== 'bedrock-converse-stream' && { toolChoice: 'none' as const }),
-        maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
+        maxTokens: tokensToWrite(request, chosen, vendor),
         onResponse: response => {
           seen.status = response.status
         },
@@ -828,6 +828,11 @@ const SAYS_IT_WORKS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['bad_req
 
 const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 
+/** What a model may write at most, with its thinking. A vendor refuses a request for more than its model can: so what we know of it is the end, and what we only suppose is not. */
+function tokensToWrite({ maxOutputTokens: asked }: ModelRequest, { choice, listed }: Chosen, { roomToThink, model }: VendorCall): number {
+  const known = choice.maxOutputTokens ?? listed?.maxOutputTokens ?? null
+  return known === null ? Math.max(asked, Math.min(asked + roomToThink, model.maxTokens)) : Math.min(asked + roomToThink, known)
+}
 const thinks = ({ choice, connection, listed }: Chosen): boolean => choice.thinking !== 'off' || alwaysThinks(connection, listed)
 const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; outputTokens: number } => ({
   inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null, seesPictures(chosen.choice, chosen.listed) ? pictureTokensOf(chosen.choice) : 0),

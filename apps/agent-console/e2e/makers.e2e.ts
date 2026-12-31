@@ -52,6 +52,7 @@ test('Groq with nothing but a key: it says what it can, gives its models, passes
   await expect(can).toContainText('Into: the United States and other countries.')
   await expect(can.getByRole('link', { name: 'what the maker says' })).toHaveCount(3)
   await expect(can).toContainText('read on 31 Dec 2026')
+  await expect(form).toContainText('So far this was tried with a made-up copy of this maker')
 
   // without a key nothing is asked, and the keyboard goes to it
   await form.getByRole('button', { name: 'Test', exact: true }).click()
@@ -112,6 +113,7 @@ test('what the organisation does not allow is said before anybody types a key, a
     await expect(form).toContainText('China')
     await expect(form.getByLabel('Key', { exact: true })).toHaveCount(0)
     await expect(form.getByRole('button', { name: 'Test', exact: true })).toHaveCount(0)
+    await expect(form).not.toContainText('real account')
     await expect(models(page)).toHaveCount(0)
     await looksRight(page)
     const value = { kind: 'openai-compatible', maker: 'deepseek', address: 'https://api.deepseek.com', key: 'stored' }
@@ -180,7 +182,7 @@ test('a wrong key, a maker that answers with an error, and a line that breaks: o
   await row(page, name).getByRole('button', { name: `Test again: ${name}` }).press('Enter')
   await expect(row(page, name)).toContainText(/\d of 5/)
   // nothing of all this was saved
-  expect((await connections(api)).filter(({ at }) => at === 'api.x.ai')).toEqual([])
+  expect((await connections(api)).filter(({ at }) => at === 'api.grok.com')).toEqual([])
 })
 
 test('a maker without a list, and a model with a slash that somebody types', async ({ context, bench }) => {

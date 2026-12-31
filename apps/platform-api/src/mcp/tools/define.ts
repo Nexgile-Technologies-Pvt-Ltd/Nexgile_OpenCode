@@ -485,6 +485,9 @@ const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item',
 /** `false` is what every argument has, `{}` is any value, and a name of a key is a string. */
 const saysNothing = (k: string, v: unknown): boolean => (k === 'additionalProperties' ? v === false || JSON.stringify(v) === '{}' : k === 'propertyNames' && JSON.stringify(v) === '{"type":"string"}')
 
+/** What the pattern of an argument has that takes an ID, or a key in its place. */
+const FORM_OF_AN_ID = '[0-9a-fA-F]{12}'
+
 /** From here on the largest length of a text tells a model nothing: it does not count so far, and a text that is too long is refused with the number. */
 const LONG_TEXT = 500
 
@@ -494,6 +497,7 @@ const LONG_TEXT = 500
  * length of a name (350): both are copied from an answer, never made up. And without a smallest number of 0 or 1 (150), which says
  * that a line, a version or a page is not below the first one, and without the largest length of a long text (400).
  * And an object with any keys (SOU-2: an argument told in words) is an object, whatever its keys are.
+ * And without the form of a key or an ID (NXT-1: 45 tokens each time) and of a cursor, which are copied as well.
  */
 function withoutKnown<T>(value: T, name?: string): T {
   if (Array.isArray(value)) return value.map((v) => withoutKnown(v, name)) as T
@@ -501,7 +505,7 @@ function withoutKnown<T>(value: T, name?: string): T {
   const isCopied = name !== undefined && NAMES_OF_THINGS.has(name)
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
-      if (saysNothing(k, v) || (k === 'format' && v === 'uuid') || (k === 'maxLength' && (isCopied || Number(v) >= LONG_TEXT)) || (k === 'minimum' && (v === 0 || v === 1))) return []
+      if (saysNothing(k, v) || (k === 'format' && v === 'uuid') || (k === 'pattern' && typeof v === 'string' && (v.includes(FORM_OF_AN_ID) || name === 'cursor')) || (k === 'maxLength' && (isCopied || Number(v) >= LONG_TEXT)) || (k === 'minimum' && (v === 0 || v === 1))) return []
       // under `properties` a key is an argument's own name
       if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, withoutKnown(p, n)]))]]
       return [[k, withoutKnown(v, k === 'items' ? name : undefined)]]

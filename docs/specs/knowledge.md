@@ -229,8 +229,8 @@ goes on by itself after that.
 ### Connections to SharePoint, Google Drive, Notion and Confluence
 
 An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira,
-Azure DevOps Boards, GitHub Issues and GitLab Issues are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
-[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). Nobody at Nexgile gets access by itself: your own IT makes
+Azure DevOps Boards, GitHub Issues, GitLab Issues and Linear are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
+[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md), [Tickets from Linear](linear.md). Nobody at Nexgile gets access by itself: your own IT makes
 an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
@@ -1167,19 +1167,24 @@ line stands below its text. For every other file the button is in its menu.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
-  which one holds ([comments.md](comments.md)).
+  which one holds ([comments.md](comments.md)). With `specs.full_depth` on, a decision whose people named the old rule, or said that it changes
+  ("so far it gets one file each night"), is a change and no contradiction.
+- **What you agreed to leave out** ("not in the first version") goes, with `specs.full_depth` on, into the list **Not part of this** of its page, or of the
+  page about the whole product when its own has none.
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
 - **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
 - **Talked about, not decided** is a list of its own. **Keep as an open point** makes an [assumption](open-points.md#assumptions) of a line, so that
   it stays in sight until somebody decides it: the question, with nothing assumed yet, and who said what at which minute. When it is one already,
   the button leads to it. Of a file that not everybody in the project can open the question alone goes on. What the meeting took back has no button.
+- **What follows in other systems?** has an agent look which tickets, wiki pages and people outside your documents the meeting concerns, and makes one list of
+  it. Nothing is written there before you say yes to its words ([outside-actions.md](outside-actions.md)). Your organisation has to have it switched on.
 - **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
 - **When a page changed since**, or says it already, the card says so, and the others go in.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able
   to open the file. It waits on their home, and they get one notice for all of it. Whoever may only read sees the cards without buttons.
 - **A long meeting** is read in parts of about half an hour. The cards of each part are there at once. When it stops, the panel says how far it
-  came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
+  came and why, and **Go on reading** goes on from there. An agent that noted decisions and then gave none is asked once more by itself. Of a meeting of more than eight hours the end is not read, and the panel says so.
 - **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it

@@ -90,6 +90,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
 }
 
 test('in an area without the page of the rules they hold all the same, and the lines say so', async ({ browser, bench }) => {
+  await bench.asWritten('parish')
   await bench.tell('rules', { number: 8, rules: RULES, isTaken: true })
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   await bench.signInAs(context, 'Ada', { parish: ['auditor'] })

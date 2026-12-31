@@ -62,6 +62,25 @@ describe('the numbers of the acceptance criteria', () => {
     expect(criteriaOf(state)).toBe('1. one\n4.\n2. two\n3. three\n')
   })
 
+  test('a new criterion written in front of the words of another, then Enter: the number stays with the words that were there (WLK-6)', () => {
+    let state = type(caret(open('1. one\n2. two\n'), 'one', 'start'), 'new')
+    state = type(state, ' words. ')
+    state = run(state, enter)
+    expect(criteriaOf(state)).toBe('3. new words.\n1. one\n2. two\n')
+    expect(shown(state)).toEqual([3, 1, 2])
+    // and once more in front of the same one, without the caret having left it
+    state = run(type(state, 'more'), enter)
+    expect(criteriaOf(state)).toBe('3. new words.\n4. more\n1. one\n2. two\n')
+    // words cut in two are both of one criterion: the first half keeps the number, as before
+    state = open('1. one and more\n2. two\n')
+    state = caret(state, 'one and more', 'start')
+    state = run(state.apply(state.tr.setSelection(TextSelection.create(state.doc, state.selection.head + 'one'.length))), enter)
+    expect(criteriaOf(state)).toBe('1. one\n3. and more\n2. two\n')
+    // what was written behind them is no reason either
+    state = run(type(caret(open('1. one\n'), 'one'), ' and more'), enter)
+    expect(criteriaOf(state)).toBe('1. one and more\n2.\n')
+  })
+
   test('a criterion added at the end goes on from the last, also in a list typed here', () => {
     let state = caret(open('1. one\n'), 'one')
     for (const word of ['two', 'three']) state = type(run(state, enter), word)

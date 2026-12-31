@@ -109,7 +109,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       rateLimit: WEBHOOKS_MADE,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        const secret = await makeWebhook(hooks, callerOf(ctx, params.orgId), params.trackerId, body.by, sees(ctx))
+        const secret = await makeWebhook(hooks, callerOf(ctx, params.orgId), params.trackerId, body, sees(ctx))
         return { sync: await deps.db.withOrg(params.orgId, (tx) => view(tx, params.orgId, params.trackerId, true), { name: 'trackers.sync' }), secret }
       },
     },
@@ -128,5 +128,6 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
     'webhooks.azure_boards': received('azure_devops'),
     'webhooks.github_issues': received('github_issues'),
     'webhooks.gitlab_issues': received('gitlab_issues'),
+    'webhooks.linear': received('linear'),
   }
 }

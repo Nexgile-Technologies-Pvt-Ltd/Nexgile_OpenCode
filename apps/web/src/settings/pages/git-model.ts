@@ -201,6 +201,22 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
 }
 
 /**
+ * PRQ-3: the automatic review with this connection, where it is switched on: its comments and its check. Without a webhook Nexgile looks for new commits
+ * every five minutes. A token of Bitbucket that may read pull requests may comment too; at Azure DevOps this is a right of its own, which nobody tells us.
+ */
+export function reviewFunction(provider: string, connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'>): ConnectionFunction {
+  const key = provider === 'gitlab' ? 'web.settings.git.review.functionMergeRequests' : 'web.settings.git.review.function'
+  const { relay, scopes } = connection
+  if (relay ? relay.problem : connection.credentialState !== 'valid') return { key, state: 'token' }
+  if (relay && !connection.canPush) return { key, state: 'scope' }
+  if (!relay && provider === 'gitlab' && !scopes.includes('api')) return { key, state: 'scope', scope: 'api' }
+  if (!relay && provider === 'bitbucket' && connection.host === 'bitbucket.org' && scopes.length > 0 && !scopes.includes('pullrequest')) return { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsRequests' }
+  const isTold = relay ? relay.webhooks === true : connection.webhook
+  if (provider === 'azure_devops') return { key, state: isTold ? 'works' : 'later', needs: isTold ? 'web.settings.git.review.worksAzure' : 'web.settings.git.review.worksAzureLater' }
+  return isTold ? { key, state: 'works' } : { key, state: 'later', needs: 'web.settings.git.review.worksLater' }
+}
+
+/**
  * Whether the right to push is the person's, and their personal token needs a scope besides, which Azure DevOps tells nobody:
  * the first push would say it.
  */

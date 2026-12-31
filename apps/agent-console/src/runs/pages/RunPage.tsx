@@ -72,7 +72,7 @@ const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(i
 /** Only for a run that is tried again as a whole when it fails. */
 const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story', 'severity')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'runs.fact', 'runs.problem', 'runs.steps')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
@@ -195,7 +195,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   const titleOf = (name: string): string => visible(nameIn(names.others ?? {}, name)?.title ?? name)
   const starter =
     parentRunId === null ? (
-      (startedBy.name ?? startedBy.id)
+      `${startedBy.name ?? startedBy.id}${run.throughKey ? ` ${t('runs.head.throughKey', { key: visible(run.throughKey.name ?? run.throughKey.id) })}` : ''}`
     ) : (
       <>
         <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>

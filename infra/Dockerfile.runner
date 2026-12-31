@@ -58,6 +58,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -461,12 +462,15 @@ COPY --from=containers /out/doc/ /usr/share/doc/nexgile/docker/
 COPY --chmod=0644 infra/notices/docker.txt /usr/share/doc/nexgile/docker/PROGRAMS
 # `sudo`, `apt-get` and `dpkg` of a workspace whose /usr, /etc, /var and /opt are on its own disk (README, "System packages")
 COPY --chmod=0755 infra/runner/system/system.sh /opt/nexgile/libexec/system
+COPY --chmod=0755 infra/runner/system/feature.sh /opt/nexgile/libexec/feature
 # What the commands of a workspace find at the usual places: links into the folder that the runner makes at start. Without
 # Docker in the workspace they lead nowhere, and a shell finds no `docker` and no `sudo`. The commands see the image's own
-# folders in /opt/nexgile/image.
+# folders in /opt/nexgile/image. /go is where the format of Dev Containers has Go's folder.
 RUN set -eu; \
     mkdir -p /opt/nexgile/image/usr /opt/nexgile/image/etc /opt/nexgile/image/var; \
-    for name in apt-get apt dpkg sudo; do ln -s "/data/system/bin/$name" "/usr/local/bin/$name"; done; \
+    for name in apt-get apt dpkg sudo su runuser; do ln -s "/data/system/bin/$name" "/usr/local/bin/$name"; done; \
+    ln -s /opt/go /go; \
+    ln -s /data/home /home/nexgile; \
     for name in docker docker-compose; do ln -s "/tmp/.nexgile-docker/shared/bin/$name" "/usr/local/bin/$name"; done; \
     ln -s /tmp/.nexgile-docker/shared/docker.sock /run/docker.sock; \
     test "$(readlink -f /var/run)" = /run; \

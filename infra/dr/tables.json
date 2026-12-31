@@ -23,6 +23,9 @@
   "ai_test_sets": {
     "optional": true
   },
+  "api_token_workspaces": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },
@@ -174,6 +177,15 @@
     "optional": true
   },
   "control_states": {
+    "optional": true
+  },
+  "cowork_callback_hosts": {
+    "optional": true
+  },
+  "cowork_thread_callbacks": {
+    "optional": true
+  },
+  "cowork_thread_calls": {
     "optional": true
   },
   "cowork_thread_changes": {
@@ -389,6 +401,9 @@
     "optional": true
   },
   "feedback_quotes": {
+    "optional": true
+  },
+  "feedback_replies": {
     "optional": true
   },
   "feedback_senders": {
@@ -822,6 +837,15 @@
   "own_machine_people": {
     "optional": true
   },
+  "own_machine_pool_people": {
+    "optional": true
+  },
+  "own_machine_pool_repositories": {
+    "optional": true
+  },
+  "own_machine_pools": {
+    "optional": true
+  },
   "own_machines": {
     "optional": true
   },
@@ -1058,6 +1082,9 @@
   "recovery_jobs": {
     "optional": true
   },
+  "recovery_orders": {
+    "optional": true
+  },
   "recovery_promises": {
     "optional": true
   },
@@ -1245,6 +1272,18 @@
     "optional": true
   },
   "word_changes": {
+    "optional": true
+  },
+  "outside_action_kinds": {
+    "optional": true
+  },
+  "outside_action_accounts": {
+    "optional": true
+  },
+  "outside_action_lists": {
+    "optional": true
+  },
+  "outside_actions": {
     "optional": true
   },
   "value_changes": {
@@ -1634,6 +1673,9 @@
   "spend_orgs": {
     "optional": true
   },
+  "spend_places": {
+    "optional": true
+  },
   "spend_purses": {
     "optional": true
   },
@@ -1716,6 +1758,9 @@
   "studio_projects": {
     "optional": true
   },
+  "studio_registry_fields": {
+    "optional": true
+  },
   "studio_registry_folders": {
     "optional": true
   },
@@ -1723,6 +1768,12 @@
     "optional": true
   },
   "studio_registry_outside": {
+    "optional": true
+  },
+  "studio_registry_value_history": {
+    "optional": true
+  },
+  "studio_registry_values": {
     "optional": true
   },
   "studio_registry_views": {
@@ -2339,6 +2390,42 @@
     "optional": true
   },
   "security_takes": {
+    "optional": true
+  },
+  "security_batch_pieces": {
+    "optional": true
+  },
+  "security_batches": {
+    "optional": true
+  },
+  "security_source_entries": {
+    "optional": true
+  },
+  "security_source_pages": {
+    "optional": true
+  },
+  "security_source_projects": {
+    "optional": true
+  },
+  "security_sources": {
+    "optional": true
+  },
+  "cowork_chat_accounts": {
+    "optional": true
+  },
+  "cowork_chat_conversations": {
+    "optional": true
+  },
+  "cowork_chat_events": {
+    "optional": true
+  },
+  "cowork_chat_messages": {
+    "optional": true
+  },
+  "cowork_chat_programs": {
+    "optional": true
+  },
+  "cowork_chat_rooms": {
     "optional": true
   },
   "cowork_task_messages": {

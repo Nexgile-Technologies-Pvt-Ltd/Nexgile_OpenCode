@@ -5,7 +5,7 @@
  * written down as such, and an entry with one is not `tested`.
  */
 import type { PastFile } from '@nexgile/agent-spec/make-tests'
-import { hasSource, recordChecks } from '../entry/change.ts'
+import { lacksSource, recordChecks } from '../entry/change.ts'
 import { entryDigest } from '../entry/canonical.ts'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost } from '../from-sql/describe.ts'
@@ -82,7 +82,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   const { map, today, timeoutMs = CHECK_MS, signal } = options
   const shown = (rows: RowQuestions) => (options.examples === false ? withoutExamples(rows) : rows)
   const databases = new Map([...options.databases].map(([name, { reader, rows, zone }]) => [name, { reader, rows: shown(rows), zone: zone ?? 'UTC' }]))
-  const rules = map.entries.filter(({ kind }) => kind === 'rule')
+  const rules = map.entries.filter(({ kind }) => kind === 'rule' || kind === 'variant')
   const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link' || kind === 'number' || kind === 'example'))
   const entries = [...map.entries.filter(isPossible), ...(options.cases ? rules : [])]
   const wanted = entries.filter((entry) => options.only?.(entry) ?? true)
@@ -158,7 +158,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
       const without = (note: string): EntryLook => ({ digest, results: [notRun(FIRST[kind] ?? kind, note)] })
       let look: EntryLook
       try {
-        if (kind === 'rule') { const { results, numbers } = lookAtRule!(entry); look = { digest, results, rule: numbers } }
+        if (kind === 'rule' || kind === 'variant') { const { results, numbers } = lookAtRule!(entry); look = { digest, results, rule: numbers } }
         else if (kind === 'example') look = { digest, results: checkExampleEntry(content, (asked ??= askableMap(map.entries)), today) }
         else if (lost >= GIVE_UP_AFTER) look = without(LOST)
         else {
@@ -190,7 +190,7 @@ export async function withResults(map: BusinessMap, looks: Looks, by: Actor, at:
   const entries = await Promise.all(map.entries.map(async (entry) => {
     const look = looks.get(keyOf(entry))
     if (!look) return entry
-    const results = hasSource(entry.content) ? look.results : [failed('source', [], 'This entry does not say where it comes from.'), ...look.results]
+    const results = !lacksSource(entry) ? look.results : [failed('source', [], 'This entry does not say where it comes from.'), ...look.results]
     const changed = await recordChecks(entry, { digest: look.digest, by, at, results: results.map(({ name, outcome, note }) => ({ name, outcome, ...(note === undefined ? {} : { note }) })) })
     return changed.ok ? changed.entry : entry
   }))

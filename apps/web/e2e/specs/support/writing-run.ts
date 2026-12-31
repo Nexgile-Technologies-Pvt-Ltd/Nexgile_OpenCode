@@ -6,8 +6,9 @@ import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { offeredToolName, type FakeTurn } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { askedOf } from '../../../../platform-api/src/specs/recovery/__tests__/shop.ts'
 import { depthAgent, depthPromptIn } from '../../../../platform-api/test/helpers/scripted-depth.ts'
+import { designsTurn } from './design-page-agent.ts'
 import { ruleAnswer } from './rule-verdicts.ts'
-import { promptOf, stepOf, type Body } from './scripted-prompt.ts'
+import { promptOf, stepOfTurn, type Body } from './scripted-prompt.ts'
 
 interface Feature {
   code: string
@@ -96,9 +97,12 @@ export function shopWriter(project: string, repository: () => string, held: () =
       const depth = depthPromptIn(text)
       return rules ?? { content: depth === null ? 'Nothing more was found.' : looks(depth) }
     }
+    const designs = designsTurn(body, project)
+    if (designs) return designs
     const prompt = promptOf(body, '## This answer writes one branch of the tree of a long run')
     const [readSkill, propose] = [offeredToolName(body as never, /read_skill$/), offeredToolName(body as never, /propose_document$/)]
-    const step = stepOf(body)
+    // a helper that goes on has what it did before in its chat
+    const step = stepOfTurn(body)
     if (prompt === null || !readSkill || !propose) return { content: 'Nothing more was found.' }
     // a document is proposed only by who read its writing rules
     if (step === 0) return { toolCalls: [{ name: readSkill, arguments: { project, skill: 'requirements-writing-rules' } }] }

@@ -15,6 +15,8 @@ export const CODE_REACH_LIMITS = {
   /** What one question starts from. */
   maxStarts: 200,
   fileChars: 1_024,
+  /** The names of one package (SCN-3). */
+  importNames: 10,
   routineChars: 200,
   /** Code and tests this many steps away are answered. */
   nearSteps: 3,
@@ -26,8 +28,12 @@ export const CODE_REACH_LIMITS = {
   maxPlaces: 5_000,
 } as const
 
-/** Where a change starts: a name of the code, some lines of a file (with the routine they are said to be in), or a file. */
-export type CodeReachStart = { symbol: string; column?: string; match?: string } | { file: string; from?: number; to?: number; routine?: string }
+/**
+ * Where a change starts: a name of the code, some lines of a file (with the routine they are said to be in), or a file. SCN-3: or a package from outside, by the
+ * names that it is imported with (`inside`: what stands between it and a part of it). Of a package, `things` are the lines that load it, `direct` counts the
+ * files that do and are no tests, and nothing is followed from there. A runner of before refuses such a start (`invalid_argument`).
+ */
+export type CodeReachStart = { imports: string[]; inside?: string } | { symbol: string; column?: string; match?: string } | { file: string; from?: number; to?: number; routine?: string }
 
 export interface CodeReachRequest {
   repository: string
@@ -102,6 +108,10 @@ export function checkCodeReachRequest(raw: unknown, repositories: readonly strin
   const given = <T extends object>(values: T) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as T
   const starts = input.starts.map((one: unknown): CodeReachStart => {
     const start = record(one)
+    if (start.imports !== undefined) {
+      if (!Array.isArray(start.imports) || start.imports.length === 0 || start.imports.length > L.importNames) throw new CodeIndexRequestError('invalid_argument', `imports must have 1 to ${L.importNames} names.`)
+      return given({ imports: start.imports.map((name: unknown) => line(name ?? '', 'imports', CODE_USES_LIMITS.symbolChars)!), inside: line(start.inside, 'inside', 4) })
+    }
     const file = line(start.file, 'file', L.fileChars)
     if (file !== undefined) {
       const from = start.from === undefined ? undefined : wholeNumber(start.from, 'from', 1, 100_000_000, 1)

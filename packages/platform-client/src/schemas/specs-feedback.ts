@@ -127,6 +127,9 @@ export const FEEDBACK_LIMITS = {
   themeLabels: WORK_ITEM_LIMITS.labelsPerItem,
   /** FDB-1: what one message asks for besides its first wish: each is quoted in a theme of its own. */
   furtherWishes: 3,
+  /** NXT-1: the answers to one item that its page shows. */
+  replies: 50,
+  replyChars: 20_000,
 } as const
 
 /**
@@ -505,6 +508,10 @@ export const FeedbackAttachment = z.strictObject({
 })
 export type FeedbackAttachment = z.infer<typeof FeedbackAttachment>
 
+/** An answer of the team to the person who wrote an item (NXT-1). Nobody outside gets one. */
+export const FeedbackReply = z.strictObject({ id: Id, text: z.string().max(FEEDBACK_LIMITS.replyChars), byName: z.string().max(200).nullable(), at: Timestamp })
+export type FeedbackReply = z.infer<typeof FeedbackReply>
+
 /** Words of an item quoted in a theme (FB-1): the exact text and where it is in the item's body. */
 export const FeedbackQuote = z.strictObject({
   id: Id,
@@ -545,6 +552,8 @@ export const FeedbackItem = FeedbackSummary.extend({
   application: FeedbackFromApplication.nullable(),
   /** BTN-4: for the source `alarm`; null for the others. */
   alarm: FeedbackAlarm.nullable(),
+  /** NXT-1: what the team answered to who wrote it, the oldest first; absent without any. */
+  replies: z.array(FeedbackReply).max(FEEDBACK_LIMITS.replies).optional(),
 })
 export type FeedbackItem = z.infer<typeof FeedbackItem>
 

@@ -79,13 +79,16 @@ const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const iso = (d: Date) => d.toISOString()
 
-/** MCH-9: a person learns that the workspace runs on a machine of the organisation and whether that is there; its name is for owners and admins. */
-function runsOnJson({ machine, managesAll }: WorkspaceView, now: number) {
-  if (!machine) return undefined
+/**
+ * MCH-9: a person learns that the workspace runs on a machine of the organisation and whether that is there; its name is for owners and admins. MCH-10: the name of
+ * its pool is for everybody, and one that has no machine yet says that it waits for one.
+ */
+function runsOnJson({ machine, pool, managesAll }: WorkspaceView, now: number) {
+  if (!machine) return pool ? { kind: 'own_machines' as const, state: pool.isGone ? ('no_pool' as const) : ('waits' as const), since: null, pool: pool.name } : undefined
   const { removedAt, seenAt } = machine
   const state = removedAt ? ('removed' as const) : machine.isLinked && seenAt && now - seenAt.getTime() < AWAY_MS ? ('works' as const) : ('away' as const)
   const since = state === 'works' ? null : (removedAt ?? seenAt)
-  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(managesAll ? { machine: { id: machine.id, name: machine.name } } : {}) }
+  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(managesAll ? { machine: { id: machine.id, name: machine.name } } : {}), ...(pool ? { pool: pool.name } : {}) }
 }
 
 export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, now: number, canRun = false, line?: WorkspacePlace) {
@@ -199,7 +202,7 @@ export function workspaceHandlers(deps: AppDeps): {
   // Only the signed-in owner of a private, repo-free reservation can use
   // the local API to request work from staging. It has no provider credentials.
   const requireRunner = (ctx: RequestContext, view: WorkspaceView) => {
-    if (view.ownMachineId && runners().machines) return
+    if ((view.ownMachineId || view.ownMachinePoolId) && runners().machines) return
     if (runners().config.sharedFly && ctx.principal.kind === 'user' && view.personal &&
         view.ownerUserId === ctx.principal.userId && !view.repositories.length) return
     runners().require()
@@ -360,7 +363,7 @@ export function workspaceHandlers(deps: AppDeps): {
             requireRunner(ctx, view)
             await startStopLimit(ws.id)
             let changed: boolean
-            const inLine = runners().line.isOn(tx.orgId)
+            const inLine = await runners().asksInLine(tx, ws)
             try {
               changed = inLine ? await askInLine(deps, tx, askerOf(ctx), ws) : await runners().requestRunning(tx, ws, 'api_start')
             } catch (err) {

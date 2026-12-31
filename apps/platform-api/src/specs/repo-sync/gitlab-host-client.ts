@@ -154,7 +154,7 @@ export class GitLabHostTooLargeError extends GitLabHostRequestError {
   }
 }
 
-interface Call {
+export interface GitLabCall {
   op: string
   method?: 'GET' | 'POST' | 'PUT' | 'HEAD' | 'DELETE'
   /** Below `/projects/<id>`, or from `/api/v4` with `absolute`. */
@@ -342,7 +342,8 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
     return this.access
   }
 
-  private async send(c: Call): Promise<SafeResponse> {
+  /** One call; any status under 500 but a refusal is the caller's to read. Also for what stands beside this client (review/hosts/gitlab.ts). */
+  async send(c: GitLabCall): Promise<SafeResponse> {
     const a = await this.connection()
     const url = new URL(`${a.baseUrl.replace(/\/+$/, '')}/api/v4${c.absolute ? c.path : `/projects/${a.projectId}${c.path}`}`)
     for (const [k, v] of Object.entries(c.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v))
@@ -379,7 +380,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
   }
 
   /** The answer's JSON for a 2xx; null for a 404 when `notFound` is `null`; any other status throws. */
-  private async call<T>(c: Call, notFound: 'null' | 'throw' = 'throw'): Promise<T | null> {
+  async call<T>(c: GitLabCall, notFound: 'null' | 'throw' = 'throw'): Promise<T | null> {
     const res = await this.send(c)
     if (res.status === 404 && notFound === 'null') return null
     if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError(c.op, res.status, gitlabMessage(res), false)
@@ -921,7 +922,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
   }
 
   /** A list, in pages of 100. */
-  private async listed(op: string, path: string, max: number, query: Record<string, string> = {}): Promise<{ items: Array<Record<string, unknown>>; isMore: boolean }> {
+  async listed(op: string, path: string, max: number, query: Record<string, string> = {}): Promise<{ items: Array<Record<string, unknown>>; isMore: boolean }> {
     const items: Array<Record<string, unknown>> = []
     for (let page = 1; items.length <= max; page++) {
       const list = await this.call<unknown>({ op, path, query: { ...query, per_page: 100, page }, timeoutMs: GITLAB_COMPARE_TIMEOUT_MS, maxBytes: GITLAB_COMPARE_MAX_BYTES })

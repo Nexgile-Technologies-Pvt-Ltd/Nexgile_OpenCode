@@ -66,6 +66,7 @@ export type RunnerLogEvent =
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
   | 'runner.file_transfer'
   | 'runner.chat_moved'
+  | 'runner.chat_given'
   | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'

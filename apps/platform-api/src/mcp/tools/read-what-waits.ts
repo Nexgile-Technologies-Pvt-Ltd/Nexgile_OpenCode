@@ -42,8 +42,10 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   reworded_item: 'a work item that they build, whose requirement says something else than when the work on it began',
   meeting: 'what a meeting decided, which is on no page yet',
   chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
+  written_page: 'pages that the agent wrote in a chat of theirs, which nobody took over yet',
   page_alert: 'something that is not finished on a page they look after',
   old_system: 'an old system whose reading does not go on without a person',
+  long_run: 'a long run of theirs that writes the product: its tree waits for their yes, it is paused, or nobody took its pages over yet',
   suggestion: 'suggestions to change a document',
   late_items: 'work items of theirs that are not done and whose last day is over',
   proposed_point: 'open points that their agent proposed, which nobody accepted or dismissed yet',
@@ -111,11 +113,12 @@ function facts(wait: ProjectWait): string[] {
     case 'blocked_item':
       return [`its key: ${wait.key}`, wait.reason ? `why it is blocked: ${quoted(wait.reason)}` : 'nobody wrote why it is blocked']
     case 'automation_call':
-      return [`the step: ${wait.tool}`, `it waits until ${wait.expiresAt}`, ...(wait.test ? ['the run is only a test'] : [])]
+      return [...(wait.about ? [`about ${wait.about.key ? `${wait.about.key} ` : ''}${quoted(wait.about.title)}`] : []), `the step: ${wait.tool}`, `it waits until ${wait.expiresAt}`, ...(wait.test ? ['the run is only a test'] : [])]
     case 'question_set':
     case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]
     case 'sent_page':
+    case 'written_page':
       return [many(wait.waiting, 'page', 'pages')]
     case 'rule_check':
       return [many(wait.waiting, 'rule', 'rules')]
@@ -150,6 +153,8 @@ function facts(wait: ProjectWait): string[] {
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':
       return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
+    case 'long_run':
+      return wait.needs === 'tree' ? ['the tree of all features waits for their yes'] : wait.needs === 'go_on' ? ['it is paused until somebody lets it go on'] : [many(wait.waiting, 'page', 'pages')]
     case 'old_system':
       return [`the step that is next: ${wait.step}`, ...(wait.differences ? [`${many(wait.differences, 'difference', 'differences')} between the old handbook and the code to decide`] : [])]
     case 'suggestion':

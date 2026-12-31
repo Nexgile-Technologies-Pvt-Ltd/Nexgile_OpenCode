@@ -22,10 +22,10 @@ import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness } from './fake-business.
 type World = ReturnType<FakeApps['openWorld']>
 interface MadeUpApp {
   /** Its name in fake-apps.ts, where that is another one than in the catalogue. */
-  service?: 'google' | 'google_maps' | 'sap'
+  service?: 'google' | 'google_maps' | 'hacker_news' | 'sap'
   settings: object
   /** Or the key whose other half an administrator registers over there, in each world anew. */
-  secret: string | ((world: World) => Promise<string>)
+  secret: string | null | ((world: World) => Promise<string>)
   /** Whose account the area has there, where an administrator would agree to it in a browser. */
   account?: string
 }
@@ -52,6 +52,8 @@ const APPS: Record<TrialApp, MadeUpApp> = {
   linkedin: agreed(DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret),
   x: agreed(DEV_X.clientId, DEV_X.clientSecret),
   youtube: { service: 'google', ...agreed(DEV_GOOGLE.client.clientId, DEV_GOOGLE.client.clientSecret) },
+  arxiv: { settings: { sign_in: 'none' }, secret: null },
+  'hacker-news': { service: 'hacker_news', settings: { sign_in: 'none' }, secret: null },
   'google-maps': { service: 'google_maps', settings: { sign_in: 'key', fields: { project: DEV_GOOGLE_MAPS.project } }, secret: googleMapsKey() },
   zendesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('zendesk', 'mia') },
   freshdesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('freshdesk', 'mia') },
@@ -118,7 +120,7 @@ export async function startSystems(): Promise<TrialSystems> {
     const all = (apps ??= await startFakeApps({ port: 0 }))
     const { service = system, settings, secret, account } = APPS[system]
     const { world, ownData } = beginWith((start) => all.openWorld(start), service, begins)
-    return { name, connection: { kind: 'app', settings: { app: system, ...settings, made_up: world.url }, test: true }, secret: typeof secret === 'string' ? secret : await secret(world), ownData, ...(account !== undefined && { account: await accountIn(world, service, account) }) }
+    return { name, connection: { kind: 'app', settings: { app: system, ...settings, made_up: world.url }, test: true }, secret: typeof secret === 'function' ? await secret(world) : secret, ownData, ...(account !== undefined && { account: await accountIn(world, service, account) }) }
   }
   return {
     async connect(wanted) {

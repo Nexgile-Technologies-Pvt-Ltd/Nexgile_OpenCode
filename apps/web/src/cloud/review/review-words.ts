@@ -1,16 +1,34 @@
 /** The words of the automatic review in Cowork (PRQ-1): where a review stands, why it did not come to its end, and why a press was refused. */
 import type { FindingSeverity, PullRequestReview, ReviewFinding, ReviewFix } from '@nexgile/platform-client'
-import { prRepoOf, requestHostOf } from '@nexgile/shared/threads/pull-requests'
+import { isMergeRequestUrl, requestHostOf } from '@nexgile/shared/threads/pull-requests'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
-/** Which pull request an address names, or null when its host is not reviewed. */
-export function pullRequestAt(url: string): { repository: string; number: number } | null {
-  if (requestHostOf(url) !== undefined) return null
-  const repository = prRepoOf(url)
-  const number = Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? 0)
-  return repository && Number.isSafeInteger(number) && number > 0 ? { repository, number } : null
+/** Where each host has its pull requests; GitHub is what is left. */
+const PAGES = { gitlab: /^\S+?\/-\/merge_requests\/(\d+)/, azure_devops: /^\S+?\/pullrequest\/(\d+)/i, bitbucket: /^\S+?\/pull-requests\/(\d+)/, github: /^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/(\d+)(?![^/?#])/ } as const
+
+/** Which pull request an address names: its first page, whatever part of it the address opens, and its number. Null when it names none. */
+export function pullRequestAt(url: string): { url: string; number: number } | null {
+  const [page, digits] = PAGES[requestHostOf(url) ?? 'github'].exec(url) ?? []
+  const number = Number(digits ?? 0)
+  return page && Number.isSafeInteger(number) && number > 0 ? { url: page, number } : null
 }
+
+/** GitLab calls it a merge request. */
+const MERGE_REQUEST_KEYS: Readonly<Record<string, string>> = {
+  'cloud.review.fix.hint': 'cloud.review.mergeRequest.fixHint',
+  'cloud.review.fix.pullRequest': 'cloud.review.mergeRequest.name',
+  'cloud.review.refused.fork': 'cloud.review.mergeRequest.refusedFork',
+  'cloud.review.refused.pullRequestClosed': 'cloud.review.mergeRequest.refusedClosed',
+  'cloud.review.why.author': 'cloud.review.mergeRequest.author',
+  'cloud.review.why.closed': 'cloud.review.mergeRequest.closed',
+  'cloud.review.why.draft': 'cloud.review.mergeRequest.draft',
+  'cloud.review.why.fork': 'cloud.review.mergeRequest.fork',
+  'cloud.review.why.forkUnreadable': 'cloud.review.mergeRequest.forkUnreadable',
+  'cloud.review.why.limitPullRequest': 'cloud.review.mergeRequest.limit',
+}
+/** The same words for the pull request of this address, as its host calls it. */
+export const keyAt = (url: string, key: string): string => (isMergeRequestUrl(url) ? (MERGE_REQUEST_KEYS[key] ?? key) : key)
 
 export const SEVERITY_KEYS: Readonly<Record<FindingSeverity, string>> = { must: 'cloud.review.severity.must', should: 'cloud.review.severity.should', note: 'cloud.review.severity.note' }
 export const COUNT_KEYS: Readonly<Record<FindingSeverity, string>> = { must: 'cloud.review.count.must', should: 'cloud.review.count.should', note: 'cloud.review.count.note' }
@@ -38,6 +56,7 @@ const WHY_KEYS: Readonly<Record<string, string>> = {
   draft: 'cloud.review.why.draft',
   author_left_out: 'cloud.review.why.author',
   fork_left_out: 'cloud.review.why.fork',
+  fork_unreadable: 'cloud.review.why.forkUnreadable',
   pr_cost_limit: 'cloud.review.why.limitPullRequest',
   repository_day_limit: 'cloud.review.why.limitDay',
   repository_month_limit: 'cloud.review.why.limitMonth',

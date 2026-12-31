@@ -95,7 +95,8 @@ in each project.
 3. Choose the event **Code pushed**. Leave the filters at **[Any]**, so that it is for all repositories of the project.
 4. On the next page, enter the **URL**, the **Basic authentication username** and the **Basic authentication password** that
    Nexgile shows, leave **Resource details to send** at **All**, and select **Finish**.
-5. Do the same for the events **Pull request created** and **Pull request updated**.
+5. Do the same for the events **Pull request created** and **Pull request updated**. If Nexgile reviews your pull requests, do it for
+   **Pull request commented on** as well: `/nexgile fix` under a comment is then answered at once.
 6. Repeat steps 2 to 5 in each project whose repositories you use in Nexgile.
 
 Azure DevOps sends a test when you select **Test** in that form. The test is about a repository that does not exist, so Nexgile
@@ -185,6 +186,10 @@ policy that blocks, also when this person could pass by it: a pull request is th
 - Drift checks compare a pull request with the specs that it is linked to. The result is a status on the pull request with the
   name **Nexgile drift check** and one comment. To make it a condition for completing a pull request, add a **Status check** in
   the branch policies and choose that status. It needs the service hooks. Pull requests from forks are not checked.
+- **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each pull request and writes what it
+  finds beside the lines, a summary, and the status `nexgile/review`. It never approves and never completes one. To make it a condition,
+  add a **Status check** in the branch policies and choose that status. With the service hooks it begins at once, and without them
+  within 5 minutes. This was tried with a made-up Azure DevOps, not yet with a real one.
 
 Names may have spaces and letters of any language, as in `contoso/Rückgaben & Zahlung/Order service`. Nexgile writes a
 repository as organisation, project and repository, with a slash between them.
@@ -197,6 +202,7 @@ repository as organisation, project and repository, with a slash between them.
 | Exports, and workspaces that push and open pull requests | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
 | Why a job of a build failed | **View builds** (Readers have it); a personal access token also needs the scopes **Build (Read)** and **Test Management (Read)** |
 | Drift checks on pull requests | **Contribute to pull requests**, and the service hooks |
+| The automatic review of pull requests | **Contribute to pull requests** |
 
 When one is missing, Nexgile names it as Azure DevOps does. An export never pushes to an existing branch of yours: branch
 policies on `main` stay as they are, and a person completes the pull request.

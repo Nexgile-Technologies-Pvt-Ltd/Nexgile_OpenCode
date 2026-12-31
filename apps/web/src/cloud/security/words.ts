@@ -33,13 +33,14 @@ export function stateWords(t: TFunction, { state, acceptedUntil, pullRequest }: 
 }
 
 /** Where the repair of an agent stands. */
-export function repairWords(t: TFunction, { thread, pullRequest, ended, branch }: NonNullable<CodeFinding['repair']>): string {
+export function repairWords(t: TFunction, { thread, pullRequest, isUnfinished, ended, branch }: NonNullable<CodeFinding['repair']>): string {
   if (ended === 'merged') return t('web.security.repair.stands.merged', { branch: written(branch) })
   if (ended === 'closed') return t('web.security.repair.stands.closed')
   if (ended === 'no_change') return t(thread?.state === 'failed' ? 'web.security.repair.stands.failed' : thread?.state === 'stopped' ? 'web.security.repair.stands.stopped' : 'web.security.repair.stands.noChange')
   if (thread?.state === 'needs_you') return t('web.security.repair.stands.asks')
   if (thread?.state === 'working') return t('web.security.repair.stands.works')
   if (thread?.state === 'queued' || thread?.state === 'starting') return t('web.security.repair.stands.begins')
+  if (isUnfinished) return t('web.security.repair.stands.unfinished')
   return t(pullRequest ? 'web.security.repair.stands.waits' : thread ? 'web.security.repair.stands.done' : 'web.security.repair.stands.over')
 }
 
@@ -82,8 +83,8 @@ export function eventWords(t: TFunction, event: CodeFindingEvent): string {
     case 'state': {
       const state = until ? t('web.security.acceptedUntil', { day: formatDay(until) }) : stateWord(t, to as CodeFindingState)
       if (by) return t('web.security.history.stateBy', { by, state })
-      const why = { seen: 'web.security.history.because.seen', not_seen: 'web.security.history.because.notSeen', merged: 'web.security.history.because.merged', branch: 'web.security.history.because.branch', accepted_over: 'web.security.history.because.acceptedOver', repair_ended: 'web.security.history.because.repairEnded', repair_goes_on: 'web.security.history.because.repairGoesOn' }
-      return because ? t(why[because], { state, ...at }) : t('web.security.history.state', { state })
+      const why = { seen: 'web.security.history.because.seen', not_seen: 'web.security.history.because.notSeen', merged: 'web.security.history.because.merged', branch: 'web.security.history.because.branch', accepted_over: 'web.security.history.because.acceptedOver', repair_ended: 'web.security.history.because.repairEnded', repair_goes_on: 'web.security.history.because.repairGoesOn', said_there: 'web.security.history.because.saidThere', taken_out: 'web.security.history.because.takenOut' }
+      return because ? t(why[because], { state, source: source ? foundByWord(t, source) : t('web.security.source.scanner'), ...at }) : t('web.security.history.state', { state })
     }
   }
 }

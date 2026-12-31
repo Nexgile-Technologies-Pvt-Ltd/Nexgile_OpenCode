@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -13,6 +13,7 @@ import { keptInAnswer } from '../files/in-answer.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { AGAIN_MS } from '../connectors/deadline.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
+import { plainWithinMs } from '../connectors/http/plain.ts'
 import { isKnowledgeAccount } from '../connectors/knowledge/account.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
@@ -33,7 +34,7 @@ export const WRITE_WITHIN_MS = 60_000
 /** A browser has to be started, and then it does up to twenty steps. */
 export const BROWSE_WITHIN_MS = 90_000
 /** A function of an action worker has this time from its begin, and waits for a worker on top of it. */
-const whole = ({ connection, operation }: Pick<PreparedRead, 'connection' | 'operation'>, ms: number): number => (connection.kind === 'web' && 'browse' in operation ? BROWSE_WITHIN_MS : ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0))
+const whole = ({ connection, operation }: Pick<PreparedRead, 'connection' | 'operation'>, ms: number): number => plainWithinMs(operation) ?? (connection.kind === 'web' && 'browse' in operation ? BROWSE_WITHIN_MS : ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0))
 export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE_WITHIN_MS)
 /** A connector ends its call by itself. When it does not, nobody waits longer than this after the time is over. */
 const GRACE_MS = 5_000
@@ -77,6 +78,15 @@ export interface Asking {
   person?(): Promise<RunPerson | null>
   /** For a question in plain language: writes down the query that has gone to the database. */
   asked?(asked: AskedDatabase): Promise<void>
+  /** For a call that a schedule makes by itself: writes down what came back, with what the area hides hidden. */
+  heard?(heard: HeardCall): Promise<void>
+}
+
+/** One plain call. `status` and `begins` are null when no answer came, and `code` is null when it is the expected one. */
+export interface HeardCall extends Omit<Heard, 'status'> {
+  at: Date
+  status: number | null
+  code: string | null
 }
 
 /** For a system that can ask something back before it does the work. */
@@ -339,7 +349,9 @@ export class Systems {
     const told = links.size === 0 ? inside : { ...inside, files: new Map([...inside.files!].map(([id, file]) => [id, links.has(id) ? { ...file, link: links.get(id)!.address } : file])) }
     // what stands around the calls sees the true values, as with every other system
     const send = async (): Promise<ToolOutcome> => withoutLinks(await to.connector[way](told, asking.signal), [...links.values()])
+    const at = this.parts.clock.now()
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
+    if (plainWithinMs(tool.operation) !== null) await this.heard(asking, at, outcome)
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     await this.exchanged(asking, tool, outcome.exchange)
@@ -375,6 +387,21 @@ export class Systems {
     } catch (err) {
       this.parts.log.warn('place_of_file_not_written', { tool: id, problem: errorName(err) })
     }
+  }
+
+  /** What came back stands on the page of the schedule. As every text from outside, a rule of the area can hide a part of it or all. */
+  private async heard(asking: Asking, at: Date, { kind, heard, ...more }: ToolOutcome): Promise<void> {
+    if (!asking.heard) return
+    const { clock } = this.parts
+    const code = kind === 'done' ? null : (more as { code: string }).code
+    const tookMs = heard?.tookMs ?? Math.max(0, clock.now().getTime() - at.getTime())
+    await untilItAnswers({ clock, signal: asking.signal }, async () => {
+      const shown = heard?.begins == null ? null : await this.shown(unhurried(asking), heard.begins).catch((error: unknown) => {
+        if (isAway(error)) throw error
+        return null
+      })
+      await asking.heard!({ at, status: heard?.status ?? null, tookMs, code, begins: typeof shown?.value === 'string' ? shown.value : null, isCut: heard?.isCut ?? false })
+    })
   }
 
   /** Nobody can ask for these words again, so a database that is away for a moment must not make them lost. */

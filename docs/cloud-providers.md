@@ -14,6 +14,7 @@ with it, and the web app's provider setup (WEB-06) hides with it. The address ch
 | Provider or sign-in | In the cloud |
 |---|---|
 | API-key providers with their own public endpoint (Anthropic, OpenAI and its EU and US regions, Google AI Studio, OpenRouter, Mistral, xAI, DeepSeek, Groq, Cerebras, Hugging Face, Kimi, Moonshot AI, MiniMax, z.ai, Vercel AI Gateway, Cloudflare AI Gateway, Manifest, OpenCode Go, Requesty, Unbound, Poe, SambaNova, Fireworks AI, Baseten) | Available |
+| Nvidia NIM, Cohere and Together, as a [shared connection of an organisation](cloud/organisation-ai.md#the-makers-that-are-ready-to-choose) (a workspace's own form and the desktop app do not list them) | Available, behind the switch `studio.gaps.mdl` |
 | Azure OpenAI with a key, Amazon Bedrock with an API key or access keys, Microsoft Foundry with an API key or a pasted service principal (RUN-23) | Available |
 | Vertex AI with a pasted service-account JSON | Available; a key file path on the server is refused ("Paste the service account JSON instead.") |
 | OpenAI-compatible or custom endpoint, LiteLLM, LM Studio | Available with a public `https://` base URL; the local default address is not pre-filled |
@@ -91,6 +92,9 @@ used by its members (WEB-17's organisation connections).
 | xAI | `xai` | [Terms of Service - Enterprise](https://x.ai/legal/terms-of-service-enterprise) | pending review | pending review | | | |
 | DeepSeek | `deepseek` | [DeepSeek Open Platform Terms of Service](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) | pending review | pending review | | | |
 | Groq | `groq` | [Services Agreement](https://console.groq.com/docs/legal/services-agreement) | pending review | pending review | | | |
+| Nvidia NIM | `nvidia` | [API Trial Terms of Service](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf): for trying things out, not for work in production | pending review | pending review | | | |
+| Cohere | `cohere` | [SaaS Agreement](https://cohere.com/saas-agreement); [Terms of Use](https://cohere.com/terms-of-use) | pending review | pending review | | | |
+| Together | `together` | [Terms of Service](https://www.together.ai/terms-of-service) | pending review | pending review | | | |
 | Cerebras | `cerebras` | link to add | pending review | pending review | | | |
 | Hugging Face | `huggingface` | link to add | pending review | pending review | | | |
 | Kimi (Coding) | `kimi-coding` | link to add | pending review | pending review | | | |

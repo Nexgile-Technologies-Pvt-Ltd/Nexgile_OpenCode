@@ -67,6 +67,7 @@ import {
   markRunStarted,
   markRunWaiting,
   noteWebhookStatus,
+  otherRunGoes,
   peopleNames,
   projectKeyOf,
   readAutomation,
@@ -76,9 +77,10 @@ import {
   type RunEnd,
   type RunRow,
 } from '../store.ts'
+import { FULL_DEPTH_FLAG } from '../../specs/full-depth.ts'
 import { documentFacts, specDocumentKinds, steeringDocumentOf, workItemFacts } from '../triggers/store.ts'
 import type { AutomationRunEnv } from './env.ts'
-import { enqueueRunLater, enqueueStop, enqueueWatchdog, enqueueWebhookRetry, HELD_MAX_MS, WAITING_LOOK_EVERY_MS } from './queue.ts'
+import { enqueueRunLater, enqueueStop, enqueueWatchdog, enqueueWebhookRetry, HELD_MAX_MS, IN_TURN_LOOK_EVERY_MS, WAITING_LOOK_EVERY_MS } from './queue.ts'
 import {
   secretNames,
   sendWebhook,
@@ -383,6 +385,16 @@ async function webhookClaim(tx: OrgTx, env: AutomationRunEnv, run: RunRow, autom
   return { kind: 'webhook', run, automation, url, req }
 }
 
+/**
+ * SWI-2: **Sort new feedback** takes one message after the other, so that each run sees the theme that the run before it proposed. Three
+ * messages of one minute about one problem became three themes otherwise. A run that has waited for `HELD_MAX_MS` begins beside the others.
+ */
+async function sortsBefore(tx: OrgTx, env: AutomationsEnv, run: RunRow, automation: AutomationRow, nowMs: number): Promise<boolean> {
+  if (automation.recommendedId !== 'triage-feedback' || run.triggerSummary.objectType !== 'feedback_item') return false
+  if (env.flagEnabled?.(FULL_DEPTH_FLAG, tx.orgId) !== true || nowMs - run.createdAt.getTime() >= HELD_MAX_MS) return false
+  return otherRunGoes(tx, automation.id, run.id)
+}
+
 async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt: number): Promise<Claim> {
   const run = await lockRun(tx, runId)
   const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
@@ -403,6 +415,10 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
     return DONE
   }
   const now = env.now()
+  if (await sortsBefore(tx, env, run, automation, now)) {
+    await enqueueRunLater(tx, run.id, now, IN_TURN_LOOK_EVERY_MS)
+    return DONE
+  }
   if (automation.action.type === 'agent_job') {
     // a refusal throws: the transaction rolls back and the run job records it (`refused`)
     const job = await env.actions.createAgentJob(tx, await agentJobInput(tx, automation, run, p))

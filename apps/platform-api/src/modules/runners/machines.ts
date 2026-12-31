@@ -10,6 +10,17 @@ import type { RunnerProvider } from './provider.ts'
 import type { WorkspaceRow } from './store.ts'
 import type { VolumeSnapshots } from './volume-snapshots.ts'
 
+export type StartingWorkspace = Pick<WorkspaceRow, 'id' | 'resourceClass' | 'desiredState' | 'state' | 'ownMachineId' | 'ownMachinePoolId'>
+
+export interface LineOnMachines {
+  /** Those that run on machines of the organisation, or will: they need no place in our environment. */
+  elsewhere: ReadonlySet<string>
+  /** Which pool each of them belongs to; none for one on a machine without a pool. */
+  pools: ReadonlyMap<string, string>
+  /** Begins a look: the answer says whether a machine has room for this one, and keeps that room for it. */
+  look(): (workspaceId: string) => boolean
+}
+
 export type MachinePresence = 'works' | 'away' | 'removed'
 /** `resources`: its network gateway; the ref is the workspace's id. `snapshot`: every one of the disk that the ref names. */
 export type LeftThere = 'runner' | 'resources' | 'snapshot' | 'volume'
@@ -26,8 +37,26 @@ export interface MachineRunners {
   providerFor(of: MachineOf): RunnerProvider & VolumeSnapshots
   /** How the machine is now, and the image that runners start from there. */
   presenceOf(tx: OrgTx, machineId: string): Promise<{ presence: MachinePresence; image: string | null }>
-  /** Throws a 409 that says why the workspace cannot start on its machine now. The caller holds the organisation's limit lock. */
-  mayRun(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'resourceClass' | 'desiredState' | 'state'> & { ownMachineId: string }): Promise<void>
+  /**
+   * Every start asks here, also of a workspace that is in our cloud: a rule of a pool (MCH-10) may keep it out of there. Throws a 409 that says why it cannot
+   * start now. `canWait`: it asks for a place in line, so a pool that is full or away is no reason. True: it runs on a machine of the organisation, and
+   * `place` gives it one when it has none. The caller holds the organisation's limit lock.
+   */
+  mayRun(tx: OrgTx, ws: StartingWorkspace, opts?: { canWait?: boolean }): Promise<boolean>
+  /** Gives a workspace that is about to start the machine that `mayRun` found for it, for good: its disk is made there. */
+  place(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId'>): Promise<void>
+  /** Whether a start of it may wait for a machine of a pool, and not only for the plan and for our cloud. */
+  mayWait(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId' | 'ownMachinePoolId'>): Promise<boolean>
+  /** For one round of the line over these workspaces, in the order in which they are asked about. */
+  forLine(tx: OrgTx, workspaceIds: readonly string[]): Promise<LineOnMachines>
+  /** The pool to which a rule sends an agent's workspace with these repositories; null: it runs in our cloud, as every other one. Throws while the switch is off. */
+  poolForAgent(tx: OrgTx, repositoryIds: readonly string[]): Promise<string | null>
+  /** Whether an agent's workspace may stay where it lies with these repositories in it. Throws when the rules leave no place for them at all. */
+  mayHold(tx: OrgTx, workspaceId: string, repositoryIds: readonly string[]): Promise<boolean>
+  /** 409 when a rule keeps these repositories out of our cloud. */
+  mayRepositoriesLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<void>
+  /** 409 when a rule keeps the workspace out of our cloud. The reconciler asks before it makes a runner there, however the workspace came to run. */
+  mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void>
   /** Throws the same for one that should run already when nobody can reach it: its machine is away or was removed. */
   mustBeThere(tx: OrgTx, machineId: string): Promise<void>
   /** Removes it now, or as soon as the machine is back. `gone`: the machine was removed, and nobody asks it. */

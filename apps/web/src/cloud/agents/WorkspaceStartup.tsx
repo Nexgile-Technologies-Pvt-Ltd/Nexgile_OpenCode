@@ -30,7 +30,7 @@ import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { RunsOn } from './RunsOn'
 import { allCheckedOut, allReady, needsTrust, openedAsItIs, rememberOpened, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
-import { REPOSITORY_STATE_KEYS, repositoryProblemKeys, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
+import { hasLostItsPlace, REPOSITORY_STATE_KEYS, repositoryProblemKeys, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
 const STARTUP_CARD = 'flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:gap-6 sm:p-6'
@@ -322,8 +322,8 @@ export function WorkspaceStartup({ orgId, orgSlug, who, workspaceId, runner = nu
   const ws = snap.workspace
   const stoppedReason = ws ? workspaceReasonKey(ws.state, ws.stateReason, ws.owner) : null
   const isOwner = ws?.myAccess === 'owner'
-  // MCH-9: its disk was on a machine that the organisation removed. Nothing starts it again
-  const isMachineGone = ws?.runsOn?.state === 'removed'
+  // Its disk was on a machine that the organisation removed (MCH-9), or it waited for a pool that was (MCH-10). Nothing starts it again
+  const isPlaceGone = ws !== null && ws !== undefined && hasLostItsPlace(ws)
   const step = snap.platform !== 'running' ? 1 : snap.repositories === null || snap.repositories.some(r => r.state !== 'ready') ? 2 : 3
   const steps = [
     { label: t('cloud.workspace.startup.step.platform'), icon: Power },
@@ -414,7 +414,7 @@ export function WorkspaceStartup({ orgId, orgSlug, who, workspaceId, runner = nu
         <div className="flex flex-col items-start gap-3">
           <Notice>{t(workspaceErrorKey(ws.stateReason))}</Notice>
           <div className="flex flex-wrap gap-2">
-            {!isMachineGone && <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.common.tryAgain')}</PrimaryButton>}
+            {!isPlaceGone && <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.common.tryAgain')}</PrimaryButton>}
             {managesWorkspace(ws, who) && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
           </div>
         </div>
@@ -424,9 +424,9 @@ export function WorkspaceStartup({ orgId, orgSlug, who, workspaceId, runner = nu
         <div className="flex flex-col items-start gap-3">
           <p className="text-label-sm">{t('cloud.workspace.startup.stopped')}</p>
           {stoppedReason && <p className="text-label-sm">{t(stoppedReason)}.</p>}
-          {isMachineGone ? (
+          {isPlaceGone ? (
             <>
-              <Notice>{t('cloud.workspace.error.machine_removed')}</Notice>
+              <Notice>{t(ws.runsOn?.state === 'no_pool' ? 'cloud.workspace.rule.poolRemoved' : 'cloud.workspace.error.machine_removed')}</Notice>
               {managesWorkspace(ws, who) && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
             </>
           ) : ws.owner.left

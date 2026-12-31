@@ -80,7 +80,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
       continue
     }
     try {
-      const { tree, code } = await headCode(env, orgId, repo, { stale: false })
+      const { tree, code } = await headCode(env, orgId, repo, { stale: false, cachedHead: false })
       const isHidden = await env.hidden(env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo)
       const excluded = { ...exclusionsOf(project, repo), code: code.of }
       const unused = new Set(leavesUnused ? await env.db.withOrg(orgId, (tx) => unusedFiles(tx, run.projectId, repo.id), { name: 'specs.recovery.unused' }) : [])

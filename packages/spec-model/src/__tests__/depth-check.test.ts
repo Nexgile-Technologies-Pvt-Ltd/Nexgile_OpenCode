@@ -1,6 +1,6 @@
 /** DPH-5: what counts as an answer, what the two agents are asked, and what of their answers counts. */
 import { describe, expect, test } from 'bun:test'
-import { buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, criterionText, parseDepthFill, parseDepthFind, parseDepthLook, type DepthGap } from '../depth-check.ts'
+import { buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, criterionText, parseDepthFill, parseDepthFind, parseDepthLook, type DepthGap, type FirstSaid } from '../depth-check.ts'
 import { isSameFinding, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage } from '../depth-shown.ts'
 
 const CASES: AskedCase[] = ['normal_way', 'wrong_input', 'limits', 'no_right', 'done_twice'].map((id) => ({ id, name: `Name of ${id}`, question: `What about ${id}?`, notNeeded: `Never ${id}.` }))
@@ -182,6 +182,32 @@ describe('the page beside its sources', () => {
   })
 })
 
+describe('an answer with a bracket too many or too few', () => {
+  const two = [{ key: 'R1', cases: ['normal_way', 'limits'] }, { key: 'R2', cases: ['normal_way', 'limits'] }]
+  const input = { page: PAGE, look: two.map(({ key, cases }) => ({ ...LOOK[0]!, requirement: key, cases })) }
+  const no = { is: 'not_needed', why: 'No "number" in it.' }
+  const right = `\`\`\`depth-look\n${JSON.stringify({ requirements: two.map(({ key }) => ({ requirement: key, cases: { normal_way: { is: 'nobody', why: 'Who?' }, limits: no } })) })}\n\`\`\``
+  const states = (text: string) => [...(parseDepthLook(text, input) ?? [])].map(([key, cases]) => [key, [...cases].map(([id, c]) => `${id} ${c.is}`).join(', ')])
+  const all = 'normal_way missing, limits not_needed'
+  test('of the reader is read case by case', () => {
+    expect(states(right)).toEqual([['R1', all], ['R2', all]])
+    // as a real model wrote them: one too many behind a requirement, one too few there, none for the whole, and an end in the middle
+    expect(states(right.replace('}}},{', '}}}},{'))).toEqual([['R1', all], ['R2', all]])
+    expect(states(right.replace('}}},{', '}},{'))).toEqual([['R1', all], ['R2', all]])
+    expect(states(right.replace('}}}]}', '}}}]'))).toEqual([['R1', all], ['R2', all]])
+    expect(states(right.slice(0, right.lastIndexOf('"limits"') + 30))).toEqual([['R1', all], ['R2', 'normal_way missing']])
+    // one case that cannot be read is asked again, and so is an answer in which nothing can
+    expect(states(right.replace('"is":"nobody","why"', '"is":"nobody" "why"'))).toEqual([['R1', 'limits not_needed'], ['R2', all]])
+    expect(states('```depth-look\n{"requirements": [{"requirement": "R9", "cases": {"limits": {"is": "nobody"}}]}\n```')).toEqual([])
+  })
+  test('of the others is read entry by entry', () => {
+    const found = (brackets: string) => parseDepthFind(`\`\`\`depth-find\n{"findings":[{"requirement":"R1","kind":"unclear","where":"R1.2","words":"above 5,000 euros","why":"Of what?"${brackets},{"requirement":"R2","kind":"unclear","where":"R2.1","words":"ask for a reason","why":"How long?"}]}\n\`\`\``, { page: PAGE })
+    expect([...found('}')!.keys()]).toEqual(['R1', 'R2'])
+    expect([...found('}}')!.keys()]).toEqual(['R1', 'R2'])
+    expect([...found('')!.keys()]).toEqual(['R2'])
+  })
+})
+
 describe('the writer', () => {
   const gaps: DepthGap[] = [
     { key: 'G1', requirement: 'R1', what: { caseId: 'no_right', source: { where: 'S1', words: 'without the role Approver sees no button' }, why: 'Nothing says it.', wrote: [], said: '' } },
@@ -222,14 +248,14 @@ describe('the writer', () => {
     expect(fill([{ gap: 'G2', do: 'question', question: 'What?', answers: [answers[0]], who: 'P8', also: ['G4'] }])).toMatchObject([{ filled: { question: { answers: [], who: null } } }, { gap: 'G4', with: 'G2' }])
     expect(fill([{ gap: 'G2', do: 'question', question: '???' }])).toEqual([])
   })
-  test('a change needs a criterion, a source and other words; only a finding can be nothing; only a rule that stands twice goes', () => {
+  test('a change needs a criterion, a source and other words; only a rule that stands twice goes', () => {
     const from = { from: 'S2', words: 'enough up to 10,000 euros' }
     const change = { gap: 'G3', do: 'change', where: 'R1.2', text: 'IF the amount is above 10,000 euros THEN THE system SHALL ask for a second approval', ...from }
     expect(fill([change])).toMatchObject([{ filled: { do: 'change', where: 'R1.2' } }])
     expect(fill([{ ...change, where: 'R7.1' }])).toEqual([])
     expect(fill([{ ...change, text: PAGE.requirements[0]!.criteria[1]!.text }])).toEqual([])
     expect(fill([{ ...change, gap: 'G1' }])).toEqual([])
-    expect(fill([{ gap: 'G1', do: 'nothing', why: 'x' }, { gap: 'G3', do: 'nothing', why: 'It is another limit.' }, { gap: 'G3', do: 'not_needed', why: 'x' }])).toMatchObject([{ gap: 'G3', filled: { do: 'nothing' } }])
+    expect(fill([{ gap: 'G3', do: 'nothing', why: 'It is another limit.' }, { gap: 'G3', do: 'not_needed', why: 'x' }])).toMatchObject([{ gap: 'G3', filled: { do: 'nothing' } }])
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R1.2' }])).toEqual([])
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R2.1' }, { gap: 'G3', do: 'remove', where: 'R1.2' }])).toMatchObject([{ gap: 'G5', filled: { do: 'remove', where: 'R2.1' } }])
   })
@@ -238,6 +264,47 @@ describe('the writer', () => {
     expect(fill([{ gap: 'G1', ...rule, also: ['G4', 'G5', 'G2'] }])).toEqual(['G1', 'G4', 'G2'].map((gap) => ({ gap, with: gap === 'G1' ? null : 'G1', filled: { do: 'answered', where: 'R2.1', words: 'ask for a reason' } })))
     // a source is no place on the page, made-up words are none, and a finding is not answered
     expect(fill([{ gap: 'G1', ...rule, where: 'S1', words: 'without the role Approver sees no button' }, { gap: 'G2', ...rule, words: 'nobody said this at all' }, { gap: 'G3', ...rule }])).toEqual([])
+  })
+  test('what an open question of the page asks already is asked nobody twice; made-up words of a question are none', () => {
+    const there = { do: 'answered', where: 'Q1', words: 'Who may approve on a Sunday?' }
+    const asked = { do: 'asked' as const, where: 'Q1', words: 'Who may approve on a Sunday?' }
+    expect(fill([{ gap: 'G1', ...there, also: ['G4', 'G3'] }])).toEqual([{ gap: 'G1', with: null, filled: asked }, { gap: 'G4', with: 'G1', filled: asked }])
+    expect(fill([{ gap: 'G1', ...there, words: 'Who may pay on a Sunday?' }, { gap: 'G3', ...there }])).toEqual([])
+  })
+  describe('between two readers', () => {
+    const between = (key: string, caseId: string, first: FirstSaid): DepthGap => ({ key, requirement: 'R1', what: { caseId, source: null, why: 'It says nothing of a second time.', wrote: [], said: '', first } })
+    const two = [
+      between('G6', 'done_twice', { is: 'answered', at: { where: 'R1.1', words: 'show it as Approved' } }),
+      between('G7', 'taken_back', { is: 'not_needed', why: 'Nobody wants it back.' }),
+      between('G8', 'two_at_once', { is: 'answered', at: { where: 'c9', words: 'gone since' } }),
+    ]
+    const decide = (entries: unknown) => parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: entries })}\n\`\`\``, { ...input, gaps: [...gaps, ...two] })
+    test('the writer hears what is open, and not what the first one said: it would agree with it', () => {
+      const prompt = buildDepthFillPrompt({ ...input, gaps: two, cases: CASES, language: 'English' })
+      expect(prompt.match(/The reader found no source that says it\. The reader: It says nothing of a second time\./g)).toHaveLength(3)
+      for (const said of ['R1.1 says: "show it as Approved"', 'wants it back', 'gone since']) expect(prompt).not.toContain(said)
+    })
+    test('"nothing" says that the first one is right', () => {
+      expect(decide([{ gap: 'G6', do: 'nothing', why: 'R1.1 shows it.' }, { gap: 'G7', do: 'nothing', why: 'It only shows.' }, { gap: 'G8', do: 'nothing', why: 'One person sees it.' }, { gap: 'G1', do: 'nothing', why: 'Nobody opens it.' }, { gap: 'G2', do: 'nothing' }])).toEqual([
+        { gap: 'G6', with: null, filled: { do: 'answered', where: 'R1.1', words: 'show it as Approved' } },
+        { gap: 'G7', with: null, filled: { do: 'not_needed', why: 'It only shows.' } },
+        // its criterion is gone, and of one that a reader misses the writer only says why it is not needed
+        { gap: 'G8', with: null, filled: { do: 'not_needed', why: 'One person sees it.' } },
+        { gap: 'G1', with: null, filled: { do: 'not_needed', why: 'Nobody opens it.' } },
+      ])
+    })
+    test('an answer that only names the gap which closes it is one of its `also`', () => {
+      const question = { gap: 'G2', do: 'question', question: 'What holds for exactly 5,000 euros?', why: 'Nobody says it.', also: ['G4'] }
+      const by = (more: Record<string, unknown>) => decide([{ gap: 'G7', ...more }, question])!.flatMap((s) => (s.gap === 'G7' ? [s.with] : []))
+      expect(by({ do: 'answered', why: 'The question about it is asked once for G2.' })).toEqual(['G2'])
+      expect(by({ do: 'see_also_G2' })).toEqual(['G2'])
+      expect(by({ do: 'nothing', why: 'Asked at g4 already.' })).toEqual(['G2'])
+      // two gaps, one that nobody closes, none, and itself
+      for (const more of [{ do: 'answered', why: 'As G2 or G6.' }, { do: 'answered', why: 'As G1.' }, { do: 'answered', why: 'Said before.' }, { do: 'same', why: 'G7 itself' }, { do: 'same', why: 'See G21 and AG2.' }]) expect(by(more)).toEqual([])
+      // a criterion stands at one requirement
+      const rule = { gap: 'G1', do: 'criteria', criteria: [{ text: 'IF it is sent twice THEN THE system SHALL keep one', from: 'R1.1', words: 'a clerk approves an invoice' }] }
+      expect(decide([rule, { gap: 'G4', do: 'answered', why: 'See G1.' }, { gap: 'G7', do: 'answered', why: 'See G1.' }])!.map((s) => [s.gap, s.with])).toEqual([['G1', null], ['G7', 'G1']])
+    })
   })
   test('a criterion does not go to another requirement', () => {
     const said = fill([{ gap: 'G1', do: 'criteria', criteria: [{ text: 'IF it is sent twice THEN THE system SHALL keep one', from: 'R1.1', words: 'a clerk approves an invoice' }], also: ['G2', 'G4'] }])!

@@ -1,5 +1,5 @@
 /**
- * What a judge that is a program is tried on, and what it said there (EVA-5; migration 0696_judges_with_programs.sql says what the rows mean). Every function runs in the caller's organisation
+ * What a judge that is a program is tried on, and what it said there (EVA-5; migration 0717_judges_with_programs.sql says what the rows mean). Every function runs in the caller's organisation
  * transaction.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'

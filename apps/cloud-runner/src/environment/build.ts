@@ -6,7 +6,8 @@
  *
  * - The descriptions come from the default branch, as the first sync of the checkouts cloned it. What needs the rights
  *   of an administrator, or a secret that is not marked for builds, ends the build before anything runs.
- * - A command gets the variables of the description and the secrets that it names, in the sandbox of every command.
+ * - A command gets the variables of the description and the secrets that it names, in the sandbox of every command. A
+ *   feature (features.ts), which somebody else wrote, gets neither: only the variables of the features.
  * - What a build may change is the files of its repositories that Git does not keep, and the tools' folders of the home
  *   folder. Before the steps Git's own folder of each checkout is copied to where no command sees it, and it is put back
  *   afterwards: commits, stashes and settings of the steps go, the hooks that they installed stay. Then the files that
@@ -20,16 +21,19 @@ import { cp, rm } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import {
   commandText,
+  emptyDescription,
   ENVIRONMENT_FILE,
   ENVIRONMENT_LIMITS,
-  featureInImage,
   folderInside,
+  hasFeature,
+  isDockerFeature,
   isEnvironmentFile,
   readEnvironment,
   readOrganisationEnvironment,
   sameRepository,
   type EnvironmentFiles,
   type EnvironmentStep,
+  type FetchedFeature,
   type ReadEnvironment,
 } from '@nexgile/shared/environments'
 import { createSecretMask } from '@nexgile/shared/agent/secret-output'
@@ -44,8 +48,10 @@ import {
 } from '@nexgile/shared/protocol'
 import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { BuildLog } from './build-log.ts'
+import { FEATURE_MINUTES, FeatureError, fetchFeatures, installCommand, installWords, type WantedFeature } from './features.ts'
 import { writeMarker } from './marker.ts'
 import { runCommand, type CommandRun, type RunningCommand } from './run-command.ts'
+import { PATH_BEFORE_ENV } from './start.ts'
 import { searchDiskFile, type SearchRequest, type SearchResult } from './secret-search.ts'
 import { whyFailed } from './why-failed.ts'
 
@@ -81,6 +87,8 @@ export interface BuildHost {
   machine?: {
     /** Null once the steps can install Debian packages, else why they cannot. */
     whyNoPackages(): Promise<string | null>
+    /** Null when the steps have Docker, else why they have none. */
+    whyNoDocker(): string | null
     /** Ends Docker. The file of its disk, or null when no step used it. */
     endDocker(): Promise<string | null>
   }
@@ -96,6 +104,7 @@ export interface BuildHost {
 const DISK_FULL_AT = 0.97
 const SEARCH_MS = 15 * 60_000
 const PACKAGES_MINUTES = 20
+const FETCH_MINUTES = 10
 
 class BuildError extends Error {
   constructor(readonly code: EnvironmentBuildErrorCode, message: string, readonly step?: number) {
@@ -121,7 +130,10 @@ export class EnvironmentBuild {
   private phaseFrom = performance.now()
   private readonly times: EnvironmentBuildStatus['times'] = {}
   private readonly steps: EnvironmentBuildStep[] = []
-  private readonly plans: Array<{ step: EnvironmentStep; checkout: BuildCheckout; cwd: string }> = []
+  private readonly plans: Array<{ step: EnvironmentStep; checkout: BuildCheckout; cwd: string; feature?: FetchedFeature }> = []
+  /** In the order in which they are installed. */
+  private features: FetchedFeature[] = []
+  private isInstallingFeature = false
   private reading: EnvironmentBuildStatus['reading'] = null
   private commits: EnvironmentBuildStatus['commits'] = []
   private error: EnvironmentBuildStatus['error'] = null
@@ -137,7 +149,9 @@ export class EnvironmentBuild {
   private diskFull = false
   /** Why this machine installs no packages, or null when it does. */
   private noPackages: string | null = 'This runner has no system packages.'
+  private noDocker: string | null = 'This runner has no Docker.'
   private commandEnv: Record<string, string> = {}
+  private featureEnv: Record<string, string> = {}
   private readonly ended: Promise<void>
 
   constructor(readonly request: EnvironmentBuildRequest, private readonly host: BuildHost) {
@@ -148,7 +162,7 @@ export class EnvironmentBuild {
 
   /** The secrets that the build's commands get from the runner: those that the description names, while its steps run. */
   secretEnv(): Record<string, string> {
-    return this.phase === 'steps' || this.phase === 'check' ? this.given : {}
+    return (this.phase === 'steps' || this.phase === 'check') && !this.isInstallingFeature ? this.given : {}
   }
 
   get busy(): boolean {
@@ -249,9 +263,14 @@ export class EnvironmentBuild {
     this.check()
 
     this.enter('reading')
-    if (this.host.machine) this.noPackages = await this.host.machine.whyNoPackages()
+    if (this.host.machine) {
+      this.noPackages = await this.host.machine.whyNoPackages()
+      this.noDocker = this.host.machine.whyNoDocker()
+    }
     const parts = this.read(checkouts)
     try {
+      this.takeSecrets(parts)
+      await this.fetchFeatures(parts)
       this.plan(parts, checkouts)
     } finally {
       this.showTexts(parts)
@@ -269,6 +288,7 @@ export class EnvironmentBuild {
       if (this.steps.length === 0) this.log.say('The description has no steps: the build holds the clones.')
     } finally {
       this.commandEnv = {}
+      this.featureEnv = {}
     }
     this.check()
 
@@ -316,17 +336,18 @@ export class EnvironmentBuild {
     const several = parts.length > 1
     const place = (part: Part, file: string) => (this.request.description !== undefined && part === parts.at(-1) ? 'the description' : `${several ? `${part.checkout.fullName}: ` : ''}${part.folder ? `${part.folder}/` : ''}${file}`)
     const problems = parts.flatMap((p) => p.read.problems.map((x) => ({ ...x, file: place(p, x.file) })))
-    const wanted = all.features.filter((f) => !featureInImage(f))
+    const { hasIt } = this
+    const wanted = all.features.filter((f) => !hasIt(f.feature)).map((f) => f.feature.id)
     this.reading = {
       ...(all.name ? { name: all.name } : {}),
       files: parts.flatMap((p) => p.read.files.map((path) => ({ repository: p.checkout.fullName, path: p.folder ? `${p.folder}/${path}` : path }))),
       notes: [
         ...parts.flatMap((p) => p.read.notes.map((x) => ({ ...x, file: place(p, x.file) }))),
-        ...all.features.filter(featureInImage).map((f) => ({ file: '', field: `features.${f.id}`, state: 'used' as const, code: 'there_already' as const })),
+        ...all.features.filter((f) => hasIt(f.feature)).map((f) => ({ file: '', field: `features.${f.feature.id}`, state: 'used' as const, code: 'there_already' as const })),
       ].slice(0, 200),
       problems: problems.slice(0, 50),
       packages: all.packages,
-      features: all.features.map((f) => f.id),
+      features: all.features.map((f) => f.feature.id),
       variables: Object.keys(all.variables),
       secrets: all.secrets,
       ports: all.ports,
@@ -338,9 +359,44 @@ export class EnvironmentBuild {
     for (const n of this.reading.notes) if (n.state !== 'used') this.log.say(`Not used: ${n.field}${n.file ? ` (${n.file})` : ''}`)
     const first = problems[0]
     if (first) throw new BuildError('description', `${first.file}${first.line ? `, line ${first.line}` : ''}${first.field ? `, ${first.field}` : ''}: ${first.message}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`)
-    if (wanted.length > 0) throw new BuildError('needs_admin', `Features of the open format that our image does not have are not installed yet: ${few(wanted.map((f) => f.id))}.`)
-    if (all.packages.length > 0 && this.noPackages) throw new BuildError('needs_admin', `${few(all.packages)} cannot be installed: ${this.noPackages}`)
+    const docker = this.noPackages ? undefined : wanted.find(isDockerFeature)
+    if (docker) throw new BuildError('needs_admin', `${docker} cannot be installed: ${this.noDocker}`)
+    if (this.noPackages && all.packages.length + wanted.length > 0) throw new BuildError('needs_admin', `${few([...all.packages, ...wanted])} cannot be installed: ${this.noPackages}`)
     return parts
+  }
+
+  /** Whether the image or the workspace has what the feature would install. */
+  private readonly hasIt = (feature: WantedFeature['feature']): boolean => hasFeature(feature, this.noDocker === null)
+
+  private async fetchFeatures(parts: Part[]): Promise<void> {
+    const { features } = this.merged(parts)
+    if (features.every((f) => this.hasIt(f.feature))) return
+    const checkout = parts[0]!.checkout
+    // Only the program that fetches gets the sign-in to a registry
+    const env = { ...this.host.env(), ...(this.given.DOCKER_AUTH_CONFIG ? { DOCKER_AUTH_CONFIG: this.given.DOCKER_AUTH_CONFIG } : {}) }
+    try {
+      this.features = await fetchFeatures(features, {
+        dataDir: this.host.dataDir,
+        path: join(checkout.path, parts[0]!.folder),
+        first: parts.flatMap((p) => p.read.description.featureOrder),
+        hasIt: this.hasIt,
+        say: (text) => this.log.say(text),
+        run: async (argv) => {
+          this.check()
+          let output = ''
+          const one = (this.host.run ?? runCommand)({ argv }, { cwd: checkout.path, env, writable: [], timeoutMs: FETCH_MINUTES * 60_000 * this.scale, onOutput: (chunk) => { output = (output + Buffer.from(chunk).toString('utf8')).slice(-2 * LIMITS.descriptionBytes) } })
+          this.running.add(one)
+          const { exitCode, problem } = await one.ended
+          this.running.delete(one)
+          this.check()
+          return { exitCode, output: this.masked(problem ?? output) }
+        },
+      })
+    } catch (error) {
+      throw error instanceof FeatureError ? new BuildError(error.offline ? 'network' : 'description', error.message) : error
+    }
+    this.reading!.notes = [...this.reading!.notes, ...this.features.flatMap((f) => f.read.notes)].slice(0, 200)
+    for (const f of this.features) for (const n of f.read.notes) this.log.say(`Not used: ${n.field}`)
   }
 
   /** What stands in the files that were read, for the page. The secrets that were given are known by now. */
@@ -361,17 +417,24 @@ export class EnvironmentBuild {
     return createSecretMask({ ...this.given, ...Object.fromEntries([...this.tokens].map((t, i) => [`Git token ${i + 1}`, t])) }) ?? ((text) => text)
   }
 
-  /** What all descriptions say together: a later one wins where two name the same thing. */
+  /**
+   * What all descriptions say together: a later one wins where two name the same thing, and each wins over the features. On
+   * the PATH a feature stands before those that were installed earlier, as in an image that is made of them.
+   */
   private merged(parts: Part[]) {
     const all = parts.map((p) => p.read.description)
+    const ofFeatures = this.features.map((f) => f.read.description)
     const unique = <T>(list: T[], key: (x: T) => unknown = (x) => x) => [...new Map(list.map((x) => [key(x), x])).values()]
     return {
       name: all.at(-1)?.name ?? all.find((d) => d.name)?.name,
       packages: unique(all.flatMap((d) => d.packages)),
-      features: unique(all.flatMap((d) => d.features), (f) => f.id),
-      variables: Object.assign({}, ...all.map((d) => d.variables)) as Record<string, string>,
-      pathBefore: unique(all.flatMap((d) => d.pathBefore)),
-      pathAfter: unique(all.flatMap((d) => d.pathAfter)),
+      features: unique(
+        parts.flatMap((p) => p.read.description.features.map((feature): WantedFeature => ({ feature, ...(feature.folder === undefined ? {} : { from: join(p.checkout.path, p.folder, feature.folder) }) }))),
+        (f) => f.from ?? f.feature.id,
+      ),
+      variables: Object.assign({}, ...[...ofFeatures, ...all].map((d) => d.variables)) as Record<string, string>,
+      pathBefore: unique([...all, ...ofFeatures.toReversed()].flatMap((d) => d.pathBefore)),
+      pathAfter: unique([...ofFeatures, ...all].flatMap((d) => d.pathAfter)),
       secrets: unique(all.flatMap((d) => d.secrets)),
       ports: unique(all.flatMap((d) => d.ports), (p) => p.port),
       // When a build runs by itself is said by the environment's own description
@@ -380,36 +443,46 @@ export class EnvironmentBuild {
     }
   }
 
-  private plan(parts: Part[], checkouts: BuildCheckout[]): void {
-    const all = this.merged(parts)
+  private takeSecrets(parts: Part[]): void {
     const offered = this.host.secrets()
-    for (const name of all.secrets) {
+    for (const name of this.merged(parts).secrets) {
       const value = Object.hasOwn(offered, name) ? offered[name] : undefined
       if (!value) throw new BuildError('secret_missing', `The description asks for the secret ${name}. There is none of this name that is marked "also for builds".`)
       if (value.trim().length < LIMITS.secretChars) throw new BuildError('secret_too_short', `The secret ${name} has fewer than ${LIMITS.secretChars} characters, so nobody could tell whether it stayed on the disk of the build. Give builds a longer one.`)
       this.given[name] = value
     }
-    const add = (kind: EnvironmentBuildStep['kind'], part: Part, step: EnvironmentStep) => {
+  }
+
+  private plan(parts: Part[], checkouts: BuildCheckout[]): void {
+    const all = this.merged(parts)
+    const add = (kind: EnvironmentBuildStep['kind'], part: Part, step: EnvironmentStep, feature?: FetchedFeature) => {
       const checkout = step.repository ? checkouts.find((c) => sameRepository(c.fullName, step.repository!)) : part.checkout
       if (!checkout) throw new BuildError('description', `The step "${step.label}" names ${step.repository}, which is not one of the repositories of this environment.`)
       const folder = [checkout === part.checkout ? part.folder : '', step.folder].filter(Boolean).join('/')
-      this.plans.push({ step, checkout, cwd: join(checkout.path, folder) })
+      this.plans.push({ step, checkout, cwd: join(checkout.path, folder), ...(feature ? { feature } : {}) })
       this.steps.push({ kind, label: this.masked(step.label), repository: checkout.fullName, folder, minutes: step.minutes, state: 'waiting' })
     }
     if (all.packages.length > 0) add('step', parts[0]!, { label: 'System packages', command: { argv: ['apt-get', 'install', '-y', ...all.packages] }, minutes: PACKAGES_MINUTES, folder: '' })
+    // As the format has it: all are installed, then their commands run, then those of the repository
+    for (const f of this.features) add('step', parts[0]!, { label: `Feature ${f.id}`, command: { argv: installCommand(f) }, minutes: FEATURE_MINUTES, folder: '' }, f)
+    for (const f of this.features) for (const step of f.read.description.steps) add('step', parts[0]!, step)
     for (const part of parts) for (const step of part.read.description.steps) add('step', part, step)
     for (const part of parts) if (part.read.description.check) add('check', part, part.read.description.check)
 
     const home = (folder: string) => (folder.startsWith('~/') ? join(this.host.homeDir, folder.slice(2)) : folder)
     const env = this.host.env()
-    this.commandEnv = {
+    const withThe = (d: Pick<typeof all, 'variables' | 'pathBefore' | 'pathAfter'>) => ({
       ...env,
       // What tools ask to know that nobody sits in front of them
       CI: 'true',
       DEBIAN_FRONTEND: 'noninteractive',
-      ...all.variables,
-      PATH: [...all.pathBefore.map(home), ...(env.PATH ?? '').split(':').filter(Boolean), ...all.pathAfter.map(home)].join(':'),
-    }
+      ...d.variables,
+      PATH: [...d.pathBefore.map(home), ...(env.PATH ?? '').split(':').filter(Boolean), ...d.pathAfter.map(home)].join(':'),
+      // commands.sh puts folders of the image in front of that
+      ...(d.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: d.pathBefore.map(home).join(':') } : {}),
+    })
+    this.commandEnv = withThe(all)
+    this.featureEnv = withThe(this.merged([{ ...parts[0]!, read: { ...parts[0]!.read, description: emptyDescription() } }]))
   }
 
   private masked(text: string): string {
@@ -420,12 +493,13 @@ export class EnvironmentBuild {
 
   private async step(index: number, deadline: number): Promise<void> {
     const shown = this.steps[index]!
-    const { step, checkout, cwd } = this.plans[index]!
+    const { step, checkout, cwd, feature } = this.plans[index]!
     if (!isFolderIn(checkout.path, cwd)) {
       shown.state = 'failed'
       throw new BuildError(shown.kind === 'check' ? 'check_failed' : 'step_failed', `The step "${shown.label}" runs in the folder "${shown.folder}", which ${checkout.fullName} does not have.`, index)
     }
-    const command = commandText(step.command)
+    const command = feature ? installWords(feature) : commandText(step.command)
+    this.isInstallingFeature = feature !== undefined
     this.log.say(`${shown.kind === 'check' ? 'Check' : `Step ${index + 1}`}: ${shown.label === command ? command : `${shown.label}: ${command}`}${shown.folder ? ` (in ${shown.folder})` : ''}`, index)
     shown.state = 'running'
     const started = performance.now()
@@ -436,7 +510,7 @@ export class EnvironmentBuild {
     const writable = this.host.checkouts().map((c) => c.path)
     this.diskFull = false
     const runs = singles.map((single) => {
-      const one = (this.host.run ?? runCommand)(single, { cwd, env: this.commandEnv, writable, timeoutMs: Math.min(minutesMs, left), onOutput: (chunk) => output.write(chunk) })
+      const one = (this.host.run ?? runCommand)(single, { cwd, env: feature ? this.featureEnv : this.commandEnv, writable, timeoutMs: Math.min(minutesMs, left), onOutput: (chunk) => output.write(chunk) })
       this.running.add(one)
       return one
     })
@@ -667,9 +741,12 @@ function environmentFiles(checkout: string, folder: string): EnvironmentFiles {
   take(ENVIRONMENT_FILE)
   take('.nexgile/environment.yml')
   take('.devcontainer.json')
-  take('.devcontainer/devcontainer.json')
+  take('.devcontainer-lock.json')
   const dir = join(folder, '.devcontainer')
-  if (existsSync(dir)) for (const name of safeList(dir)) take(`.devcontainer/${name}/devcontainer.json`)
+  for (const at of ['.devcontainer', ...(existsSync(dir) ? safeList(dir) : []).map((name) => `.devcontainer/${name}`)]) {
+    take(`${at}/devcontainer.json`)
+    take(`${at}/devcontainer-lock.json`)
+  }
   return files
 }
 

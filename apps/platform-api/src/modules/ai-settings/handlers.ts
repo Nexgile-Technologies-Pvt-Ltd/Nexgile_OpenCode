@@ -90,7 +90,7 @@ export function aiSettingsHandlers(
   'ai.dictation.put': HandlerDef<Routes['ai.dictation.put']>
   'runner.aiSettings': HandlerDef<Routes['runner.aiSettings']>
 } {
-  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps) })
+  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps), offersMakers: (orgId) => deps.flags.isEnabled('studio.gaps.mdl', { orgId }) })
   const metrics = createAiSettingsMetrics(deps.metrics.registry)
 
   return {

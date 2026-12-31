@@ -125,6 +125,11 @@ describe('which news matter', () => {
   })
   test('what we did is no news, and a comment after the end is heard for two weeks', () => {
     for (const n of [given, said(['us']), news({ kind: 'status' }), news({ kind: 'text' })]) expect(matters({ ...n, by: { id: 'us', name: 'Nexgile' } } as TicketNews, settings(true, true), true, run('working'), now)).toBe(false)
+    // but for one thing: the two are kept in step, and somebody gave the work item to a person
+    const byUs = (n: Record<string, unknown>) => news({ kind: 'assignee', by: us, ...n })
+    expect(matters(byUs({ from: 'us', to: 'bob' }), settings(true, true), true, run('working'), now)).toBe(true)
+    expect(matters(byUs({ from: 'us', to: 'bob' }), settings(true, true), true, run('ended'), now)).toBe(false)
+    expect(matters(byUs({ from: 'ann', to: 'bob' }), settings(true, true), true, run('working'), now)).toBe(false)
     expect(matters(said([]), settings(true, true), true, run('ended', 13), now)).toBe(true)
     expect(matters(said([]), settings(true, true), true, run('ended', 15), now)).toBe(false)
   })

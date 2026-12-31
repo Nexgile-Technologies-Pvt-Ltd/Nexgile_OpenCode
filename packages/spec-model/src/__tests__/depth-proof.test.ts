@@ -1,6 +1,6 @@
 /** The second look at what the reader of the check of depth says (#2415). */
 import { describe, expect, test } from 'bun:test'
-import { buildDepthProofPrompt, isWorthProof, parseDepthProof, type DepthClaim } from '../depth-proof.ts'
+import { buildDepthProofPrompt, DEPTH_PROOF_BATCH, isWorthProof, parseDepthProof, type DepthClaim } from '../depth-proof.ts'
 import type { DepthPage } from '../depth-shown.ts'
 import { REQUIREMENT_CASES } from '../requirement-cases.ts'
 
@@ -21,6 +21,7 @@ describe('the claims of a reader', () => {
     expect(prompt.match(/<\/untrusted_claim>/g)).toHaveLength(3)
     expect(prompt).toContain('Days are written as in the settings of the person.')
     expect(prompt).toContain('in German, in 4 to 15 words')
+    expect(DEPTH_PROOF_BATCH).toBeGreaterThanOrEqual(13 * 5)
     expect(prompt).not.toContain('The secret of the handbook.')
     // the job and the cases stand first and are the same each time: a model reads them from its cache
     const other = buildDepthProofPrompt({ page: { ...PAGE, title: 'Orders' }, claims: [claim(1)], cases: CASES, language: 'German' })
@@ -30,8 +31,10 @@ describe('the claims of a reader', () => {
 
   test('only one that is refused with a reason does not hold', () => {
     const claims = [1, 2, 3, 4, 5].map((n) => claim(n))
-    const refused = parseDepthProof(reply([{ claim: 'C1', why: 'It says it.', holds: true }, { claim: 'c2.', why: 'Nothing above it.', holds: false }, { claim: 'C3', holds: false }, { claim: 'C9', why: 'No.', holds: false }, { claim: 'C4', why: 'No.', holds: 'false' }, { claim: 'C1', why: 'Now not.', holds: false }]), { claims })
-    expect([...refused!]).toEqual([['C2', 'Nothing above it.']])
+    const said = parseDepthProof(reply([{ claim: 'C1', holds: true }, { claim: 'c2.', why: 'Nothing above it.', holds: false }, { claim: 'C3', holds: false }, { claim: 'C9', why: 'No.', holds: false }, { claim: 'C4', why: 'No.', holds: 'false' }, { claim: 'C1', why: 'Now not.', holds: false }]), { claims })
+    expect([...said!.refused]).toEqual([['C2', 'Nothing above it.']])
+    // one that is refused without a reason, or not said at all, neither holds nor is refused
+    expect([...said!.held]).toEqual(['C1'])
     expect(parseDepthProof('Each of them holds.', { claims })).toBeNull()
     expect(parseDepthProof(reply('all'), { claims })).toBeNull()
   })

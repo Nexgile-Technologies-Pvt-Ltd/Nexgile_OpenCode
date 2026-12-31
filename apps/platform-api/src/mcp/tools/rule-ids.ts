@@ -20,7 +20,7 @@ import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { criterionIdFor } from '@nexgile/spec-model/requirement-ids'
 import type { AcceptedTextCheck } from '../../specs/suggestions.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
-import { claimOrRenumber, claimRuleIds, giveBackRuleIds, nextFreeRuleId, type ClaimedRuleIds } from '../../specs/rule-ids.ts'
+import { claimOrRenumber, claimRuleIds, exampleIdsOf, giveBackRuleIds, nextFreeRuleId, type ClaimedRuleIds } from '../../specs/rule-ids.ts'
 import { McpToolFailure } from '../errors.ts'
 import { agentTurnOf } from '../agent-turn.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
@@ -127,11 +127,14 @@ export async function suggestedRuleIds(deps: McpToolDeps, ctx: McpToolContext, o
             const [row] = await tx.named('mcp.suggest.rule_ids')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${doc.id}`
             const before = isDeep ? await idsGivenBefore(tx, ctx, doc.id, insteadOf) : null
             if (before) waiting = before.waiting
-            return claimRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, written, new Set([...ruleIdsOf(row?.markdown ?? ''), ...(before?.own ?? [])]))
+            const markdown = row?.markdown ?? ''
+            // the first requirement may be written after the others: the number that the template shows is still its own
+            const example = before ? exampleIdsOf(markdown).filter((id) => !before.waiting.has(id)) : []
+            return claimRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, written, new Set([...ruleIdsOf(markdown), ...(before?.own ?? []), ...example]))
           },
           { userId: ctx.principal.userId, name: 'mcp.suggest_spec_change.rule_ids' },
         )
-  const taken = new Set(claimed.taken)
+  const taken = new Set([...claimed.taken, ...written.filter((id) => waiting.has(id))])
   const check: AcceptedTextCheck = (before, after) => {
     const misplaced = isDeep ? misplacedRequirements(before, after) : []
     if (misplaced.length > 0) throw new RuleIdsRefused('misplaced', misplaced)

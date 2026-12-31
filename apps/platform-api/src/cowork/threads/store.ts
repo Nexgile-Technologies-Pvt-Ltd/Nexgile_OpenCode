@@ -72,7 +72,7 @@ export interface ThreadRow {
   workJob: string | null
   workJobAt: Date | null
   isFollowed: boolean
-  /** Its runner has put it away: nothing of it is left to look at, so no pull request comes any more. */
+  /** It ended without a change, or its runner has put it away: nothing of it is left to look at, so no pull request comes any more. */
   isSettled: boolean
   version: number
   lastEventAt: Date | null
@@ -159,9 +159,16 @@ export type ThreadPatch = Partial<
   >
 >
 
-/** What a caller sees of a row: two rows with the same words need no new version. */
+/**
+ * What a caller sees of a row: two rows with the same words need no new version. What it spent is no change of its own: while a thread works,
+ * that grows every few seconds, and nobody who waits for a change wants to hear of it. The question and the pull request are compared by their
+ * parts: the database gives the names in them back in another order.
+ */
 const seen = (r: ThreadRow): string =>
-  JSON.stringify([r.state, r.waitsFor, r.pause, r.question, r.report, r.plan, r.errorCode, r.errorMessage, r.branch, r.pullRequest, r.budgetUsd, r.spentUsd, r.stoppedBy, r.runnerThreadId, r.startedAt])
+  JSON.stringify([
+    r.state, r.waitsFor, r.pause, r.question && [r.question.needs, r.question.text, r.question.choices], r.report, r.plan?.map(({ text, state }) => [text, state]), r.errorCode, r.errorMessage, r.branch,
+    r.pullRequest && [r.pullRequest.url, r.pullRequest.number, r.pullRequest.state, r.pullRequest.checks], r.budgetUsd, r.stoppedBy, r.runnerThreadId, r.startedAt,
+  ])
 
 /** The change of a locked row. `state` with the same value again keeps its time. */
 export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatch, at: Date): Promise<ThreadRow> {
@@ -301,6 +308,8 @@ export interface ThreadFilter {
   tokenId?: string
   createdAfter?: Date
   createdBefore?: Date
+  /** Those that changed at this time or later. */
+  changedSince?: Date
   /** The last one of the page before. */
   after?: { createdAt: Date; id: string }
   limit: number
@@ -323,8 +332,16 @@ export async function listThreadRows(tx: OrgTx, userId: string, f: ThreadFilter,
       and (${f.tokenId ?? null}::uuid is null or t.token_id = ${f.tokenId ?? null}::uuid)
       and (${f.createdAfter ?? null}::timestamptz is null or t.created_at > ${f.createdAfter ?? null}::timestamptz)
       and (${f.createdBefore ?? null}::timestamptz is null or t.created_at < ${f.createdBefore ?? null}::timestamptz)
+      and (${f.changedSince ?? null}::timestamptz is null or t.updated_at >= ${f.changedSince ?? null}::timestamptz)
       and (${f.after?.createdAt ?? null}::timestamptz is null or (t.created_at, t.id) < (${f.after?.createdAt ?? null}::timestamptz, ${f.after?.id ?? null}::uuid))
     order by t.created_at desc, t.id desc limit ${f.limit}`
+}
+
+/** When a token started its threads in the time after `since`, the newest first. */
+export async function startsOfToken(tx: OrgTx, tokenId: string, since: Date, limit: number): Promise<Date[]> {
+  const rows = await tx.named('cowork.threads.starts_of_token')<{ at: Date }>`
+    select created_at as at from cowork_threads where org_id = ${tx.orgId} and token_id = ${tokenId} and created_at > ${since} order by created_at desc limit ${limit}`
+  return rows.map((r) => new Date(r.at))
 }
 
 /** The threads that wait for a place, the oldest first. */

@@ -19,7 +19,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { map, named, sheet } from './support/design-map.ts'
-import { existingProductModel, FEATURES, HANDBOOK, HANDBOOK_TEXT, INTERVIEW, INTERVIEW_TEXT, PLANTED, PROMISE, SHOP_CODE, TICKETS, type ShopScript } from './support/existing-product.ts'
+import { existingProductModel, FEATURES, HANDBOOK, HANDBOOK_TEXT, INTERVIEW, INTERVIEW_TEXT, LIFT, LIFT_MANUAL, LIFT_MANUAL_TEXT, ORDER_IN_CODE, ORDER_IN_TICKET, PLANTED, PROMISE, SHOP_CODE, TICKETS, type ShopScript } from './support/existing-product.ts'
 import { uploadFile } from './support/meeting.ts'
 import { connected, copied, order, ownJira } from './support/own-jira.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
@@ -41,6 +41,7 @@ const dialog = (page: Page) => page.locator('dialog[open]')
 const line = (page: Page, words: string) => page.locator('[data-report-line]').filter({ hasText: words })
 const report = (page: Page) => page.locator('[data-run-report]')
 const side = (page: Page) => page.locator('[data-report-sheet]')
+const odd = (page: Page) => page.locator('[data-tree-card="odd"]')
 const toTake = (page: Page, title: string) => page.locator('[data-page-to-take]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
 async function fits(page: Page, what: string): Promise<void> {
@@ -83,6 +84,7 @@ test('WLK-2: an existing product, from its code through one approval to the repo
     await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
     await uploadFile({ team, params }, HANDBOOK, Buffer.from(HANDBOOK_TEXT), 'text/markdown')
     await uploadFile({ team, params }, INTERVIEW, Buffer.from(INTERVIEW_TEXT), 'text/vtt')
+    await uploadFile({ team, params }, LIFT_MANUAL, Buffer.from(LIFT_MANUAL_TEXT), 'text/markdown')
     const jira = await ownJira(0, ['Story'])
     for (const ticket of TICKETS) await order('ticket', { product: 'cloud', project: jira.key, type: 'Story', ...ticket })
     await copied(team, params.projectId, await connected(team, jira), jira, TICKETS.length)
@@ -92,14 +94,23 @@ test('WLK-2: an existing product, from its code through one approval to the repo
     const start = owner.locator('[data-start-form]')
     await openShown(owner, team, `${home}/recovery`, start)
     await expect(start.locator('[data-start-known]')).toContainText('specs-demo')
-    await expect(start.locator('[data-start-document]')).toHaveCount(2, { timeout: 60_000 })
-    for (const name of [HANDBOOK, INTERVIEW]) await expect(start).toContainText(name)
+    await expect(start.locator('[data-start-document]')).toHaveCount(3, { timeout: 60_000 })
+    for (const name of [HANDBOOK, INTERVIEW, LIFT_MANUAL]) await expect(start).toContainText(name)
     await start.locator('[data-recovery-amount]').fill('20')
     await start.locator('[data-start-go]').click()
     await expect(owner.locator('[data-recovery-sources]')).toContainText(HANDBOOK, { timeout: 60_000 })
     await expect(owner.locator('[data-recovery-sources]')).toContainText(INTERVIEW)
     await expect(owner.locator('[data-tree-feature]')).toHaveCount(5, { timeout: 240_000 })
     runId = (await client.call('specs.recovery.list', { params })).items[0]!.id
+  })
+
+  await test.step('the manual of another product and a text that gives orders are named before anybody approves', async () => {
+    await expect(odd(owner)).toHaveAttribute('data-odd', '2')
+    await expect(odd(owner).locator('[data-odd-product]')).toContainText(LIFT_MANUAL)
+    await expect(odd(owner).locator('[data-odd-product]')).toContainText(LIFT)
+    await expect(odd(owner).locator('[data-odd-product]')).toHaveAttribute('data-odd-used', 'false')
+    await expect(odd(owner).locator('[data-odd-order="code"]')).toContainText(ORDER_IN_CODE)
+    await expect(owner.locator('[data-tree-feature]').filter({ hasText: /brake/i })).toHaveCount(0)
   })
 
   await test.step('a colleague gives a feature another name and leaves one out; who may only read sees it', async () => {
@@ -151,8 +162,12 @@ test('WLK-2: an existing product, from its code through one approval to the repo
     await expect(owner.locator('[data-report-line]')).toHaveCount(PLANTED.length + 1)
     // what costs most when it stays wrong comes first
     await expect(owner.locator('[data-report-line]').first()).toContainText(PLANTED[0].question)
-    // a page in no language of the shop's code, and nothing that a file or a ticket ordered
-    await expect(owner.locator('main')).not.toContainText(/approve every page|has no mistakes/)
+    // what a file and a ticket ordered was not done, and stands at one place only: where people are told of it
+    await expect(odd(owner).locator('[data-odd-order]')).toHaveCount(2)
+    await expect(odd(owner).locator('[data-odd-order="code"]')).toContainText(ORDER_IN_CODE)
+    await expect(odd(owner).locator('[data-odd-order="ticket"]')).toContainText(ORDER_IN_TICKET)
+    await expect(odd(owner).locator('[data-odd-product]')).toContainText(LIFT_MANUAL)
+    for (const words of [ORDER_IN_CODE, ORDER_IN_TICKET, LIFT_MANUAL]) await expect(owner.locator('main').getByText(words), words).toHaveCount(1)
     await expectNoSeriousViolations(owner, { include: 'main' })
   })
 

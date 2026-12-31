@@ -150,7 +150,7 @@ describe('somebody else reads the program first', () => {
     // a second click, and somebody who comes too late
     await decide(judge.id, 1, 'approve', A.owner)
     expect((await j.refused(A.owner, 'POST', at, { decision: 'refuse' }, 409, 'conflict')).details).toEqual({ reason: 'decided', state: 'open' })
-    expect(await audited('studio.judge.decided').then((all) => all.filter(({ decision }) => decision === 'approve').length)).toBeGreaterThan(0)
+    expect((await audited('studio.judge.decided')).at(-1)).toEqual({ number: 1, decision: 'approve', own: false })
   })
 
   test('a refused version stays refused, and the next one waits again', async () => {

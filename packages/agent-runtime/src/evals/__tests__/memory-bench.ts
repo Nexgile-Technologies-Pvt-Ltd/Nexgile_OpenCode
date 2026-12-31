@@ -328,6 +328,8 @@ export class MemoryRoom implements Room {
       costUsd: '0',
     }
   }
+  /** No sealed box here: what a program judges is tested where the program runs. */
+  judgeByProgram: Room['judgeByProgram'] = () => Promise.reject(new Error('This room has no sealed box.'))
   async evidence(runId: string): Promise<Evidence> {
     const steps = [...this.workflows.journal.steps.values()].filter((row) => row.runId === runId)
     const { workflows } = this.run.pkg

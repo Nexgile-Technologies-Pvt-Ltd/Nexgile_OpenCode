@@ -239,6 +239,27 @@ test('in a chat: a word with what it is good for and what it costs, the names un
     }
   }
 
+  // A name of 200 characters, in several scripts and with marks of HTML, stands there as it is and makes nothing wider
+  await page.emulateMedia({ colorScheme: 'light' })
+  const long = `größer-模型-😀-שלום-<b>fett</b>-${'a-very-long-name-'.repeat(12)}`.slice(0, 200)
+  const names = /\/api\/.*\/(model-words|agent-models)/
+  await page.route(names, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, body: (await res.text()).replaceAll(MIDDLE, long) })
+  })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await reloadShown(page, team, now)
+    await question.fill('Write the page about failed payments')
+    await now.click()
+    await details(page).click()
+    await expect(menu(page)).toContainText(long)
+    expect(await sideways(page), `${width} px, a long name`).toBeLessThanOrEqual(0)
+    expect(await menu(page).evaluate((el) => el.scrollWidth - el.clientWidth), `${width} px: the name stays in the menu`).toBe(0)
+    await page.keyboard.press('Escape')
+  }
+  await page.unroute(names)
+
   // A Viewer has chats of their own, with the same choice, and changes nobody else's
   const victor = team.people[VICTOR]!.page
   await openShown(victor, team, address, button(box(victor)))
@@ -300,7 +321,7 @@ test('the words cannot be read, one model only, a model that has gone, and the s
 
   // The switch off: the list of names, as it was
   await changeHouse(team, { models: THREE })
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: project.id }, body: { modelWord: 'quick' } }).then(() => 'made', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('feature_disabled')
     await openShown(page, team, address, page.locator('select[data-chat-model]'))

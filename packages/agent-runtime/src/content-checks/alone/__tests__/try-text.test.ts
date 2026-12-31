@@ -232,3 +232,29 @@ test('what somebody keeps as an example is one, and is right with the same rules
   }
   expect(hides).toBeGreaterThan(300)
 }, 60_000)
+
+describe('kinds that are found by choice (GRD-7)', () => {
+  const kinds = { date: 'hide', time: 'hide', age: 'hide', link: 'hide' } as const
+  const TEXT = 'She is 42 years old, came on 3 May 2026 at 10:30 and left on 10 May 2026. See https://shop.example/u/kim?tab=1.'
+
+  test('hidden dates show another day, and the page can say which', async () => {
+    const { reads, found } = await tried(TEXT, { content: { places: { to_model: kinds }, hiddenAs: { date: 'moved', link: 'person' } } })
+    const [came, left] = reads.flatMap((part) => (typeof part === 'object' && part.kind === 'date' ? [Date.parse(part.shown!)] : []))
+    expect((left! - came!) / 86_400_000).toBe(7)
+    expect(came).toBeLessThan(Date.parse('2026-05-01'))
+    expect(reads.map((part) => (typeof part === 'string' ? part : `<${part.kind} ${part.number}>`)).join('')).toBe('She is <age 1>, came on <date 1> at <time 1> and left on <date 2>. See https://shop.example/u/<link 1>?tab=1.')
+    expect(found.map((find) => (find.what === 'value' ? [find.kind, find.words] : []))).toEqual([['age', '42 years old'], ['date', '3 May 2026'], ['time', '10:30'], ['date', '10 May 2026'], ['link', 'kim']])
+  })
+
+  test('the year alone, or nothing; and nobody looks for them where no rule asks', async () => {
+    const signs = async (content: object) => (await tried(TEXT, { content } as OrganizationRules)).reads.flatMap((part) => (typeof part === 'object' ? [[part.kind, part.shown]] : []))
+    expect(await signs({ places: { to_model: { date: 'hide' } }, hiddenAs: { date: 'year' } })).toEqual([['date', '2026'], ['date', '2026']])
+    expect(await signs({ places: { to_model: { date: 'hide' } } })).toEqual([['date', undefined], ['date', undefined]])
+    expect(await signs({ places: { to_model: { iban: 'hide' } } })).toEqual([])
+  })
+
+  test('the same day in two ways is one day with two spellings', async () => {
+    const { reads } = await tried('On 3 May 2026, which is 2026-05-03.', { content: { places: { to_model: { date: 'hide' } } } })
+    expect(reads.flatMap((part) => (typeof part === 'object' ? [part.number] : []))).toEqual(['1', '1.2'])
+  })
+})

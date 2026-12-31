@@ -1,5 +1,6 @@
 /** Who may read what the reviews of a repository say (PRQ-1, PRQ-2): one place for all routes. */
 import type { OrgTx } from '@nexgile/db'
+import { prRepoOf, requestHostOf } from '@nexgile/shared/threads/pull-requests'
 import { type Who } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -27,12 +28,12 @@ export const signedIn = (ctx: RequestContext): string => {
 export const sourceOf = (ctx: RequestContext) => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
 
 /** The repository, when this person may read what is written about its code; else 404, as for one that does not exist. */
-export async function readableRepository(deps: AppDeps, ctx: RequestContext, orgId: string, which: { repositoryId: string } | { fullName: string }): Promise<ReviewRepositoryRow> {
+export async function readableRepository(deps: AppDeps, ctx: RequestContext, orgId: string, which: { repositoryId: string } | { fullName: string } | { url: string }): Promise<ReviewRepositoryRow> {
   const person = personOf(ctx)
   const { repository, isLimited } = await deps.db.withOrg(
     orgId,
     async (tx) => {
-      const id = 'repositoryId' in which ? which.repositoryId : await idByName(tx, which.fullName)
+      const id = 'repositoryId' in which ? which.repositoryId : 'url' in which ? await idByUrl(tx, which.url) : await idByName(tx, which.fullName)
       return { repository: id === null ? null : await reviewRepository(tx, id), isLimited: (await orgGitSettings(tx)).agentReadsPersonAccess }
     },
     { ...(person ? { userId: person } : {}), name: 'review.readable' },
@@ -45,10 +46,27 @@ export async function readableRepository(deps: AppDeps, ctx: RequestContext, org
 }
 
 /** By `owner/name`, as the host writes it in whatever letters; one that was removed and connected again is there twice. */
-async function idByName(tx: OrgTx, fullName: string): Promise<string | null> {
+async function idByName(tx: OrgTx, fullName: string, provider: string | null = null): Promise<string | null> {
   const rows = await tx.named('review.repository_by_name')<{ id: string; provider: string }>`
     select id, provider from repositories where org_id = ${tx.orgId} and lower(full_name) = ${fullName.toLowerCase()} order by removed_at is null desc, id desc limit 100`
-  return rows.find((r) => canBeReviewed(r.provider))?.id ?? null
+  return rows.find((r) => canBeReviewed(r.provider) && (provider === null || r.provider === provider))?.id ?? null
+}
+
+/**
+ * By the page of a pull request. Its address begins with that of the repository, which tells two servers apart that have a repository of the same name.
+ * Azure DevOps has more than one address for a repository (an older host, no project where it has the repository's name), and GitHub is
+ * one server for all, which a workspace may know under another name than platform-api, as in the local stack: there the name counts.
+ */
+async function idByUrl(tx: OrgTx, url: string): Promise<string | null> {
+  const page = url.replace(/[?#].*$/, '').toLowerCase()
+  const rows = await tx.named('review.repository_by_url')<{ id: string; provider: string }>`
+    select id, provider from repositories where org_id = ${tx.orgId} and html_url <> '' and starts_with(${`${page}/`}, rtrim(lower(html_url), '/') || '/')
+    order by length(html_url) desc, removed_at is null desc, id desc limit 100`
+  const found = rows.find((r) => canBeReviewed(r.provider))
+  if (found) return found.id
+  const host = requestHostOf(url)
+  const fullName = host === undefined || host === 'azure_devops' ? prRepoOf(url) : undefined
+  return fullName === undefined ? null : idByName(tx, fullName, host ?? 'github')
 }
 
 /**

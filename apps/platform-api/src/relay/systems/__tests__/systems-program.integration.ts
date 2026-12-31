@@ -7,24 +7,19 @@
  * - It is stopped during a download, as for a new version: the download does not look whole, and the next one is.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
 import { connect as secure, type TLSSocket } from 'node:tls'
 import { type CompanyNetwork, NAMES, SECRET_WORD, startCompanyNetwork } from '../../../../../../infra/dev/company-network.ts'
 import { codeOf, create } from '../../__tests__/relay-world.ts'
+import { ended, RelayProgram } from './relay-program.ts'
 import { A, app, closeSystemsWorld, dial, first, list, open, openSystemsWorld, refusalOf, until, w, workspace } from './systems-world.ts'
 
-const RELAY = resolve(import.meta.dirname, '../../../../../relay/src/main.ts')
-const folder = mkdtempSync(join(tmpdir(), 'nx-relay-program-'))
+const relay = new RelayProgram()
+const { folder } = relay
 let network: CompanyNetwork
 let session: string
 /** The relay's own authority, as the workspace gets it. */
 let ca: string[]
-let said = ''
-let program: ChildProcess | null = null
 
 /** A shop that takes orders, one after the other, and takes its time. */
 const orders: string[] = []
@@ -47,22 +42,6 @@ const other: Server = createServer((socket) => {
   socket.on('error', () => undefined).end(SECRET_WORD)
 })
 
-const command = (...words: string[]) => spawn(process.execPath, [RELAY, ...words, '--config', join(folder, 'relay.json')], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
-const ended = (one: ChildProcess) => (one.exitCode ?? one.signalCode) !== null ? Promise.resolve() : new Promise<void>((done) => one.once('exit', () => done()))
-function listen(one: ChildProcess): ChildProcess {
-  for (const out of [one.stdout!, one.stderr!]) out.on('data', (text: Buffer) => (said += text.toString()))
-  return one
-}
-async function start(): Promise<void> {
-  const from = said.length
-  program = listen(command('run'))
-  await until(() => said.slice(from).includes('"relay.started"'), 20_000)
-}
-async function stop(signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
-  program!.kill(signal)
-  await ended(program!)
-}
-
 beforeAll(async () => {
   await openSystemsWorld('relay-program')
   // the relay is a real program with a clock of its own
@@ -71,12 +50,10 @@ beforeAll(async () => {
   network = await startCompanyNetwork({ folder, database: false })
   const shopHost = `127.0.0.1:${shop.port}`
   const systems = [...network.relay.systems, { ref: 'shop', name: 'Shop', address: `http://${shopHost}`, names: ['shop.acme.internal'] }]
-  writeFileSync(join(folder, 'relay.json'), JSON.stringify({ server: first.publicUrl, hosts: [...network.relay.hosts, shopHost], certificates: 'ca.pem', state: 'state', systems }))
+  relay.write({ server: first.publicUrl, hosts: [...network.relay.hosts, shopHost], systems })
   const { id } = await create('berlin-1')
-  const pairing = listen(command('pair', await codeOf(id)))
-  await ended(pairing)
-  if (pairing.exitCode !== 0) throw new Error(said)
-  await start()
+  await relay.pair(await codeOf(id))
+  await relay.start()
   await until(async () => (await list()).total === 4, 20_000)
   for (const name of ['Packages', 'Orders API', 'Wiki', 'Shop']) await open(name)
   session = (await workspace()).session
@@ -84,12 +61,11 @@ beforeAll(async () => {
   ca = ((await heard.json()) as { authorities: string[] }).authorities
 }, 60_000)
 afterAll(async () => {
-  if (program) await stop('SIGKILL')
+  await relay.close()
   await network?.stop()
   await shop.stop(true)
   other.close()
   await closeSystemsWorld()
-  rmSync(folder, { recursive: true, force: true })
 })
 
 /** What comes back over one connection, until it ends or `isEnough`. An error is part of it. */
@@ -183,8 +159,8 @@ test('killed 30 times at a random place, no order is made twice and none that wa
       else broken++
     })
     await Bun.sleep(Math.random() * 90)
-    await stop('SIGKILL')
-    const back = start()
+    await relay.stop('SIGKILL')
+    const back = relay.start()
     await Promise.all([...sent, back])
   }
   // and it works as before
@@ -217,10 +193,10 @@ test('stopped during a download it does not look whole, and the next one is', as
     // the last piece of a body in pieces (RFC 9112, 7.1): without it every client says that something is missing
     return { bytes, isWhole: end === '0\r\n\r\n' }
   }
-  const cut = await download(() => program!.kill('SIGTERM'))
-  await ended(program!)
-  expect([cut.isWhole, cut.bytes < size, program!.exitCode]).toEqual([false, true, 0])
-  await start()
+  const cut = await download(() => relay.process!.kill('SIGTERM'))
+  await ended(relay.process!)
+  expect([cut.isWhole, cut.bytes < size, relay.process!.exitCode]).toEqual([false, true, 0])
+  await relay.start()
   await until(async () => (await refusalOf(dial(session, url.hostname, Number(url.port)))) === null, 10_000)
   const second = await download()
   expect([second.isWhole, second.bytes > size]).toEqual([true, true])

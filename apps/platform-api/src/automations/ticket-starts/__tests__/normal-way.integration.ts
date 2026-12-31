@@ -77,14 +77,24 @@ for (const of of ['cloud', 'own'] as const) {
 
       // it changed nothing: its answer waits for no pull request, and does not speak of one
       const asked = w.clock.now
-      await says(report('Such a test is there already.'))
-      expect(ours(s, key)).toHaveLength(1)
-      await says({ resolvedAt: new Date(w.clock.now).toISOString() })
+      const { lastReport, ...over } = report('Such a test is there already.')
+      await says({ ...over, lastReport: { ...lastReport!, report: { ...lastReport!.report, appChecks: [{ kind: 'no_change', note: 'Its folder holds no change.' }] } } })
       expect(w.clock.now - asked).toBeLessThan(10_000)
       expect(ours(s, key)).toHaveLength(2)
       expect(ours(s, key)[0]).toContain('Finished')
       expect(ours(s, key)[1]).toContain('Such a test is there already.')
       expect(ours(s, key)[1]).not.toContain('pull request')
+
+      // the same when its runner has put the thread away, because nothing of it is left to look at
+      await comment(s, key, ['', s.agent, ' and for two vouchers?'])
+      const again = w.clock.now
+      await says(report('That one too.'))
+      expect(ours(s, key)).toHaveLength(3)
+      await says({ resolvedAt: new Date(w.clock.now).toISOString() })
+      expect(w.clock.now - again).toBeLessThan(10_000)
+      expect(ours(s, key)).toHaveLength(4)
+      expect(ours(s, key)[3]).toContain('That one too.')
+      expect(ours(s, key)[3]).not.toContain('pull request')
     })
   })
 }

@@ -17,11 +17,13 @@ import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgi
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { sentData } from '@nexgile/agent-spec/schema'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
+import { NOBODY } from '../connector.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { givenToUndo } from '../../../gateway/undo-input.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
+import { NO_PAUSES } from '../../http/__tests__/paces-world.ts'
 import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
 const SECRET = 'made-up-key-0123456789'
@@ -31,6 +33,8 @@ const RUN = { key: KEY, uuid: uuidOf(KEY), uuid4: uuidOf(KEY, 4), attempt: attem
 const NOW = new Date('2027-03-30T11:00:01Z')
 const SHORT_MS = 300
 const LIMIT = 1_000
+/** So many questions of a function are on their way together at most. */
+const AT_ONCE = 20
 
 export interface Seen {
   method: string
@@ -147,10 +151,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const mailboxes = app.acts_for ? [...new Set([...Object.values(examples.actions), ...Object.values(examples.starts ?? {})].flat().flatMap(({ input }) => textsIn((input as JsonObject)[app.acts_for!.field])))] : []
   // where nobody agrees and nobody has a key, a program signs a statement for one account
   const { consent, certificate } = app.sign_in
-  const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[]; user?: string } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : !consent && certificate ? { certificate: { ...client, ...(certificate.account && { user: certificate.account.example }) } } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
-  const certified = way !== 'key' && 'certificate' in way ? { ...way.certificate, ...selfSignedClient() } : null
-  const isTokenAsk = ({ path, body }: Seen): boolean => path.endsWith('/made-up-token') || (way !== 'key' && !('person' in way) && /(?:^|&)grant_type=/.test(body ?? ''))
-  const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
+  const way: 'none' | 'key' | { [kind: string]: { client_id: string; acts_for?: string[]; user?: string } } = app.sign_in.none ? 'none' : app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : !consent && certificate ? { certificate: { ...client, ...(certificate.account && { user: certificate.account.example }) } } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
+  const certified = typeof way === 'object' && 'certificate' in way ? { ...way.certificate, ...selfSignedClient() } : null
+  const isTokenAsk = ({ path, body }: Seen): boolean => path.endsWith('/made-up-token') || (typeof way === 'object' && !('person' in way) && /(?:^|&)grant_type=/.test(body ?? ''))
+  const forPerson = typeof way === 'object' && 'person' in way ? 'person-1' : null
   /** `/bot<key>` for a system that finds the key in the address. */
   const { as } = app.sign_in.key ?? {}
   const keyInPath = typeof as === 'object' && 'path' in as ? `${as.path}${SECRET}` : ''
@@ -169,7 +173,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -179,7 +183,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const askOf = async (connector: AppConnector, id: string, call: ToolCall): Promise<ToolOutcome> => {
     const outcome = await (app.actions[id]!.changes ? connector.write(call) : connector.read(call))
     // whatever it is, nobody gets to read the secret in it
-    for (const secret of [SECRET, TOKEN, '9876-made-up']) expect(JSON.stringify(outcome)).not.toContain(secret)
+    for (const secret of [...(way === 'none' ? [] : [SECRET]), TOKEN, '9876-made-up']) expect(JSON.stringify(outcome)).not.toContain(secret)
     return outcome
   }
 
@@ -229,8 +233,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const all = exchangesOf(example)
-    // a function may ask for five records at the same time, and nobody knows which question arrives first. One that got no answer comes again beside the others
-    const one = action.request || (all[count - 1] && isAsked(seen, all[count - 1]!)) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
+    // a function may ask for several records at the same time, and nobody knows which question arrives first. One that got no answer comes again beside the others
+    const one = action.request || (all[count - 1] && isAsked(seen, all[count - 1]!)) ? all[count - 1] : (all.slice(Math.max(0, count - 1 - AT_ONCE), count - 1 + AT_ONCE).find((each) => isAsked(seen, each)) ?? all[count - 1])
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
@@ -248,7 +252,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       if (also && count % 2 === 0 && refuses) return { status: 403 }
       return wrong === null ? { body: count % 2 === 0 && also ? {} : examples.account.answer } : { status: 400, body: { message: wrong } }
     })
-    const { name, id } = certified ? { name: certified.user, id: certified.user } : examples.account
+    const { name, id } = way === 'none' ? { name: app.name, id: NOBODY } : certified ? { name: certified.user, id: certified.user } : examples.account
     expect(await connector.account('office', 'mine', forPerson)).toMatchObject({ ok: true, name, id })
     expect(seen.filter(({ method }) => method !== 'GET').length).toBe(seen.filter(isTokenAsk).length + (app.account.request.method === 'GET' ? 0 : 1))
     // whoever gets an access has shown who it is (certificate.test.ts), and nothing more is asked
@@ -310,7 +314,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           // the files of a system can lie at the host of an interface that wants a token of its own
           const isOwn = Object.entries(app.own_tokens ?? {}).some(([at, { rights_begin: begin }]) => path.startsWith(`${addresses[at]!}/`) && rightsFor(action, one.input as JsonObject).some((right) => right.startsWith(begin)))
           const isStore = !isOwn && (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || query.some(([, value]) => value === SECRET) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || query.some(([, value]) => value === SECRET) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore && way !== 'none' })
+          if (way === 'none') expect(Object.keys(headers).filter((name) => /auth|token|key|cookie/i.test(name))).toEqual([])
         }
       }
     })
@@ -405,7 +410,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           for (const right of rightsFor(action, input)) expect(message).toContain(app.rights[right]!.title.en)
         }
         // one that signs in as a program asks once for another token
-        expect(requests(seen).length).toBe(status === '401' && way !== 'key' && !('person' in way) ? 2 : 1)
+        expect(requests(seen).length).toBe(status === '401' && typeof way === 'object' && !('person' in way) ? 2 : 1)
       }
     })
 
@@ -675,9 +680,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
   })
 
-  const answering = (all: readonly { request: SentExample; status?: number; answer?: Json }[]): Play => (seen) => {
+  const answering = (all: readonly { request: SentExample; status?: number; headers?: Record<string, string>; answer?: Json }[]): Play => (seen) => {
     const one = all.find((asked) => isAsked(seen, asked))
-    return one ? { status: one.status, body: one.answer } : { status: 400, body: { message: `Nobody expects ${seen.method} ${seen.path} here.` } }
+    return one ? { status: one.status, headers: one.headers, body: one.answer } : { status: 400, body: { message: `Nobody expects ${seen.method} ${seen.path} here.` } }
   }
   const withoutToken = (seen: readonly Seen[]) => seen.filter(({ body }) => !body?.includes('grant_type=client_credentials'))
   const { fields_of: example } = examples

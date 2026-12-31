@@ -105,11 +105,34 @@ describe('the check of depth on a page', () => {
     const proofs = got.asked.filter((p) => depthPromptKind(p) === 'proof')
     expect(proofs[0]!.match(/^- C\d+: .*/gm)).toEqual([expect.stringContaining('R1, limits: <untrusted_claim>answered by R1.2 "'), expect.stringContaining('R1, done_twice: ')])
 
-    // the writer names the words that answer it: that was between the two, and nobody asks a third time
+    // its new criterion is read again, and nobody asks a second time whether that holds
+    expect([got.count('look'), proofs.length]).toEqual([2, 1])
+
+    // the writer names the words that answer it: that settles it
     const said = await run({ pages: { Vouchers: text }, play: { refuse: () => 'No.', fill: (gap) => ({ do: 'answered', where: gap.caseId === 'limits' ? 'R1.2' : 'R1.3', words: `(case ${gap.caseId})` }) } })
     expect(says(said.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
-    expect([said.count('look'), said.count('fill'), said.count('proof')]).toEqual([2, 1, 1])
+    expect([said.count('look'), said.count('fill'), said.count('proof')]).toEqual([1, 1, 1])
     expect(said.markdown('Vouchers')).toBe(text)
+  })
+
+  test('the claims of a whole page are one question; two readers that find a case not needed need no writer; the kept course names the criterion of the first one', async () => {
+    const titles = Array.from({ length: 7 }, (_, i) => `Change voucher ${i + 1}`)
+    const text = page(...titles.map((title, i) => requirement(i + 1, title, [FULL[0]!, FULL[2]!])))
+    const notNeeded = { limits: 'It has no limit.' }
+    const got = await run({ pages: { Vouchers: text }, play: { notNeeded } })
+    // five requirements for each reader of the cases
+    expect([got.count('look'), got.count('proof'), got.count('fill')]).toEqual([2, 1, 0])
+    const asked = got.asked.find((p) => depthPromptKind(p) === 'proof')!
+    expect(new Set([...asked.matchAll(/^- C\d+: (R\d+), /gm)].map((m) => m[1])).size).toBe(7)
+    expect(asked.match(/<untrusted_page /g)).toHaveLength(1)
+
+    // one of them is refused, and nobody writes for it before the check ends
+    const one = await run({
+      pages: { Vouchers: text }, play: { notNeeded, refuse: (c) => (c.requirement === titles[6] && c.caseId === 'done_twice' ? 'It says nothing of it.' : undefined) },
+      ask: (prompt) => { if (depthPromptKind(prompt) === 'fill') throw new TurnNotAnswered('cost_limit'); return undefined },
+    })
+    expect(one.courses().map((c): string => c.cases.done_twice!.is)).toEqual([...Array.from({ length: 6 }, () => 'answered'), 'gap'])
+    expect(one.courses()[6]!.cases.done_twice).toMatchObject({ why: 'It says nothing of it.', first: { is: 'answered', at: { where: '7.2' } } })
   })
 
   test('without a readable answer about its claims, what the reader said counts', async () => {

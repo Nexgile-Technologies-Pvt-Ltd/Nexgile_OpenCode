@@ -2,12 +2,14 @@
 
 "Who still needs a seat? Who has not been here for three months? Who builds the most?" The page **Settings**, **Members** answers it, for Owners and Admins. Everybody else sees names and roles there, as before, and gets nothing more from the route either.
 
+A [role of your own](../cloud/roles.md) with the right to look after the people opens it too. Whoever has it without the right to invite sees the members, and no invitation: neither in the list, nor in the numbers above it, nor in the file. The seats that invitations hold are counted all the same.
+
 It is there with the switch [**Large organisations**](new-parts.md) (`studio.gaps.org`). Without it, the page is a list of names and roles, and no day on which somebody was here is written down.
 
 ## Read it
 
 1. **The numbers above the list**: the members, those who were active in the last 30 days, those who have never signed in, memberships that end by themselves in the next 30 days, and the seats that are used. Press one, and the list shows only them. Press it again to take the filter back.
-2. **The list** has members and the invitations that nobody has taken yet. Search by name or email address, filter by any column, and press the head of a column to sort by it. The address of the page keeps all of it: send it to another Admin, and they see the same.
+2. **The list** has members and the invitations that nobody has taken yet. Search by name or email address, filter by any column, and press the head of a column to sort by it. The address of the page keeps all of it: send it to another Admin, and they see the same. The button at the end of a row has what you may do with this one person.
 3. **Columns** chooses what stands there. Each of you chooses for yourself, and the browser keeps it.
 4. **Save as CSV** saves everybody whom the filters leave, with the columns that you see. That it was saved, with which columns and how many people, stands in the [audit log](../cloud/audit-log.md).
 
@@ -34,7 +36,7 @@ Press a name. A card below the list shows their last six months: tries, releases
 
 ## Several at once
 
-Tick up to 100 people, and choose below the list:
+Tick up to 100 people. A bar then stands at the lower edge of the window and says how many it are (on a phone, its button **What to do** opens the same choices):
 
 - **Remind of the invitation** sends it again, with a new link that is good for 7 days. The old link stops working.
 - **Change the role**, **Set an end**, **Take out**.
@@ -51,7 +53,8 @@ While it is off:
 
 - The columns about what people do are gone, from the page, the file and the route. Role, what they look after, who invited them, since when and until when stay.
 - Nobody has a page of their own here.
-- **Nothing more is written down**, and the days that were are deleted at once. When you switch it on again, they begin on that day.
+- "What each person used this month" under **Usage and plan** ([budgets](../cloud/budgets.md#what-a-person-used)) lists nobody. What stands beside a budget of one person stays, because the budget counts it.
+- **Nothing more is written down**, and the days that were are deleted at once. When you switch it on again, they begin on that day: the first ones stand in the list within ten minutes.
 
 There is no time of day, no click, no address and no device in any of it, and nothing about what somebody does in another organisation. Who [asks for their data](../privacy/data-inventory.md) gets their own days with it.
 

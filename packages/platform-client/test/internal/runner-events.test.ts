@@ -189,14 +189,14 @@ describe('RUNNER_EVENT_TYPES', () => {
     const base = { outsideId: 'out_1', projectId: 'p_1', projectSlug: 'app', threadId: 'thr_1', state: 'working', spentUsd: 0, at: '2026-12-02T12:00:00.000Z' }
     const rejection = (o: object) => runnerEventRejection(event('outside_thread.changed', { ...base, ...o }))
     const question = { needs: 'question', text: 'Which?', choices: ['A', 'B'] }
-    for (const good of [{}, { state: 'stopped', stopReason: 'cost_limit' }, { state: 'needs_you', question }, { question: { ...question, choices: [] } }, { report: 'r'.repeat(4_000) }, { budgetUsd: 10 }, { plan: [] }, { plan: [{ text: 'Look', state: 'now' }] }]) expect(rejection(good)).toBeNull()
+    for (const good of [{}, { state: 'stopped', stopReason: 'cost_limit' }, { state: 'needs_you', question }, { question: { ...question, choices: [] } }, { report: 'r'.repeat(4_000) }, { budgetUsd: 10 }, { plan: [] }, { plan: [{ text: 'Look', state: 'now' }] }, { state: 'finished', changedNothing: true }]) expect(rejection(good)).toBeNull()
     const { outsideId: _o, ...noId } = base
     expect(runnerEventRejection(event('outside_thread.changed', noId))).toBe('invalid_data')
     for (const bad of [
       { state: 'sleeping' }, { spentUsd: -1 }, { budgetUsd: 0 }, { report: 'r'.repeat(4_001) }, { stopReason: 'It was stopped' }, { task: 'the whole task' }, { text: 'a message' },
       { question: { ...question, needs: 'money' } }, { question: { ...question, text: 'q'.repeat(1_001) } }, { question: { ...question, choices: ['A', 'B', 'C', 'D', 'E'] } }, { question: { ...question, answer: 'A' } },
       { pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' } }, { pr: { url: 'no url', number: 7, state: 'open', checks: 'none' } }, { projectSlug: '' },
-      { plan: [{ text: '', state: 'now' }] }, { plan: [{ text: 'Look', state: 'soon' }] }, { plan: [{ text: 'x'.repeat(201), state: 'now' }] }, { plan: Array.from({ length: 21 }, () => ({ text: 'Look', state: 'now' })) },
+      { changedNothing: false }, { plan: [{ text: '', state: 'now' }] }, { plan: [{ text: 'Look', state: 'soon' }] }, { plan: [{ text: 'x'.repeat(201), state: 'now' }] }, { plan: Array.from({ length: 21 }, () => ({ text: 'Look', state: 'now' })) },
     ]) expect(rejection(bad)).toBe('invalid_data')
     // four bytes a character: the runner cuts it before it sends it
     expect(rejection({ report: '😀'.repeat(2_000), question: { ...question, text: '😀'.repeat(500) } })).toBe('too_large')

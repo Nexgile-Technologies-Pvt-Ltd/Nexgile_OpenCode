@@ -31,7 +31,8 @@ import { addComment, updateWorkItem } from '../work-items/service.ts'
 import { placeInLive, suggestPlace, writeInText, writePlacesIn, type PlacesWritten } from './document.ts'
 import type { ValueChangesEnv } from './env.ts'
 import { said } from './events.ts'
-import { isForPeople, nowOf, readChange, readPlaces, writeChange, writePlaces, type ChangeRow, type PlaceRow, type SavedPart } from './store.ts'
+import { isBeingRead, isForPeople, isOpen, isWritable, nowOf, readChange, readPlaces, statusOf, writeChange, writePlaces, type ChangeRow, type PlaceRow, type SavedPart } from './store.ts'
+import { queueWork } from './work.ts'
 
 export const VALUE_CHANGES_PUT_JOB = 'specs.value_changes.put'
 /** One job writes for this long and then lets others work. */
@@ -114,19 +115,6 @@ async function takeNext(env: ValueChangesEnv, tx: OrgTx, changeId: string): Prom
   return { writing: { orgId: tx.orgId, change, userId: userId!, back, all }, places: together }
 }
 
-/** A place that a person can still do something about. */
-const isOpen = (p: PlaceRow): boolean => p.state === 'open' && isForPeople(p) && p.means !== 'other'
-
-/** What a change is, by its places: open while one of them waits for a person. `hasItem`: the lines of code are somebody's work. */
-export function statusOf(places: readonly PlaceRow[], { hasItem }: { hasItem: boolean }): 'open' | 'changed' | 'flagged' | 'over' {
-  const has = (is: (p: PlaceRow) => boolean) => places.some(is)
-  if (has((p) => isOpen(p) && isWritable(p))) return 'open'
-  if (has((p) => p.state === 'changed' || p.state === 'suggested')) return 'changed'
-  if (has((p) => p.state === 'flagged')) return 'flagged'
-  if (has((p) => isOpen(p) && !(hasItem && p.foundOn === 'code'))) return 'open'
-  return hasItem || has((p) => p.state === 'left') ? 'flagged' : 'over'
-}
-
 /** All of it is written, or no more can be: what is left is in the panel again. */
 export async function endWriting(env: ValueChangesEnv, tx: OrgTx, change: ChangeRow, all: readonly PlaceRow[], error: string | null): Promise<void> {
   const at = await nowOf(tx)
@@ -137,15 +125,15 @@ export async function endWriting(env: ValueChangesEnv, tx: OrgTx, change: Change
   await writePlaces(tx, places.filter((p, i) => p.state !== all[i]!.state || p.wanted !== all[i]!.wanted), at)
   const n = (state: PlaceRow['state']) => places.filter((p) => p.state === state).length
   const [changed, suggested, flagged] = [n('changed'), n('suggested'), n('flagged')]
-  const now = statusOf(places, { hasItem: change.itemId !== null })
+  const now = statusOf(change, places)
   const state: ChangeRow['state'] = back && left.length === 0 ? 'back' : now === 'over' ? 'changed' : now
-  await writeChange(tx, { ...change, state, error, ...(back ? { backAt: at } : { putAt: at }) }, at)
+  // somebody pressed before an agent had read every sentence, and its answer came while the pages were written: it is asked once more
+  const asksAgain = state === 'open' && isBeingRead(change) && change.agentJobId === null
+  await writeChange(tx, { ...change, state, error, ...(asksAgain ? { meaning: 'waiting' as const } : {}), ...(back ? { backAt: at } : { putAt: at }) }, at)
+  if (asksAgain) await queueWork(tx, change.id)
   await said(tx, env.events, null, change, back ? 'back' : changed + suggested > 0 ? 'changed' : 'flagged', { changed, suggested, flagged, left: places.filter(isOpen).length })
   env.logger.info('Changed value: the places are written', { event: 'specs.value_changes.written', change_id: change.id, back, changed, suggested, flagged, left: left.length, kept: n('kept'), ...(error ? { error } : {}) })
 }
-const WRITTEN_ON: ReadonlySet<PlaceRow['foundOn']> = new Set(['page', 'title', 'test', 'item', 'term', 'comment'])
-/** Whether a program can write it: the data of a test, a drawing and code are made anew by whoever makes them. */
-export const isWritable = (p: Pick<PlaceRow, 'foundOn' | 'nowText' | 'stays'>): boolean => WRITTEN_ON.has(p.foundOn) && p.nowText !== null && p.stays === null
 /** Whether a comment can be left there. */
 export const isFlaggable = (p: Pick<PlaceRow, 'foundOn' | 'documentId' | 'stays'>): boolean => isForPeople(p) && ((p.documentId !== null && (p.foundOn === 'page' || p.foundOn === 'title')) || p.foundOn === 'test' || p.foundOn === 'item')
 

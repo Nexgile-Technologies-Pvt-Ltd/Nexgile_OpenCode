@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ArrowUpToLine, Bot, CodeXml, FileText, NotebookText, SquareCheckBig, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, RECOVERY_REPORT_COSTS, RECOVERY_REPORT_LIMITS, type RecoveryReport, type RecoveryReportCost, type RecoveryReportLine } from '@nexgile/platform-client'
-import { decidedWords, sideWords } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, isOnlyPlaces, sideWords } from '@nexgile/spec-model/run-report-words'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -103,7 +103,7 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
         <Section title={t(`${K}.sides`)}>
           <ul role="list" className="grid min-w-0 gap-2 sm:grid-cols-2">
             {line.sides.map((side, i) => {
-              const [Icon, href] = [SIDE_ICONS[side.who], sideHref(side, place)]
+              const [Icon, href] = [isOnlyPlaces(side) ? SIDE_ICONS.file : SIDE_ICONS[side.who], sideHref(side, place)]
               const name = sideWords(side, { t: (key, values) => t(key, values) })
               return (
                 <li key={i} className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-sunken p-3" data-report-side={side.who}>
@@ -112,7 +112,7 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
                     <SideName name={name} href={href} />
                   </p>
                   {/* the places that the agent names are its words: each opens where it can */}
-                  {!side.places || side.says !== side.places.map((p) => p.name).join(', ') ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{side.says ?? t(`${K}.saysNothing`)}</p> : null}
+                  {!isOnlyPlaces(side) ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{side.says ?? t(`${K}.saysNothing`)}</p> : null}
                   {side.places && (
                     <ul role="list" className="flex min-w-0 flex-col gap-1" data-report-places={side.places.length}>
                       {side.places.map((p) => <li key={p.name} className="min-w-0"><SideName name={p.name} href={sideHref({ file: p.fileId ? { id: p.fileId, version: null, passage: null } : null, url: p.url }, place)} /></li>)}

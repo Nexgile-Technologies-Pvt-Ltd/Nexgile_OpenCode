@@ -296,6 +296,7 @@ export interface PlatformConfig {
   automations: AutomationsConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
+  coworkThreads: CoworkThreadsConfig
   /** Retention of document versions (SPC-06 step 5). */
   specsVersions: SpecsVersionsConfig
   /** Knowledge files (SAG-02 steps 4 and 5): limits and where files are converted (src/knowledge/config.ts). */
@@ -1097,6 +1098,12 @@ export interface HandoffConfig {
   orgDailyBudgetUsd: number
 }
 
+/** Threads that a token of the API starts (DOR-2, docs/cloud/api-threads.md), besides the limits of a person and of the organisation above. */
+export interface CoworkThreadsConfig {
+  /** COWORK_THREADS_PER_TOKEN_PER_HOUR and COWORK_THREADS_PER_TOKEN_PER_DAY: 429 `rate_limited` beyond. Default 30 and 200. */
+  tokenLimits: { perHour: number; perDay: number }
+}
+
 /**
  * Retention of document versions (SPC-06 step 5), applied by the hourly `specs.versions.prune` job. Only unnamed `auto`
  * versions are ever pruned; the newest version of a document and a version a restore copied are kept.
@@ -1612,6 +1619,8 @@ const EnvSchema = z.object({
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
+  COWORK_THREADS_PER_TOKEN_PER_HOUR: int(1, 10_000).default(30),
+  COWORK_THREADS_PER_TOKEN_PER_DAY: int(1, 100_000).default(200),
   HND_CLOUD_RUNS_ACTIVE_PER_ORG: int(1, 10_000).default(20),
   HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD: usd(1_000_000).default(200),
   GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
@@ -3355,6 +3364,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       activePerOrg: e.HND_CLOUD_RUNS_ACTIVE_PER_ORG,
       orgDailyBudgetUsd: e.HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD,
     },
+    coworkThreads: { tokenLimits: { perHour: e.COWORK_THREADS_PER_TOKEN_PER_HOUR, perDay: e.COWORK_THREADS_PER_TOKEN_PER_DAY } },
     knowledge,
     specsVersions: {
       keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
@@ -3520,6 +3530,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hnd_cloud_runs_per_person_per_hour: config.handoff.personRunsPerHour,
     hnd_cloud_runs_active_per_org: config.handoff.activePerOrg,
     hnd_cloud_run_org_daily_budget_usd: config.handoff.orgDailyBudgetUsd,
+    cowork_threads_per_token_per_hour: config.coworkThreads.tokenLimits.perHour,
+    cowork_threads_per_token_per_day: config.coworkThreads.tokenLimits.perDay,
     specs_versions_keep_all_days: config.specsVersions.keepAllDays,
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,

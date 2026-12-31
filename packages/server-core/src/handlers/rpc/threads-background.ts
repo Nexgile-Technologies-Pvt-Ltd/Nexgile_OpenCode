@@ -237,6 +237,17 @@ export function threadAndChat(which: { sessionId: string } | { threadId: string 
   return undefined
 }
 
+/** CTL-12: which thread a chat is and in which project it works, by the ids that a report names; empty for a chat of its own. */
+export function placeOfChat(sessionId: string, projectId?: string): { threadId?: string; projectSlug?: string } {
+  const projects = threadsProjects()
+  for (const project of projects) {
+    const thread = threadsIndexOf(project).threads.find(t => t.sessionId === sessionId)
+    if (thread) return { threadId: thread.id, projectSlug: project.slug }
+  }
+  const own = projectId ? projects.find(p => p.projectId === projectId) : undefined
+  return own ? { projectSlug: own.slug } : {}
+}
+
 /**
  * Why a thread needs the person, for its `thread.needs_you` event (PLT-15's `reason`): an ask to approve is
  * `permission`, a report's question is `question`, anything else (a folder request, its budget, a failed setup) is

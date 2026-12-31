@@ -709,6 +709,34 @@ describe('a word in place of a name (TIM-2)', () => {
     }
   })
 
+  test('a question to the strong model may take twice as long, for the same money; it stays a question, and nothing else gets that time', async () => {
+    const limits = async (chatId: string, text: string) => {
+      const { answer } = await turn(P.editor, chatId, text)
+      const { timeoutMs, maxCostUsd } = requests.at(-1)!
+      const [job] = await w.t.admin`select payload ->> 'timeoutMs' as ms from jobs where kind = 'agent_chat.watchdog' and payload ->> 'messageId' = ${answer.id}`
+      return [timeoutMs, maxCostUsd, job ? Number(job.ms) : null]
+    }
+    const [short, long] = [[60_000, 0.5, 60_000], [120_000, 0.5, 120_000]]
+    const strong = await chatWith(P.editor, 'strong')
+    expect([await limits(strong.id, FIND), await limits(strong.id, ASK)]).toEqual([long, long])
+    const quick = await chatWith(P.editor, 'quick')
+    expect([await limits(quick.id, FIND), await limits(quick.id, 'Check this page for contradictions')]).toEqual([short, short])
+    // Recommended takes the strong model to check, also where the chat has no word at all
+    for (const chat of [await chatWith(P.editor, 'recommended'), await chatWith(P.editor)]) {
+      expect([await limits(chat.id, FIND), await limits(chat.id, ASK), await limits(chat.id, 'Check this page for contradictions')]).toEqual([short, short, long])
+    }
+    // what it writes has the time of longer work, as with every model
+    expect((await limits(strong.id, WRITE))[0]).toBe(cfg.chatWorkflowTimeoutMs)
+    // a name is no word
+    expect(await limits((await newChat(P.editor, STRONG)).id, FIND)).toEqual(short)
+    await deep(false)
+    try {
+      expect(await limits(strong.id, FIND)).toEqual(short)
+    } finally {
+      await deep(true)
+    }
+  })
+
   test('nobody said what stands behind the words: what fits does the work', async () => {
     await setWords(null)
     const now = await words(P.editor, 'agent')

@@ -19,7 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { pressTool, tool } from './support/own-bar.ts'
 import { A_SHOP, fromMenu, openPast, pastPage, phaseOf, projectWithPast, rowOf, said, seedPast, unfold } from './support/past-work.ts'
-import { expect, openShown, test } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 test.use({ actionTimeout: 20_000 })
 
@@ -341,8 +341,11 @@ test('with the keyboard alone on a narrow page, 320 pixels, light and dark, and 
   expect(await focused(), 'the focus is not lost').not.toBe('')
 
   // moving one: its menu opens with the keyboard too
-  await rowOf(page, 'Refuse to cancel').locator('[data-row-stop="name"]').focus()
-  await page.keyboard.press('Shift+F10')
+  const name = rowOf(page, 'Refuse to cancel').locator('[data-row-stop="name"]')
+  await name.focus()
+  // A browser tells the page of the keys for a menu with this event. The keys that are pressed for a test reach the page without it in Firefox
+  if (browser.browserType().name() === 'firefox') await name.dispatchEvent('contextmenu')
+  else await page.keyboard.press('Shift+F10')
   await expect(page.locator('[data-row-action="move"]')).toBeVisible()
   await page.locator('[data-row-action="move"]').focus()
   await page.keyboard.press('Enter')
@@ -390,6 +393,13 @@ test('nothing there yet, exactly one, a second reading; and with the switch off 
   await openShown(page, team, past.items, page.locator('[data-past-work-offer]'))
   await openShown(victor, team, past.items, victor.locator('main'))
   await expect(victor.locator('[data-past-work-offer]')).toHaveCount(0)
+
+  // a project without a repository: the page says what is missing, and no request of it fails (the guard of the console would tell)
+  const none = await createProject(team, { name: 'Nothing yet', key: 'NONE', visibility: 'private' })
+  await addProjectMember(team, none.id, EDDIE, 'editor')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, none.key)}/items/past`, page.getByRole('heading', { name: en('specs.pastWork.never.title') }))
+  await expect(page.locator('main')).toContainText(en('specs.pastWork.never.noCode'))
+  await expect(page.locator('[data-past-heading]')).toHaveCount(0)
 
   await openPast(page, team, past)
   await expect(page.locator('[data-past-heading]')).toHaveText('1 phase, 1 item')

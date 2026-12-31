@@ -9,7 +9,7 @@
  *
  * Pure and browser-safe.
  */
-import { answerJson } from './answer-json.ts';
+import { answerJson, listsIn } from './answer-json.ts';
 import { ruleKey, ruleSimilarity } from './feature-rules.ts';
 import { quoteIndex, type QuoteIndex } from './quote-find.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
@@ -220,16 +220,23 @@ export const string = (value: unknown, max: number = DEPTH_CHARS.why): string =>
 export const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
 export const keyOf = (value: unknown): string => string(value, 40).replace(/^[[(`"']+|[\])`"'.:]+$/g, '').toUpperCase();
 
-/** The list of an answer: the last block that holds one. */
-export function listOf(reply: string, tag: string, key: string): Array<Record<string, unknown>> | null {
+/** The list of an answer: the last block that holds one. With one bracket too many or too few in it, what can be read of it: every caller asks again for the rest. */
+export function listOf(reply: string, tag: string, key: string, { isWhole = false } = {}): Array<Record<string, unknown>> | null {
+  const rows = (list: readonly unknown[]) => list.flatMap((entry) => { const row = record(entry); return row ? [row] : [] });
   // the tag that the prompt asks for is no JSON
-  for (const json of answerJson(reply.replaceAll(`\`\`\`${tag}`, '```json'), key)) {
+  const blocks = answerJson(reply.replaceAll(`\`\`\`${tag}`, '```json'), key);
+  for (const json of blocks) {
     try {
       const list = record(JSON.parse(json))?.[key];
-      if (Array.isArray(list)) return list.flatMap((entry) => { const row = record(entry); return row ? [row] : [] });
+      if (Array.isArray(list)) return rows(list);
     } catch {
       // an earlier block may be the answer
     }
+  }
+  if (isWhole) return null;
+  for (const json of blocks) {
+    const list = listsIn(json, [key])?.[key];
+    if (Array.isArray(list)) return rows(list);
   }
   return null;
 }

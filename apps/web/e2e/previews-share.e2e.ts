@@ -14,7 +14,7 @@
  * - The switch off: no Share, no page, and nothing asks for previews.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { ORG_PREVIEWS_PAGE, type OrgPreview, type PreviewRulesResponse } from '@nexgile/platform-client'
+import { ORG_PREVIEWS_PAGE, type Member, type OrgPreview, type PreviewRulesResponse } from '@nexgile/platform-client'
 import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -116,6 +116,23 @@ async function visitor(browser: Browser): Promise<Page> {
 }
 test.afterEach(async () => { for (const context of contexts.splice(0)) await context.close() })
 
+/** The organisation has 500 people: its own, and others that are put into the platform's answer. */
+async function fiveHundredPeople(page: Page, org: TestOrg): Promise<void> {
+  const all = 500
+  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/members`, async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const limit = Number(query.get('limit') ?? 50)
+    const from = Number(/^made-up-(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? 0)
+    if (from === 0 && query.get('cursor')) return route.fallback()
+    const url = new URL(route.request().url())
+    url.searchParams.delete('cursor')
+    const response = await route.fetch({ url: url.href })
+    const real = (await response.json() as { items: Member[] }).items
+    const everybody = [...real, ...Array.from({ length: all - real.length }, (_, i): Member => ({ ...real[0]!, userId: `01a2c000-0000-7000-8000-${String(i).padStart(12, '0')}`, displayName: `Person of the works ${i}`, email: `person${i}@acme.test` }))]
+    return route.fulfill({ response, json: { items: everybody.slice(from, from + limit), nextCursor: from + limit < all ? `made-up-${from + limit}` : null } })
+  })
+}
+
 test.describe('in a workspace', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.afterEach(async ({ org }) => { await deleteWorkspaces(org) })
@@ -127,6 +144,7 @@ test.describe('in a workspace', () => {
     await addMember(org, 'viewer@acme.test', 'viewer')
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP })
     const mayCopy = await allowClipboard(page)
+    await fiveHundredPeople(page, org)
     await shopInPanel(page)
 
     // One named person
@@ -138,7 +156,11 @@ test.describe('in a workspace', () => {
     await card(page).locator('[data-share-with="people"]').check()
     const now = card(page).locator('[data-share-now]')
     await expect(now).toBeDisabled()
+    // One of 500 people: at most 50 are listed, and the name finds the one
+    await card(page).locator('[data-person-input]').fill('Person of')
+    await expect(card(page).locator('[data-person-option]')).toHaveCount(50)
     await card(page).locator('[data-person-input]').fill('Eddie')
+    await expect(card(page).locator('[data-person-option]')).toHaveCount(1)
     await card(page).locator('[data-person-option]').first().click()
     await expect(card(page).locator('[data-share-person]')).toHaveCount(1)
     for (const colorScheme of ['dark', 'light'] as const) {
@@ -146,7 +168,8 @@ test.describe('in a workspace', () => {
       await expectNoSeriousViolations(page)
       await shot(page, `card-new-${colorScheme}`)
     }
-    await now.click()
+    // Pressed twice, one address comes of it (it is counted below)
+    await now.dblclick()
     await expect(card(page)).toHaveAttribute('data-share-card', 'shared', { timeout: 30_000 })
     const link = await card(page).locator('[data-share-link]').inputValue()
     if (mayCopy) {
@@ -343,7 +366,8 @@ test.describe('Settings, Previews', () => {
     for (const name of NAMES.slice(0, 3)) await expect(rows(page).getByText(name, { exact: true }).first()).toBeVisible()
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme })
-      for (const width of [1280, 390, 360]) {
+      // 640 pixels are a window of 1280 at a browser zoom of 200 %
+      for (const width of [1440, 1280, 640, 390, 360]) {
         await page.setViewportSize({ width, height: 844 })
         await fits(page)
         await expectNoSeriousViolations(page)
@@ -469,6 +493,36 @@ test.describe('Settings, Previews', () => {
     await expect(heading(page)).toBeVisible()
     await expect(rule('owners')).toHaveCount(0)
     await expect(rule('owners')).toHaveValue('public')
+  })
+
+  test('pressed twice, open in two tabs, left and come back to: saved once, and both tabs show the same', async ({ page, org }) => {
+    await previewsOn(org)
+    await page.goto(settingsPage(org))
+    const rule = (tab: Page) => tab.locator('[data-preview-rule="owners"]')
+    const save = (tab: Page) => tab.locator('[data-preview-rules]').getByRole('button', { name: p('save') })
+    await expect(rule(page)).toBeVisible()
+    const other = await page.context().newPage()
+    await other.goto(settingsPage(org))
+    await expect(rule(other)).toBeVisible()
+    let puts = 0
+    page.on('request', (request) => { if (request.method() === 'PUT') puts += 1 })
+    // Further: nothing ends by it, so nothing is asked
+    await rule(page).selectOption('public')
+    await save(page).dblclick()
+    await expect(page.locator('[data-preview-rules-said]')).toHaveText(p('saved'))
+    expect(puts).toBe(1)
+    // The other tab shows it once it is looked at again
+    await other.reload()
+    await expect(rule(other)).toHaveValue('public')
+    // Away, back and forward: nothing is saved by that, and the page shows what is true
+    await page.goto('/account')
+    await page.goBack()
+    await expect(rule(page)).toHaveValue('public')
+    await page.goForward()
+    await page.goBack()
+    await expect(rule(page)).toHaveValue('public')
+    expect(puts).toBe(1)
+    await other.close()
   })
 
   test('an editor and a viewer have no such page; a personal space has its own words', async ({ page, browser, org, addMember, signInAs }) => {

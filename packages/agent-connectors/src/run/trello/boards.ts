@@ -281,11 +281,11 @@ const moveAll = (isLook: boolean): AppFunction => async (parts) => {
   if (isLook) {
     // Trello moves all of them or none. Somebody may have laid one back meanwhile, or moved one away
     const some = new Set(numbersIn(known, 'some'))
-    return { found: known !== null && cards.filter((each) => some.has(idOf(each))).length * 2 < some.size ? [output] : [] }
+    return { found: known !== null && (some.size === 0 || cards.filter((each) => some.has(idOf(each))).length * 2 < some.size) ? [output] : [] }
   }
-  if (cards.length === 0 && known === null) return output
-  if (to.id !== from.id) note('The cards are on another board now. Labels, own fields and people that the new board does not have are not on them any more.')
+  if (to.id !== from.id && output.moved > 0) note('The cards are on another board now. Labels, own fields and people that the new board does not have are not on them any more.')
   if (known === null) await writeDown({ moved: cards.length, some: cards.slice(0, SOME).map(idOf) })
+  if (output.moved === 0) return output
   await parts.ask({ method: 'POST', path: '/lists/{list}/moveAllCards', body: { idBoard: '${input.board}', idList: '${input.target}' } }, { list: source.id, board: to.id, target: target.id })
   return output
 }

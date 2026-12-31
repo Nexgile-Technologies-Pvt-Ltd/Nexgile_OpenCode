@@ -254,6 +254,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_question_sets',
   'propose_goal_links',
   'read_ticket_file',
+  'look_what_follows',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',

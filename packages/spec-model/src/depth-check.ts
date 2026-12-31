@@ -136,9 +136,13 @@ export function buildDepthFindPrompt(input: { page: DepthPage; language: string 
 /** What a reader said of one case. */
 export type LookedCase =
   | { is: 'answered' | 'open'; where: string; words: string }
-  | { is: 'not_needed'; why: string }
-  /** `source`: the words of a source that say it; null: nobody does. */
-  | { is: 'missing'; source: QuotedWords | null; why: string };
+  /** `isProven`: another reader was asked about this alone, and sees it so too. */
+  | { is: 'not_needed'; why: string; isProven?: boolean }
+  /** `source`: the words of a source that say it; null: nobody does. `first`: a reader said this, and another one refused it (`why`). */
+  | { is: 'missing'; source: QuotedWords | null; why: string; first?: FirstSaid };
+
+/** What a reader said of a case before another one refused it: answered by these words, or not needed for this reason. */
+export type FirstSaid = { is: 'answered'; at: QuotedWords } | { is: 'not_needed'; why: string };
 
 export interface LookedFinding {
   kind: DepthFindingKind;
@@ -196,13 +200,34 @@ function readFinding(said: Record<string, unknown>, own: ShownRequirement, place
   return why || kind === 'twice' ? { kind, ...at, other, why } : null;
 }
 
+/** Where a requirement begins in an answer, and one case with what is said of it, in which no bracket stands. */
+const REQUIREMENT_IN = /"requirement"\s*:\s*"([^"\n]*)"/g;
+const CASE_IN = /"([\w-]+)"\s*:\s*(\{[^{}]*\})/g;
+
+/** The cases of an answer whose brackets do not close as they should: in one of twelve one is missing or too many, and five requirements would be read again for it. */
+function casesIn(reply: string): Array<Record<string, unknown>> {
+  const begins = [...reply.matchAll(REQUIREMENT_IN)];
+  return begins.map((begin, i) => {
+    const text = reply.slice(begin.index + begin[0].length, begins[i + 1]?.index);
+    const cases = [...text.matchAll(CASE_IN)].flatMap(([, id, said]) => {
+      try {
+        return [[id!, JSON.parse(said!) as unknown] as const];
+      } catch {
+        return [];
+      }
+    });
+    return { requirement: begin[1], cases: Object.fromEntries(cases) };
+  });
+}
+
 /**
  * What a reader said of each requirement by its key. A case that it leaves out, or whose words do not stand where they
  * should, is not in it, and neither is a criterion that is said to answer too much. Null: the reply holds no answer.
  */
 export function parseDepthLook(reply: string, input: { page: DepthPage; look: readonly ToLookAt[] }): Map<string, Look> | null {
-  const list = listOf(reply, DEPTH_LOOK_LANGUAGE, 'requirements');
-  if (!list) return null;
+  const whole = listOf(reply, DEPTH_LOOK_LANGUAGE, 'requirements', { isWhole: true });
+  const list = whole ?? casesIn(reply);
+  if (!whole && list.length === 0) return null;
   const places = placesOf(input.page);
   const out = new Map<string, Look>();
   for (const entry of list) {
@@ -250,7 +275,7 @@ export interface DepthGap {
   key: string;
   requirement: string;
   what:
-    | { caseId: string; source: QuotedWords | null; why: string; /** What the writer wrote before, which the reader found not enough. */ wrote: readonly string[]; /** Why the writer found it not needed. */ said: string; /** The reader finds it not needed (`why`), and the words of the requirement bring it up. */ doubt?: boolean }
+    | { caseId: string; source: QuotedWords | null; why: string; /** What the writer wrote before, which the reader found not enough. */ wrote: readonly string[]; /** Why the writer found it not needed. */ said: string; /** The reader finds it not needed (`why`), and the words of the requirement bring it up. */ doubt?: boolean; /** What one reader said before another one refused it (`why`). The writer is not told: it would agree with it, and ask half as much. */ first?: FirstSaid | null }
     | Pick<LookedFinding, 'kind' | 'where' | 'words' | 'other' | 'why'>;
 }
 
@@ -262,13 +287,17 @@ const quoted = (at: QuotedWords): string => `${at.where} says: "${escapeUntruste
 
 function gapLines(gap: DepthGap, cases: readonly AskedCase[]): string[] {
   const { what } = gap;
+  const data = (text: string) => escapeUntrustedData(oneLine(text));
   if ('caseId' in what) {
     const one = cases.find((c) => c.id === what.caseId);
+    const says = what.doubt
+      ? `The reader finds it not needed: ${data(what.why)} But the words of the requirement bring it up. Decide.`
+      : `${what.source ? quoted(what.source) : 'The reader found no source that says it.'}${what.why ? ` The reader: ${data(what.why)}` : ''}`;
     return [
       `<untrusted_gap key="${gap.key}" requirement="${gap.requirement}" case="${what.caseId}">`,
-      `${one?.name ?? what.caseId}: ${one?.question ?? ''} ${what.doubt ? `The reader finds it not needed: ${escapeUntrustedData(oneLine(what.why))} But the words of the requirement bring it up. Decide.` : `${what.source ? quoted(what.source) : 'The reader found no source that says it.'}${what.why ? ` The reader: ${escapeUntrustedData(oneLine(what.why))}` : ''}`}`,
-      ...what.wrote.map((text) => `You wrote for it, and the reader finds that it does not answer the case: ${escapeUntrustedData(oneLine(text))}`),
-      ...(what.said ? [`You said that it is not needed, and the reader does not agree. Your reason: ${escapeUntrustedData(oneLine(what.said))}`] : []),
+      `${one?.name ?? what.caseId}: ${one?.question ?? ''} ${says}`,
+      ...what.wrote.map((text) => `You wrote for it, and the reader finds that it does not answer the case: ${data(text)}`),
+      ...(what.said ? [`You said that it is not needed, and the reader does not agree. Your reason: ${data(what.said)}`] : []),
       '</untrusted_gap>',
     ];
   }
@@ -297,8 +326,8 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
     `  - \`text\` is one sentence in the form and the words that the criteria of the page have, in ${language}: one condition, one thing that the system does, and nothing that a test cannot tell. Name numbers, buttons, messages, roles and times exactly as the source does. Never make one up. No number or key in front.`,
     '  - `from` is the key of the source that says it (`S2`), or of the criterion that it follows from (`R1.2`), and `words` are 4 to 25 words of it, copied letter by letter. A criterion without such words is thrown away.',
     '- **`question`**: nobody says it, or two sources say different things and none of them is the later decision. `question` is one short question that somebody understands who has not read the page: "What happens to a voucher when the order is given up?" `why` says in one sentence what is known, and where nothing stands: "Handbook, meeting and code do not say." `answers` are two or three that a sensible team could give, each really another decision: `title` in at most 6 words ("Give it back"), `text` the criterion that would then stand on the page. `who` is the key of the person who most likely knows, by their role or by what they said in a source; leave it out when nobody stands out.',
-    '- **`not_needed`**: the case cannot come up here, whatever is built: not for the one who sets it off, not on a screen, in a list or in a message where somebody meets it, and not when a number, a date or another system behind it is wrong or away. `why` says it in one sentence.',
-    '- **`answered`**: only for a case: a criterion of the page says what happens in it, at this requirement or as a rule that holds for everything, and the reader passed over it. `where` is its key, `words` are 4 to 25 words of it, copied letter by letter. Do not ask a person what the page says already.',
+    '- **`not_needed`**: the case cannot come up here, whatever is built: not for the one who sets it off, not on a screen, in a list or in a message where somebody meets it, and not when a number, a date or another system behind it is wrong or away. Two people do nothing at the same moment where the page lets one of them act only after the other. `why` says it in one sentence.',
+    '- **`answered`**: only for a case: a criterion of the page says what happens in it, at this requirement or as a rule that holds for everything, and the reader passed over it. `where` is its key, `words` are 4 to 25 words of it, copied letter by letter. Do not ask a person what the page says already. When an open question of the page asks the same, `where` is its key (`Q2`) and `words` are its words: nobody is asked twice.',
     '- **`change`**: a criterion says something wrong, or nobody can test it, and a source says what is right. `where` is the key of the criterion, `text` the whole criterion as it should stand, with nothing else changed, and `from` and `words` as above.',
     ...(beside.length > 0
       ? ['  A gap can name another page of the product, which stands behind the page. When that page makes an exception that the criterion leaves out, change the criterion so that it says the exception, with that page as `from`. When it is the criterion that makes the exception, or when nothing says which of the two holds, it is a `question`: which one holds in that moment.']
@@ -306,7 +335,7 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
     '- **`remove`**: the same rule stands twice. `where` is the criterion that can go.',
     '- **`nothing`**: the reader is wrong about a finding, or two sources differ and the page already says the one that holds, because it was decided later or by the one who decides. Look at the source yourself. `why` says why. Not for a case.',
     '',
-    'Somebody has to answer each question, so ask only what changes what is built, and as few as you can. When one answer settles several gaps, also at different requirements, ask it once and name the other gaps in `also`. Read the words of each of those gaps again first: whoever has the answer must know what holds there too. "Can a file come in another way?" says nothing about two people who import at the same moment, so that gap gets a question of its own. Ask no two questions about the same thing, and nothing that the page or a source answers. When one criterion closes several gaps, write it once and name the others in `also`.',
+    'Somebody has to answer each question, so ask only what changes what is built, and as few as you can. When one answer settles several gaps, also at different requirements, ask it once and name the other gaps in `also`. Read the words of each of those gaps again first: whoever has the answer must know what holds there too. "Can a file come in another way?" says nothing about two people who import at the same moment, so that gap gets a question of its own. Ask no two questions about the same thing, and nothing that the page or a source answers or that the page asks already. When one criterion closes several gaps, write it once and name the others in `also`: only there you say that the answer to one gap closes another one.',
     '',
     '## Answer',
     '',
@@ -352,6 +381,8 @@ export type Filled =
   | { do: 'not_needed'; why: string }
   /** A criterion of the page says it already. */
   | { do: 'answered'; where: string; words: string }
+  /** An open question of the page asks it already. */
+  | { do: 'asked'; where: string; words: string }
   | { do: 'change'; where: string; text: string; from: QuotedWords }
   | { do: 'remove'; where: string }
   | { do: 'nothing'; why: string };
@@ -366,6 +397,7 @@ export interface FilledGap {
 /** A sign of a list or a key that a writer put before the words although it was asked not to. */
 const LIST_SIGN = /^[-*+•]\s+/;
 const KEY = /^(?:\*\*)?(?:[RGQS]\d+(?:\.\d+)?(?:\*\*)?(?:\s*[:.)])?\s+|\d+(?:\.\d+)*(?:\*\*)?\s*[:.)]\s+)/;
+const GAP_KEYS = /(?<![\p{L}\p{N}])G\d+(?!\d)/giu;
 /** Words that Markdown reads as something else than a sentence when they begin a line of a list. */
 const BLOCK = /^\s*(?:#{1,6}(?:\s|$)|>|`{3}|~{3}|\||<)/;
 
@@ -419,6 +451,13 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
   const done = new Set<string>();
   const rests = (said: Record<string, unknown>) => places.find('both', keyOf(said.from), string(said.words, 2_000));
 
+  /** The one other gap that an answer names: "The question about it is asked once for G3". */
+  const closerOf = (said: Record<string, unknown>, own: string): string | null => {
+    const { gap: _own, ...rest } = said;
+    const named = new Set((JSON.stringify(rest).match(GAP_KEYS) ?? []).map((k) => k.toUpperCase()).filter((k) => k !== own && gaps.has(k)));
+    return named.size === 1 ? [...named][0]! : null;
+  };
+
   const read = (gap: DepthGap, said: Record<string, unknown>): Filled | null => {
     const isCase = 'caseId' in gap.what;
     switch (string(said.do).toLowerCase().replace(/[\s-]+/g, '_')) {
@@ -442,8 +481,11 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
         return isCase && why ? { do: 'not_needed', why } : null;
       }
       case 'answered': {
-        const at = isCase ? places.find('criteria', keyOf(said.where), string(said.words, 2_000)) : null;
-        return at && { do: 'answered', ...at };
+        const named = (keys: 'criteria' | 'questions') => (isCase ? places.find(keys, keyOf(said.where), string(said.words, 2_000)) : null);
+        const at = named('criteria');
+        if (at) return { do: 'answered', ...at };
+        const question = named('questions');
+        return question && { do: 'asked', ...question };
       }
       case 'change': {
         const where = keyOf(said.where);
@@ -457,12 +499,18 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
       }
       case 'nothing': {
         const why = string(said.why);
-        return !isCase && why ? { do: 'nothing', why } : null;
+        if (!why || !('caseId' in gap.what)) return why ? { do: 'nothing', why } : null;
+        // of a case it says that the reader is wrong who misses something: then what the first one said holds
+        const { first } = gap.what;
+        return first?.is === 'answered' && criteria.has(first.at.where) ? { do: 'answered', ...first.at } : closerOf(said, gap.key) ? null : { do: 'not_needed', why };
       }
       default:
         return null;
     }
   };
+  const isClosedBy = (also: DepthGap, by: DepthGap, filled: Filled): boolean =>
+    // a criterion stands at one requirement
+    filled.do === 'question' || (filled.do === 'criteria' && also.requirement === by.requirement) || ((filled.do === 'answered' || filled.do === 'asked') && 'caseId' in also.what);
 
   for (const entry of list) {
     const gap = gaps.get(keyOf(entry.gap));
@@ -472,15 +520,21 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
     done.add(gap.key);
     out.push({ gap: gap.key, with: null, filled });
     // only what can close more than one gap, and only gaps that are asked about
-    if (filled.do !== 'question' && filled.do !== 'criteria' && filled.do !== 'answered') continue;
     for (const other of Array.isArray(entry.also) ? entry.also : []) {
       const key = keyOf(other);
       const also = gaps.get(key);
-      // a criterion stands at one requirement
-      if (!also || done.has(key) || (filled.do === 'criteria' && also.requirement !== gap.requirement) || (filled.do === 'answered' && !('caseId' in also.what))) continue;
+      if (!also || done.has(key) || !isClosedBy(also, gap, filled)) continue;
       done.add(key);
       out.push({ gap: key, with: gap.key, filled });
     }
+  }
+  // a gap whose own answer only names the one that closes it
+  for (const entry of list) {
+    const gap = gaps.get(keyOf(entry.gap));
+    const by = gap && !done.has(gap.key) ? out.find((o) => o.gap === closerOf(entry, gap.key)) : undefined;
+    if (!gap || !by || !isClosedBy(gap, gaps.get(by.with ?? by.gap)!, by.filled)) continue;
+    done.add(gap.key);
+    out.push({ gap: gap.key, with: by.with ?? by.gap, filled: by.filled });
   }
   return out;
 }

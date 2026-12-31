@@ -199,7 +199,9 @@ export function dockerCommandEnv(home: string | undefined): Record<string, strin
     // A sign-in to a registry: `~/.docker` is hidden from commands, and what they write there is gone with the next
     ...(home ? { DOCKER_CONFIG: `${home}/.local/config/docker` } : {}),
     // The helper of Testcontainers that removes what a test left behind: where the socket is for a container, and that it
-    // needs no rights of the machine's own (in the names of the libraries for Java, .NET, Go, Python and Node.js)
+    // needs no rights of the machine's own (in the names of the libraries for Java, .NET, Go, Python and Node.js). The ports
+    // of containers are on localhost; the libraries look elsewhere where a runner is a container itself (`/.dockerenv`)
+    TESTCONTAINERS_HOST_OVERRIDE: 'localhost',
     TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: '/var/run/docker.sock',
     TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED: 'false',
     TESTCONTAINERS_RYUK_PRIVILEGED: 'false',

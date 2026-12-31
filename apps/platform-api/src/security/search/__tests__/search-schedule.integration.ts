@@ -1,7 +1,7 @@
 /** Searches that begin by themselves (SCN-2): each night what changed, each month all of it, and before a version. */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
-import { forgetOldSearches, PARTS_KEPT_DAYS, SEARCHES_KEPT_DAYS } from '../retention.ts'
+import { PARTS_KEPT_DAYS, RETENTION_JOB, SEARCHES_KEPT_DAYS } from '../retention.ts'
 import { beginDueSearches, followPush } from '../schedule.ts'
 import { page, SearchWorld } from './search-world.ts'
 
@@ -194,9 +194,16 @@ test('a month after its end the parts go, after a year the search, but not the l
   await s.settle()
   expect(await s.parts(first)).toEqual([])
   expect((await s.parts(stopped)).length).toBeGreaterThan(0)
-  await forgetOldSearches(s.env, s.now() + (PARTS_KEPT_DAYS + 1) * DAY)
+  /** What is done each day, so many days after the searches. */
+  const from = s.skew
+  const daily = async (days: number) => {
+    s.skew = from + days * DAY
+    await s.queue.enqueue({ kind: RETENTION_JOB, payload: {} })
+    expect(await s.run(RETENTION_JOB)).toEqual([null])
+  }
+  await daily(PARTS_KEPT_DAYS + 1)
   expect(await s.parts(stopped)).toEqual([])
   expect((await s.call('GET', `/${stopped}`)).body).toMatchObject({ status: 'completed', counts: { suspicions: 1 }, stages: [{}, {}, { state: 'done' }, { done: 1, total: 1 }, { done: 0 }] })
-  await forgetOldSearches(s.env, s.now() + (SEARCHES_KEPT_DAYS + 1) * DAY)
+  await daily(SEARCHES_KEPT_DAYS + 1)
   expect((await s.call('GET', '')).body.items.map((row: any) => row.id)).toEqual([stopped])
 })

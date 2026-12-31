@@ -9,7 +9,7 @@ import { JUDGED_AWAY, JUDGED_LIMITS, JudgedMostSchema, JudgedSetsSchema, ModelRo
 import { QUESTION_IDS, type QuestionSetId } from '../content-rules/judged/questions.ts'
 import { whyNoPattern } from '../content-rules/pattern.ts'
 import { BY_SEVERITY, FOLLOWS, isTableInOrder, SEVERITIES, USUAL_FOLLOWS } from '../content-rules/severity.ts'
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HARM_LEVELS, ORDER_MARKS, TOPIC_RULES } from '../content-rules/words.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HARM_LEVELS, HIDDEN_DATES, HIDDEN_LINKS, ORDER_MARKS, TOPIC_RULES } from '../content-rules/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { noneTwice, text } from './text.ts'
 
@@ -50,6 +50,12 @@ export const ContentDataRuleSchema = z.strictObject({
   places: places(EVERYWHERE, EACH_PLACE),
   then: z.enum(PACKAGE_DATA_RULES).describe('"note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on.'),
 })
+export const ContentHiddenAsSchema = z
+  .strictObject({
+    date: z.enum(HIDDEN_DATES).describe('"moved": a model reads other days, all of a case moved by the same number of weeks, so it can count with them, and a system gets the true ones. "year": the year alone. "whole": nothing of it. "whole", when nothing is written.').optional(),
+    link: z.enum(HIDDEN_LINKS).describe('"person": only the part that names somebody is hidden. "whole": the link. "whole", when nothing is written.').optional(),
+  })
+  .refine(({ date, link }) => date !== undefined || link !== undefined, 'Write "date" or "link", or take the field out.')
 export const ContentOwnRuleSchema = z
   .strictObject({
     name: RuleNameSchema.describe('What people call it, such as "Price list".'),
@@ -173,10 +179,11 @@ export const ContentJudgedSchema = z
     if (!own && !Object.values(sets ?? {}).some(Boolean)) ctx.addIssue({ code: 'custom', message: 'Nothing is asked here. Choose a law under "sets", or write a rule under "own".' })
   })
 
-const FIELDS = ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'sense', 'severity', 'judged'] as const
+const FIELDS = ['data', 'hidden_as', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'sense', 'severity', 'judged'] as const
 export const PackageContentRulesSchema = z
   .strictObject({
     data: z.array(ContentDataRuleSchema).min(1).max(PACKAGE_LIMITS.contentRules).describe('Personal data, account numbers and keys that the Runtime finds by itself.').optional(),
+    hidden_as: ContentHiddenAsSchema.describe('What is left to read of a hidden date or link.').optional(),
     own: z.array(ContentOwnRuleSchema).min(1).max(PACKAGE_LIMITS.contentRules).superRefine(namesOnce).describe('Words and patterns of this package.').optional(),
     topics: z.array(ContentTopicSchema).min(1).max(PACKAGE_LIMITS.contentTopics).superRefine(namesOnce).describe('Subjects that the agents of this package do not hear or speak about. The area needs a model with the role "judge".').optional(),
     harm: z.array(ContentHarmRuleSchema).min(1).max(PACKAGE_LIMITS.contentRules).describe('Texts that can hurt people.').optional(),

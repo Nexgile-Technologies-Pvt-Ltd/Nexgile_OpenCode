@@ -299,11 +299,13 @@ export interface HeardRow {
   tookMs: number | null
   since: Date | null
   problem: string | null
+  /** How people reach it there beside the Console. Null: this Runtime does not tell it. */
+  doors: string[] | null
 }
 /** What the Runtimes told of their agents. */
 export const heardOfAgents = (tx: OrgTx): Promise<HeardRow[]> =>
   tx.named('studio.registry.heard')<HeardRow>`
-    select runtime_id as "runtimeId", area, package, agent, known_since as "knownSince", last_used_at as "lastUsedAt", asked_at as "askedAt", answers, took_ms as "tookMs", since, problem
+    select runtime_id as "runtimeId", area, package, agent, known_since as "knownSince", last_used_at as "lastUsedAt", asked_at as "askedAt", answers, took_ms as "tookMs", since, problem, to_jsonb(doors) as doors
     from studio_runtime_agents where org_id = ${tx.orgId}`
 
 /**

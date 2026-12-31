@@ -35,6 +35,7 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 - **The meeting** opens at the words that were said, with who said them and at what time. **Play from 12:36** plays the recording from
   there, for whoever may hear it. When the recording is no longer kept, the words stay and the sheet says so
   ([knowledge.md](knowledge.md#recorded-meetings)).
+- **The theme** says what people wrote, up to three messages in their own words, each with the way to the message.
 - **The code** opens at its lines, with what stands there now when a push changed them.
 - **The test** shows its last run: the result, who recorded it, what was found and the evidence. **Open the run** leads there.
 - **What is missing** is a box with a dashed border and one button, for whoever may do it:

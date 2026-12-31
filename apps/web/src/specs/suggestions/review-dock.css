@@ -191,6 +191,13 @@
   .review-dock-steps { flex: 1 0 auto; }
   .review-dock-end:has(.review-dock-documents) { width: 100%; }
   .review-dock-documents { flex: 1; justify-content: space-between; }
+
+  /* Once all is decided and nothing comes after it, the button that closes the bar stands beside the words, and takes no row of its own */
+  .review-dock[data-dock-done] .review-dock-row:has(> .review-dock-end > button[data-dock-close]:only-child) {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    & > .review-dock-all { flex: 1; }
+  }
 }
 
 /* On the smallest phones the name of the next document would break into three lines beside the place among them, and the bar would take the

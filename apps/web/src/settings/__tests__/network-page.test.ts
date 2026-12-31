@@ -18,6 +18,7 @@ import {
   hostFault,
   hostsOf,
   BUILD_PRESETS,
+  CONTAINER_PRESETS,
   mergeHosts,
   NETWORK_PRESETS,
   networkControls,
@@ -118,7 +119,8 @@ describe('presets for the built-in sources', () => {
 describe('presets to build code', () => {
   test('name hosts that can be listed and that no workspace reaches without them', () => {
     expect(BUILD_PRESETS.map(preset => preset.id)).toEqual(['java', 'dotnet', 'go', 'rust', 'php', 'ruby', 'conda', 'browsers'])
-    for (const preset of BUILD_PRESETS) {
+    expect(CONTAINER_PRESETS.map(preset => preset.id)).toEqual(['docker-hub', 'ghcr', 'mcr', 'debian'])
+    for (const preset of [...BUILD_PRESETS, ...CONTAINER_PRESETS]) {
       for (const host of preset.hosts) {
         expect(hostFault(host)).toBeUndefined()
         expect(BUILT_IN_HOSTS).not.toContain(host)

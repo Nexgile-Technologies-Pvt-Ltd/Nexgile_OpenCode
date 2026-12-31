@@ -33,6 +33,8 @@ export const FLAG_KEYS = [
   'cloud.task_starts',
   // DOR-7: a ticket that is assigned to the agent, or a comment that mentions it, gives it work
   'cloud.ticket_agents',
+  // DOR-4: threads that people start and follow from a chat program
+  'cloud.chat_programs',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',
@@ -264,6 +266,7 @@ export const FLAG_KEYS = [
   'specs.word_changes',
   // #2219: the plan "Specs in full depth"
   'specs.full_depth',
+  'specs.outside_actions',
   // NXT-2: several models answer one hard question and judge each other
   'specs.several_answers',
   // RPO-11: submodules and large files kept in Git LFS

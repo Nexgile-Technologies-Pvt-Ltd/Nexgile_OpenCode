@@ -40,6 +40,7 @@ export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_
 
 export interface NetworkPreset {
   id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda' | 'browsers'
+    | 'docker-hub' | 'ghcr' | 'mcr' | 'debian'
   labelKey: string
   hosts: readonly string[]
 }
@@ -76,6 +77,21 @@ export const BUILD_PRESETS: readonly NetworkPreset[] = [
     labelKey: 'web.settings.network.presetBrowsers',
     hosts: ['cdn.playwright.dev', 'playwright.download.prss.microsoft.com', 'storage.googleapis.com', 'googlechromelabs.github.io', 'download.cypress.io', 'cdn.cypress.io'],
   },
+]
+
+/**
+ * MCH-5: where Docker and `apt-get` in a workspace fetch from, shown while the organisation has them (docs/cloud/docker-in-a-workspace.md).
+ * Docker Hub names its hosts in its allowlist, and `production.cloudfront.docker.com` is where a pull was sent to on 31 December 2026.
+ */
+export const CONTAINER_PRESETS: readonly NetworkPreset[] = [
+  {
+    id: 'docker-hub',
+    labelKey: 'web.settings.network.presetDockerHub',
+    hosts: ['registry-1.docker.io', 'auth.docker.io', 'production.cloudfront.docker.com', 'production.cloudflare.docker.com', 'docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com'],
+  },
+  { id: 'ghcr', labelKey: 'web.settings.network.presetGhcr', hosts: ['ghcr.io', 'pkg-containers.githubusercontent.com'] },
+  { id: 'mcr', labelKey: 'web.settings.network.presetMcr', hosts: ['mcr.microsoft.com', '*.data.mcr.microsoft.com'] },
+  { id: 'debian', labelKey: 'web.settings.network.presetDebian', hosts: ['deb.debian.org'] },
 ]
 
 export type HostFault = 'scheme' | 'port' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'

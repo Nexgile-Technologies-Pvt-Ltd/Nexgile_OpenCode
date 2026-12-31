@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
+  PERSONAL_DATA_KINDS,
   RECOVERY_REPORT_COSTS,
   RECOVERY_REPORT_KINDS,
   RECOVERY_REPORT_LIMITS,
@@ -912,6 +913,28 @@ describe('the order (WHL-5)', () => {
     expect(report.order.state).toBe('weighed')
   })
 
+  test('where the organisation hides personal data, neither the agent nor a person writes any into the report', async () => {
+    const MAIL = 'anna.brandtner@web-post.net'
+    const policy = (email: string) => w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/settings/personal-data`, { policy: { ...Object.fromEntries(PERSONAL_DATA_KINDS.map((k) => [k, 'ask'])), email } })
+    try {
+      expect((await policy('mask')).status).toBe(200)
+      const ids = await aRun(FULL)
+      agent.script = answer(() => ({ points: 5, why: `Ask ${MAIL} first.` }))
+      await weigh(ids)
+      const line = named(await get(ids), HANDBOOK.says)
+      expect(line.reason).toBe('Ask [email address hidden] first.')
+      ok(await call(P.second, 'specs.recovery.report.order', ids, { line: line.id, version: line.version, costs: ['law'], reason: `${MAIL} knows the law` }))
+      ok(await decide(ids, HANDBOOK.says, { choice: 'other', text: `As ${MAIL} says`, why: `${MAIL} said so` }))
+      const text = JSON.stringify(await get(ids))
+      expect([text.includes(MAIL), text.split('[email address hidden]').length > 3]).toEqual([false, true])
+      expect((await policy('refuse')).status).toBe(200)
+      expect(reasonOf(await decide(ids, FINGERS.says, { choice: 'other', text: `As ${MAIL} says` }))).toEqual([422, 'personal_data_refused'])
+      expect(named(await get(ids), FINGERS.says)).toMatchObject({ state: 'open', decision: null })
+    } finally {
+      expect((await policy('ask')).status).toBe(200)
+    }
+  })
+
   test('a line goes between any two others, many times, and an old tab is told', async () => {
     const ids = await aRun({ promises: Array.from({ length: 6 }, (_, i) => ({ says: `Promise ${i}`, quote: `The handbook promises number ${i} of six.` })) })
     let report = await get(ids)
@@ -1617,6 +1640,10 @@ describe('the report as a file', () => {
     const planned = await aRun({ state: 'planned' })
     expect([(await ask(null, ids)).status, (await ask(P.stranger, ids)).status, (await ask(P.outsider, ids)).status]).toEqual([401, 404, 404])
     expect(reasonOf(await ask(P.editor, planned))).toEqual([409, 'report_not_ready'])
+    // what a run that goes on found can be read, but a file of it would be old in a minute, and its lines are weighed at the end
+    const working = await aRun({ ...FULL, state: 'running' })
+    expect(reasonOf(await ask(P.editor, working))).toEqual([409, 'report_not_ready'])
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.weigh', working))).toEqual([409, 'report_not_ready'])
     expect((await ask(P.editor, { projectId: planned.projectId, runId: ids.runId })).status).toBe(404)
     expect((await ask(P.editor, ids, 'docx', on, { variant: 'requirements' })).status).toBe(400)
     useFullDepthSwitch(() => false)

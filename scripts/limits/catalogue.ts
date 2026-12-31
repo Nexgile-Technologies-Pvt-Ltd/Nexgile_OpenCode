@@ -16,6 +16,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
+  CHAT_PROGRAM_LIMITS,
+  COWORK_THREAD_API_LIMITS,
+  COWORK_THREAD_LIMITS,
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
   DATA_LIMITS,
@@ -222,6 +225,7 @@ import {
   STUDIO_TRIAL_LIMITS,
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
+  STUDIO_VALUES_LIMITS,
   STUDIO_ACCESS_LIMITS, STUDIO_BRANCH_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
@@ -285,6 +289,9 @@ import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
+import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
+import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/routes.ts'
+import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
@@ -485,6 +492,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['wiki.*', 'WIS-3'],
   ['data.*', 'WIS-4'],
+  ['threads.*', 'DOR-2'],
+  ['callbackHosts.*', 'DOR-2'],
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
@@ -492,6 +501,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.keepRecordings.*', 'DRD-14'],
   ['orgs.realTestData.*', 'OLD-8'],
   ['orgs.apiTokens.*', 'PLT-14'],
+  ['orgs.apiTokens.workspaces.*', 'DOR-2'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
   ['invitations.*', 'PLT-04'],
@@ -510,6 +520,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.azure_boards', 'JSY-4'],
   ['webhooks.github_issues', 'JSY-4'],
   ['webhooks.gitlab_issues', 'JSY-4'],
+  ['webhooks.linear', 'DOR-8'],
   ['webhooks.figma', 'DSI-5'],
   ['webhooks.mail', 'SRC-13'],
   ['specs.knowledgeMail.*', 'SRC-13'],
@@ -558,6 +569,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.coverageLeftOut', 'CIX-1'],
   ['specs.designDocs.elsewhere', 'RPO-1'],
   ['specs.codeRules.*', 'CIX-5'],
+  ['security.sources.*', 'SCN-3'],
+  ['security.batches.*', 'SCN-3'],
   ['security.*', 'SCN-1'],
   ['codeSearches.*', 'SCN-2'],
   ['specs.codeUses.*', 'DBR-4'],
@@ -838,6 +851,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themeAnswers.*', 'FDB-2'],
   ['specs.automations.*', 'SAG-04'],
   ['ticketStarts.*', 'DOR-7'],
+  ['chatPrograms.*', 'DOR-4'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
   ['specs.pastVersions.*', 'JSY-5'],
@@ -869,6 +883,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.ruleSamples.*', 'OLD-5'],
   ['specs.wordChanges.*', 'OLD-6'],
   ['specs.valueChanges.*', 'SOU-3'],
+  ['specs.outsideActions.*', 'NXT-1'],
+  ['specs.outsideActionKinds.*', 'NXT-1'],
+  ['specs.outsideActionAccounts.*', 'NXT-1'],
   ['specs.oldSystemFiles.*', 'OLD-7'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
@@ -2427,6 +2444,45 @@ function dataArea(): LimitArea {
   }
 }
 
+/** DOR-1 and DOR-2: threads that somebody starts from outside the app. Money and threads at once are those of cloud runs, counted together. */
+function threadsArea(c: PlatformConfig): LimitArea {
+  const [t, a, h] = [COWORK_THREAD_LIMITS, COWORK_THREAD_API_LIMITS, c.handoff]
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, limit: string, window: string, over: string, owner = 'DOR-2', variable?: string): Limit => ({ what, key, limit: variable ? withVariable(limit, variable) : limit, window, over, owner, ...(variable && { variables: [variable] }) })
+  const named = (status: string, limitKey: string) => `${status} (\`details.limitKey\`: ${code(limitKey)}) with \`details.resetsAt\``
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Threads from outside',
+    intro:
+      'DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threads.md](api-threads.md)), DOR-4 ([chat-programs.md](chat-programs.md)): every way to start a thread from outside the app has the same limits. ' +
+      'The budgets and the threads at once are those of cloud runs of work items, and both are counted together.',
+    limits: [
+      row('Threads that one API token starts', 'token', num(c.coworkThreads.tokenLimits.perHour), '1 h', named('429 `rate_limited`', 'cowork_threads.token_hour'), 'DOR-2', 'COWORK_THREADS_PER_TOKEN_PER_HOUR'),
+      row('Threads that one API token starts', 'token', num(c.coworkThreads.tokenLimits.perDay), '1 day', named('429 `rate_limited`', 'cowork_threads.token_day'), 'DOR-2', 'COWORK_THREADS_PER_TOKEN_PER_DAY'),
+      row('Threads and cloud runs that one person starts', 'person', num(h.personRunsPerHour), '1 h', named('429 `rate_limited`', 'cowork_threads.person_hour'), 'DOR-1', 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR'),
+      row("A thread's budget when the call names none", 'thread', usd(h.defaultBudgetUsd), '—', 'the thread stops at it', 'DOR-1', 'HND_CLOUD_RUN_DEFAULT_BUDGET_USD'),
+      row("A thread's budget", 'thread', usd(h.maxBudgetUsd), '—', '422 `budget_invalid` (`details.max`)', 'DOR-1', 'HND_CLOUD_RUN_MAX_BUDGET_USD'),
+      row('Cost of threads and cloud runs', 'organisation', usd(h.orgDailyBudgetUsd), '1 day (UTC)', named('402 `quota_exceeded`', 'cowork_threads.daily_budget'), 'DOR-1', 'HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD'),
+      row('Threads and cloud runs at work', 'organisation', num(h.activePerOrg), 'at once', 'the next one waits, as `queued`', 'DOR-1', 'HND_CLOUD_RUNS_ACTIVE_PER_ORG'),
+      row('Threads and cloud runs that wait', 'organisation', num(t.waitingPerOrg), 'at once', '402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`)', 'DOR-1'),
+      row('Messages that wait for one thread', 'thread', num(t.waitingMessages), 'at once', '409 `conflict` (`details.reason`: `too_many_waiting`)', 'DOR-1'),
+      row('How long `waitFor=change` waits', 'call', `${num(a.waitMax)} s; ${num(a.wait)} s when the call names none`, '—', `${invalid}; at the end of the time the thread comes back as it stands`),
+      row('Calls that wait for a change', 'caller', num(WAITING_PER_CALLER), 'at once', '429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`)'),
+      row('Calls that wait for a change', 'instance', num(WAITING_PER_PROGRAM), 'at once', 'the same'),
+      row('Workspaces of a service token', 'token', num(a.tokenWorkspaces), '—', invalid),
+      row('Hosts that may hear of changes', 'organisation', num(a.callbackHosts), '—', '409 `conflict` (`details.reason`: `too_many_hosts`)'),
+      row('The length of `callbackUrl`', 'thread', `${num(a.callbackUrl)} characters`, '—', invalid),
+      row('How long the address of a caller has to answer', 'call', '10 s', '—', 'the call is tried again'),
+      row('How long a call that nobody takes is tried again', 'change', '1 day: after 10 s, 30 s, 1, 5, 15 and 30 minutes, then each hour', '—', 'it is given up, and the list of calls says so'),
+      row('Chat programs', 'organisation', num(CHAT_PROGRAM_LIMITS.programs), '—', '402 `quota_exceeded` (`details.limitKey`: `cowork_chat.programs`)', 'DOR-4'),
+      row('What a chat program sends', 'chat program', num(CHAT_EVENTS_PER_MINUTE), '1 minute', '429 `rate_limited` with `Retry-After`', 'DOR-4'),
+      row('How late a message to the bot may arrive', 'message', duration(CHAT_TOO_OLD_MS / 1000), '—', 'nothing is done, and the bot says so', 'DOR-4'),
+      row('A link that connects an account in a chat program', 'account', '10 minutes; 5 tries of its number', '—', 'the bot sends a new one, after wrong numbers only an hour later', 'DOR-4'),
+      row('People that are named for a channel', 'channel', num(CHAT_PROGRAM_LIMITS.named), '—', invalid, 'DOR-4'),
+    ],
+  }
+}
+
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
@@ -2437,6 +2493,7 @@ function studioArea(): LimitArea {
   const o = STUDIO_STORE_LIMITS
   const given = STUDIO_GIVEN_LIMITS
   const y = STUDIO_REGISTRY_LIMITS
+  const v = STUDIO_VALUES_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
@@ -2495,6 +2552,15 @@ function studioArea(): LimitArea {
       { what: 'Asking an agent of another platform for its card', key: 'agent', limit: '1', window: duration(y.askMinutes * 60), over: 'the next one waits', owner: 'LIB-1' },
       { what: 'Lists of agents that a person keeps', key: 'person and organisation', limit: num(y.views), window: '—', over: reached('studio_registry_views'), owner: 'LIB-1' },
       { what: 'Choices that a filter of the list offers', key: 'answer', limit: num(y.choices), window: '—', over: 'those with the most agents are offered', owner: 'LIB-1' },
+      { what: 'Notes that every agent of an organisation has', key: 'organisation', limit: num(v.fields), window: '—', over: reached('studio_registry_fields'), owner: 'BLD-3' },
+      { what: 'Notes that one agent has of its own beside them', key: 'agent', limit: num(v.own), window: '—', over: reached('studio_agent_notes'), owner: 'BLD-3' },
+      { what: 'Characters of the name of a note, of its value, and of one choice', key: 'note', limit: `${num(v.name)}, ${num(v.text)} and ${num(v.choice)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
+      { what: 'Choices of a note, and those that one agent can have at once', key: 'note', limit: `${num(v.choices)} and ${num(v.chosen)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
+      { what: 'Notes that one request writes', key: 'request', limit: num(v.atOnce), window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
+      { what: 'What a note was before', key: 'note', limit: num(v.history), window: '—', over: 'the oldest one goes', owner: 'BLD-3' },
+      { what: 'A file with notes about agents: its size, its rows and its columns', key: 'file', limit: `${bytes(v.fileBytes)}, ${num(v.fileRows)} and ${num(v.fileColumns)}`, window: '—', over: '400 `validation_failed` (`details.reason`); 413 `payload_too_large`', owner: 'BLD-3' },
+      { what: 'Rows with a mistake that the look at such a file names', key: 'answer', limit: num(v.fileWrong), window: '—', over: 'the answer counts all of them', owner: 'BLD-3' },
+      { what: 'Values of a filter of the list, and columns that a person puts into it', key: 'request', limit: `${num(y.values)} and ${num(v.columns)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
       { what: 'Projects in the app store, those that were taken out too', key: 'organisation', limit: num(o.entries), window: '—', over: reached('studio_store_entries'), owner: '#1775' },
       { what: 'What all versions in the app store have together', key: 'organisation', limit: bytes(o.storedBytes), window: '—', over: reached('studio_store_bytes'), owner: '#1775' },
       { what: 'Approved versions of a project in the app store that are kept', key: 'project in the store', limit: num(o.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: '#1775' },
@@ -3228,6 +3294,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     pullRequestArea(),
     wikiArea(),
     dataArea(),
+    threadsArea(config),
     studioArea(),
   ]
 }

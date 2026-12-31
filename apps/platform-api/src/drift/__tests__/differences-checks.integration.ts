@@ -15,7 +15,8 @@ import { A, actor, app, deps, failure, gh, git, GITHUB, headOf, nextTest, off, o
 
 setDefaultTimeout(60_000)
 
-beforeAll(() => startWorld('dfo'), 120_000)
+// with specs.full_depth the offer comes at its own moment (SWI-1): automations/offers/__tests__/offers.integration.ts says when
+beforeAll(() => startWorld('dfo', { closed: ['specs.full_depth'] }), 120_000)
 afterAll(stopWorld, 60_000)
 beforeEach(nextTest)
 
@@ -41,9 +42,9 @@ const links = async (s: Scene, documentId: string, ...paths: string[]) => {
   for (const [i, target] of paths.entries())
     await w.t.admin`insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${documentId}, ${i}, 'code', ${target}, ${target})`
 }
-/** An app of which these switches are off. */
+/** An app of which these switches are off, as the one of every full depth is here. */
 async function without(...keys: string[]) {
-  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(keys.map((k) => [k, { enabled: false }]))), logger: w.deps.logger })
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([...keys, 'specs.full_depth'].map((k) => [k, { enabled: false }]))), logger: w.deps.logger })
   await flags.start()
   return w.app({ deps: { gitTokens: deps.gitTokens, flags } as never })
 }

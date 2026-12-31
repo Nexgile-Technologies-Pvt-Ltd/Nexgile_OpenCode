@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 14
+version: 15
 points: 20
 pass: 15
 ---
@@ -55,6 +55,10 @@ without a spec; the others are the same.
 
 Version 14 (WHL-6, #2249) names the link to that page **Write down what the product does**, and gives it for an existing product too
 instead of leading to Reverse engineering. In this scenario the product is new and the tools name no page, so its criteria are the same.
+
+Version 15 (EAS-2, #2276) makes the interview of step 2 a conversation, one question on each card, where the switch
+`specs.full_depth` is on. The scenario answers every card with the option that the agent recommends, so the criteria are the
+same; the interview then is all cards up to the product documents.
 
 ## Scenario
 

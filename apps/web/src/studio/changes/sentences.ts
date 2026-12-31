@@ -120,6 +120,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
+  // what is left to read of a hidden date and link (GRD-7)
+  ['content_rules.hidden_as', {}],
+  ['hidden_as.date', { as: v.word('hiddenDate') }],
+  ['hidden_as.link', { as: v.word('hiddenLink') }],
   // what an agent is there for, and texts without sense (GRD-5)
   ['content_rules.only_topics', { as: v.topicNames }],
   ['content_rules.sense', {}],

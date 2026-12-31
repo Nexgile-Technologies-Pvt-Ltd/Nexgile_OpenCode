@@ -310,7 +310,7 @@ describe('how people and keys stand', () => {
     values (${area}, ${id}, ${id}, ${`${area} ${id}`}, 'x', ${client ? 'caller' : 'auditor'}, 'ada', ${new Date(made)}, ${new Date(ends)}, ${used && new Date(used)}, ${revoked && new Date(revoked)}, ${client})`
 
   test('an area with nobody and nothing', async () => {
-    expect(await facts()).toEqual({ record_days: null, key_age_days: 0, secret_age_days: 0, access_key_days: 0, unused_keys: 0, unused_people: 0, administrators: 0, mixed_duties: 0, clock_off_seconds: expect.any(Number) })
+    expect(await facts()).toEqual({ record_days: null, key_age_days: 0, secret_age_days: 0, access_key_days: 0, unused_keys: 0, unused_people: 0, administrators: 0, mixed_duties: 0, requests_late: 0, clock_off_seconds: expect.any(Number) })
     // each of them is a number that a rule can ask for
     for (const fact of Object.keys(await facts())) expect(AREA_FACT_IDS).toContain(fact as AreaFactId)
   })

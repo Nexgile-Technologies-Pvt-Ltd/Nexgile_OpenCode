@@ -61,7 +61,7 @@ async function put(name: 'pageReading' | 'content', value: unknown): Promise<voi
   expect((await shop.ask('POST', `/settings/proposals/${body.proposal}/approve`, { digest }, max)).status).toBe(200)
 }
 const set = async (setting: Partial<PageReading>, folder: string | null = '/models/made-up'): Promise<void> => {
-  area().files.pictures.readerFolder = folder
+  area().files.pictures = { ...area().files.pictures, readerFolder: folder }
   shop.program.runtime.pageReaders.forget('finance')
   await put('pageReading', { ...USUAL_PAGE_READING, ...setting })
 }
@@ -96,7 +96,7 @@ describe('who reads it', () => {
     // nothing of the case goes along
     expect(askedForPages()[0]).not.toContain(`S-${orders}`)
     const [read] = (await eventsOf(run, 'file.page_read')) as unknown as [{ costUsd: string }]
-    expect(read).toMatchObject({ file, page: 1, reader: 'main', model: 'made-up', pieces: 1, unsure: 0, why: null })
+    expect(read).toMatchObject({ file, page: 1, reader: 'main', model: 'own made-up', pieces: 1, unsure: 0, why: null })
     expect(Number(read.costUsd)).toBeGreaterThan(0)
     const [spent] = (await shop.t.owner`select trim_scale(usd)::text as usd, pages from page_reading_costs where area_id = 'finance'`) as [{ usd: string; pages: number }]
     expect(spent).toEqual({ usd: read.costUsd, pages: 1 })

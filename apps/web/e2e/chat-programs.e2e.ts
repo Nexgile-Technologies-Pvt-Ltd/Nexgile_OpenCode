@@ -1,0 +1,296 @@
+/**
+ * Settings, Chat programs (DOR-4, docs/cloud/chat-programs.md) in the browser, with made-up answers of the platform (support/chat-programs.ts):
+ *
+ * - Nothing there, connect, a refused login, pause, a new login, what went wrong, remove. A channel: repository, people by name, what it shows.
+ * - Two who change the same thing. An answer that takes long, one that is lost. 1,000 channels. A name of 200 characters.
+ * - A member who may not change it. The page behind the link of the bot. The keyboard alone. 390 and 360 px, axe in both themes.
+ * - The switch off.
+ */
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { answerChat, PEOPLE, roomOf, setChatPrograms, teamWorld } from './support/chat-programs.ts'
+import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { STAGING_DIR } from './support/people.ts'
+import { en } from './support/session-checks.ts'
+import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+test.beforeEach(async ({ page, org }) => {
+  test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  await setChatPrograms(page.request, org, true)
+})
+
+const words = (key: string, values?: Record<string, string | number>) => en(`web.chatPrograms.${key}`, values)
+const pathOf = (org: TestOrg) => `/o/${org.slug}/settings/chat-programs`
+const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
+const program = (page: Page, kind: string) => page.locator(`[data-chat-program="${kind}"]`)
+const table = (page: Page, name: string) => page.getByRole('table', { name })
+const room = (page: Page, name: string) => table(page, words('rooms.title')).getByRole('row').filter({ hasText: name })
+const person = (page: Page, name: string) => table(page, words('people.title')).getByRole('row').filter({ hasText: name })
+const told = (page: Page) => page.locator('[data-chat-told]')
+async function open(page: Page, org: TestOrg): Promise<void> {
+  await page.goto(pathOf(org))
+  await expect(page.getByRole('heading', { level: 1, name: en('web.settings.chatPrograms.title') })).toBeVisible()
+}
+async function inBothThemes(page: Page): Promise<void> {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+}
+/** For the closing comment: `SHOTS=<folder>`. */
+async function shot(page: Page, name: string): Promise<void> {
+  const folder = process.env.SHOTS
+  if (folder) await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true })
+}
+
+test('from nothing to a program that works, pauses, gets a new login and is removed', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  const world = await answerChat(page, org, { list: { ...teamWorld().list, items: [], mine: [] } })
+  await open(page, org)
+  await expect(page.getByText(words('empty'))).toBeVisible()
+  await inBothThemes(page)
+  await shot(page, 'empty')
+  await page.locator('[data-chat-connect]').click()
+  const form = dialog(page, 'chat-connect')
+  await form.locator('[data-chat-connect-now]').click()
+  // nothing entered: the first field says so and has the focus, and nothing was sent
+  await expect(form.locator('[data-chat-field="token"]')).toBeFocused()
+  await expect(form.getByText(words('connect.missing'))).toHaveCount(2)
+  expect(world.sent).toEqual([])
+  await expect(form.locator('[data-chat-field="token"]')).toHaveAttribute('type', 'password')
+  await form.locator('[data-chat-field="token"]').fill(' made-up-token ')
+  await form.locator('[data-chat-field="secret"]').fill('made-up-secret')
+  world.refuse('chat-programs', 409, 'conflict', { reason: 'login', word: 'invalid_auth' })
+  await page.keyboard.press('Enter')
+  await expect(form.locator('[data-chat-refused]')).toContainText(words('refused.login', { title: 'Slack', word: 'invalid_auth' }))
+  await inBothThemes(page)
+  await shot(page, 'connect')
+  // what was typed is still there
+  await expect(form.locator('[data-chat-field="secret"]')).toHaveValue('made-up-secret')
+  await form.locator('[data-chat-connect-now]').click()
+  await expect(form).toBeHidden()
+  expect(world.sent.at(-1)!.body).toEqual({ kind: 'slack', fields: { token: 'made-up-token', secret: 'made-up-secret' } })
+  await expect(told(page)).toHaveText(words('told.connected', { name: 'Slack · acme' }))
+  const slack = program(page, 'slack')
+  await expect(slack).toHaveAttribute('data-state', 'works')
+  await expect(page.getByText(words('rooms.empty'))).toBeVisible()
+  await slack.locator('[data-chat-pause]').click()
+  await expect(slack).toHaveAttribute('data-state', 'paused')
+  await expect(slack.locator('[data-chat-note]')).toHaveText(words('note.paused'))
+  await slack.locator('[data-chat-pause]').click()
+  await expect(slack).toHaveAttribute('data-state', 'works')
+  await slack.locator('[data-chat-address]').click()
+  await expect(slack.locator('[data-told="chat-address"]')).toBeVisible()
+  await slack.locator('[data-chat-problems]').click()
+  await expect(slack.locator('[data-chat-problem-list="0"]')).toHaveText(words('problem.none'))
+  await slack.locator('[data-chat-login]').click()
+  await expect(form.getByRole('heading', { name: words('connect.againTitle', { name: 'Slack · acme' }) })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(slack.locator('[data-chat-login]')).toBeFocused()
+  await slack.locator('[data-chat-remove]').click()
+  await dialog(page, 'chat-remove').getByRole('button', { name: words('remove.confirm') }).click()
+  await expect(page.getByText(words('empty'))).toBeVisible()
+  await expect(told(page)).toHaveText(words('told.removed', { name: 'Slack · acme' }))
+})
+
+test('a team with two programs: channels, who may start, whose account is whose', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  const world = await answerChat(page, org)
+  await page.setViewportSize({ width: 1440, height: 1_500 })
+  await open(page, org)
+  await expect(program(page, 'teams')).toContainText(words('state.missing'))
+  await expect(program(page, 'teams').locator('[data-chat-note]')).toContainText('ChannelMessage.Read.Group')
+  await expect(room(page, 'dev-orders')).toContainText('acme/shop')
+  await expect(room(page, 'dev-orders').locator('[data-chat-shows]')).toHaveText('Reports, no code, no cost')
+  await expect(room(page, 'team-backend').locator('[data-chat-who]')).toHaveText(words('who.people_other', { count: 2 }))
+  await expect(room(page, 'management').getByRole('img', { name: words('room.private') })).toBeVisible()
+  await expect(room(page, 'old-project')).toContainText(words('room.archived'))
+  await expect(person(page, 'Dana Bright').locator('[data-chat-account="linked"]')).toHaveCount(2)
+  await expect(person(page, 'mstone')).toContainText('U04KMSTONE')
+  await expect(person(page, 'mstone')).toContainText(words('account.refused_other', { count: 2 }))
+  await inBothThemes(page)
+  await shot(page, 'team')
+  // the repository, two people by name, code: all in one save
+  await room(page, 'dev-orders').locator('[data-chat-change]').click()
+  const form = dialog(page, 'chat-room')
+  await expect(form.locator('[data-chat-save]')).toBeDisabled()
+  await form.locator('[data-chat-repository]').selectOption({ label: 'acme/website' })
+  await form.getByRole('radio', { name: words('who.some') }).check()
+  await expect(form.locator('[data-chat-nobody]')).toBeVisible()
+  await expect(form.locator('[data-chat-save]')).toBeDisabled()
+  for (const one of PEOPLE.slice(0, 2)) await form.locator('[data-chat-add-person]').selectOption({ label: one.displayName })
+  await expect(form.locator('[data-chat-named="2"]')).toBeVisible()
+  await form.locator('[data-chat-shows-switch="code"]').check()
+  await inBothThemes(page)
+  await shot(page, 'channel')
+  // somebody else was faster: said, and what they did is shown before anything is written over it
+  const changed = world.rooms.find((r) => r.name === 'dev-orders')!
+  world.rooms = world.rooms.map((r) => (r === changed ? { ...r, repository: world.repositories[1]!, version: r.version + 1 } : r))
+  await form.locator('[data-chat-save]').click()
+  await expect(form.getByText(words('refused.changed'))).toBeVisible()
+  await expect(form.locator('[data-chat-repository] option:checked')).toHaveText('acme/backend')
+  await expect(form.locator('[data-chat-save]')).toBeDisabled()
+  await form.locator('[data-chat-repository]').selectOption('')
+  await form.locator('[data-chat-save]').click()
+  await expect(form).toBeHidden()
+  expect(world.sent.at(-1)!.body).toEqual({ repositoryId: null, version: changed.version + 1 })
+  await expect(room(page, 'dev-orders')).toContainText(words('room.asks'))
+  await expect(told(page)).toHaveText(words('told.room', { name: 'dev-orders' }))
+  // one's own account, and somebody else's
+  const mine = page.locator('[data-chat-mine="linked"]')
+  await mine.locator('[data-chat-unlink]').click()
+  await dialog(page, 'chat-unlink').getByRole('button', { name: words('unlink.confirm') }).click()
+  await expect(mine).toHaveCount(0)
+  await person(page, 'Sam Okafor').locator('[data-chat-unlink]').click()
+  await expect(dialog(page, 'chat-unlink')).toContainText(words('unlink.titleOf', { name: 'Sam Okafor', program: 'Slack · acme' }))
+  await dialog(page, 'chat-unlink').getByRole('button', { name: words('unlink.confirm') }).click()
+  await expect(person(page, 'Sam Okafor').locator('[data-chat-account="linked"]')).toHaveCount(0)
+})
+
+test('an answer that takes long shows that it waits; a lost one has a sentence and Try again, and what was chosen stays', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 5\d\d/)
+  const world = await answerChat(page, org)
+  world.refuse('chat-programs', 500, 'internal')
+  await open(page, org)
+  await page.getByRole('button', { name: en('web.shell.retry') }).click()
+  await expect(program(page, 'slack')).toBeVisible()
+  await room(page, 'dev-orders').locator('[data-chat-change]').click()
+  const form = dialog(page, 'chat-room')
+  await form.locator('[data-chat-shows-switch="cost"]').check()
+  const letGo = world.hold()
+  world.refuse(world.rooms[0]!.id, 503, 'unavailable')
+  await form.locator('[data-chat-save]').click()
+  await expect(form.locator('[data-chat-save]')).toHaveText(words('saving'))
+  await expect(form.locator('[data-chat-save]')).toBeDisabled()
+  letGo()
+  await expect(form.getByRole('alert')).toBeVisible()
+  await expect(form.locator('[data-chat-shows-switch="cost"]')).toBeChecked()
+  await form.locator('[data-chat-save]').click()
+  await expect(form).toBeHidden()
+  expect(world.sent.filter((one) => one.method === 'PATCH')).toHaveLength(2)
+})
+
+test('1,000 channels: 50 at a time, found by name, and there soon after the press; a name of 200 characters stays whole', async ({ page, org }) => {
+  const team = teamWorld()
+  const slack = team.list.items[0]!
+  const long = `ü🎉<b>שלום</b>${'x'.repeat(180)}`
+  const world = await answerChat(page, org, { ...team, rooms: [roomOf(slack, long), ...Array.from({ length: 999 }, (_, i) => roomOf(slack, `channel-${i}`))] })
+  await open(page, org)
+  await expect(room(page, long)).toBeVisible()
+  await expectNoSidewaysScroll(page, 'a name of 200 characters')
+  const times: number[] = []
+  for (let i = 0; i < 5; i += 1) {
+    await page.goto(`/o/${org.slug}/settings/automations`)
+    const link = page.getByRole('link', { name: en('web.settings.chatPrograms.title') })
+    await expect(link).toBeVisible()
+    const at = Date.now()
+    await link.click()
+    await expect(room(page, 'channel-3').first()).toBeVisible()
+    times.push(Date.now() - at)
+  }
+  test.info().annotations.push({ type: 'content after ms, 1,000 channels', description: times.join(', ') })
+  console.info(`[chat-programs] content of the page with 1,000 channels after ${times.join(', ')} ms`)
+  expect(await table(page, words('rooms.title')).getByRole('row').count()).toBe(51)
+  await page.getByRole('searchbox', { name: words('rooms.search') }).fill('channel-998')
+  await expect(room(page, 'channel-998')).toHaveCount(1)
+  await expect(table(page, words('rooms.title')).getByRole('row')).toHaveCount(2)
+  await page.getByRole('searchbox', { name: words('rooms.search') }).fill('no such one')
+  await expect(page.getByText(en('web.settings.table.noMatch'))).toBeVisible()
+  expect(world.sent).toEqual([])
+})
+
+test('who may not change it sees the programs, the channels and their own account, and no button that would be refused', async ({ page, org }) => {
+  const team = teamWorld()
+  await answerChat(page, org, { ...team, list: { ...team.list, mayChange: false } })
+  await open(page, org)
+  await expect(program(page, 'slack')).toBeVisible()
+  await expect(page.getByText(words('adminsOnly'))).toBeVisible()
+  await expect(page.locator('[data-chat-mine="linked"]')).toBeVisible()
+  for (const button of ['connect', 'pause', 'login', 'remove', 'change', 'check', 'problems']) await expect(page.locator(`[data-chat-${button}]`)).toHaveCount(0)
+  await expect(page.getByText(words('people.title'))).toHaveCount(0)
+})
+
+test('the link of the bot: whose account it becomes, the number, and that it is linked', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 404/)
+  const world = await answerChat(page, org, { list: { ...teamWorld().list, mine: [] } })
+  const [slack] = world.list.items
+  const accountId = '00000000-0000-4000-8000-0000000000aa'
+  const secret = 'made-up_secret-'.repeat(3)
+  const sent: unknown[] = []
+  const endsAt = new Date(Date.now() + 600_000).toISOString()
+  let isOver = false
+  await page.route('**/chat-links/*', async (route) => {
+    sent.push(route.request().postDataJSON())
+    if (isOver) return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'x', requestId: accountId } } })
+    return route.fulfill({ json: route.request().url().endsWith('/look') ? { accountId, title: 'Slack', program: 'acme', account: 'dana', endsAt, replaces: 'dana.old' } : { code: '012345', endsAt } })
+  })
+  await page.goto(`/o/${org.slug}/connect-chat#${secret}`)
+  await expect(page.locator('[data-chat-link]')).toContainText('dana of acme (Slack)')
+  // the secret is gone from the address and the history
+  expect(new URL(page.url()).hash).toBe('')
+  await expect(page.getByText(words('link.replaces', { account: 'dana.old' }))).toBeVisible()
+  await inBothThemes(page)
+  await shot(page, 'link')
+  await page.locator('[data-chat-claim]').click()
+  await expect(page.locator('[data-chat-code]')).toHaveText('012 345')
+  await expect(page.locator('[data-chat-code]')).toBeFocused()
+  await inBothThemes(page)
+  await shot(page, 'number')
+  world.list.mine = [{ accountId, programId: slack!.id, name: 'dana', linkedAt: new Date().toISOString() }]
+  await expect(page.locator('[data-chat-linked]')).toBeVisible()
+  await expect(page.getByRole('link', { name: words('link.settings') })).toHaveAttribute('href', pathOf(org))
+  expect(sent).toEqual([{ token: secret }, { token: secret }])
+  // used up, and an address without a secret
+  isOver = true
+  await page.goto('about:blank')
+  await page.goto(`/o/${org.slug}/connect-chat#${secret}`)
+  await expect(page.locator('[data-chat-link-problem]')).toHaveText(words('link.over'))
+  await page.reload()
+  await expect(page.getByText(words('link.missing'))).toBeVisible()
+})
+
+test('with the keyboard alone: a channel is opened, changed and saved, and the focus comes back to its button', async ({ page, org }) => {
+  await answerChat(page, org)
+  await open(page, org)
+  const change = room(page, 'Support').locator('[data-chat-change]')
+  await change.focus()
+  await page.keyboard.press('Enter')
+  const form = dialog(page, 'chat-room')
+  await expect(form.locator('[data-chat-repository]')).toBeVisible()
+  await form.locator('[data-chat-shows-switch="reports"]').focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Enter')
+  await expect(form).toBeHidden()
+  await expect(room(page, 'Support').locator('[data-chat-shows]')).toHaveText('No reports, no code, no cost')
+  await expect(change).toBeFocused()
+})
+
+for (const width of [390, 360]) {
+  test(`at ${width} px each row is a card of its own and nothing scrolls sideways`, async ({ page, org }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await answerChat(page, org)
+    await open(page, org)
+    await expect(room(page, 'dev-orders')).toBeVisible()
+    await expectNoSidewaysScroll(page, `the page at ${width} px`)
+    await inBothThemes(page)
+    await shot(page, `phone-${width}`)
+    const buttons = await page.locator('main button:visible').evaluateAll((all) => all.map((b) => ({ name: b.textContent, height: b.getBoundingClientRect().height })).filter(({ height }) => height < 40))
+    expect(buttons).toEqual([])
+    await room(page, 'dev-orders').locator('[data-chat-change]').click()
+    await expect(dialog(page, 'chat-room').locator('[data-chat-repository]')).toBeVisible()
+    await expectNoSidewaysScroll(page, `a channel at ${width} px`)
+    await inBothThemes(page)
+    await shot(page, `phone-${width}-channel`)
+  })
+}
+
+test('with the switch off nothing of it is there: not in the menu, and its addresses say that it is off', async ({ page, org }) => {
+  await setChatPrograms(page.request, org, false)
+  await page.goto(`/o/${org.slug}/settings/automations`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: en('web.settings.chatPrograms.title') })).toHaveCount(0)
+  for (const address of [pathOf(org), `/o/${org.slug}/connect-chat#${'x'.repeat(40)}`]) {
+    await page.goto(address)
+    await expect(page.getByText(en('web.flags.disabled'))).toBeVisible()
+  }
+})

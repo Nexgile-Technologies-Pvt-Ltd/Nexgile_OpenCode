@@ -15,7 +15,7 @@ const joined = (content: OrganizationRules['content'], area: unknown): ContentPo
 const isAsStrict = (content: OrganizationRules['content'], holds: ContentPolicy) => looserPlaces(held({ content }).content!, holds)
 
 describe('for a text of an area', () => {
-  test('every kind in every place with every two choices: 20 kinds, 4 places, 5 by 5 choices', () => {
+  test('every kind in every place with every two choices: 25 kinds, 4 places, 5 by 5 choices', () => {
     let count = 0
     for (const place of CONTENT_PLACES) {
       for (const kind of CONTENT_SHAPES) {
@@ -30,7 +30,7 @@ describe('for a text of an area', () => {
         }
       }
     }
-    expect(count).toBe(2_000)
+    expect(count).toBe(2_500)
   })
 
   test('every harm in every place, at every level, with every two choices: 4 harms, 4 places, 3 levels, 4 by 4 choices', () => {

@@ -441,7 +441,7 @@ organisation, the ready ones and the checks by a program, and **In this project*
   works without the library: a change in the library changes no package and no test result. The project says that there is a newer version, and somebody takes it.
 - **Turned off**, its file goes away. When a test names it, the file stays and judges this test alone.
 - `same-meaning` needs the known answer, so it judges the tests that give one and no others.
-- A judge that somebody wrote in the package can be put into the library. When it is a [program](#a-program-of-your-own), somebody else reads and approves each version first.
+- A judge that somebody wrote in the package can be put into the library. When it is a [program](#a-program-of-your-own), somebody else reads and approves each version first: until then no other project can take it, and a refused one stays refused, with its reason.
 
 ## Does it judge as people do?
 

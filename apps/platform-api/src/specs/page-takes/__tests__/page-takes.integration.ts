@@ -178,7 +178,8 @@ const code = async (call: ReturnType<WorldApp['call']>) => {
   const res = await call
   return [res.status, res.body.error?.code ?? null, res.body.error?.details?.reason ?? null]
 }
-const press = (projectId: string, answer: Answer, count: number, who: Person = P.editor) => api.call(who, 'POST', at(projectId), { of: { chatId: answer.chatId }, pages: pagesOf(answer, count) })
+const press = (projectId: string, answer: Answer, count: number, who: Person = P.editor, more: { withFlags?: boolean } = {}) =>
+  api.call(who, 'POST', at(projectId), { of: { chatId: answer.chatId }, pages: pagesOf(answer, count), ...more })
 const get = (projectId: string, id: string, who: Person = P.editor) => ok(api.call(who, 'GET', at(projectId, `/${id}`)))
 
 /** What the job does, until nothing is left. */
@@ -405,6 +406,48 @@ describe('one press', () => {
     await w.t.admin`update knowledge_files set status = 'ready' where id = ${file}`
     const more = await taken(projectId, answer, 3)
     expect([more.id === id, states(more)]).toEqual([false, [['b', 'taken']]])
+  })
+
+  test('with their flags, as "Accept with the flag" does it with one: nothing keeps a page out, each flag stands open in its page, and Undo has them wait with it again', async () => {
+    const projectId = await aProject()
+    const file = await addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: 'Rules.md', createdBy: P.owner.userId, chunks: [{ path: ['Orders'], text: 'An order can be cancelled until it is shipped.' }] })
+    const rests = [{ anchor: 'REQ-PG-001.1', anchorText: 'WHEN somebody saves b THE SYSTEM SHALL keep it for 30 days.', fileId: file, section: 'Orders', quote: 'An order can be cancelled until it is shipped.' }]
+    const flags = (name: string) => [{
+      anchor: 'REQ-PG-001.1', anchorText: `WHEN somebody saves ${name} THE SYSTEM SHALL keep it for 30 days.`, quote: '30 days', kind: 'unclear', says: 'Nobody named a time', wrote: '30 days, as a guess',
+      question: 'How long may a basket stay?', answers: [], recommended: null, other: null,
+    }]
+    const answer = await proposed(projectId, [page('a', { flags: flags('a') } as never), page('b', { sources: rests, sourceCount: 1 }), page('c'), page('d', { flags: flags('d') } as never)])
+    const check = Bun.randomUUIDv7()
+    await w.t.admin`insert into depth_checks (id, org_id, project_id, message_id, began, requested_by, state, pages, max_cost_usd)
+      values (${check}, ${A}, ${projectId}, ${answer.messageId}, 'answer', ${P.editor.userId}, 'working', '[{"key":"p3","documentId":null,"title":"Page c","look":null}]', 1)`
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${file}`
+    const waiting = async () => {
+      const { body } = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/agent-chats/${answer.chatId}/pages`)
+      return (body.items as Array<{ title: string; state: string; flag: { text: string } | null; isLookedAt: boolean }>).map((p) => [p.title.replace('Page ', ''), p.state, p.flag?.text ?? null, p.isLookedAt]).sort()
+    }
+    const before = await waiting()
+    expect(before).toEqual([['a', 'waits', 'How long may a basket stay?', false], ['b', 'waits', 'Orders', false], ['c', 'waits', null, true], ['d', 'waits', 'How long may a basket stay?', false]])
+    // without the word of the person they stay, as before
+    const { id: careful } = await ok(press(projectId, answer, 3))
+    await work(careful)
+    expect(states(await get(projectId, careful))).toEqual([['a', 'flagged'], ['b', 'flagged'], ['c', 'failed', 'conflict']])
+
+    const { id } = await ok(press(projectId, answer, 4, P.editor, { withFlags: true }))
+    await work(id)
+    const take = await get(projectId, id)
+    expect(states(take)).toEqual([['a', 'taken'], ['b', 'taken'], ['c', 'taken'], ['d', 'taken']])
+    // the flags are open in the pages: what the agent said as a comment of its own, on the page
+    const said = (await w.t.admin`select d.title, c.source, t.status from spec_comment_threads t join spec_comments c on c.thread_id = t.id join spec_documents d on d.id = t.document_id where d.project_id = ${projectId} and d.deleted_at is null order by d.title`) as Array<{ title: string; source: string; status: string }>
+    expect(said.map((r) => [r.title, r.source, r.status])).toEqual([['Page a', 'agent', 'open'], ['Page d', 'agent', 'open']])
+
+    const back = await undone(projectId, id)
+    expect(states(back)).toEqual([['a', 'back'], ['b', 'back'], ['c', 'back'], ['d', 'back']])
+    expect(await titles(projectId)).toEqual([])
+    expect(await waiting()).toEqual(before)
+    // and the same once more
+    const again = await ok(press(projectId, answer, 4, P.editor, { withFlags: true }))
+    await work(again.id)
+    expect((await get(projectId, again.id)).counts).toEqual({ waiting: 0, taken: 4, flagged: 0, failed: 0, back: 0, stays: 0 })
   })
 
   test('a page that somebody took over by hand meanwhile is there once, and Undo does not touch it', async () => {
@@ -708,6 +751,17 @@ describe('a change of a page that exists', () => {
     const take = await get(projectId, id)
     expect(states(take)).toEqual([['basket', 'flagged'], ['orders', 'taken']])
     expect(await suggestions(basket)).toEqual([])
+    // whoever takes the flags along has it, and what the other person wrote stays; Undo takes only the words of the card out
+    const other = await aPage(projectId, 'vouchers')
+    const more = await answered(projectId, [change(other.id, 'for 30 days', 'for 60 days')])
+    await writes(other, 'Nobody else sees it.', 'Nobody sees it.', P.other)
+    for (let i = 0; i < 100 && (await list(more))[0]?.[3] !== 'edited'; i++) await Bun.sleep(50)
+    const { id: withFlags } = await ok(press(projectId, more, 1, P.editor, { withFlags: true }))
+    await work(withFlags)
+    expect(states(await get(projectId, withFlags))).toEqual([['vouchers', 'taken']])
+    expect(await textOf(other)).toContain('A basket is kept for 60 days.')
+    expect(states(await undone(projectId, withFlags))).toEqual([['vouchers', 'back']])
+    expect(await textOf(other)).toBe(RULES.replace('Nobody else sees it.', 'Nobody sees it.'))
     const start = w.clock.now
     try {
       w.clock.now = start + 23 * 3_600_000

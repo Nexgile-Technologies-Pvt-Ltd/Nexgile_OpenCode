@@ -365,10 +365,27 @@ export async function moveToDocument(tx: OrgTx, at: { messageId: string; proposa
   return rows.length > 0 && (check === null || isOver(check.state))
 }
 
+/** What was said of these words. Its comments stand in the document in which they were made, and in no other one. */
+export function courseFor(row: Pick<CheckedRequirementRow, 'course' | 'documentId'>, documentId: string | null): RequirementCourse {
+  if (row.documentId !== null && row.documentId === documentId) return row.course
+  return {
+    ...row.course,
+    cases: Object.fromEntries(Object.entries(row.course.cases).map(([id, { question, ...c }]) => [id, { ...c, question: question && withoutThread(question) }])),
+    findings: row.course.findings.map((f) => withoutThread({ ...f, question: f.question && withoutThread(f.question) })),
+  }
+}
+
+function withoutThread<T extends { threadId?: string }>(one: T): T {
+  const { threadId: _threadId, ...rest } = one
+  return rest as T
+}
+
 /** BIG-3: the page was taken back and its card waits again: what the check says of it belongs to the card, as if nobody had taken it over. */
 export async function pageLeftDocument(tx: OrgTx, documentId: string): Promise<void> {
-  const rows = await tx.named('specs.depth_check.left_document')<{ checkId: string }>`
-    update depth_check_requirements set document_id = null, placed_at = null, recorded_at = null where org_id = ${tx.orgId} and document_id = ${documentId} and message_id is not null returning check_id as "checkId"`
+  const rows = await tx.named('specs.depth_check.left_document')<{ id: string; checkId: string; course: CheckedRequirementRow['course'] }>`
+    update depth_check_requirements set document_id = null, placed_at = null, recorded_at = null where org_id = ${tx.orgId} and document_id = ${documentId} and message_id is not null returning id, check_id as "checkId", course`
+  // its comments went with the page: taken over once more, it gets them anew
+  await writeCourses(tx, rows.map((r) => ({ id: r.id, course: courseFor({ course: r.course, documentId }, null) })))
   for (const checkId of new Set(rows.map((r) => r.checkId))) {
     const check = await readCheck(tx, { id: checkId }, { lock: true })
     if (check) await changeCheck(tx, check, { pages: check.pages.map((p) => (p.documentId === documentId ? { ...p, documentId: null } : p)) })

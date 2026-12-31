@@ -1,17 +1,21 @@
 /** Connect a database, or change where one is and how its account signs in (WIS-4). The secret goes to the platform and never comes back. */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
+import { DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, memberAllows, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { PRIVATE_NETWORK_FLAG } from '../../settings/pages/private-network-model'
+import { useFlag } from '../../shell/flags'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useUnsaved } from '../../specs/hooks/useUnsaved'
 import { Labelled, saidOf } from '../Labelled'
 import { FIELD } from '../looks'
 import { SwitchLine } from '../SwitchLine'
 import { useStep } from '../use-step'
 import { Refused } from './parts'
-import { changedBody, EMPTY_FORM, fieldsOf, formOf, keepsSecret, newBody, wayOf, wrongIn, type PlaceForm } from './place-form'
-import { dataProblem } from './words'
+import { changedBody, EMPTY_FORM, fieldsOf, formOf, keepsSecret, nameWrongIn, newBody, NO_FIELDS, NONE_CHOSEN, wayOf, wrongIn, type PlaceForm } from './place-form'
+import { RelayPlace } from './RelayPlace'
+import { DATABASE_PART, dataProblem, TRIED_WITH_MADE_UP } from './words'
 
 /** Fields with a line of help. The same name can want another one at another system. */
 const HINTS: ReadonlySet<string> = new Set([
@@ -92,16 +96,21 @@ interface ConnectDialogProps {
 export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange }: ConnectDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  const org = useCurrentOrg()
+  const mayChoose = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && memberAllows(org, 'org.update')
   const [form, setForm] = useState<PlaceForm>(() => (before ? formOf(before) : EMPTY_FORM))
   // what is wrong is said when somebody wants to go on, and goes with the next letter in that field
   const [wrong, setWrong] = useState<Readonly<Record<string, string>>>({})
   const [isMoreOpen, setMoreOpen] = useState(false)
   const [isTyped, setTyped] = useState(false)
   const { busy, error, run, clear } = useStep()
-  useUnsaved(isTyped, 'web.data.form.leaving')
+  useUnsaved(isTyped, 'web.data.form.leaving', DATABASE_PART)
   const { system } = form
+  // behind a relay, and not for this person to change: only what it is called
+  const isFixed = form.behind !== null && !mayChoose
   const way = wayOf(form)
-  const { place, signIn, secret, more } = fieldsOf(form)
+  const { place, signIn, secret, more } = isFixed ? NO_FIELDS : fieldsOf(form)
+  const isPlainOffered = mayBePlain && form.behind === null
   const isKept = before !== null && keepsSecret(form, before)
   const said = (name: string): string | null => (wrong[name] ? t(wrong[name]) : null)
 
@@ -118,9 +127,9 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-settings-dialog="data-connect"] [aria-invalid="true"]')?.focus())
   }
   const submit = () => {
-    const found = wrongIn(form, before)
+    const found = isFixed ? nameWrongIn(form) : wrongIn(form, before)
     if (Object.keys(found).length > 0) return show(found)
-    const body = before ? changedBody(form, before) : null
+    const body = before ? changedBody(form, before, isFixed) : null
     if (before && !body) return onClose()
     run(async () => {
       try {
@@ -138,14 +147,15 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
       onChange={(value) => (isSecret ? change({ secrets: { ...form.secrets, [field.name]: value } }, field.name) : change({ values: { ...form.values, [field.name]: value } }, field.name))}
     />
   )
+  const notTried = before === null && TRIED_WITH_MADE_UP.has(system) ? t('web.data.form.notTried', { system: DATA_SYSTEM_TITLES[system] }) : ''
   return (
     <SettingsDialog
       name="data-connect" wide scrollBody busy={busy} title={before ? t('web.data.form.changeTitle', { name: before.name }) : t('web.data.form.title')} description={<p>{t('web.data.form.about')}</p>} onClose={onClose} onSubmit={submit}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-save="">{t(busy ? 'web.data.form.saving' : before ? 'web.data.form.save' : 'web.data.form.connect')}</PrimaryButton></>}
     >
-      <Labelled id={`${id}-system`} label={t('web.data.form.system')}>
+      <Labelled id={`${id}-system`} label={t('web.data.form.system')} hint={notTried}>
         {/* where it is and what it is belong together: another system is another connection */}
-        <select id={`${id}-system`} value={system} disabled={busy || before !== null} onChange={({ target }) => change({ system: target.value as DataSystem })} className={`${FIELD} h-9 w-full`} data-field="system">
+        <select {...saidOf(`${id}-system`, notTried !== '', null)} value={system} disabled={busy || before !== null} onChange={({ target }) => change({ system: target.value as DataSystem, ...(form.behind && { behind: NONE_CHOSEN, certificateName: '' }) })} className={`${FIELD} h-9 w-full`} data-field="system">
           {DATA_SYSTEMS.map((one) => <option key={one} value={one}>{DATA_SYSTEM_TITLES[one]}</option>)}
         </select>
       </Labelled>
@@ -155,8 +165,9 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
       <Labelled id={`${id}-about`} label={t('web.data.form.optional', { field: t('web.data.form.what') })} hint={t('web.data.form.whatHint')} problem={said('about')}>
         <input {...saidOf(`${id}-about`, true, said('about'))} type="text" dir="auto" autoComplete="off" maxLength={DATA_LIMITS.aboutChars} value={form.about} disabled={busy} onChange={({ target }) => change({ about: target.value }, 'about')} className={`${FIELD} h-9 w-full`} data-field="about" />
       </Labelled>
+      {(mayChoose || form.behind !== null || before?.relay) && <RelayPlace id={id} orgId={org.orgId} form={form} before={before} mayChoose={mayChoose} busy={busy} problem={said('relaySystemId')} onChange={(next) => change(next, 'relaySystemId')} />}
       {place.map((field) => line(field))}
-      {DATA_FORMS[system].ways.length > 1 && (
+      {!isFixed && !form.behind?.signsIn && DATA_FORMS[system].ways.length > 1 && (
         <Labelled id={`${id}-way`} label={t('web.data.form.way')}>
           <select id={`${id}-way`} value={way} disabled={busy} onChange={({ target }) => change({ ways: { ...form.ways, [system]: target.value as DataWay } })} className={`${FIELD} h-9 w-full`} data-field="way">
             {DATA_FORMS[system].ways.map((one) => <option key={one.way} value={one.way}>{t(`web.data.ways.${one.way}`)}</option>)}
@@ -165,12 +176,12 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
       )}
       {signIn.map((field) => line(field))}
       {secret.map((field) => line(field, true))}
-      {(more.length > 0 || mayBePlain) && (
+      {(more.length > 0 || isPlainOffered) && (
         <details open={isMoreOpen} onToggle={({ currentTarget }) => setMoreOpen(currentTarget.open)} className="min-w-0 rounded-md border border-border px-3 py-2" data-more="">
           <summary className="cursor-pointer text-label-sm font-medium pointer-coarse:py-2">{t('web.data.form.more')}</summary>
           <div className="flex min-w-0 flex-col gap-4 pt-3 pb-1">
             {more.map((field) => line(field))}
-            {mayBePlain && <SwitchLine label={t('web.data.form.plain')} hint={t('web.data.form.plainHint')} checked={form.isPlain} disabled={busy} onChange={(isPlain) => change({ isPlain })} name="plain" />}
+            {isPlainOffered && <SwitchLine label={t('web.data.form.plain')} hint={t('web.data.form.plainHint')} checked={form.isPlain} disabled={busy} onChange={(isPlain) => change({ isPlain })} name="plain" />}
           </div>
         </details>
       )}

@@ -10,7 +10,8 @@
  * POST   /change      orgs.people.change     member.role.update, member.remove or member.invite, by what it does
  * PUT    /shown       orgs.people.setShown   studio.runtime.manage, a person in a browser
  *
- * They are for Owners and Admins: everybody else has `orgs.members.list`, with names and roles. While the organisation shows nobody what single people do
+ * They are for Owners and Admins, and for whoever may change roles by a role of the organisation's own (without `member.invite` it holds no invitation). Everybody else has
+ * `orgs.members.list`, with names and roles. While the organisation shows nobody what single people do
  * (`shown: false`), only the columns of `PEOPLE_COLUMNS_ALWAYS` are left, a person has no page, and no day is written down.
  */
 import { z } from 'zod'

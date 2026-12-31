@@ -73,7 +73,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
-import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
+import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type UsageMeterOptions, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
@@ -1800,6 +1800,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       const session = sessionManager.sessions.get(sessionId)
       return session?.hidden ? undefined : session?.name
     }
+    usage.placeOf = sessionId => threadsBackground.placeOfChat(sessionId, sessionManager.sessions.get(sessionId)?.projectId)
     // ACC-5: a turn on Nexgile's own model is the platform's usage
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
@@ -2165,6 +2166,7 @@ function createUsage() {
     kick: undefined as (() => void) | undefined,
     backendOf: undefined as ((sessionId: string) => string) | undefined,
     titleOf: undefined as ((sessionId: string) => string | undefined) | undefined,
+    placeOf: undefined as UsageMeterOptions['placeOf'],
     connectionKindOf: undefined as ((sessionId: string) => 'byok' | 'platform') | undefined,
     meter: undefined as unknown as UsageMeter,
     senderNotingServer: <T extends object>(server: T): T => server,
@@ -2179,6 +2181,7 @@ function createUsage() {
     tracer: operator?.tracer ?? null,
     backendOf: sessionId => holder.backendOf?.(sessionId) ?? 'unknown',
     titleOf: sessionId => holder.titleOf?.(sessionId),
+    placeOf: sessionId => holder.placeOf?.(sessionId),
     connectionKindOf: sessionId => holder.connectionKindOf?.(sessionId) ?? 'byok',
     ledger: turnLedger,
     spending: {

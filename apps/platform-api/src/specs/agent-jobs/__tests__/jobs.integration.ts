@@ -1464,6 +1464,7 @@ describe("the runner's failures", () => {
     { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
     { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
     { name: 'the end of a budget in money', out: { ok: false, error: 'turn_failed', detail: 'budget_ended' }, status: 'failed', code: 'budget_ended', detail: 'budget_ended' },
+    { name: 'calls that failed again and again', out: { ok: false, error: 'turn_failed', detail: 'mistakes' }, status: 'failed', code: 'mistakes', detail: 'mistakes' },
     { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
     { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
   ]
@@ -1613,6 +1614,36 @@ describe("the runner's failures", () => {
       expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null, costUsd: 0.0123 })
       expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
       expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
+    })
+
+    test('it goes away at each step of storing the answer: every suggestion is there once, as without it', async () => {
+      const stored: Array<{ job: unknown; suggestions: unknown[] }> = []
+      let steps: string[] = []
+      for (const isAway of [false, true]) {
+        const spec = await newSpec()
+        let answer = (_: Partial<SpecAgentJobResult>): void => {}
+        script = () => new Promise((resolve) => (answer = resolve))
+        const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+        expect(await runQueued()).toEqual([null])
+        // each kind of transaction is refused the first two times
+        const refusals = new Map<string, number>()
+        const refused = await whileDbAway(w.t.db, (name) => {
+          const n = refusals.get(name) ?? 0
+          refusals.set(name, n + 1)
+          return isAway && n < 2
+        }, async () => {
+          answer({ reply: DRAFT_REPLY })
+          await agentJobWaitsIdle()
+        })
+        if (isAway) steps = refused
+        const { status, errorCode, suggestionCount } = (await jobRow(id))!
+        stored.push({ job: { status, errorCode, suggestionCount }, suggestions: [...(await w.t.admin`select kind, status, after_text from spec_suggestions where document_id = ${spec.docs.requirements!} order by created_at, id`)] })
+      }
+      expect(steps).toContain('specs.suggestions.create')
+      expect(new Set(steps).size, 'steps that were refused').toBeGreaterThan(4)
+      expect(stored[0]!.job).toMatchObject({ status: 'succeeded', suggestionCount: stored[0]!.suggestions.length })
+      expect(stored[0]!.suggestions.length).toBeGreaterThan(0)
+      expect(stored[1]).toEqual(stored[0]!)
     })
 
     test('a wait that breaks for another reason ends the job at once, and the runner is told to stop', async () => {

@@ -176,13 +176,14 @@ Backspace in an empty item takes it out of its list, and Backspace once more tak
 below are one list again. At the start of a list that stands right under another of its kind, Backspace puts the two
 together.
 
-**Acceptance criteria keep their numbers.** A criterion's ID is its number as written (`2.3` is number 3 of
-Requirement 2), and designs, tasks and tests name it. So in a requirements document the numbers under Acceptance
-Criteria are shown as they are written, with a gap where one was taken out, and no edit changes the number of a criterion
-that was there. A new one gets the number after the one above it or, between two criteria, the next free number: a
-criterion added behind 2 of 4 is number 5. When Backspace puts two lists together, a criterion of the lower one whose number
-the upper one has too gets a new number. A Word file, a PDF and a page in Confluence have the same numbers. Other
-numbered lists count from their first item.
+**Acceptance criteria keep their numbers.** A criterion's ID is its number as written (`2.3` is number 3 of Requirement
+2), and designs, tasks and tests name it. So in a requirements document the numbers under Acceptance Criteria are shown
+as they are written, with a gap where one was taken out, and no edit changes the number of a criterion that was there. A
+new one gets the number after the one above it or, between two criteria, the next free number: a criterion added behind
+2 of 4 is number 5. If you write a new one in front of the words of another one and then press Enter, the number stays
+with the words that were there. When Backspace puts two lists together, a criterion of the lower one whose number the
+upper one has too gets a new number. A Word file, a PDF and a page in Confluence have the same numbers. Other numbered
+lists count from their first item.
 
 ### Task lists
 

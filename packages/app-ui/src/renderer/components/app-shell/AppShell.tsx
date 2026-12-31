@@ -1137,7 +1137,7 @@ function AppShellContent({
   }, [navState, navigate])
 
   // Focus zone management
-  const { focusZone, focusNextZone, focusPreviousZone, zoneHasDOMFocus } = useFocusContext()
+  const { focusZone, focusNextZone, focusPreviousZone, zoneHasDOMFocus, hasZoneOnScreen } = useFocusContext()
 
   // Register focus zones
   const { zoneRef: sidebarRef, isFocused: sidebarFocused } = useFocusZone({ zoneId: 'sidebar' })
@@ -1150,11 +1150,12 @@ function AppShellContent({
   useAction('nav.focusNavigator', () => focusZone('navigator', { intent: 'keyboard' }))
   useAction('nav.focusChat', () => focusZone('chat', { intent: 'keyboard' }))
 
-  // Tab with nothing focused goes to a zone; from a control it is the browser's (`tab-focus.ts`). A view whose
+  // Tab with nothing focused goes to a zone, where one is on screen (a workstream on a phone has none); from a control it is
+  // the browser's (`tab-focus.ts`). A view whose
   // controls Tab walks one by one (the artifact viewer, ART-16 #249) marks itself data-tab-scope="local" too.
   useAction('nav.nextZone', () => {
     focusNextZone()
-  }, { enabled: () => !controlHasFocus() && !document.querySelector('[role="dialog"]') && !document.activeElement?.closest('[data-tab-scope="local"]') })
+  }, { enabled: () => !controlHasFocus() && hasZoneOnScreen() && !document.querySelector('[role="dialog"]') && !document.activeElement?.closest('[data-tab-scope="local"]') })
 
   // Shift+Tab cycles permission mode through enabled modes, in the message box and with nothing focused
   // In multi-panel, targets the focused panel's session

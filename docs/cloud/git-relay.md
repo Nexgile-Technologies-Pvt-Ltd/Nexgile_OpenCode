@@ -101,7 +101,7 @@ Add the server under `"git"`, and its name under `"hosts"`:
 | `"account"` | The user name that belongs to the token, where one is needed (step 1). |
 | `"token"` | The token as text, as `{ "file": "name.txt" }` or as `{ "env": "NAME" }`. It is read each time it is needed, so a new one works without a restart. |
 | `"repositories"` | What may be reached. `path` is `group/project` for a GitLab, `PROJECT/repository` for a Bitbucket, and the path after the address for another server. |
-| `"push"` | `true` when it may be pushed to and merge requests may be made in it. Without this line it can only be read. |
+| `"push"` | `true` when it may be pushed to and merge requests may be made in it, and when Nexgile may comment there, as the automatic review does. Without this line it can only be read. |
 
 `tools/*` stands for all repositories below a group of GitLab, or in a project of Bitbucket, also those that are made later. Another server cannot
 say which repositories it has, so each one is named there.
@@ -152,14 +152,14 @@ Think of a long random secret, for instance with `openssl rand -hex 32`. Then ad
 `https://relay.contoso.com:8443/webhooks/gitlab`, with the name of your relay's server, and with the `ref` at the end.
 
 - **GitLab:** in the project or the group, open **Settings**, **Webhooks**. Enter the address and the secret as **Secret token**, and choose **Push
-  events**, **Tag push events** and **Merge request events**. GitLab calls no address of the local network until an administrator allows it: **Admin**,
+  events**, **Tag push events** and **Merge request events**, and **Comments** if Nexgile reviews your merge requests. GitLab calls no address of the local network until an administrator allows it: **Admin**,
   **Settings**, **Network**, **Outbound requests**.
 - **Bitbucket Data Center:** the events are in [the guide for Bitbucket](/guides/connect-bitbucket-server#let-bitbucket-tell-nexgile-what-happens). The
   address and the secret are the ones from here.
 - **Another Git server:** nothing is known of its webhooks, so it has none.
 
-The relay checks the secret and passes on which branch, which commits and which merge request it was. Names of people and the texts of commits stay
-in your network.
+The relay checks the secret and passes on which branch, which commits and which merge request it was, and the number of a comment that asks Nexgile for
+something. Names of people and the texts of commits and comments are not passed on with it.
 
 ## How fast it is
 

@@ -12,6 +12,8 @@ export interface TakeRow {
   id: string
   projectId: string
   takenBy: string | null
+  /** The person takes the pages along with their flags. */
+  withFlags: boolean
   state: PageTakeState
   createdAt: Date
   workedAt: Date
@@ -50,7 +52,7 @@ export interface TakePageRow {
   settledAt: Date | null
 }
 
-const TAKE = (tx: OrgTx) => tx.fragment`t.id, t.project_id as "projectId", t.taken_by as "takenBy", t.state, t.created_at as "createdAt", t.worked_at as "workedAt", t.done_at as "doneAt"`
+const TAKE = (tx: OrgTx) => tx.fragment`t.id, t.project_id as "projectId", t.taken_by as "takenBy", t.with_flags as "withFlags", t.state, t.created_at as "createdAt", t.worked_at as "workedAt", t.done_at as "doneAt"`
 const PAGE = (tx: OrgTx) => tx.fragment`
   p.id, p.take_id as "takeId", p.message_id as "messageId", p.proposal_id as "proposalId", p.document_type as "documentType", p.title, p.is_change as "isChange", p.suggestion_ids as "suggestionIds", p.by_press as "byPress", p.state, p.problem, p.flag, p.stays, p.document_id as "documentId",
   p.spec_id as "specId", p.revision::float8 as revision, p.folders, p.drawn, p.taken_at as "takenAt", p.settled_at as "settledAt"`

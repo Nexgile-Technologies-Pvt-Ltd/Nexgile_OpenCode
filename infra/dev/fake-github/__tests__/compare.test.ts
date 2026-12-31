@@ -73,6 +73,13 @@ describe('GET /repos/:owner/:repo/compare/:base...:head', () => {
     expect(byName['src/tasks.ts']).not.toHaveProperty('patch')
   })
 
+  it('a file whose name has a space and other letters in it has its patch', async () => {
+    const { number } = await post(`/_dev/pulls/${REPO}`, { title: 'Names', head: 'compare-names' })
+    await post(`/_dev/pulls/${REPO}/${number}/push`, { files: { 'docs/große Liste.md': 'one\n' } })
+    const out = await compare(`${sha('main')}...${sha('compare-names')}`)
+    expect((out.body.files as Array<{ filename: string }>).find((f) => f.filename === 'docs/große Liste.md')).toMatchObject({ status: 'added', patch: '@@ -0,0 +1 @@\n+one' })
+  })
+
   it('a binary file has no patch; identical and behind are told apart; an unknown commit or a bad range is 404', async () => {
     const { number } = await post(`/_dev/pulls/${REPO}`, { title: 'Binary', head: 'compare-2' })
     await post(`/_dev/pulls/${REPO}/${number}/push`, { files: { 'assets/logo.bin': 'GIF89a\u0000\u0001\u0002binary' } })

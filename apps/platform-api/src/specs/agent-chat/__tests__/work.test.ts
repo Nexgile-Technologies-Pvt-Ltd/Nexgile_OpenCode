@@ -9,7 +9,7 @@ import { evenGroups, withRulesBelow } from '../with-text.ts'
 import { isNextPiece, pieceNote, sourcesOfPieces, withNextPiece } from '../page-pieces.ts'
 import { textOfParts } from '../go-on.ts'
 import { afterPart, capOfPart, firstPart, goesOverParts, isAtWork, needsUsd, partMsOf, progressOf, workJson, workOf, WORK_WAITS_MS, type PartEnd, type Seen, type StoredWork } from '../work.ts'
-import { capsOfWork, isWritingTool, WORKFLOW_SKILL_SOURCES } from '../workflow-caps.ts'
+import { capsOfWork, isWritingTool, turnCapsOf, withStrongTime, WORKFLOW_SKILL_SOURCES, workflowCapsOf } from '../workflow-caps.ts'
 import { pagesJson, pagesOf, titlesLeft, withPiece, type StoredPage } from '../written-pages.ts'
 
 const NOW = Date.parse('2026-12-30T12:00:00.000Z')
@@ -52,6 +52,15 @@ describe('which caps', () => {
     expect(partMsOf({ ...CONFIG, chatRequestTimeoutMs: 300_000 })).toBe(300_000)
     expect(partMsOf({ ...CONFIG, chatWorkflowTimeoutMs: 60_000, chatRequestTimeoutMs: 60_000 })).toBe(180_000)
     expect(firstPart({ ...CONFIG, chatRequestTimeoutMs: 60_000 }, 'writing', { nowMs: NOW, maxCostUsd: 1, partUsd: 1 }).until).toBe('2026-12-30T12:03:00.000Z')
+  })
+
+  test('a question to the strong model: twice the time for the same money, never longer than longer work, which keeps its own time', () => {
+    expect(withStrongTime(CONFIG, turnCapsOf(CONFIG))).toEqual({ maxCostUsd: 0.5, timeoutMs: 360_000, workflow: null, isSlow: true })
+    const tight = { ...CONFIG, chatWorkflowTimeoutMs: 200_000 }
+    expect(withStrongTime(tight, turnCapsOf(tight)).timeoutMs).toBe(200_000)
+    const smaller = { ...CONFIG, chatWorkflowTimeoutMs: 60_000 }
+    expect(withStrongTime(smaller, turnCapsOf(smaller))).toEqual(turnCapsOf(smaller))
+    expect(withStrongTime(CONFIG, workflowCapsOf(CONFIG, 'review'))).toEqual(workflowCapsOf(CONFIG, 'review'))
   })
 
   test('every run that writes goes on; one that only has helpers read does not. The tools that write are known with and without their server', () => {
@@ -118,6 +127,13 @@ describe('what follows a part', () => {
     expect(afterPart(work(), end({ status: 'failed', errorCode: 'lost' }), seen())).toMatchObject({ goes: 'now' })
     // also when it went away before the first word
     expect(afterPart(work({ part: 1 }), end({ status: 'failed', errorCode: 'lost' }), seen({ writes: 0, done: 0, titles: 0, began: false }))).toMatchObject({ goes: 'now', failures: 1 })
+  })
+
+  test('#2417: calls that failed again and again end it, unless the part had come further before that; then once more from a new beginning', () => {
+    const mistakes = (w: Partial<StoredWork>, s: Partial<Seen>) => afterPart(work(w), end({ status: 'failed', errorCode: 'mistakes' }), seen(s))
+    expect(mistakes({ part: 1, seen: { writes: 0, done: 0 } }, { writes: 0, done: 0, titles: 0 })).toMatchObject({ ends: 'mistakes' })
+    expect(mistakes({}, { writes: 2, done: 0, titlesLeft: 2 })).toMatchObject({ ends: 'mistakes' })
+    expect(mistakes({ quiet: 1 }, { writes: 3, done: 0, titlesLeft: 2 })).toEqual({ goes: 'now', quiet: 0, failures: 0 })
   })
 
   test('what no other part can mend ends the work', () => {

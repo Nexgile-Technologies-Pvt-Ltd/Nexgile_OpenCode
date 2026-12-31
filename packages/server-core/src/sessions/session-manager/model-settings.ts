@@ -5,7 +5,8 @@
  * Error limit (the profile's `consecutiveMistakeLimit`): after that many
  * tool calls in a row fail, the turn stops and the session asks the person how to
  * go on, as the Coding Agent does when its consecutive-mistake limit is reached.
- * 0 or unset = no limit (OpenCode's behaviour before profiles existed).
+ * 0 or unset = no limit (OpenCode's behaviour before profiles existed); a Specs agent,
+ * which nobody watches, has one of its own when nothing is set (`mistakeLimitOf`).
  *
  * Only the main agent's tool calls count (a subagent's calls are its own business),
  * a successful one resets the count, and every new message from the person starts
@@ -15,6 +16,7 @@
  * SessionManager methods; the class delegates to them.
  */
 
+import { mistakeLimitOf } from '@nexgile/shared/agent'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { generateMessageId } from '@nexgile/shared/protocol'
@@ -43,10 +45,7 @@ function connectionOf(managed: ManagedSession) {
 export const sessionModelPrices = (managed: ManagedSession): ProfileModelPrices | undefined => modelPricesOf(connectionOf(managed), sessionModelNow(managed))
 
 /** The error limit of the profile the session runs on, or 0 for none. */
-export function sessionMistakeLimit(managed: ManagedSession): number {
-  const limit = sessionModelSettings(managed)?.consecutiveMistakeLimit
-  return typeof limit === 'number' && limit > 0 ? limit : 0
-}
+export const sessionMistakeLimit = (managed: ManagedSession): number => mistakeLimitOf(managed.id, sessionModelSettings(managed))
 
 /**
  * Count a finished main-agent tool call. Returns true when this one reached the
@@ -62,6 +61,7 @@ export async function noteToolOutcome(this: SessionManager, managed: ManagedSess
   if (!limit || managed.consecutiveToolErrors < limit || !managed.isProcessing || managed.stopRequested) return false
 
   managed.consecutiveToolErrors = 0
+  managed.turnMistakes = limit
   sessionLog.info(`Session ${managed.id}: ${limit} tool calls in a row failed; stopping the turn and asking the user`)
   // Stops like the Stop button, without its "Response interrupted" line: the notice says why
   await this.cancelProcessing(managed.id, true)

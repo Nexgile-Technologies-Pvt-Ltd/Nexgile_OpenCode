@@ -32,8 +32,11 @@ export const WORKSPACE_LINE_LIMITS = {
 export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading', 'pull_request', 'search'] as const
 export type WorkspaceWorkKind = (typeof WORKSPACE_WORK_KINDS)[number]
 
-/** `plan`: as many workspaces run as the plan of the organisation allows. `capacity`: Nexgile's own machines are all in use. `turn`: somebody else is next. */
-export const WORKSPACE_WAIT_REASONS = ['plan', 'capacity', 'turn'] as const
+/**
+ * `plan`: as many workspaces run as the plan of the organisation allows. `capacity`: Nexgile's own machines are all in use. `turn`: somebody else is next.
+ * `machine`: no machine of the pool that it belongs to has room (MCH-10).
+ */
+export const WORKSPACE_WAIT_REASONS = ['plan', 'capacity', 'turn', 'machine'] as const
 
 const Count = z.int().min(0)
 const Short = z.string().max(300)
@@ -62,7 +65,8 @@ const What = { id: Id, kind: z.enum(WORKSPACE_WORK_KINDS), project: Project.null
 export const WaitingWork = z.strictObject({
   ...What,
   place: z.int().min(1),
-  aboutSeconds: Count,
+  /** An estimate; null: nobody can say how long a machine of the organisation is busy or away. */
+  aboutSeconds: Count.nullable(),
   askedAt: Timestamp,
   reason: z.enum(WORKSPACE_WAIT_REASONS),
   work: WorkspaceWorkRef.nullable(),

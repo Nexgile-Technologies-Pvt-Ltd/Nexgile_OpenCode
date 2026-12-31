@@ -197,6 +197,8 @@ export interface PackedChat {
   left: string[]
   /** `chat/engine` is there: what the agent's engine wrote down. */
   hasEngineRecord: boolean
+  /** Its moves before this one, the oldest first: the side that knows one of them too lets this chat go on in its own. */
+  moves?: Array<{ id: string; lastMessageId: string | null }>
   settings: {
     codingMode?: boolean
     modeSlug?: string
@@ -234,4 +236,10 @@ export interface TakenChat {
   isRenamed: boolean
   /** Files that are not as they were; empty in every case that is known. */
   differs: string[]
+  /** It went on in the chat that was here already. */
+  isJoined?: true
+  /** It works in the folder that was here already. */
+  inPlace?: true
+  /** The chat here that went on after the move as well: what came is a chat beside it. */
+  beside?: string
 }

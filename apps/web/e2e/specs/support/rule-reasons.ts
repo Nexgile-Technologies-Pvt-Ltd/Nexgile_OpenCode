@@ -65,7 +65,7 @@ const markdownOf = (title: string, rules: readonly string[]) => [`# ${title}`, '
 
 /** The shop before anything was compared. */
 export async function shopWithTickets(team: SpecsTeam, { key = 'SHOP', members = [], isOn = true, rules = RULES }: Options = {}): Promise<ReasonShop> {
-  if (isOn) await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Alpine Outfitters', key, visibility: 'private' })
   for (const [email, role] of members) await addProjectMember(team, project.id, email, role)

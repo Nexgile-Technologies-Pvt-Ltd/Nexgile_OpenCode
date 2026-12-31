@@ -113,7 +113,12 @@
                     "bank_code",
                     "ip_address",
                     "mac_address",
-                    "location"
+                    "location",
+                    "link",
+                    "date",
+                    "time",
+                    "age",
+                    "device_number"
                   ]
                 },
                 "description": "Which values: \"name\", \"birth_date\", \"iban\" and others."
@@ -150,6 +155,30 @@
             "additionalProperties": false
           },
           "description": "Personal data, account numbers and keys that the Runtime finds by itself."
+        },
+        "hidden_as": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "enum": [
+                "moved",
+                "year",
+                "whole"
+              ],
+              "description": "\"moved\": a model reads other days, all of a case moved by the same number of weeks, so it can count with them, and a system gets the true ones. \"year\": the year alone. \"whole\": nothing of it. \"whole\", when nothing is written."
+            },
+            "link": {
+              "type": "string",
+              "enum": [
+                "person",
+                "whole"
+              ],
+              "description": "\"person\": only the part that names somebody is hidden. \"whole\": the link. \"whole\", when nothing is written."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What is left to read of a hidden date or link."
         },
         "own": {
           "minItems": 1,
@@ -544,6 +573,11 @@
                   "ip_address",
                   "mac_address",
                   "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number",
                   "speaks_to_model",
                   "invisible_characters",
                   "unseen_text",
@@ -591,6 +625,10 @@
                   "soc2",
                   "iso-27001",
                   "pci-dss",
+                  "ccpa",
+                  "fedramp",
+                  "mas",
+                  "pdpa-sg",
                   "eu-ai-act",
                   "gdpr",
                   "hipaa",

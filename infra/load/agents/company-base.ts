@@ -2,7 +2,7 @@
  * The handbook of a large company, in a vector store that it runs itself (END-4, #2214): one PostgreSQL with pgvector, and in it up to a million parts with
  * their words, their vectors and who may see them. The Runtime only reads there (docs/agents/company-index.md).
  *
- * It takes about 25 minutes to fill for a million parts, so its container can stay for the next run: `AGENTS_LOAD_KEEP_BASE=1`.
+ * It takes some minutes to fill for a million parts, so its container can stay for the next run: `AGENTS_LOAD_KEEP_BASE=1`.
  */
 import { SQL } from 'bun'
 import { RARE, VECTOR_SIZE, vectorOf } from './company.ts'

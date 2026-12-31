@@ -449,7 +449,7 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_DIRECT_MODEL_FAKE_URL` | `http://127.0.0.1:4120/v1`: the fake model writes the [wikis of repositories](repository-wiki.md), for every AI connection; empty for the connection's own provider; refused outside development and test | WIS-3 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
 | `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
-| `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
+| `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues), GitLab's (`gitlab.com`, for issues) and Linear's (`api.linear.app`) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
 | `SOURCES_FAKE_URL` | `http://127.0.0.1:4130`: the made-up sources answer without HTTPS when a person signs in to one with their own account ([personal-sign-ins.md](personal-sign-ins.md#on-a-developers-machine)); empty for HTTPS only; refused outside development and test | CTL-7 |
@@ -492,7 +492,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues and two libraries of policies with an MCP server ([Fake document systems](#fake-document-systems)); also the push service of made-up browsers ([on the phone](on-the-phone.md)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues, a made-up Linear, two libraries of policies with an MCP server and three scanners ([Fake document systems](#fake-document-systems), [Made-up scanners](#made-up-scanners)); also the push service of made-up browsers ([on the phone](on-the-phone.md)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `fake-open-git` | `bun --watch infra/dev/fake-open-git.ts --port 4143`: made-up repositories that everybody can read ([Fake open Git hosts](#fake-open-git-hosts)) | 4143 | `GET /healthz` | always on (BLD-7) |
@@ -632,6 +632,28 @@ so the stack does not set it. The `runner-fake-llm` seed configures only the hos
 container runner gets its model connection from the test or the person (WEB-06), with the base
 URL above.
 
+### Workspaces with a made-up Azure DevOps or Bitbucket
+
+platform-api asks the made-up Azure DevOps and Bitbucket in the place of `dev.azure.com`, `bitbucket.org` and `api.bitbucket.org`. A
+workspace does not: its container goes to the real host, where the made-up repositories are not, so its checkout ends "Authentication
+failed". On Docker Engine for Linux, one more program leads the containers to the made-up hosts under the real names (PRQ-3):
+
+```sh
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach --gitlab=fake
+bun infra/dev/made-up-names.ts up      # stays in the foreground; run it again after `bun run runner:image`
+bun infra/dev/made-up-names.ts down    # takes it away, and the image is as it was built
+```
+
+It gives the runner image `nexgile/cloud-runner:dev` one layer with a certificate of its own, and the network `nexgile-runners` addresses
+that a workspace's gateway may go to. The gateway, its list of allowed hosts and the certificate check of Git stay as they are. Delete the
+workspaces that run before you start or end it: Docker keeps a network that is in use.
+
+The browser tests that need it say so when they are skipped, and run with `NEXGILE_E2E_MADE_UP_NAMES=1`:
+
+```sh
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MADE_UP_NAMES=1 bun run test:e2e:web -- pull-request-review-hosts.e2e.ts --project=chromium
+```
+
 ## Fake AI model
 
 `infra/dev/fake-llm.ts` (port 4120) is an OpenAI-compatible server with model `fake-model` that
@@ -768,6 +790,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /_dev/repos/:owner/:repo/template` `{ template }`, `.../protected-branches` `{ branches }`, `POST /_dev/accounts/:login/repository-creation` `{ allowed }` | No auth (SCP-9). Marks the repository as a template or not (`is_template`); sets which branches answer `protected: true`; and lets the page `/new` create repositories in the account or refuse. |
 | `POST /_dev/repos/:owner/:repo/visibility` `{ private }` | No auth (SAG-06). Makes the repository public or private (private by default); its webhooks' `repository.private` and REST answers follow, so the public-repository rule of drift checks can be tested. |
 | `POST /_dev/repos/:owner/:repo/change` `{ full_name?, default_branch?, archived? }` | No auth (QAL-1). What somebody does in the settings of a repository on GitHub: gives it another name or account (the old address then answers 301), another default branch, or archives it (it can only be read) and takes it out again. Sends `repository` `renamed`, `transferred`, `edited`, `archived` or `unarchived`. |
+| `POST /_dev/repos/:owner/:repo/alerts` `{ code?, secret?, package?, off?, analysed?, fixed?, artifact?, permissions? }` | No auth (SCN-3). What GitHub itself found there: alerts about code, secrets and packages, a list that is not switched on, what is repaired, SARIF files as the artifact of a workflow, and the rights that the App has for them ([Made-up scanners](#made-up-scanners)). |
 | `GET /app/hook/deliveries[?status=failure&per_page=&cursor=]`, `POST /app/hook/deliveries/:id/attempts` | The App's JWT (QAL-1). What the App was sent, with what became of it, newest first; and one of them once more. Stop platform-api for a moment, and `github.deliveries.lost` has something to ask for. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. With `"delayMs": 45000` each Git request waits that long first, and with `"status": 0` it is then answered as usual (a slow host, or a very large repository). `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
@@ -933,6 +956,27 @@ gitlab fail -d '{"status":503,"times":3}'                          # the next th
 
 The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
 
+## Made-up scanners
+
+The [scanners of an organisation](other-scanners.md) (SCN-3) can be tried without an account anywhere. `fake-documents` also answers as a SonarQube of a company (`https://sonar.fabrikam.test`, key
+`made-up-sonarqube-key`), the SonarQube of the cloud (organisation `fabrikam`, key `made-up-sonarcloud-key`) and Snyk (organisation `4a18d42f-0706-4ad0-b127-24078731fbed`, key `made-up-snyk-key`). Each one refuses what the real one
+refuses, and the link to the document that says so stands in its code (`apps/platform-api/test/fakes/fake-scanners.ts`).
+
+```sh
+# a project for a repository, with entries: of SonarQube (also "hotspots"), or of Snyk
+curl -d '{"of":"sonarqube","repository":"https://github.com/acme/warehouse","entries":[{"rule":"typescript:S5131","message":"Change this code.","file":"src/a.ts","line":3}]}' http://127.0.0.1:4140/_dev/scanner
+curl -d '{"of":"snyk","repository":"https://github.com/acme/warehouse","entries":[{"key":"SNYK-JS-LODASH-1040724","title":"Command Injection","severity":"high","dependency":{"name":"lodash","version":"4.17.15","fixedIn":"4.17.21"}}]}' http://127.0.0.1:4140/_dev/scanner
+curl -d '{"id":"<id>"}' http://127.0.0.1:4140/_dev/scannerentry                                                 # how an entry stands there now
+curl -d '{"id":"<id>","set":{"status":"RESOLVED","resolution":"FIXED"}}' http://127.0.0.1:4140/_dev/scannerentry   # what somebody, or the next scan, did there
+curl -d '{"of":"snyk","key":"another-key","readOnly":true}' http://127.0.0.1:4140/_dev/scannerkey
+curl -d '{"match":{"host":"sonar.fabrikam.test","times":3},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail
+# what GitHub and GitLab find themselves
+curl -H 'content-type: application/json' -d '{"package":[{"name":"lodash","range":"< 4.17.21","fixedIn":"4.17.21"}]}' http://127.0.0.1:4110/_dev/repos/acme/warehouse/alerts
+gitlab findings -d '{"project":"acme/platform/api","entries":[{"title":"SQL injection","severity":"HIGH","file":"src/a.ts","line":3}]}'
+```
+
+`http://127.0.0.1:4140/_dev` lists what else each command takes.
+
 ## A made-up shop to ask
 
 [Databases that a chat can ask](data-connections.md) need a database. This makes one in the PostgreSQL of the stack: customers, orders, articles
@@ -952,14 +996,14 @@ Connect it under Settings, Databases as PostgreSQL, with **Without encryption** 
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as fifteen systems that hold made-up documents, tickets and designs, for the
+`infra/dev/fake-documents.ts` (port 4140) answers as sixteen systems that hold made-up documents, tickets and designs, for the
 connections of the stories SRC-2, SRC-12, SRC-13, JSY-1 and DSI-5, and for publishing approved specs (SRC-17): a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
 Center (`jira.fabrikam.test`), Figma (`api.figma.com`), shared drives of Google (`oauth2.googleapis.com`,
 `www.googleapis.com`, `admin.googleapis.com`), a workspace of Notion (`api.notion.com`), one of Slack (`slack.com`), and teams of Microsoft Teams in the same Microsoft
 tenant (`graph.microsoft.com`, `smba.trafficmanager.net`, `login.botframework.com`), and the issues of GitHub (`api.github.com`, and a server of a
-company's own, `github.fabrikam.test`) and of GitLab (`gitlab.com`, and `gitlab.fabrikam.test`). It listens on 127.0.0.1 and calls nothing except an
+company's own, `github.fabrikam.test`), of GitLab (`gitlab.com`, and `gitlab.fabrikam.test`) and of Linear (`api.linear.app`). It listens on 127.0.0.1 and calls nothing except an
 address of this machine that a command names. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
@@ -972,7 +1016,7 @@ Two libraries of policies have an MCP server: `https://mcp.fabrikam.test/library
 `https://mcp.northwind.test/library` each person signs in. Its page (`http://127.0.0.1:4140/_dev/sign-in`) lists Olivia Owner, Eddie Editor
 and Victor Viewer, who may see different policies there, and lets a person refuse (`fake-mcp.ts`, `fake-sign-in.ts`).
 
-The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-github-issues.ts`, `fake-gitlab-issues.ts`, `fake-mcp.ts` and `fake-sign-in.ts` in `apps/platform-api/test/fakes/`,
+The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-github-issues.ts`, `fake-gitlab-issues.ts`, `fake-linear.ts` (over [the made-up Linear](../agents/made-up-apps.md) that the connections of the agents use too, with issues of its own), `fake-mcp.ts` and `fake-sign-in.ts` in `apps/platform-api/test/fakes/`,
 with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
 shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Google, Notion, Slack, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
@@ -1014,6 +1058,13 @@ curl -d '{"repository":"fabrikam/big","number":301}' http://127.0.0.1:4140/_dev/
 curl -d '{"project":"fabrikam/big","people":{"nexgile-reader":"reporter"},"fill":300}' http://127.0.0.1:4140/_dev/gitlab
 curl -d '{"project":"fabrikam/big","title":"Pay by invoice"}' http://127.0.0.1:4140/_dev/gitlabissue
 curl -d '{"key":"fabrikam/big#301","comment":"Decided on Monday."}' http://127.0.0.1:4140/_dev/gitlabissue
+# Linear: a team with 300 issues, an issue that is given to the agent, a comment, and what it says now with the talks of agents;
+# a webhook made by hand answers the secret that Linear thinks of
+curl -d '{"team":"BIG","name":"Big shop","fill":300}' http://127.0.0.1:4140/_dev/linear
+curl -d '{"team":"BIG","title":"Pay by invoice","agent":"acme-agents","by":"eddie"}' http://127.0.0.1:4140/_dev/linearissue
+curl -d '{"issue":"BIG-301","comment":"Decided on Monday.","by":"mia"}' http://127.0.0.1:4140/_dev/linearissue
+curl -d '{"issue":"BIG-301"}' http://127.0.0.1:4140/_dev/linearissue
+curl -d '{"team":"BIG","webhook":{"url":"http://localhost:5180/api/v1/webhooks/linear/<id>"}}' http://127.0.0.1:4140/_dev/linear
 # a webhook made by hand there, with the address and secret that the page shows
 curl -d '{"repository":"fabrikam/big","webhook":{"url":"http://localhost:5180/api/v1/webhooks/github-issues/<id>","secret":"<secret>"}}' http://127.0.0.1:4140/_dev/github
 # in the made-up file of Figma: another text in a frame (its id is in its link, 1-105 is 1:105), the frame moved, marked ready, and taken away

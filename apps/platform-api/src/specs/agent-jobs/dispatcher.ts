@@ -38,7 +38,7 @@
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
-import { createJobQueue, forModel, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { createJobQueue, forModel, patiently, throughOutage, withoutFiles, type ModelReader, type OrgTx, type OutageOptions } from '@nexgile/db'
 import { agentLimit } from '../../agent-limits/limits.ts'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
@@ -56,7 +56,7 @@ import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
-import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_MISTAKES } from '@nexgile/shared/specs/agent-chat-runner'
 import { isOwnerRow } from '../../authz/own-roles.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -228,12 +228,12 @@ async function handOn(h: HeldJob): Promise<void> {
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
+const saysItIsAway = (env: AgentJobsEnv, job: { id: string; orgId: string }): OutageOptions => ({
+  onAway: (err) => env.logger.warn('Agent job: the database did not answer; it is asked again', { event: 'specs.agent_job.db_away', job_id: job.id, org_id: job.orgId, reason: err.reason, query: err.queryName }),
+})
+
 /** The agent's answer is paid for: a database that is away for a moment is asked again (`run` may run twice). */
-function asked<T>(env: AgentJobsEnv, job: { id: string; orgId: string }, run: () => Promise<T>): Promise<T> {
-  return throughOutage(run, {
-    onAway: (err) => env.logger.warn('Agent job: the database did not answer; it is asked again', { event: 'specs.agent_job.db_away', job_id: job.id, org_id: job.orgId, reason: err.reason, query: err.queryName }),
-  })
-}
+const asked = <T>(env: AgentJobsEnv, job: { id: string; orgId: string }, run: () => Promise<T>): Promise<T> => throughOutage(run, saysItIsAway(env, job))
 
 /** Ends `jobId` in its own transaction when it is not final yet; returns the row it ended (for `observeFinished`). */
 async function endJob(env: AgentJobsEnv, orgId: string, jobId: string, f: FinishInput, opts: { onlyIf?: (job: AgentJobRow) => boolean } = {}): Promise<AgentJobRow | null> {
@@ -382,6 +382,8 @@ export function agentWorkspaceRepositoriesDiffer(facts: FollowedRepositories): b
  * Give the project's agent workspace the project's connected repositories when they differ (a repository connected
  * or disconnected after the workspace was made). A failure is logged and the job or turn goes on with what the
  * workspace has: a check on a repository it lacks then ends as before (`checkout_failed`).
+ *
+ * Null: the project has no agent workspace any more, and the caller makes one. A repository may not be where the workspace was (MCH-10).
  */
 export async function followProjectRepositories(
   runners: Pick<RunnerServices, 'setAgentWorkspaceRepositories'>,
@@ -390,14 +392,19 @@ export async function followProjectRepositories(
   workspaceId: string,
   facts: FollowedRepositories,
   ids: Record<string, string>,
-): Promise<void> {
-  if (!agentWorkspaceRepositoriesDiffer(facts)) return
+): Promise<string | null> {
+  if (!agentWorkspaceRepositoriesDiffer(facts)) return workspaceId
   try {
     const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds, facts.readingIds)
+    if (change.isGone) {
+      logger.info('The project agent workspace makes room for one where its repositories may be', { event: 'specs.agent_workspace.other_place', org_id: orgId, workspace_id: workspaceId, ...ids })
+      return null
+    }
     logger.info('The project agent workspace took the project\'s repositories', { event: 'specs.agent_workspace.repositories_changed', org_id: orgId, workspace_id: workspaceId, added: change.added.length, removed: change.removed.length, ...ids })
   } catch (err) {
     logger.warn('The project agent workspace could not take the project\'s repositories', { event: 'specs.agent_workspace.repositories_failed', org_id: orgId, workspace_id: workspaceId, detail: detailOf(err), ...ids })
   }
+  return workspaceId
 }
 
 async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -778,7 +785,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
-  } else if (!workspaceId) {
+  } else if (!workspaceId || !(workspaceId = await followProjectRepositories(env.runners, env.logger, job.orgId, workspaceId, p, { job_id: job.id }))) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
       const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
@@ -791,8 +798,6 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
-  } else {
-    await followProjectRepositories(env.runners, env.logger, job.orgId, workspaceId, p, { job_id: job.id })
   }
   let place: Place | null
   try {
@@ -1107,7 +1112,7 @@ const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit:
 async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAgentJobResult, plan: AgentJobRequestPlan): Promise<void> {
   const usage = turnUsage(result.usage)
   if (!result.ok || typeof result.reply !== 'string') {
-    const code = result.detail === SPEC_AGENT_BUDGET_ENDED ? SPEC_AGENT_BUDGET_ENDED : (result.error && RUNNER_ERRORS[result.error]) || 'turn_failed'
+    const code = result.detail === SPEC_AGENT_BUDGET_ENDED || result.detail === SPEC_AGENT_MISTAKES ? result.detail : (result.error && RUNNER_ERRORS[result.error]) || 'turn_failed'
     const ended = await endJob(env, job.orgId, job.id, {
       status: code === 'canceled' ? 'canceled' : 'failed',
       errorCode: code,
@@ -1127,9 +1132,13 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
   let outcome: AgentJobOutcome
   try {
     if (!kind) throw new Error('unknown kind')
-    // TRC-9: a text that rests on a restricted file is nobody's but its person's until they let it through
-    if (await holdReply(env, current, kind, { ...result, reply: result.reply }, plan.context)) outcome = { suggestionCount: 0, skippedCount: 0 }
-    else outcome = await kind.onResult(env, current, { ...result, reply: result.reply }, plan.context)
+    const answered = { ...result, reply: result.reply }
+    // the steps of a kind are many: each of their transactions is asked again by itself, so that nothing is made twice
+    outcome = await patiently(async () => {
+      // TRC-9: a text that rests on a restricted file is nobody's but its person's until they let it through
+      if (await holdReply(env, current, kind, answered, plan.context)) return { suggestionCount: 0, skippedCount: 0 }
+      return kind.onResult(env, current, answered, plan.context)
+    }, saysItIsAway(env, job))
   } catch (err) {
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }

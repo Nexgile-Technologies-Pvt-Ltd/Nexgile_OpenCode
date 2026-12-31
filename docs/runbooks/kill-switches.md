@@ -153,7 +153,8 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   `cloud.tasks.start` off instead.
 - **What people see**: a start or a message from outside answers 403 `feature_disabled`, and nothing is kept. A thread that waited for
   a place ends with that code. The page [Security](../cloud/security-findings.md) of Cowork has no button to let an agent repair.
-- **What keeps working**: threads that work go on, and can be read and stopped from outside. In the app nothing changes.
+- **What keeps working**: threads that work go on, can be read and stopped from outside, and tell the address of their caller. To end the
+  calls to an address too, an owner or admin removes its host under **Settings**, **API tokens**. In the app nothing changes.
 - **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
   `set cloud.start_outside --enabled true --allow-org <slug>`.
 
@@ -179,9 +180,27 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **Command**: `bun run admin flags set cloud.ticket_agents --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.ticket_agents …` for all.
 - **What people see**: the page Automations of the organisation has no part "Starts from a ticket". Nothing answers a ticket that is
   assigned to the agent, and nobody is told so there.
+- **Linear** cannot be connected as a tracker while it is off, and the pages do not offer it. A connection that is there goes on: its tickets
+  are read and changed as before ([Tickets from Linear](../specs/linear.md)).
 - **What keeps working**: the label "build-it"; agents that work on a ticket go on, stop when it is closed or taken away, and write
   their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
+
+### cloud.chat_programs
+
+- **For one organisation**: `set cloud.chat_programs --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai` is.
+- **When to take it away**: the bot writes into chats what nobody wants there or what not everybody there may read, messages start
+  more work than they should, or a chat program complains about the bot. For one program it is enough that an owner or admin of the
+  organisation presses **Pause** on its card, and for one channel that they change what it shows ([Chat programs](../cloud/chat-programs.md)).
+- **Command**: `bun run admin flags set cloud.chat_programs --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.chat_programs …` for all.
+- **What people see**: the settings have no page "Chat programs". The bot is silent in every chat: what is written to it is not
+  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken.
+- **What keeps working**: threads that began in a chat go on in the app, with their questions, their report and their pull request. To
+  stop those too, stop them in the app, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.chat_programs --enabled true --allow-org <slug> …`; programs, channels and linked accounts
+  are as they were. What was said meanwhile of threads that are still under way is written then, as it is by then; what somebody wrote to
+  the bot meanwhile is lost.
 
 ### cloud.browser_tool
 
@@ -2740,6 +2759,22 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.connected_systems` (or `set specs.connected_systems --deny-org <slug>` for one organisation), then
   `set specs.connected_systems --enabled true`. Agents ask there again with the next question.
 
+### specs.outside_actions
+
+A switch that is off by default, for everybody, until the owner decides ([what speaks for it and against it](../specs/outside-actions-decision.md)).
+
+- **When**: the list of what to do in other systems ([../specs/outside-actions.md](../specs/outside-actions.md)) misbehaves: something arrives there that nobody
+  saw, or twice, an account of a person is suspected to be misused, or the agent that makes the lists costs more than it should.
+- **What stops**: at once, nothing is written in another system, also when somebody said yes a second before, and nothing is put back there. No agent looks
+  (no job of the kind `outside_actions` starts), the page, its routes (403 `feature_disabled`) and the tool `look_what_follows` are gone. One call that
+  is under way at that second ends; whether it was done is looked for when the switch is on again.
+- **What people see**: the page **Actions in other systems**, its entry in the menu and the buttons beside a meeting, on a run and on a decided point are gone. What
+  was written over there stays, and so does an answer to a message in Feedback.
+- **What stays**: the lists, what an organisation allows, and people's accounts. An entry that somebody said yes to waits again for a yes after 15 minutes.
+- **Is it done?** `specs.outside_actions.approved`, `.done`, `.not_done` and `.taken_back` in the audit log say who, which kind and which connection, never the words.
+- **Command and back on**: `kill specs.outside_actions` (or `set specs.outside_actions --remove-allow-org <slug>` for one organisation), then
+  `set specs.outside_actions --enabled true --allow-org <slug>`.
+
 ### specs.publishing
 
 - **When**: publishing approved specs to customers' Confluence or SharePoint (SRC-17) misbehaves: it writes pages it should not,
@@ -3309,12 +3344,14 @@ sent: their addresses stand in `STUDIO_GIVEN_CHECKERS` of platform-api. What the
 Off by default until the owner turns it on (`set cloud.findings --enabled true`, or `--allow-org <slug>` for some organisations).
 
 - **When**: the list of [security findings](../cloud/security-findings.md) shows somebody a finding that they must not see, takes in wrong ones in
-  great number, or its jobs make the database slow.
+  great number, or its jobs make the database slow; or an [other scanner](../cloud/other-scanners.md) is asked too often or gets wrong states.
 - **Command and back on**: `set cloud.findings --enabled false`, or `set cloud.findings --deny-org <slug>` for one organisation, then
   `set cloud.findings --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: the page Security is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else. Searches, reviews and scanners go on, and bring nothing into the list meanwhile. What is in the list stays,
   with its states. A search of the whole repository after it is on again brings the list up to date.
+- **Other scanners and repair in groups**: no scanner is read or written to, and no further pull request of a group begins; those that are open stay. When it
+  is on again, each scanner is read within the hour, states that waited are written, and the groups go on.
 
 ### cloud.weakness_search
 
@@ -3386,10 +3423,11 @@ Off by default until the owner turns it on (`set cloud.handoff --enabled true`, 
   `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
   now", and the chat on the computer is as it was. Chats that moved before stay, in the workspace and on the computer.
-- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish` and `get` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to. `chatMoves.drop` works, so that
-  what was sent can be thrown away. The rest is deleted after a day.
+- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish`, `get`, `look`, `out` and `content` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to
+  make one or to store the file of one that goes to a computer. `chatMoves.drop` works, so that
+  what was sent can be thrown away, and `chatMoves.arrived`, so that a chat that is on a computer already can say so. The rest is deleted after a day.
 - **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
-  ended; the log lines are `chat_moved` and `chat_move_failed` (platform-api) and `runner.chat_moved` (the runner).
+  ended (add `way` for the two directions); the log lines are `chat_moved` and `chat_move_failed` (platform-api), `runner.chat_moved` and `runner.chat_given` (the runner).
 
 ### cloud.previews
 

@@ -71,7 +71,7 @@ export async function loadWhole(tx: AreaTx, who: FactReader, filter: FactFilter,
   const facts = all(await sqlOf(tx)<{ link: string; state: FactState; count: number; numbers: string }>`
     select x.link, x.state, count(*)::int as count, string_agg(x.from_id || ' ' || x.to_id || ' ' || x.id, ' ') as numbers from (
       ${inOrder
-        ? part`select g.* from search_documents o cross join lateral (
+        ? part`select g.link, g.state, g.from_id, g.to_id, g.id from search_documents o cross join lateral (
             select f.link, f.state, f.from_id, f.to_id, f.id from knowledge_facts f join search_documents d on ${isFitting} where f.area_id = o.area_id and f.document_id = o.id order by f.id limit ${most}) g
             where o.area_id = ${tx.area} and o.shelf_id = (select b.shelf_id from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${who.base}) order by o.id limit ${most}`
         : part`select f.link, f.state, f.from_id, f.to_id, f.id from knowledge_facts f join search_documents d on ${isFitting} limit ${most + 1}`}) x

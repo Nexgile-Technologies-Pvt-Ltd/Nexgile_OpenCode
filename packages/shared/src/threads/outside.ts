@@ -321,6 +321,8 @@ export interface OutsideThreadChange {
   /** Why it stopped, or why it does nothing for a while (`ai_limit`, `ai_failed`, `ai_budget`). */
   stopReason?: string
   pr?: Pick<ThreadPr, 'url' | 'number' | 'state' | 'checks'>
+  /** It finished and its folder holds no change: no pull request will follow. */
+  changedNothing?: true
   branch?: string
   /** The steps of its plan, for a door that asked for them. */
   plan?: OutsidePlanStep[]
@@ -405,6 +407,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
     ...(report ? { report: outsideText(report, OUTSIDE_REPORT_MAX) } : {}),
     ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: WORK_ITEM_WAIT_REASONS[waits.kind] } : {}),
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state, checks: thread.pr.checks } } : {}),
+    ...(state === 'finished' && !thread.pr && thread.lastReport?.report.appChecks?.some((check) => check.kind === 'no_change') ? { changedNothing: true as const } : {}),
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     ...(thread.outside.tellsPlan && thread.outside.plan?.length ? { plan: thread.outside.plan } : {}),
     spentUsd: usd(thread.budget?.spentUsd ?? 0, 4),
@@ -415,7 +418,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
 
 /** Two changes with the same key say the same, but for the cost. */
 export function outsideThreadChangeKey(change: OutsideThreadChange): string {
-  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.branch, change.budgetUsd, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : [])])
+  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.branch, change.budgetUsd, change.changedNothing, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : [])])
 }
 
 /** The change as an event of at most `max` bytes of JSON: the steps of the plan are cut first, then the report, then the question. */

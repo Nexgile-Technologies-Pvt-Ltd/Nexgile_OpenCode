@@ -14,7 +14,7 @@
  */
 import { SqlFailure, type RawAnswer } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
-import type { OrgTx } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import type { DataEstimate, DataPrice, DataReason, DataRows } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
@@ -48,6 +48,8 @@ export interface Asked {
 export const PERSON_AT_ONCE = 3
 /** For the estimate alone. */
 const ESTIMATE_MS = 30_000
+/** So long an answer waits for the database of the platform. */
+const AWAY_MS = 45_000
 
 const CHANGED = 'The connection or your right to ask it was changed while the question ran, so its rows are not given.'
 
@@ -78,7 +80,7 @@ const REASONS: Readonly<Record<string, DataReason>> = {
 function failed(error: unknown, statedBytes: number | null, limit: number): NoAnswer {
   if (error instanceof NoAnswer) return error
   // what it can change is for whoever looks after the connection
-  if (error instanceof MayWrite) return new NoAnswer('failed', 'not_ready', 'The account of this connection can change something in the database, so nobody asks with it until an administrator has repaired it.', statedBytes)
+  if (error instanceof MayWrite) return new NoAnswer('failed', 'not_ready', 'The account of this connection can change something in the database, so nobody asks with it until that is repaired under Settings, Databases.', statedBytes)
   if (error instanceof SqlFailure) {
     // the words of the library are for the settings of a file, which nobody has here
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
@@ -90,8 +92,8 @@ function failed(error: unknown, statedBytes: number | null, limit: number): NoAn
 
 const notReady = (row: store.ConnectionRow): string | null => {
   if (row.isPaused) return 'This connection is paused.'
-  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. An administrator sees why under Settings, Databases.'
-  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. An administrator checks it under Settings, Databases.' : null
+  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. Whoever looks after it sees why under Settings, Databases.'
+  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. Whoever looks after it can check it under Settings, Databases.' : null
 }
 
 /** What the check of a statement has to know: every table that it can be about. */
@@ -111,8 +113,8 @@ function whyClosed(tables: readonly store.TableRow[]): NoAnswer | null {
   if (!closed) return null
   const name = `${closed.schema}.${closed.name}`
   return closed.state === 'look_at_view'
-    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. An administrator looks at it first, under Settings, Databases.`)
-    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. An administrator says which, under Settings, Databases.`)
+    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. Whoever looks after the connection has to look at it first, under Settings, Databases.`)
+    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. Whoever looks after the connection has to say which, under Settings, Databases.`)
 }
 
 interface Read {
@@ -153,7 +155,7 @@ async function stated(env: DataEnv, orgId: string, { row, sql, paths }: Read, si
 
 /** Whether it fits into the limits of a question. The day is looked at where the question is written down. */
 function overQuestion({ limits }: store.ConnectionRow, bytes: number | null): NoAnswer | null {
-  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. An administrator can allow it under Settings, Databases.')
+  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. Whoever looks after it can allow it under Settings, Databases.')
   return bytes > limits.bytes ? new NoAnswer('over_limit', 'bytes', `This question would read ${bytesInWords(bytes)}, and the limit of the connection for one question is ${bytesInWords(limits.bytes)}. It was not asked. Ask for fewer days or fewer columns.`, bytes) : null
 }
 function overDay({ limits }: store.ConnectionRow, before: number, bytes: number | null): NoAnswer | null {
@@ -192,6 +194,13 @@ export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'con
   }
 }
 
+/** One entry for each question, in the transaction that ends it, without its statement. */
+export const tellAsked = ({ audit }: Pick<DataEnv, 'audit'>, tx: OrgTx, { id, connectionId, connectionName, person, state, reason, workspace, rows, readBytes, statedBytes }: store.QuestionRow) => audit.record({
+  action: 'data.asked', orgId: tx.orgId, actor: person.id === null ? { type: 'system', id: null } : { type: 'user', id: person.id }, target: { type: 'data_connection', id: connectionId },
+  outcome: state === 'ok' ? 'success' : state === 'refused' || state === 'over_limit' ? 'denied' : 'failure',
+  details: { connection: connectionName, question: id, state, reason, workspace: workspace?.id ?? null, rows, bytes: readBytes ?? statedBytes },
+}, tx)
+
 export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Promise<Asked> {
   const { orgId, userId, questionId } = asking
   const { row, tables, before } = await env.db.withOrg(orgId, async (tx) => ({ ...(await load(tx, asking)), before: await store.questionById(tx, questionId) }), { name: 'data.ask' })
@@ -205,14 +214,10 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   const entry = (more: Pick<store.NewQuestion, 'state' | 'tables' | 'statedBytes'> & Partial<store.NewQuestion>): store.NewQuestion => ({
     id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, title: asking.title, statement: asking.statement, at, ...more,
   })
-  const told = (tx: OrgTx, question: store.QuestionRow) => env.audit.record({
-    action: 'data.asked', orgId, actor: { type: 'user', id: userId }, target: { type: 'data_connection', id: row.id }, outcome: question.state === 'ok' ? 'success' : question.state === 'refused' || question.state === 'over_limit' ? 'denied' : 'failure',
-    details: { connection: row.name, question: questionId, state: question.state, reason: question.reason, workspace: asking.workspaceId, rows: question.rows, bytes: question.readBytes ?? question.statedBytes },
-  }, tx)
   const entered = async (tx: OrgTx, no: NoAnswer, names: readonly string[]): Promise<Asked> => {
     const isNew = await store.insertQuestion(tx, entry({ state: no.state, reason: no.reason, message: no.message, tables: names, statedBytes: no.statedBytes }))
     const question = (await store.questionById(tx, questionId))!
-    if (isNew) await told(tx, question)
+    if (isNew) await tellAsked(env, tx, question)
     return { question, answer: null }
   }
   const notAsked = (no: NoAnswer, names: readonly string[] = []): Promise<Asked> => env.db.withOrg(orgId, (tx) => entered(tx, no, names), { name: 'data.not_asked' })
@@ -275,7 +280,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   return ended(no, answer)
 
   async function ended(why: NoAnswer | null, given: RawAnswer | null): Promise<Asked> {
-    return env.db.withOrg(orgId, async (tx) => {
+    return insist(() => env.db.withOrg(orgId, async (tx) => {
       // somebody took the right away, hid a column or paused the connection while it ran
       const isGiven = given !== null && (await maySee(tx))
       const no = why ?? (isGiven ? null : new NoAnswer('stopped', 'stopped', CHANGED, bytes))
@@ -284,9 +289,23 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
       const isWritten = await store.endQuestion(tx, questionId, { state: no?.state ?? 'ok', reason: no?.reason ?? null, message: no?.message ?? null, rows: no ? null : given!.rows.length, readBytes, usd: usdOf(row.price, readBytes ?? bytes, took), ms: took })
       const question = await store.questionById(tx, questionId)
       if (!question) throw new ApiError('not_found')
-      if (isWritten) await told(tx, question)
-      return { question, answer: no || !isWritten ? null : rowsOf(given!, read.notes) }
-    }, { name: 'data.ended' })
+      if (isWritten) await tellAsked(env, tx, question)
+      // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
+      return { question, answer: no || question.state !== 'ok' ? null : rowsOf(given!, read.notes) }
+    }, { name: 'data.ended' }))
+  }
+}
+
+/** What a warehouse has read is paid for, so its answer waits while the database of the platform is away. After that the question is lost (jobs.ts). */
+async function insist<T>(work: () => Promise<T>): Promise<T> {
+  const until = performance.now() + AWAY_MS
+  for (let wait = 250; ; wait = Math.min(wait * 2, 2_000)) {
+    try {
+      return await work()
+    } catch (error) {
+      if (!isDbUnavailable(error) || performance.now() + wait > until) throw error
+      await Bun.sleep(wait)
+    }
   }
 }
 

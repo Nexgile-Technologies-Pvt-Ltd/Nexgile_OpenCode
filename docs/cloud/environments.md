@@ -42,7 +42,29 @@ another file of that format, or `none`.
   them the build fails with a sentence that says which is missing. New workspaces have everything that was installed.
 - A step may use Docker as well: images that it fetches or builds are there in every new workspace. A secret belongs into `docker build --secret`, not
   into `--build-arg`: the search for secrets looks at Docker's disk too.
-- Features of the open format that our image does not have are not installed yet: the build fails with their names.
+
+### Features
+
+`features` of a `devcontainer.json` install programs, such as another version of Node.js, or Go, Java, Rust and the .NET SDK:
+
+```json
+{ "features": { "ghcr.io/devcontainers/features/go:1": { "version": "1.24" }, "./own-tools": {} } }
+```
+
+- They need the same as `packages`: Docker and system packages turned on, and the addresses that they fetch from among the allowed ones, with `ghcr.io` for
+  the features themselves (**GitHub Container Registry** under Network access). A build that lacks one says which.
+- A feature comes from a registry, from an address (`https://…/x.tgz`), or from a folder beside the file (`./own-tools`). A registry of your own that wants a
+  sign-in gets it from the secret `DOCKER_AUTH_CONFIG`, in Docker's form (`{"auths": {"registry.example.com": {"auth": "…"}}}`), marked "Also for builds"
+  and named under `secrets` in `.nexgile/environment.yaml`.
+- What a feature needs is fetched too. All are installed one after the other before the steps, in the order that the format describes
+  (`dependsOn`, `installsAfter`, `overrideFeatureInstallOrder`). `devcontainer-lock.json` names the exact versions, when it is there.
+- Their variables and their folders for the `PATH` are there in every step and in every new workspace. What the repository says itself comes first.
+- A feature does not get the secrets of the build. Somebody else wrote it, so it is as good as whoever offers it.
+- Not installed is what is there already: `common-utils`, `git`, `github-cli`, Node.js 22, Python 3.12, and `docker-in-docker` or
+  `docker-outside-of-docker`, since every workspace has [Docker](docker-in-a-workspace.md).
+- Not used are mounts, rights and commands that run at each start of a container. So the desktop, `sshd` and the like are installed, and a command starts them.
+- In the home folder a feature writes to the folders of tools, as every step. The log names what it wrote elsewhere, which is not kept.
+- `ghcr.io/devcontainers/features/nix` does not work: it needs a folder `/nix` that a workspace does not have.
 
 ## Several repositories together
 

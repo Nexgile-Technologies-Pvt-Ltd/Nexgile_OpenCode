@@ -6,25 +6,18 @@
  * gone. Then nobody knows whether the message is there. A chat program that can say it is asked (`Channel.find`). Only with one that cannot, a person may then
  * read a message twice: that is better than never. While the database is away, the program that has sent a message knows its number, and keeps it until it is back.
  */
+import { ChannelProblem, type Channel, GIVE_UP_MS, type Message, NEVER, problemOf, sendOnce, waitAfter, wordOf } from '../chat/index.ts'
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { openSecret, SecretUnreadable } from '../secrets/index.ts'
 import { addTrouble, type AreaTx, delayChannelMessage, endChannelMessage, getChannelPerson, getPersonInArea, isAway, noteChannelState, takeChannelMessage, type ChannelMessageRow, type Store } from '../store/index.ts'
-import { ChannelProblem, type Channel, type ChannelProblemCode, type Message } from './channel.ts'
 import { hasRole } from './links.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 /** Longer than any call to a chat program may take, and than an agent takes to accept a message. After it, another program may try. */
 export const LEASE_MS = MINUTE
-const LONGEST_WAIT_MS = 10 * MINUTE
-/** Nobody waits for an answer in a chat for longer than a day. */
-const GIVE_UP_MS = 24 * 60 * MINUTE
-/** While the login is refused, only a new one helps. */
-const LOGIN_WAIT_MS = MINUTE
-/** What a chat program says when a message will never be there. */
-export const NEVER: ReadonlySet<string> = new Set<ChannelProblemCode>(['refused', 'gone'])
 /** Operators hear of a chat program that does not take a message when it failed so often: one that starts again is there a moment later. */
 const TELL_AT = 3
 
@@ -59,7 +52,7 @@ export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelO
   }
   try {
     const message = JSON.parse(openSecret(keys, ['channel_message', areaId, row.id], row.sealed)) as Message
-    const outsideId = await send(channel, row, message, async (ref) => {
+    const outsideId = await sendOnce(channel, row, message, async (ref) => {
       const found = personId === null ? null : await fileOf(areaId, personId, ref)
       if (!found) throw new ChannelProblem('refused', 'file_is_gone')
       return found.bytes
@@ -98,31 +91,6 @@ async function whoReads(store: Store, areaId: string, { channelPersonId }: Chann
   }, 'channels.may_read')
 }
 
-/** The number of the message there. Null: it was to change one that was never sent. */
-async function send(channel: Channel, row: ChannelMessageRow, message: Message, bytesOf: (ref: string) => Promise<Uint8Array>): Promise<string | null> {
-  // its key changes when it says something about another question, and its number never
-  const { place, id: key } = row
-  const there = row.outsideId ?? (row.mayBeSent ? ((await channel.find?.(place, key, row.createdAt)) ?? null) : null)
-  if (there !== null && row.version === 1) return there
-  if (there === null && message.isOnlyThere) return null
-  if (there !== null) {
-    try {
-      await channel.change(place, there, message, key)
-      return there
-    } catch (error) {
-      // somebody has deleted it there. A whole answer comes once more, and one that still grows waits until it is whole
-      if (message.isOnlyThere && error instanceof ChannelProblem && NEVER.has(error.code)) return there
-      if (message.grows || !(error instanceof ChannelProblem) || !NEVER.has(error.code)) throw error
-    }
-  }
-  const { file } = message
-  if (file && file.stands === undefined) return channel.sendFile(place, { ...file, bytes: () => bytesOf(file.ref) }, key)
-  return channel.answer(place, message, key)
-}
-
-/** The word of a chat program. Never a text: it can hold what somebody wrote. */
-export const wordOf = ({ word }: ChannelProblem): string => (/^[\w.-]{1,80}$/.test(word) ? word : 'unknown')
-
 /** The page says that the chat program is away, or does not take the login of the bot, and operators hear of a login. */
 export async function noteProblem(tx: AreaTx, { kind, title }: { kind: string; title: string }, problem: ChannelProblem, at: Date): Promise<void> {
   if (problem.code !== 'login' && problem.code !== 'away') return
@@ -132,13 +100,13 @@ export async function noteProblem(tx: AreaTx, { kind, title }: { kind: string; t
 
 async function failed({ store, clock, log }: OutboxDeps, areaId: string, row: ChannelMessageRow, title: string, error: unknown): Promise<void> {
   const at = clock.now()
-  const problem = error instanceof ChannelProblem ? error : error instanceof SecretUnreadable && error.code === 'not_usable' ? new ChannelProblem('refused', 'not_readable') : new ChannelProblem('away', error instanceof Error ? error.name : 'unknown')
+  const problem = error instanceof SecretUnreadable && error.code === 'not_usable' ? new ChannelProblem('refused', 'not_readable') : problemOf(error)
   const isOver = at.getTime() - row.createdAt.getTime() > GIVE_UP_MS
   const never = NEVER.has(problem.code)
   const ends = never || isOver
   const word = wordOf(problem)
   log.warn('channels.not_sent', { area: areaId, channel: row.kind, message: row.id, tries: row.tries, code: problem.code, word, ends: ends ? 1 : 0 })
-  const wait = problem.code === 'busy' ? Math.max(problem.retryAfterMs ?? 5 * SECOND, 100) : problem.code === 'login' ? LOGIN_WAIT_MS : Math.min(SECOND * 2 ** row.tries, LONGEST_WAIT_MS)
+  const wait = waitAfter(problem, row.tries)
   await store.inArea(areaId, async (tx) => {
     if (ends) await endChannelMessage(tx, row, { result: never ? problem.code : 'given_up' }, at)
     else await delayChannelMessage(tx, row.id, new Date(at.getTime() + wait), { mayBeThere: problem.code === 'away', counts: problem.code !== 'busy' })

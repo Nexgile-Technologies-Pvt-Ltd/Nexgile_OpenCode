@@ -635,6 +635,7 @@ actions:
         isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
         freeDays: &free_days { type: array, title: "Days on which nobody works, such as public holidays. Asana knows none", items: { type: string, format: date }, maxItems: 60 }
         alsoWeekends: &also_weekends { type: boolean, title: People work on Saturdays and Sundays too }
+        zone: &zone_of_days { type: string, title: "Time zone, by whose clock a task with a time goes to another day, such as Europe/Berlin. Without it, UTC", maxLength: 60 }
       required: [name]
     output: &made_project
       type: object
@@ -684,6 +685,7 @@ actions:
         isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
         freeDays: *free_days
         alsoWeekends: *also_weekends
+        zone: *zone_of_days
       required: [project, name]
     output: *made_project
     bounds: { project: { of: values }, team: { of: values } }

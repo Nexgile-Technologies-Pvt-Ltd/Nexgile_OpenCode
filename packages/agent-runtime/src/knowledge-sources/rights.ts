@@ -12,7 +12,7 @@ import { aboutSystem, type OpensSystems, SystemProblem } from './document-system
 import type { Clock } from '../contracts/index.ts'
 import { NOBODY, THERE } from '../knowledge-bases/rights.ts'
 import {
-  type AreaTx, type BaseRow, filesWithoutRights, type FileToAsk, getBase, getPersonInArea, getSource, type GroupNow, groupsNow, type HeldReading, holdOpenReadings, holdReading, peopleKnownSince, type ReaderThere, readersThere, type RightsOfFile, rightsToLookAt, saveGroupsThere,
+  type AreaTx, type BaseRow, filesWithoutRights, type FileToAsk, getBase, getPersonInArea, getSource, type GroupNow, groupsNow, type HeldReading, holdOpenReadings, holdReading, noteRightsChanged, peopleKnownSince, type ReaderThere, readersThere, type RightsOfFile, rightsToLookAt, saveGroupsThere,
   saveReadersThere, saveReaderSets, saveRights, type SourceRow, sourcesWithRights, type Store,
 } from '../store/index.ts'
 import { nodesOfSource } from './nodes.ts'
@@ -74,7 +74,7 @@ export class SourceRights {
     const { store, clock, systems, log } = this.parts
     const at = clock.now()
     const { connection, settings } = systemOf(source.settings)
-    const system = await systems.open(areaId, connection, { signal })
+    const system = await systems.open(areaId, connection, { signal, isByItself: true })
     if (system.system !== source.kind) throw new SystemProblem('places_closed', `The connection "${connection}" leads to ${aboutSystem(system.system).title}, and the source reads another system.`)
     // a new one each time: a reader keeps the groups that it has read
     const reader = system.reader(settings, nodesOfSource(store, areaId, source.id))
@@ -92,7 +92,8 @@ export class SourceRights {
       const base = await getBase(tx, source.base, { holds: true })
       if (!base || !(await getSource(tx, source.id))) return false
       if (held ? !(await holdReading(tx, held.reading, held.until)) : ((await holdOpenReadings(tx, base.id)), false)) return false
-      await keep(tx, base, source.id, read, found, at)
+      const changed = await keep(tx, base, source.id, read, found, at)
+      if (changed.rights + changed.groups > 0) await noteRightsChanged(tx, source.id, { ...changed, reading: held?.reading.number ?? null }, at)
       // the others keep what was known. That is too old from now on, so nobody gets them before the system answers
       const unknown = await filesWithoutRights(tx, source.id, broken)
       await saveRights(tx, base, source.id, unknown.map((address) => ({ address, readers: [NOBODY], why: NO_ANSWER, at: NEVER })))
@@ -103,8 +104,8 @@ export class SourceRights {
 }
 
 /** Whoever saves a page has a new right with its text or none: all of it is one transaction. */
-async function keep(tx: AreaTx, base: BaseRow, source: string, files: readonly FileToAsk[], found: ReadersFound, at: Date): Promise<void> {
-  if (files.length === 0) return
+async function keep(tx: AreaTx, base: BaseRow, source: string, files: readonly FileToAsk[], found: ReadersFound, at: Date): Promise<{ rights: number; groups: number }> {
+  if (files.length === 0) return { rights: 0, groups: 0 }
   const named = new Map<string, ReaderThere>()
   const note = (one: SourcePrincipal): void => {
     if (one.kind === 'everyone') return
@@ -124,7 +125,7 @@ async function keep(tx: AreaTx, base: BaseRow, source: string, files: readonly F
   const numberOf = await saveReadersThere(tx, source, [...named.values()], at)
   const isNamed = (one: SourcePrincipal): one is Exclude<SourcePrincipal, { kind: 'everyone' }> => one.kind !== 'everyone'
   // everybody is never written down as a member of a group: such a group would let in people whom nobody has named
-  await saveGroupsThere(tx, source, [...found.groups].map(([externalId, { members, readAt, problem }]) => ({ group: numberOf({ kind: 'group', externalId }), members: members.filter(isNamed).map(numberOf), askedAt: readAt, why: problem ?? null })))
+  const others = await saveGroupsThere(tx, source, [...found.groups].map(([externalId, { members, readAt, problem }]) => ({ group: numberOf({ kind: 'group', externalId }), members: members.filter(isNamed).map(numberOf), askedAt: readAt, why: problem ?? null })))
 
   const groups = await groupsNow(tx, source, [...new Set(files.flatMap(({ id }) => layersOf(id).flat().flatMap((one) => (one.kind === 'group' ? [one.externalId] : []))))])
   const sets = new Map<string, string[][]>()
@@ -136,7 +137,7 @@ async function keep(tx: AreaTx, base: BaseRow, source: string, files: readonly F
     return { address, readers: namesOfLayers(source, layersOf(id).filter((layer) => layer.every(isNamed)).map((layer) => layer.filter(isNamed).map(numberOf)), sets), why: null, at: new Date(oldest) }
   })
   await saveReaderSets(tx, source, sets)
-  await saveRights(tx, base, source, rights)
+  return { rights: await saveRights(tx, base, source, rights), groups: others }
 }
 
 /** Why nobody can read a document with these readers. Null: somebody could. */

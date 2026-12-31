@@ -89,6 +89,8 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { chatEnvOf } from './cowork/chat/jobs.ts'
+import { chatProgramHandlers } from './cowork/chat/routes.ts'
 import { ticketStartHandlers } from './automations/ticket-starts/routes.ts'
 import { taskStartRunnerHandlers } from './cowork/task-starts/runner.ts'
 import { filmRunnerHandlers } from './handoff/films/routes.ts'
@@ -97,6 +99,7 @@ import { automationOfferHandlers, compareElsewhere } from './automations/offers/
 import { automationOverviewHandlers } from './automations/overview-routes.ts'
 import { skillProposalHandlers } from './specs/skill-learning/routes.ts'
 import { automationHandlers } from './automations/routes.ts'
+import { coworkThreadHandlers } from './cowork/threads/api/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
 import { handoverHandlers } from './handover/routes.ts'
 import { pushHandlers } from './notifications/push/handlers.ts'
@@ -152,6 +155,7 @@ import { studioBuildersHandlers } from './studio/builders/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { codeFindingHandlers } from './security/findings/routes.ts'
 import { codeSearchHandlers } from './security/search/index.ts'
+import { findingSourceHandlers } from './security/sources/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
@@ -247,6 +251,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...personSourceHandlers(deps),
     ...taskStartHandlers(deps),
     ...ticketStartHandlers(deps),
+    ...chatProgramHandlers(deps, chatEnvOf(deps)),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
@@ -259,6 +264,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillProposalHandlers(deps),
     ...handoverHandlers(deps),
     ...handoffHandlers(deps),
+    ...coworkThreadHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),
@@ -351,6 +357,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     }),
     ...codeFindingHandlers(deps),
     ...codeSearchHandlers(deps),
+    ...findingSourceHandlers(deps),
     ...opsHandlers(deps),
   }
 }

@@ -26,6 +26,7 @@ import { forgetReadPages } from './read-pages.ts'
 import { forgetComputers } from './computers.ts'
 import { forgetWorkbenches } from './workbenches.ts'
 import { forgetFileLinks } from './file-links.ts'
+import { forgetScheduleCalls } from './schedule-calls.ts'
 import { forgetRunFiles } from './run-files.ts'
 import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
 import { forgetNotes } from './source-answers.ts'
@@ -76,6 +77,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetReadPages(tx, runIds)
   await forgetPagePieces(tx, runIds)
   await forgetFileLinks(tx, runIds)
+  await forgetScheduleCalls(tx, runIds)
   await forgetRunFiles(tx, runIds)
   await forgetComputers(tx, runIds)
   await forgetWorkbenches(tx, runIds)
@@ -135,6 +137,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   await forgetReadPages(tx, runs)
   await forgetPagePieces(tx, runs)
   await forgetFileLinks(tx, runs)
+  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetComputers(tx, runs)
   await forgetWorkbenches(tx, runs)
@@ -173,6 +176,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetReadPages(tx, runs)
   await forgetPagePieces(tx, runs)
   await forgetFileLinks(tx, runs)
+  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetComputers(tx, runs)
   await forgetWorkbenches(tx, runs)

@@ -140,7 +140,7 @@ A question gets a short answer: 3 minutes and 0.50 USD. A request to write somet
 invoices", needs longer. With the rollout switch `specs.full_depth` on (TIM-1) such a request takes the time it needs:
 
 - **Which requests.** What you wrote says so, in any language of the app, or the agent begins to write or plans to. The runs that read a lot, such as
-  reverse engineering or a review, work the same way. A question stays a question, as fast and as cheap as before. It is for people who may suggest
+  reverse engineering or a review, work the same way, and so does the first draft of a new change once you agreed to its card. A question stays a question, as fast and as cheap as before. It is for people who may suggest
   changes in the project.
 - **It goes on by itself.** The answer is made in parts of at most 15 minutes, one after the other, up to an hour in all. You see one answer and one
   card for each new page.
@@ -165,6 +165,7 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 | the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
 | you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
 | nothing new came of it, twice in a row | say what it should do differently |
+| its steps failed 20 times one after another, and nothing was written in between | **Go on**, or choose another model. The number is the "Error & Repetition Limit" of the AI connection, when it has one |
 | the AI model or the workspace did not answer several times | **Go on** later |
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
@@ -188,11 +189,16 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
+- **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
+  the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
 - **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
   flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
   it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are
   done, also after a reload and in another tab. 60 pages take about 5 seconds. A page that gets a flag in the meantime waits for you. One that could not be made is named with the
   reason, and **Try again** goes on with it. The pages with a flag stay in the list, one opens after the other.
+- **Those with a flag at once, when you want that.** An agent that writes a whole product often leaves a question on every page. **Accept 14 with their
+  flags** takes over all pages with a flag that wait for you, with the same bar and the same **Undo**. Nothing is decided by it: each flag stands open at its
+  sentence in its page, and counts under the open points. **Create all** at the end of an answer does the same with everything that the answer proposed.
 - **Undo for a day.** The green bar takes back what this one press did, for 24 hours: the pages are gone from the tree, the search, the counts and the open
   points, and wait for you again. What somebody worked with since stays, and is named with the reason: its text, its name or its place was changed, somebody commented on it, a work item, a test
   or a run belongs to it, a page under it stays, or another part of the project uses it. After a day a page is deleted like any other. The numbers that
@@ -296,7 +302,8 @@ With *Specs in full depth* (`specs.full_depth`) the question box shows one word,
 
 - **Recommended** decides by what you ask: a strong model writes and checks, a quick one finds and sorts. It is chosen until you choose something
   else.
-- **Strong** is for long and hard pages, **Quick** for questions and small changes.
+- **Strong** is for long and hard pages, **Quick** for questions and small changes. The strong model thinks before each step, so a question that it
+  answers may take 6 minutes in place of 3, for the same money. This holds for **Recommended** too, where it takes the strong model.
 
 Beside each word stands about what it costs for what you have typed. "No price known" means that nobody entered a price for its model.
 
@@ -732,7 +739,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
-  Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  Features page. Its card says how many requirements and criteria the page has, counted in the text that **Create** makes.
+  A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
@@ -959,6 +967,8 @@ before a lockout), it asks in a **Questions** card under its answer (GRN-2) inst
 there. The chat shows an amber dot in the list ("Needs your input") until you reply, and the project's
 home has a line for it in [Waits for you](getting-started.md#waits-for-you), for five weeks.
 
+- With `specs.full_depth` you see [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2), with the reason for it and what
+  speaks for and against each answer. What follows is a card without that switch; what holds for both is that the answers are your next message.
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
   marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text
   question has a box of its own. Each box takes up to 2,000 characters, and so does the **Note for the agent**.
@@ -1170,7 +1180,7 @@ The rules:
 | What the agent gets of a chat | its newest 50,000 characters, and the summary with which it began (LIV-6), at most 10,000 |
 | Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
-| One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
+| One answer's time | 3 minutes, and 6 where the strong model answers (**Strong**, or **Recommended** for a check). An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
 | A request to write, with `specs.full_depth` (TIM-1) | an hour and 10 USD for all parts of its answer together, or what the organisation set; each part at most 15 minutes and 5 USD, and at most a third of what is left of the day's agent cost. See [Longer work](#longer-work). A new page holds at most 200,000 characters. |
 | A page that you changed before it was made (BIG-2) | 300,000 characters. A list of pages names 1,000, and 200 flags of one page. |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
@@ -1182,6 +1192,7 @@ The rules:
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
 | A Questions card (GRN-2) | 8 questions of 500 characters; 2 to 6 options of 200; answers and the note 2,000 each |
+| One question at a time (EAS-2) | 10 cards one after the other, then the agent writes; what a question is about 60 characters, why it is asked 500, what speaks for and against an answer 200 each, its source 120. Answers that you did not send are kept in your browser for 30 days, for the last 20 cards |
 | Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
 | Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |

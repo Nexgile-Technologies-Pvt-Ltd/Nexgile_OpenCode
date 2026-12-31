@@ -124,7 +124,8 @@ export async function goBack(monday: Monday, copy: Copy, accepted: ReadonlySet<s
   await until('the end of what waited', async () => {
     const [{ count }] = (await installation.owner<Array<{ count: number }>>`select count(*)::int as count from runs where workflow = 'order' and ended_at is null`) as unknown as [{ count: number }]
     return count === 0
-  }, 10 * 60_000).catch((err: Error) => notes.push(err.message))
+    // after a long day, half an hour of orders comes once more: as many as its machine gets through, and more
+  }, 10 * 60_000 + lost.length * 200).catch((err: Error) => notes.push(err.message))
   const books = await installation.books()
   const told = await toldCases(installation.owner)
   const names = new Set(told.map(({ invoiceId }) => invoiceId))

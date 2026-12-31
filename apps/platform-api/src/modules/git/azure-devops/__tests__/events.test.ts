@@ -92,7 +92,7 @@ describe('a pull request', () => {
 
 test('an event of another kind, or one that was sent without its details ("Resource details to send: None"), is not read', () => {
   const body = azurePushEvent(repository, [{ name: 'refs/heads/main', before: A, after: B }])
-  expect(AZURE_EVENTS as readonly string[]).toEqual(['git.push', 'git.pullrequest.created', 'git.pullrequest.updated'])
+  expect(AZURE_EVENTS as readonly string[]).toEqual(['git.push', 'git.pullrequest.created', 'git.pullrequest.updated', 'ms.vss-code.git-pullrequest-comment-event'])
   for (const type of ['git.pullrequest.merged', 'git.repo.created', 'workitem.created', 'build.complete', 'GIT.PUSH', '']) expect(azureEventOf(type, body)).toBeNull()
   for (const resource of [undefined, null, [], 'x', { repository: null }]) for (const type of AZURE_EVENTS) expect(azureEventOf(type, { ...body, resource })).toBeNull()
 })

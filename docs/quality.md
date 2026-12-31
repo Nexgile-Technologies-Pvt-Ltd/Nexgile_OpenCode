@@ -392,7 +392,7 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`), the pages of Cowork that not everybody opens (Security, the wikis of repositories), the settings and
+  (`apps/web/src/studio/routes.tsx`), the pages of Cowork that not everybody opens (Security, the wikis of repositories, the pull requests), the settings and
   the account, and the shared app's mount modules. A key counts as named when a
   string in the code equals it, or starts it in a template or a concatenation;
   then every key under that prefix goes in.

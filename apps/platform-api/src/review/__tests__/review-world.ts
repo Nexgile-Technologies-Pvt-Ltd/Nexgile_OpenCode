@@ -4,7 +4,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
+import { specAgentCheckoutProblem, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import type { Pull, ReviewComment } from '../../../../../infra/dev/fake-github/state.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
@@ -13,6 +13,7 @@ import { testFixtures } from '../../../test/helpers/github-world.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
+import type { AppDeps } from '../../http/deps.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
@@ -24,6 +25,7 @@ import { REVIEW_FLAG, REVIEW_LIMITS, reviewEnv, type ReviewEnv } from '../env.ts
 import { registerReviewJobs, subscribeReviewDeliveries } from '../index.ts'
 import { PULL_REQUEST_JOB } from '../pull-request-job.ts'
 import { REVIEW_CHECK_NAME, SUMMARY_MARK } from '../host.ts'
+import { GITHUB_WORDS } from '../hosts/words.ts'
 import { resetReviewsForTests, reviewsIdle } from '../run.ts'
 import { RUN_JOB, SHOW_JOB } from '../store.ts'
 
@@ -109,6 +111,8 @@ export class ReviewWorld {
   provider = new FakeRunnerProvider()
   queue!: JobQueue
   readonly repoId = {} as Record<string, string>
+  /** The jobs of the hosts' webhooks. */
+  protected readonly hooks: string[] = [WEBHOOK_JOB]
   private stopDeliveries: () => void = () => {}
   private forwarder!: ReturnType<typeof Bun.serve>
   private branches = 0
@@ -153,7 +157,7 @@ export class ReviewWorld {
     this.runners = createRunnerServices({ config: w.config, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: this.provider, inProcess: false })
     this.agent()
     this.env = {
-      ...reviewEnv(w.deps), logger: this.log.logger, now: this.now, runnerCalls: this.runner.deps, runners: this.runners, codeIndex: null,
+      ...reviewEnv(await this.depsOf()), logger: this.log.logger, now: this.now, runnerCalls: this.runner.deps, runners: this.runners, codeIndex: null,
       limits: { ...REVIEW_LIMITS, tickMs: 50, timeoutMs: 20_000, startingMs: 5_000 },
       metrics: {
         reviews: { inc: (l) => void this.numbers.push(`review:${l?.status}:${l?.reason}`) },
@@ -166,6 +170,11 @@ export class ReviewWorld {
     this.stopDeliveries = subscribeReviewDeliveries(w.deps.git.bus, () => this.env)
     await this.switchTo(true)
     return this
+  }
+
+  /** What the reviews get of the process. The world of the other hosts puts theirs in. */
+  protected async depsOf(): Promise<AppDeps> {
+    return this.w.deps
   }
 
   /** The runner: it knows a turn that it had before, as the real one does. */
@@ -181,6 +190,9 @@ export class ReviewWorld {
         return { sessionId: known.sessionId, checkout: { commit: known.result?.checkout?.commit ?? this.commitOf(req) } }
       }
       this.requests.push(req)
+      // the runner refuses other refs before it asks Git
+      const problem = specAgentCheckoutProblem(req.checkout!)
+      if (problem) throw new Error(`the runner takes no such checkout: ${problem} of ${JSON.stringify(req.checkout)}`)
       const early = await this.begin?.(req)
       if (early !== undefined && early !== null) return early
       const sessionId = `session-${this.requests.length}`
@@ -220,7 +232,7 @@ export class ReviewWorld {
     setTimeout(() => void this.runner.push('specs:agentJobFinished', [ENGINE, result]), 5)
   }
 
-  private commitOf(req: SpecAgentJobRequest): string {
+  protected commitOf(req: SpecAgentJobRequest): string {
     const repo = req.checkout!.repositoryPath.slice(REPOSITORY_MOUNT_ROOT.length + 1)
     return this.head(Number(/^refs\/pull\/(\d+)\/head$/.exec(req.checkout!.ref)![1]), repo)
   }
@@ -263,7 +275,7 @@ export class ReviewWorld {
     const errors: Error[] = []
     for (let quiet = 0; quiet < 2; ) {
       let ran = 0
-      for (const kind of [WEBHOOK_JOB, PULL_REQUEST_JOB, SHOW_JOB, RUN_JOB]) {
+      for (const kind of [...this.hooks, PULL_REQUEST_JOB, SHOW_JOB, RUN_JOB]) {
         const done = await this.run(kind)
         ran += done.length
         errors.push(...done.filter((e): e is Error => e !== null))
@@ -322,7 +334,7 @@ export class ReviewWorld {
     return this.pull(n, repo).reviewComments
   }
   summaries(n: number, repo = REPO): string[] {
-    return this.pull(n, repo).comments.filter((c) => c.body.startsWith(SUMMARY_MARK)).map((c) => c.body)
+    return this.pull(n, repo).comments.filter((c) => c.body.startsWith(GITHUB_WORDS.hidden(SUMMARY_MARK))).map((c) => c.body)
   }
   checks(n: number, sha: string | undefined = undefined, repo = REPO) {
     sha ??= this.head(n, repo)

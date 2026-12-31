@@ -78,6 +78,28 @@ const JOB = (tx: OrgTx) => tx.fragment`
 export const NO_MACHINE = 'running_limit'
 /** It could not begin, or stopped, and would have later: no machine was free, or a budget in money is used up (CTL-1). */
 export const isForLater = (error: string | null): boolean => error === NO_MACHINE || error === 'budget_ended'
+/** After a failed try nothing starts for this long, for two in a row twice as long, and so on: a fault that passes costs a run few tries. */
+export const FAILED_WAIT_MS = 60_000
+/**
+ * Until when nothing starts because of the last tries; 0: none failed since the model answered to the end, or since a person had a part tried again. Tries that worked at the
+ * same time fail together, as when the model does not answer: they are one in this row, however many `failures` of the run they are.
+ */
+export function restsUntil(failures: number, jobs: ReadonlyArray<Pick<JobRow, 'state' | 'error' | 'startedAt' | 'finishedAt'>>): number {
+  if (failures === 0) return 0
+  const endOf = (j: Pick<JobRow, 'finishedAt'>) => j.finishedAt?.getTime() ?? 0
+  const worked = Math.max(0, ...jobs.filter((j) => j.state === 'done').map(endOf))
+  // what a person stopped says nothing about the next try; one that failed at the moment when another worked is one of the `failures`
+  const failed = jobs.filter((j) => j.state === 'failed' && j.error !== 'canceled' && endOf(j) >= worked).toSorted((a, b) => endOf(b) - endOf(a))
+  let inARow = 0
+  let began = 0
+  for (const j of failed) {
+    if (inARow === 0 || endOf(j) <= began) {
+      inARow += 1
+      began = j.startedAt.getTime()
+    } else began = Math.min(began, j.startedAt.getTime())
+  }
+  return failed.length === 0 ? 0 : endOf(failed[0]!) + Math.min(failures, inARow) * FAILED_WAIT_MS
+}
 /** The last answer, when it found no free machine or no money. */
 export function withoutMachine(jobs: readonly JobRow[]): JobRow | null {
   const last = jobs.at(-1)

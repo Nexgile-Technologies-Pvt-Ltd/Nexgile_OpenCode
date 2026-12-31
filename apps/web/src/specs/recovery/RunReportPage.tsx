@@ -31,6 +31,7 @@ import { seesLess } from '../permissions'
 import { groupsOf } from '../take-over/model'
 import { readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
 import { headline, isMoving, lineOf, reportProblem, sayOf, type RunReportStore } from './run-report'
+import { SomethingOdd } from './SomethingOdd'
 import { WhatComesNext, WhatIsMissing, WhatWasLeftOut, WhatWasWritten } from './RunReportCards'
 import { LINE_SHEET, ReportLines } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
@@ -147,6 +148,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
           <WhatWasWritten report={report} place={place} />
           {!report.early && <WhatIsMissing report={report} place={place} />}
           <WhatWasLeftOut report={report} place={place} />
+          {report.odd && <SomethingOdd {...report.odd} place={place} isOver={report.endedAt !== null} />}
           {!report.isPart && <WhatComesNext {...{ report, org, project, client, store, pages, pagesProblem, readPages, onSaid }} />}
         </div>
       </div>

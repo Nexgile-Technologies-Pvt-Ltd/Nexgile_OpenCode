@@ -16,7 +16,7 @@ import { SettingsDialog } from '../../components/SettingsDialog'
 import { SettingsSwitch } from '../../components/SettingsSwitch'
 import { useCheckedForm } from '../../components/use-checked-form'
 import { reportSettingsProblem } from '../../settings-crash'
-import { bodyOf, formOf, formProblems, LABEL_KEYS, languageChoices, rebasedForm, reviewSettingsProblem, STRICTNESS_KEYS, type ReviewField, type ReviewForm, type ReviewSettingsProblem } from './review-model'
+import { bodyOf, formOf, formProblems, hasForks, holdsKey, LABEL_KEYS, languageChoices, rebasedForm, reviewSettingsProblem, STRICTNESS_KEYS, type ReviewField, type ReviewForm, type ReviewSettingsProblem } from './review-model'
 
 const SELECT = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11'
 
@@ -99,7 +99,7 @@ export function SettingDialog({ orgId, repository, usualPrUsd, readNow, onSaved,
       <fieldset className="flex min-w-0 flex-col gap-4">
         <legend className="mb-3 text-label font-semibold">{t('web.settings.review.form.when')}</legend>
         {tick('drafts', t('web.settings.review.form.drafts'))}
-        {tick('forks', t('web.settings.review.form.forks'), t('web.settings.review.form.forksHint'))}
+        {hasForks(repository) && tick('forks', t('web.settings.review.form.forks'), t('web.settings.review.form.forksHint'))}
         {list('branches', t('web.settings.review.form.branchesHint'))}
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           {list('authors', t('web.settings.review.form.authorsHint', { host }))}
@@ -125,7 +125,7 @@ export function SettingDialog({ orgId, repository, usualPrUsd, readNow, onSaved,
             {languageChoices(form.language, locale).map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
           </select>
         </label>
-        {tick('holdsMerge', t('web.settings.review.form.holds'), t('web.settings.review.form.holdsHint', { host }))}
+        {tick('holdsMerge', t('web.settings.review.form.holds'), t(holdsKey(repository.provider), { host }))}
       </fieldset>
 
       <fieldset className="flex min-w-0 flex-col gap-4">
