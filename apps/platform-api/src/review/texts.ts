@@ -3,16 +3,17 @@
  *
  * The words around a finding are English; the finding itself is in the language of the pull request (agent-jobs-review.ts). What an agent
  * wrote may hold what a stranger put into the pull request, so none of it reaches the page as more than text: no picture (its address could
- * carry something out), no link, no HTML, nobody is called by `@name`, no other issue is mentioned by `#12`.
+ * carry something out), no link, no HTML, nobody is called by `@name`, no other issue is mentioned by `#12`, and nothing is a command of the host.
+ *
+ * Each host reads a comment in its own way and offers its own ways on (hosts/words.ts), so every text here is written for one of them.
  */
 import type { FindingCounts } from './store.ts'
 import type { ReviewCategory, ReviewCertainty, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
 import type { CoworkThread } from '@nexgile/platform-client'
 import { findingMark, fixMark, SUMMARY_MARK, type CheckState } from './host.ts'
+import type { HostWords } from './hosts/words.ts'
 import { NOTHING_TO_READ, type NotReadWhy } from './reading.ts'
 
-/** GitHub takes 65,536 characters in a comment. */
-const COMMENT_MAX_CHARS = 60_000
 const FILES_NAMED = 100
 
 const CODE_SPAN = /(`[^`\n]+`)/
@@ -26,6 +27,10 @@ function plainPart(text: string): string {
     .replaceAll('`', "'")
     .replace(/[@#](?=[\w-])/g, `$&${NO_WIDTH}`)
     .replace(/\bGH(?=-\d)/gi, `$&${NO_WIDTH}`)
+    // a merge request and an epic of GitLab, a pull request of Azure DevOps: each would say there that it was mentioned here
+    .replace(/[!&](?=\d)/g, `$&${NO_WIDTH}`)
+    // a command to the host, or to a program that reads its comments
+    .replace(/^([^\S\n]*\/)(?=[a-z])/gim, `$1${NO_WIDTH}`)
     // a list, a heading, a quotation, a line under a heading
     .replace(/^([^\S\n]*)(#{1,6}(?=\s|$)|[-+=>]|\d+(?=[.)](?:\s|$)))/gm, (_, space: string, sign: string) => (/^\d/.test(sign) ? `${space}${sign}${NO_WIDTH}` : `${space}\\${sign}`))
 }
@@ -60,6 +65,8 @@ export interface FindingWords {
   id: string
   path: string
   line: number
+  /** The first line, when it is about several. */
+  startLine: number | null
   severity: ReviewSeverity
   category: ReviewCategory
   certainty: ReviewCertainty
@@ -80,39 +87,48 @@ const head = (f: FindingWords): string => `**${SEVERITY_WORDS[f.severity]}** · 
 const paragraphs = (f: FindingWords): string[] => [`**${plainText(withEnd(f.title))}** ${plainText(f.reason)}`, ...(f.failure ? [`How it goes wrong: ${plainText(f.failure)}`] : []), ...(f.rule && f.rulePath ? [`Breaks a rule of this team, in ${code(f.rulePath)}: “${plainText(f.rule)}”`] : [])]
 const FOOT = 'Written by the automatic review of Nexgile. Close this conversation if it is no problem: it is not written again.'
 
-/** The comment beside the line, with the change in GitHub's own form, which a person takes over with one press. */
-export function findingComment(f: FindingWords): string {
-  return [head(f), ...paragraphs(f), ...(f.suggestion !== null ? [fenced(f.suggestion, 'suggestion')] : []), `<sub>${FOOT}</sub>`, findingMark(f.id)].join('\n\n')
+/** One of our sentences, in the words of the host. */
+const inWords = (sentence: string, h: HostWords): string => (h.request === 'pull request' ? sentence : sentence.replaceAll('pull request', h.request))
+const small = (text: string, h: HostWords): string => (h.hasHtml ? `<sub>${text}</sub>` : text)
+/** A part that is folded where the host can: elsewhere its title stands above it. */
+const folded = (title: string, parts: readonly string[], h: HostWords): string => (h.hasHtml ? [`<details><summary>${title}</summary>`, ...parts, '</details>'] : [`**${title}**`, ...parts]).join('\n\n')
+
+/** The comment beside the line, with the change in the host's own form, which a person takes over with one press, or as code where the host has none for it. */
+export function findingComment(f: FindingWords, h: HostWords): string {
+  const form = f.suggestion === null ? null : h.suggestion({ line: f.line, startLine: f.startLine, text: f.suggestion })
+  const change = f.suggestion === null ? [] : form !== null ? [fenced(f.suggestion, form)] : ['Proposed instead:', fenced(f.suggestion)]
+  const lines = f.startLine === null || h.hasRanges ? '' : ` · lines ${f.startLine} to ${f.line}`
+  return h.safe([`${head(f)}${lines}`, ...paragraphs(f), ...change, small(FOOT, h), h.hidden(findingMark(f.id))].join('\n\n'))
 }
 
 /** The same for a comment at the file: it says the line, and shows the change as code. */
-export function fileComment(f: FindingWords): string {
-  return [`${head(f)} · line ${f.line}`, ...paragraphs(f), ...(f.code ? [fenced(f.code)] : []), ...(f.suggestion !== null ? ['Proposed instead:', fenced(f.suggestion)] : []), `<sub>${FOOT}</sub>`, findingMark(f.id)].join('\n\n')
+export function fileComment(f: FindingWords, h: HostWords): string {
+  return h.safe([`${head(f)} · line ${f.line}`, ...paragraphs(f), ...(f.code ? [fenced(f.code)] : []), ...(f.suggestion !== null ? ['Proposed instead:', fenced(f.suggestion)] : []), small(FOOT, h), h.hidden(findingMark(f.id))].join('\n\n'))
 }
 
 const short = (sha: string): string => sha.slice(0, 7)
 
-/** What stands there once a commit repaired it: the finding can still be read, folded. A proposed change is code now, so that nobody presses it. */
-export function solvedComment(f: FindingWords, sha: string): string {
-  return [`**Solved in ${short(sha)}**`, `<details><summary>${plainText(f.title)}</summary>`, plainText(f.reason), ...(f.failure ? [`How it went wrong: ${plainText(f.failure)}`] : []), '</details>', findingMark(f.id)].join('\n\n')
+/** What stands there once a commit repaired it: the finding can still be read, folded where the host can. A proposed change is not there any more, so that nobody presses it. */
+export function solvedComment(f: FindingWords, sha: string, h: HostWords): string {
+  return h.safe([`**Solved in ${short(sha)}**`, folded(plainText(f.title), [plainText(f.reason), ...(f.failure ? [`How it went wrong: ${plainText(f.failure)}`] : [])], h), h.hidden(findingMark(f.id))].join('\n\n'))
 }
 
 /** Our answer under a finding that somebody gave to an agent. It says how that thread stands, and changes with it. */
-export function fixAnswer(commentId: number, thread: Pick<CoworkThread, 'state' | 'link' | 'pullRequest' | 'error'>): string {
+export function fixAnswer(commentId: number, thread: Pick<CoworkThread, 'state' | 'link' | 'pullRequest' | 'error'>, h: HostWords): string {
   const open = thread.link ? ` [Open the thread](${thread.link})` : ''
   const { state, pullRequest } = thread
-  const repair = pullRequest && /^https?:\/\/[^\s()<>]+$/.test(pullRequest.url) ? `[#${pullRequest.number}](${pullRequest.url})` : null
+  const repair = pullRequest && /^https?:\/\/[^\s()<>]+$/.test(pullRequest.url) ? `[${h.request === 'merge request' ? '!' : '#'}${pullRequest.number}](${pullRequest.url})` : null
   const said =
-    state === 'finished' ? (repair ? `**Finished.** The repair is in ${repair}, which goes into the branch of this pull request. Look at it before you merge it.` : '**Finished,** without a change to the code. The thread says why.')
+    state === 'finished' ? (repair ? `**Finished.** The repair is in ${repair}, which goes into the branch of this ${h.request}. Look at it before you merge it.` : '**Finished,** without a change to the code. The thread says why.')
     : state === 'failed' ? `**It was not repaired.** ${plainText(withEnd(thread.error?.message || 'The agent could not do it'))}`
     : state === 'stopped' ? '**Stopped.** The agent works on it no more.'
     : state === 'needs_you' ? '**The agent needs a person.** Answer in the thread, and it goes on.'
     : 'An agent works on it.'
-  return [`${said}${open}`, fixMark(commentId)].join('\n\n')
+  return h.safe([`${said}${open}`, h.hidden(fixMark(commentId))].join('\n\n'))
 }
 
 /** Why no agent works on it: one line. */
-export const fixRefusal = (commentId: number, sentence: string): string => [plainText(withEnd(sentence)), fixMark(commentId)].join('\n\n')
+export const fixRefusal = (commentId: number, sentence: string, h: HostWords): string => h.safe([plainText(withEnd(sentence)), h.hidden(fixMark(commentId))].join('\n\n'))
 
 // ── the summary and the check ───────────────────────────────────────────────
 
@@ -132,11 +148,14 @@ const NOT_READ_WORDS: Readonly<Record<NotReadWhy, string>> = {
 /** Who can change it, and where. */
 const RAISE_LIMIT = 'when an Owner or Admin raises the limit in Nexgile (Settings, Git, Automatic review).'
 
+/** Stands where a host says how somebody asks for the same review again (`HostWords.again`). */
+const AGAIN = '{again}'
+
 /** Why a review did not come to its end, in words for everybody who reads the pull request. */
 const REASON_WORDS: Readonly<Record<string, string>> = {
   cost_limit: 'It reached the cost that one review may have.',
-  day_cost_limit: 'The agents of this organisation reached what they may cost today. It starts again with the next commit, or when somebody runs this check again tomorrow.',
-  budget_ended: 'The budget of this organisation is used up. The review starts again with the next commit, or when somebody runs this check again, once the budget has room.',
+  day_cost_limit: 'The agents of this organisation reached what they may cost today. It starts again with the next commit, or tomorrow, when {again}.',
+  budget_ended: 'The budget of this organisation is used up. The review starts again with the next commit, or when {again}, once the budget has room.',
   timeout: 'It took too long.',
   turn_failed: 'The AI model did not give an answer that could be used.',
   unreadable_answer: 'The AI model did not give an answer that could be used.',
@@ -147,14 +166,15 @@ const REASON_WORDS: Readonly<Record<string, string>> = {
   runner_time_limit: 'The workspaces of the organisation used up their hours of this month.',
   checkout_failed: 'The commit could not be read.',
   host_unavailable: 'The comments could not be written.',
-  interrupted: 'It was interrupted again and again. Somebody can run this check again.',
-  internal: 'Something went wrong in Nexgile. Somebody can run this check again.',
+  interrupted: 'It was interrupted again and again. It starts again when {again}.',
+  internal: 'Something went wrong in Nexgile. It starts again when {again}.',
   switched_off: 'The automatic review was switched off.',
   newer_commit: 'A newer commit is reviewed instead.',
   closed: 'The pull request was closed.',
   draft: 'The pull request became a draft.',
-  author_left_out: 'The settings of this repository leave out the pull requests of this account. Whoever can write to the repository can run this check again to have it reviewed all the same.',
+  author_left_out: 'The settings of this repository leave out the pull requests of this account. It is reviewed all the same when {again}.',
   fork_left_out: 'It comes from a fork, and an Owner or Admin has not allowed reviews of those (Nexgile, Settings, Git, Automatic review).',
+  fork_unreadable: 'It comes from a fork, and this code host does not give its commits to a connection of this repository.',
   pr_cost_limit: `It reached what the reviews of this pull request may cost. They begin again ${RAISE_LIMIT}`,
 }
 /** The day on which the limit of the day, or of the month, of `at` begins anew. */
@@ -164,10 +184,10 @@ function beginsAnew(at: Date, of: 'day' | 'month'): string {
 }
 
 /** `at`: when the review ended. */
-export function reasonWords(reason: string | null, at: Date | null = null): string {
+export function reasonWords(reason: string | null, h: HostWords, at: Date | null = null): string {
   if (reason === 'repository_day_limit') return `The reviews of this repository have used up what they may cost in one day. They begin again${at ? ` on ${beginsAnew(at, 'day')} (UTC)` : ' tomorrow'}, or ${RAISE_LIMIT}`
   if (reason === 'repository_month_limit') return `The reviews of this repository have used up what they may cost in one month. They begin again${at ? ` on ${beginsAnew(at, 'month')} (UTC)` : ' next month'}, or ${RAISE_LIMIT}`
-  return (reason !== null && Object.hasOwn(REASON_WORDS, reason) && REASON_WORDS[reason]) || 'Something went wrong.'
+  return inWords((reason !== null && Object.hasOwn(REASON_WORDS, reason) && REASON_WORDS[reason]) || 'Something went wrong.', h).replaceAll(AGAIN, h.again)
 }
 
 export interface SummaryFinding extends FindingWords {
@@ -195,13 +215,13 @@ export interface SummaryInput {
   url: string | null
 }
 
-function notReadPart(o: Pick<SummaryInput, 'notRead' | 'moreFiles'>): string[] {
+function notReadPart(o: Pick<SummaryInput, 'notRead' | 'moreFiles'>, h: HostWords): string[] {
   const left = o.notRead.filter((f) => !NOTHING_TO_READ.has(f.why))
   const nothing = o.notRead.filter((f) => NOTHING_TO_READ.has(f.why))
   const out: string[] = []
   if (left.length > 0) {
     out.push(`**Not read: ${many(left.length, 'file', 'files')}.** The change is larger than one review reads; the parts where a mistake costs most were read first.`)
-    out.push(`<details><summary>Files that were not read</summary>\n\n${left.slice(0, FILES_NAMED).map((f) => `- ${code(f.path)}: ${NOT_READ_WORDS[f.why]}`).join('\n')}${left.length > FILES_NAMED ? `\n- and ${left.length - FILES_NAMED} more` : ''}\n\n</details>`)
+    out.push(folded('Files that were not read', [`${left.slice(0, FILES_NAMED).map((f) => `- ${code(f.path)}: ${NOT_READ_WORDS[f.why]}`).join('\n')}${left.length > FILES_NAMED ? `\n- and ${left.length - FILES_NAMED} more` : ''}`], h))
   }
   if (o.moreFiles) out.push('The code host does not list all files of a change of this size. Those that it does not list were not read.')
   if (nothing.length > 0) {
@@ -228,34 +248,36 @@ function rulesPart(rules: NonNullable<SummaryInput['rules']> | null): string[] {
 }
 
 /** The one comment of the pull request that is changed at each run. */
-export function summaryComment(o: SummaryInput): string {
-  const lines: string[] = [SUMMARY_MARK, '### Nexgile review']
+export function summaryComment(o: SummaryInput, h: HostWords): string {
+  const lines: string[] = [h.hidden(SUMMARY_MARK), '### Nexgile review']
   if (o.missing !== null) lines.push(`**${o.isLeftOut ? `The commit ${short(o.headSha)} was not reviewed.` : 'This review did not come to its end.'}** ${o.missing} What is open from before still counts.`)
   if (o.says) lines.push(plainText(o.says))
   const counts = countWords(o.counts)
   lines.push(counts ? `**${counts}**` : o.missing !== null ? '' : o.counts.filesRead === 0 && o.counts.solved === 0 ? 'There was nothing to review in this commit.' : '**No mistakes found.**')
   if (o.open.length > 0) lines.push(o.open.map((f) => `- **${SEVERITY_WORDS[f.severity]}** ${f.url ? `[${code(`${f.path}:${f.line}`)}](${f.url})` : code(`${f.path}:${f.line}`)} ${plainText(withEnd(f.title))}`).join('\n'))
   // what could not stand beside its line is written out here
-  for (const f of o.open.filter((x) => x.url === null)) lines.push([`<details><summary>${plainText(f.title)} (${plainText(f.path)}, line ${f.line})</summary>`, ...paragraphs(f), ...(f.suggestion !== null ? ['Proposed instead:', fenced(f.suggestion)] : []), '</details>'].join('\n\n'))
+  for (const f of o.open.filter((x) => x.url === null)) lines.push(folded(`${plainText(f.title)} (${plainText(f.path)}, line ${f.line})`, [...paragraphs(f), ...(f.suggestion !== null ? ['Proposed instead:', fenced(f.suggestion)] : [])], h))
   if (o.solved.length > 0) lines.push(`Solved in ${short(o.headSha)}: ${o.solved.map((t) => plainText(t.replace(/[.\s]+$/, ''))).join('; ')}.`)
-  lines.push(...notReadPart(o), ...rulesPart(o.rules ?? null))
-  lines.push(`<sub>${o.counts.files > 0 ? `Read ${o.counts.filesRead} of ${many(o.counts.files, 'file', 'files')} at ${short(o.headSha)}. ` : ''}This text is changed at each new commit.${o.url ? ` [Open in Nexgile](${o.url})` : ''}</sub>`)
+  lines.push(...notReadPart(o, h), ...rulesPart(o.rules ?? null))
+  lines.push(small(`${o.counts.files > 0 ? `Read ${o.counts.filesRead} of ${many(o.counts.files, 'file', 'files')} at ${short(o.headSha)}. ` : ''}This text is changed at each new commit.${o.url ? ` [Open in Nexgile](${o.url})` : ''}`, h))
   const text = lines.filter((l) => l !== '').join('\n\n')
-  return text.length <= COMMENT_MAX_CHARS ? text : `${text.slice(0, COMMENT_MAX_CHARS).replace(/<details>(?![\s\S]*<\/details>)[\s\S]*$/, '')}\n\n…`
+  return h.safe(text.length <= h.maxChars ? text : `${text.slice(0, h.maxChars).replace(/<details>(?![\s\S]*<\/details>)[\s\S]*$/, '')}\n\n…`)
 }
 
 /** The review's own words, above its comments: the summary has the rest. */
-export const reviewWords = (headSha: string, written: number): string => `Nexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the pull request.`
+export const reviewWords = (headSha: string, written: number, h: HostWords): string => `Nexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the ${h.request}.`
 
 /** What the check of a commit says. `holdsMerge` false: also a mistake that must be fixed does not let it fail, because the team wants no merge held back. */
-export function checkState(row: { status: string; reason: string | null; counts: FindingCounts | null; finishedAt?: Date | null }, summary: string | null, holdsMerge = true): CheckState {
-  const reasonOf = () => reasonWords(row.reason, row.finishedAt ?? null)
-  if (row.status === 'queued') return { status: 'queued' }
-  if (row.status === 'running') return { status: 'in_progress' }
-  if (row.status === 'canceled') return { status: 'completed', conclusion: 'cancelled', title: 'Cancelled', summary: reasonOf() }
-  if (row.status === 'skipped') return { status: 'completed', conclusion: 'skipped', title: 'Not reviewed', summary: reasonOf() }
-  if (row.status === 'failed') return { status: 'completed', conclusion: 'neutral', title: 'The review did not come to its end', summary: reasonOf() }
+export function checkState(row: { status: string; reason: string | null; counts: FindingCounts | null; finishedAt?: Date | null }, summary: string | null, h: HostWords, holdsMerge = true): CheckState {
+  const reasonOf = () => reasonWords(row.reason, h, row.finishedAt ?? null)
+  const ended = (conclusion: CheckState['conclusion'], title: string): CheckState => ({ status: 'completed', conclusion, title, summary: reasonOf(), line: `${title}. ${reasonOf()}` })
+  if (row.status === 'queued') return { status: 'queued', line: 'Waits to begin' }
+  if (row.status === 'running') return { status: 'in_progress', line: `Reads the ${h.request}` }
+  if (row.status === 'canceled') return ended('cancelled', 'Cancelled')
+  if (row.status === 'skipped') return ended('skipped', 'Not reviewed')
+  if (row.status === 'failed') return ended('neutral', 'The review did not come to its end')
   const c = row.counts
   const must = c?.must ?? 0
-  return { status: 'completed', conclusion: must === 0 ? 'success' : holdsMerge ? 'failure' : 'neutral', title: (c && countWords(c)) ?? 'No mistakes found', summary: summary ?? '' }
+  const title = (c && countWords(c)) ?? 'No mistakes found'
+  return { status: 'completed', conclusion: must === 0 ? 'success' : holdsMerge ? 'failure' : 'neutral', title, summary: summary ?? '', line: title }
 }

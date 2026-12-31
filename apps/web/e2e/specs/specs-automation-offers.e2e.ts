@@ -237,7 +237,7 @@ test('SWI-1: each moment is offered once, with why and what it costs: messages, 
   }
 
   // with the switch off the page is as it was
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await expect(async () => {
     await reloadShown(eddie, team, home(eddie))
     await expect(offers(eddie)).toHaveCount(0, { timeout: 1_000 })

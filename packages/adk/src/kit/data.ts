@@ -95,6 +95,11 @@ export interface FileOptions extends Common {
   types?: readonly string[]
   /** The largest file, in bytes. */
   maxBytes?: number
+  /**
+   * How much is read on pages that are pictures: `text` is their words, `everything` also handwriting, tables, formulas, charts, stamps and signatures,
+   * and `itself` that only where the words are not sure. Without it, the area says so.
+   */
+  reading?: 'text' | 'everything' | 'itself'
 }
 export interface ListOptions extends Common {
   minItems?: number
@@ -127,7 +132,7 @@ const TEXT = ['oneOf', 'minLength', 'maxLength', ...COMMON] as const satisfies r
 const SQL = ['database', ...TEXT] as const satisfies readonly (keyof SqlOptions)[]
 const DECIMAL = ['currency', 'currencyField', 'minimum', 'maximum', 'sentAs', ...COMMON] as const satisfies readonly (keyof DecimalOptions)[]
 const INTEGER = ['oneOf', 'minimum', 'maximum', ...COMMON] as const satisfies readonly (keyof IntegerOptions)[]
-const FILE = ['types', 'maxBytes', ...COMMON] as const satisfies readonly (keyof FileOptions)[]
+const FILE = ['types', 'maxBytes', 'reading', ...COMMON] as const satisfies readonly (keyof FileOptions)[]
 const LIST = ['minItems', 'maxItems', ...COMMON] as const satisfies readonly (keyof ListOptions)[]
 
 /**
@@ -274,7 +279,7 @@ export function openapi<const IsNullable extends boolean = false>(options: Said<
  * input: { invoice: file({ title: 'Invoice', types: ['application/pdf', 'image/*'], maxBytes: 10_000_000 }) }
  */
 export function file<const IsNullable extends boolean = false>(options: Said<FileOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string; file: true } & OrNull<IsNullable>, false> {
-  return made(said({ type: 'string' as const, ...common('file', options, FILE, "file({ title: 'A photo of the damage' })"), format: 'file' as const, types: options.types && [...options.types], max_bytes: options.maxBytes }))
+  return made(said({ type: 'string' as const, ...common('file', options, FILE, "file({ title: 'A photo of the damage' })"), format: 'file' as const, types: options.types && [...options.types], max_bytes: options.maxBytes, reading: options.reading }))
 }
 
 /**

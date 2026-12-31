@@ -4,7 +4,7 @@ export { beginService, leaveService, MemoryServiceDesk, movedMeanwhile, type Ser
 export { forEachOf } from './forget.ts'
 export { awsKeyParts, ServiceIdentities, type SignInWay } from './identities.ts'
 export { dropServiceKey, putServiceKey, readServiceKey, serviceKeyGivenAt } from './keys.ts'
-export { MEMORY_SERVICE_NAMES, MEMORY_SERVICES, type MemoryServiceKind, memoryServiceKind, type MemoryServiceName, type ServiceField, type ServicePromises } from './kinds.ts'
+export { MEMORY_SERVICE_NAMES, MEMORY_SERVICES, type MemoryServiceKind, memoryServiceKind, type MemoryServiceName, promisesOf, type ServiceField, type ServicePromises, titleOf } from './kinds.ts'
 export { mem0 } from './mem0.ts'
 export { type MemoryService, NoRoomThere, type OutsideEntry, ServiceProblem, type ServiceTrouble, type StandingEntry, type Within } from './service.ts'
 export { MemoryServices, type MemoryServicesParts, type OpenService, SERVICE_WITHIN_MS, settingOfService } from './services.ts'

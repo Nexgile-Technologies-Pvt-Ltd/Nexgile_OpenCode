@@ -34,7 +34,7 @@ export function environmentsEnvOf(deps: AppDeps): EnvironmentsEnv {
   const { runners } = deps
   const { provider } = runners
   const copies = provider?.copies
-  const machine = { config: runners.config, quota: runners.quota, auditSink: deps.auditSink, now: deps.now, line: runners.line, capacityRejected: deps.metrics.capacityRejected, provider: provider?.name ?? '' }
+  const machine = { config: runners.config, quota: runners.quota, auditSink: deps.auditSink, now: deps.now, line: runners.line, machines: runners.machines, capacityRejected: deps.metrics.capacityRejected, provider: provider?.name ?? '' }
   return {
     db: deps.db,
     now: deps.now,

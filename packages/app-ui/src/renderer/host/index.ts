@@ -13,12 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
+import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostDatabases, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -91,20 +92,47 @@ export function useWorkspaceAccess(): WorkspaceAccess {
 const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
 
 /**
- * Whether the person's role may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
- * `useWorkspaceAccess()`. Screens hide the controls that would be refused (`FORBIDDEN_ROLE`); the runner still decides.
- * Always true for a workspace on this computer.
+ * Whether the person may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
+ * `useWorkspaceAccess()`, and the rights that it needs besides (CTL-3). Screens hide the controls that would be refused
+ * (`FORBIDDEN_ROLE`); the runner still decides. `args`: the call that is meant, where its arguments decide (`callNeeds`), such as the
+ * action of a card; without them the answer is whether any call of the channel is allowed. Always true for a workspace on this computer.
  */
-export function useRoleAllows(channel: string): boolean {
+export function useRoleAllows(channel: string, args?: readonly unknown[]): boolean {
   // Read without throwing: screens with these controls are also rendered by tests that install no host
-  return useOfMember(() => hostRoleAllows(peekAppHost(), channel))
+  return useOfMember(() => hostRoleAllows(peekAppHost(), channel, args))
 }
 
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
-export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'minRoleOf'> | null, channel: string): boolean {
+export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
   const access = host?.workspaceAccess ?? 'owner'
-  const min = host?.minRoleOf?.(channel) ?? 'viewer'
-  return ACCESS_RANK[access] >= ACCESS_RANK[min]
+  const min = host?.minRoleOf?.(channel)
+  // a channel that this computer answers, or one that nobody needs anything for
+  if (min === undefined) return true
+  if (ACCESS_RANK[access] < ACCESS_RANK[min]) return false
+  return hostRightsAllow(host, channel, args)
+}
+
+/**
+ * Only what the organisation's own roles say about the call (CTL-3), for a control that is there for everybody else whatever their role in the
+ * workspace: false only for somebody whose own roles lack a right that the call needs. `args` as in `useRoleAllows`.
+ */
+export function useRightsAllow(channel: string, args?: readonly unknown[]): boolean {
+  return useOfMember(() => hostRightsAllow(peekAppHost(), channel, args))
+}
+
+/** `useRightsAllow` as a question, for a list of controls that each make another call. */
+export function useRightsCheck(): (channel: string, args?: readonly unknown[]) => boolean {
+  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
+  useOfMember(() => peekAppHost()?.workspaceRights?.join())
+  return rightsCheck
+}
+const rightsCheck = (channel: string, args?: readonly unknown[]): boolean => hostRightsAllow(peekAppHost(), channel, args)
+
+/** `useRightsAllow` for a given host. */
+export function hostRightsAllow(host: Pick<AppHost, 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
+  const rights = host?.workspaceRights
+  if (rights === undefined || host?.minRoleOf?.(channel) === undefined) return true
+  return args ? missingRights(callNeeds(channel, args), rights).length === 0 : mayUseChannel(channel, rights)
 }
 
 /**
@@ -196,6 +224,16 @@ const neverOffered = () => false
 /** SHW-2: whether the apps of this workspace can be shared: a setting about that is hidden elsewhere. */
 export function usePreviewsOffered(): boolean {
   const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
+}
+
+/** WIS-4: what stands beside a chat that asks a database; undefined on desktop. The host is set once, before the app mounts. */
+export function databasesOfHost(): HostDatabases | undefined {
+  return peekAppHost()?.databases
+}
+/** WIS-4: whether this person has a database to ask here. */
+export function useDatabasesOffered(): boolean {
+  const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
 }
 

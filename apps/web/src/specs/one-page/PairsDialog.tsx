@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, LoaderCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { FeaturePair, FeaturePairs, JoinedFeature } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -95,7 +96,7 @@ export function PairsDialog({ orgSlug, projectKey, list, act, reload, onClose }:
 
   // the button that was pressed went with its row: the focus stays in the dialog
   useEffect(() => {
-    if (ended && (document.activeElement === document.body || document.activeElement === null)) close.current?.focus()
+    if (ended && isFocusLost()) close.current?.focus()
   }, [ended])
 
   const stop = () => {

@@ -201,7 +201,7 @@ export function NobodyToChoose({ why, hint, noLink = false }: { why: 'alone' | '
   return (
     <span data-person-nobody={why}>
       {hint ? `${t('specs.members.nobodyToChoose')} ${hint}` : t(why === 'alone' ? 'specs.members.nobodyElse' : 'specs.members.nobodyLeft')}
-      {why === 'alone' && !hint && !noLink && org && !org.personal && canInviteToOrg(org.role) && (
+      {why === 'alone' && !hint && !noLink && org && !org.personal && canInviteToOrg(org) && (
         <> <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium text-accent underline underline-offset-4">{t('specs.members.inviteFirst')}</ShellLink></>
       )}
     </span>

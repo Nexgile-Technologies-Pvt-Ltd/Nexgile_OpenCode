@@ -112,7 +112,7 @@ export const takeChange = (env: PageTakesEnv, orgId: string, take: Taking, page:
     if (card.specId !== null && card.state !== 'half' && !held.byPress) await keepOneByOne(tx, 'spec')
     for (const action of ['document.suggest', 'suggestion.decide'] as const) await env.chat.checkSpecs(tx, personOf(take), action, { projectId: take.projectId, documentId: card.documentId })
     // one whose words are on the page already is gone through with, whatever came since
-    if (card.flag && !held.byPress && held.suggestionIds.length === 0) throw new HasFlag(card.flag)
+    if (card.flag && !take.withFlags && !held.byPress && held.suggestionIds.length === 0) throw new HasFlag(card.flag)
     const isOwn = card.state === 'waits' || card.state === 'half'
     if (card.state === 'taken' && held.suggestionIds.length === 0) throw new ApiError('proposal_applied')
     const next = { ...card, ids: isOwn ? [] : [...new Set([...held.suggestionIds, ...card.pending])], byPress: isOwn || held.byPress, wasBegun: held.suggestionIds.length > 0 }
@@ -152,7 +152,8 @@ export const takeChange = (env: PageTakesEnv, orgId: string, take: Taking, page:
   })
 })
 
-const words = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '')
+/** The letters of a text, without the numbers of requirements: the platform may have given others meanwhile. */
+const words = (text: string) => text.replace(/\b(?:REQ|AC)-[A-Z][A-Z0-9-]*-\d+(?:\.\d+)?\b/gi, '').replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** Whether the words of the change stand on the page, and wait for nobody. */
 async function isInText(env: PageTakesEnv, orgId: string, now: Pick<Now, 'documentId' | 'changes'> & { ids: readonly string[] }): Promise<boolean> {

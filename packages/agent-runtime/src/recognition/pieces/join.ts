@@ -4,7 +4,7 @@
  */
 import { sayFormula } from '@nexgile/text-recognition/pieces/latex'
 import { type Piece, textOfPiece } from '@nexgile/text-recognition/pieces/piece'
-import type { KeptPage, KeptWord } from '../words.ts'
+import { certaintyOf, countOf, isUnclear, type KeptPage, type KeptWord } from '../words.ts'
 import { isSurePiece, type KeptPiece, type KeptPieces, piecesOn } from './kept.ts'
 
 /** A line for an agent and for the search. `words`: those of the first reading that stand in it, with the cells of a table. */
@@ -55,7 +55,10 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
   const level = levelOf(found)
   const placed = pieces.map((piece) => ({ piece, ...level(piece.place) }))
   const used = new Set<KeptPiece>()
-  const lines = (page?.lines ?? []).map((cells) => cells.map((cell) => cell.map((word) => {
+  // of a page of handwriting, what the first reading was not sure of is worth nothing, and the second one has read all of it
+  const isWorthless = page !== null && isUnclear({ ...countOf(page), certainty: certaintyOf(page) })
+  const words = (cell: KeptWord[]): KeptWord[] => (isWorthless ? cell.filter(({ isSure }) => isSure) : cell)
+  const lines = (page?.lines ?? []).map((cells) => cells.map((cell) => words(cell).map((word) => {
     const at = level({ x: word.x * scale, y: word.y * scale })
     const on = placed.filter(({ piece, u, v }) => Math.abs(at.u - u) <= piece.place.w / 2 && Math.abs(at.v - v) <= piece.place.h / 2)
     return { word, on: on.map(({ piece }) => piece) }
@@ -126,7 +129,7 @@ const lengthOf = (words: ReadonlyArray<{ word: KeptWord }>): number => words.red
 const averageOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 /** Where a place lies on the page when its lines are level. */
-function levelOf({ width, height, angle }: Pick<KeptPieces, 'width' | 'height' | 'angle'>): (place: { x: number; y: number }) => { u: number; v: number } {
+export function levelOf({ width, height, angle }: Pick<KeptPieces, 'width' | 'height' | 'angle'>): (place: { x: number; y: number }) => { u: number; v: number } {
   const turn = (angle * Math.PI) / 180
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
   return ({ x, y }) => {

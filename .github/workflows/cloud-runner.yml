@@ -575,3 +575,11 @@ jobs:
         run: |
           docker pull postgres:17-alpine
           bun infra/runner/docker-smoke.ts
+
+      # MCH-5: `sudo` and `apt-get` in a workspace: what stays, what it does not reach, the kills and newer images.
+      - name: System smoke
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_IMAGE: ${{ env.IMAGE }}
+          SYSTEM_SMOKE_DOCKER_ARGS: --security-opt apparmor=nexgile-runner
+        run: bun infra/runner/system-smoke.ts

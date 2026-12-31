@@ -66,7 +66,7 @@ describe('createWorkspaceMenu', () => {
 
   test('Cowork starts without a selection and can still open an accessible workspace', () => {
     const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
-    const menu = createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: null, store, translate })
+    const menu = createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', who: { role: 'viewer' }, currentId: null, store, translate })
     expect(itemsOf(menu)).toMatchObject({ items: [], rename: null, newHref: null })
     const shared = workspace({ myAccess: 'viewer' })
     store.upsert(shared)
@@ -80,7 +80,7 @@ describe('createWorkspaceMenu', () => {
   test('without a running workspace it says why, for the person who looks (#1811)', () => {
     const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
     const menuFor = (personal: { cowork: { canRun: boolean }; lastActiveAt: string | null } | null) =>
-      createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: null, notRunning: { personal }, store, translate })
+      createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', who: { role: 'viewer' }, currentId: null, notRunning: { personal }, store, translate })
     expect(menuFor({ cowork: { canRun: true }, lastActiveAt: null }).withoutWorkspace?.()).toBe('[cloud.cowork.firstMessage]')
     expect(menuFor({ cowork: { canRun: false }, lastActiveAt: null }).withoutWorkspace?.()).toBe('[cloud.cowork.noRunnerHere]')
     // Its earlier chats and creations are only out of reach while it is stopped
@@ -95,11 +95,11 @@ describe('createWorkspaceMenu', () => {
     // Whoever may create a workspace is told how, not whom to ask
     const alone = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
     const saidTo = (role: 'owner' | 'admin' | 'editor' | 'viewer') =>
-      createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role, currentId: null, notRunning: { personal: null }, store: alone, translate }).withoutWorkspace?.()
+      createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', who: { role }, currentId: null, notRunning: { personal: null }, store: alone, translate }).withoutWorkspace?.()
     for (const role of ['owner', 'admin', 'editor'] as const) expect(saidTo(role)).toBe('[cloud.cowork.createWorkspace]')
     expect(saidTo('viewer')).toBe('[cloud.agents.empty.descriptionNoCreate]')
     // A workspace that runs has nothing to explain
-    expect(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: 'w1', store, translate }).withoutWorkspace).toBeUndefined()
+    expect(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', who: { role: 'viewer' }, currentId: 'w1', store, translate }).withoutWorkspace).toBeUndefined()
   })
 
   test("reads the tab's workspace cache; All workspaces is the Agents home; New workspace only for roles that may create", () => {
@@ -107,12 +107,12 @@ describe('createWorkspaceMenu', () => {
     const ws = workspace({ name: 'cached' })
     store.upsert(ws)
     for (const role of ['owner', 'admin', 'editor'] as const) {
-      const answer = itemsOf(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role, currentId: ws.id, store, translate }))
+      const answer = itemsOf(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', who: { role }, currentId: ws.id, store, translate }))
       expect(answer.items.map(i => i.name)).toEqual(['cached'])
       expect(answer.allHref).toBe('/o/acme-dev/agents')
       expect(answer.newHref).toBe('/o/acme-dev/agents/new')
     }
-    const viewer = itemsOf(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: ws.id, store, translate }))
+    const viewer = itemsOf(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', who: { role: 'viewer' }, currentId: ws.id, store, translate }))
     expect(viewer.newHref).toBeNull()
   })
 
@@ -120,7 +120,7 @@ describe('createWorkspaceMenu', () => {
     const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
     const ws = workspace({ name: 'cached' })
     store.upsert(ws)
-    const base = { orgId: IDS.acme, orgSlug: 'acme-dev', role: 'editor' as const, currentId: ws.id, store, translate }
+    const base = { orgId: IDS.acme, orgSlug: 'acme-dev', who: { role: 'editor' } as const, currentId: ws.id, store, translate }
     const without = itemsOf(createWorkspaceMenu(base))
     expect(without.accountHref).toBeNull()
     expect(without.signOut).toBeNull()
@@ -142,7 +142,7 @@ describe('createWorkspaceMenu', () => {
     const calls: unknown[] = []
     let answer: () => Promise<unknown> = () => Promise.resolve({ workspace: { ...ws, name: 'Rail tickets & delays' } })
     const client = { call: ((route: string, args: unknown) => { calls.push([route, args]); return answer() }) as AgentsClient['call'] }
-    const base = { orgId: IDS.acme, orgSlug: 'acme-dev', role: 'editor' as const, currentId: ws.id, store, client, translate }
+    const base = { orgId: IDS.acme, orgSlug: 'acme-dev', who: { role: 'editor' } as const, currentId: ws.id, store, client, translate }
 
     await itemsOf(createWorkspaceMenu(base)).rename!('  Rail tickets & delays ')
     expect(calls).toEqual([['workspaces.update', { params: { orgId: IDS.acme, workspaceId: ws.id }, body: { name: 'Rail tickets & delays' } }]])

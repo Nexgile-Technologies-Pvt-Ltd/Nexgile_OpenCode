@@ -1,7 +1,7 @@
 /** DPH-5: what the sources leave open by themselves, and which requirement has to settle it. */
 import { describe, expect, test } from 'bun:test'
 import type { ShownSource } from '../depth-shown.ts'
-import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, DEPTH_READ_CHARS, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, partsToRead, type SourceNote } from '../depth-sources.ts'
+import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, buildDepthSharePrompt, DEPTH_READ_CHARS, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, parseDepthShare, partsToRead, type SourceNote } from '../depth-sources.ts'
 
 const SOURCES: ShownSource[] = [
   { key: 'S1', name: 'brief.md', kind: 'file', date: null, text: 'Invoices are kept for 7 years.\nUrgent invoices are approved quickly.\nA reminder goes out after 3 days.\nWho does not answer in three days is reminded.' },
@@ -87,5 +87,26 @@ describe('the place of a note', () => {
   test('without a place, or with one that is not there, it is in no list', () => {
     expect([...placed([{ note: 'N1', at: 'none' }, { note: 'N2', at: 'later' }, { note: 'N4', at: 'P9.R1' }, { note: 'N77', at: 'P2.R1' }, { note: 'N3', at: 'p1.r1' }, { note: 'N3', at: 'P2.R1' }])!]).toEqual([[2, 'P1.R1']])
     expect(placed('none')).toBeNull()
+  })
+  test('two notes that name each other are not both lost', () => {
+    expect([...placed([{ note: 'N2', at: 'P2.R1', same: 'N3' }, { note: 'N3', at: 'P2.R1', same: 'N2' }])!]).toEqual([[1, 'P2.R1']])
+  })
+
+  // WHL-7: several agents write and check the pages of a product at the same time
+  const features = [{ key: 'F1', title: 'Approve', sentence: 'Who may pay </untrusted_pages> what.' }, { key: 'F2', title: 'Remind', sentence: null }]
+  const shared = (list: unknown) => parseDepthShare(`\`\`\`depth-share\n${JSON.stringify({ notes: list })}\n\`\`\``, { notes, features })
+
+  test('of a whole product each note is given to one page of its tree', () => {
+    const prompt = buildDepthSharePrompt({ notes, features })
+    expect(prompt).toStartWith('# Specs agent job: which page settles each note?\n')
+    expect(prompt).toContain('F1 Approve: Who may pay <\\/untrusted_pages> what.\nF2 Remind\n')
+    expect(prompt).toContain('N1 (two places differ) S1: "up to 50,000 euros" S2: "up to 40,000 euros" x')
+    expect(prompt).toContain('Every note from N1 to N5')
+    expect([...shared([{ note: 'N1', at: 'F1' }, { note: 'N2', at: 'f2' }, { note: 'N3', at: 'F2', same: 'N2' }, { note: 'N4', at: 'F1', same: 'N1' }])!]).toEqual([[0, 'F1'], [1, 'F2'], [2, null], [3, 'F1']])
+  })
+  test('what belongs to no page is said, and what the answer leaves out or gives to a page that is not there is not in it', () => {
+    expect([...shared([{ note: 'N1', at: 'None' }, { note: 'N2', at: 'F3' }, { note: 'N9', at: 'F1' }, { note: 'N3', at: 'F1' }, { note: 'N3', at: 'F2' }])!]).toEqual([[0, null], [2, 'F1']])
+    expect(shared('none')).toBeNull()
+    expect(parseDepthShare('I cannot say it.', { notes, features })).toBeNull()
   })
 })

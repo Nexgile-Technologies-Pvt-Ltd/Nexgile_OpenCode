@@ -255,8 +255,21 @@ export interface HostSourceSignIns {
   /** In a chat that waits for the person: the button with which they sign in, its `children` beside it, and below them what became of it. */
   SignIn: ComponentType<{ card: SourceSignInCard; onSignedIn(): void; children: ReactNode }>
   /** On the page of a source: whose sign-in is used, the person's own, and for administrators all the others. Draws nothing where nobody has
-   *  one. `onChanged`: what the source has for this person is not what it was. */
-  OfSource: ComponentType<{ slug: string; name: string; onChanged(): void }>
+   *  one. `onChanged`: what the source has for this person is not what it was. `onWhose`: whose sign-in is used, null while that is not known. */
+  OfSource: ComponentType<{ slug: string; name: string; onChanged(): void; onWhose(mode: 'all' | 'own' | 'both' | null): void }>
+}
+
+/**
+ * WIS-4: the databases of the organisation that this person can ask in a chat (docs/cloud/data-connections.md), beside the chat. Only the platform knows which there
+ * are, what is hidden and what was asked, so the host draws it.
+ */
+export interface HostDatabases {
+  /** Whether there is one to ask, read anew. */
+  look(): Promise<boolean>
+  /** The same, as it is known. */
+  useIsOffered(): boolean
+  /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
+  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
 }
 
 export interface AppHost {
@@ -276,13 +289,18 @@ export interface AppHost {
    */
   workspaceAccess?: WorkspaceAccess
   /**
+   * CTL-3: what the person may do in this workspace by the roles that their organisation put together itself (`CLOUD_RIGHTS`). Not set where
+   * `workspaceAccess` alone decides, as for everybody with one of the built-in roles.
+   */
+  workspaceRights?: readonly string[]
+  /**
    * The person as the workspace's runner knows them (WEB-08): the gateway's `sub`, the platform user id. The Browser
    * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). On desktop it is set
    * while the window shows a cloud workspace (HND-05).
    */
   memberId?: string
   /**
-   * Called when `workspaceAccess` or `memberId` changed: the desktop's window goes from one workspace to another
+   * Called when `workspaceAccess`, `workspaceRights` or `memberId` changed: the desktop's window goes from one workspace to another
    * without a new page. Not set where they never change (the web app).
    */
   onMemberChanged?: (callback: () => void) => () => void
@@ -323,6 +341,8 @@ export interface AppHost {
   previews?: HostPreviews
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
+  /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
+  databases?: HostDatabases
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

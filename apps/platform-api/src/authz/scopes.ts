@@ -71,8 +71,13 @@ export const SCOPES = {
   'wiki:read': ['repo.list'],
   // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
   'data:read': ['data.ask'],
+  // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)
+  'pull_requests:read': ['repo.list'],
   // CTL-3: the organisation's own roles, and who has them
   'roles:write': ['role.manage'],
+  // DOR-2: threads from outside, in the workspaces that the token's person may open (`workspace.list`); starting and writing need an editor's right besides
+  'threads:read': ['workspace.list'],
+  'threads:write': ['workspace.list', 'cowork.threads.start'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

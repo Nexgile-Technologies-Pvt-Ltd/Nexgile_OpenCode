@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react'
 import type { SettingsMenuItem } from '../../../shared/menu-schema'
 
+/** A place that the phone's menu leads to: what the sidebar offers on a wide window (EVR-2). */
+export interface MenuPlace {
+  id: string
+  title: string
+  icon: ReactNode
+  /** Goes there. A place without it opens a page of its own with its `places`. */
+  open?: () => void
+  places?: MenuPlace[]
+}
+
 /**
  * Props shared by `AppMenu` (router) and the desktop/mobile shapes underneath.
  *
@@ -17,6 +27,8 @@ export interface AppMenuProps {
   onOpenStoredUserPreferences: () => void
   onToggleSidebar?: () => void
   onToggleFocusMode?: () => void
+  /** The rows of the sidebar, which a phone does not show; the desktop menu leaves them out */
+  places?: MenuPlace[]
   /** Desktop trigger glyph (defaults to the app symbol) */
   triggerIcon?: ReactNode
 }

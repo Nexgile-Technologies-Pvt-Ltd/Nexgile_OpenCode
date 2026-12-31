@@ -6,14 +6,40 @@
 import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { decode } from '../files/text.ts'
-import { type DataSchema, type ObjectData, ObjectDataSchema, DataSchemaSchema, partOfPath, type ScriptLanguage } from '../schema/index.ts'
+import { type DataSchema, type JudgeSees, JUDGE_SEES, type JudgeScale, JudgeScaleSchema, type ObjectData, ObjectDataSchema, DataSchemaSchema, partOfPath, type ScriptLanguage } from '../schema/index.ts'
+import { markShape, seenShape } from '../judges/code.ts'
+import type { FunctionName } from '../scripts/index.ts'
 import type { About, Hint, Hints, HintType } from './index.ts'
 
 const fields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
+interface Shapes {
+  input: ObjectData
+  output: ObjectData
+  /** What the function is called that gets this input. */
+  name: FunctionName
+}
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+
+/** Of a program that judges (EVA-5): what the judges that use it see, and the mark. The answer has the fields of all agents and workflows, because nobody knows here which one is judged. */
+function shapesOfJudge(files: PackageFiles, language: ScriptLanguage, id: string): Shapes | null {
+  const judges = [...files.keys()].filter((path) => partOfPath(path)?.part === 'judges').map((path) => lookAt(files, path)?.value).filter((file) => {
+    const code = fields(file) ? file.code : null
+    return fields(code) && code.script === id && (code.language ?? language) === language
+  }) as Array<Record<string, unknown>>
+  if (judges.length === 0) return null
+  const named = judges.flatMap(({ sees }) => (sees === undefined ? ['input'] : listOf(sees))).filter((one): one is JudgeSees => (JUDGE_SEES as readonly unknown[]).includes(one))
+  const parts = [...files.keys()].flatMap((path) => (['agents', 'workflows'].includes(partOfPath(path)?.part ?? '') ? [lookAt(files, path)?.value] : [])).filter(fields)
+  const shapeOf = (field: 'input' | 'output'): ObjectData => together(parts.flatMap((part) => ObjectDataSchema.safeParse(part[field]).data ?? []))
+  const scale = JudgeScaleSchema.safeParse(judges[0]!.scale)
+  return { name: 'judge', input: seenShape([...new Set(named)], { output: judges.some(({ of }) => of !== undefined) ? undefined : shapeOf('output'), input: shapeOf('input') }), output: markShape(scale.success ? (scale.data as JudgeScale) : 'yes_no') }
+}
+
 /** What all steps that use this script hand over and take back. */
-function shapesFor(files: PackageFiles, language: ScriptLanguage, id: string): { input: ObjectData; output: ObjectData } {
+function shapesFor(files: PackageFiles, language: ScriptLanguage, id: string): Shapes {
+  const judged = shapesOfJudge(files, language, id)
+  if (judged) return judged
   const [input, output]: DataSchema[][] = [[], []]
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) return value.forEach(visit)
@@ -29,7 +55,7 @@ function shapesFor(files: PackageFiles, language: ScriptLanguage, id: string): {
     const read = decode(bytes)
     if (read.ok && read.file.text.includes(id)) visit(lookAt(files, path)?.value)
   }
-  return { input: together(input!), output: together(output!) }
+  return { name: 'run', input: together(input!), output: together(output!) }
 }
 /** A field that one of them has is offered, and it is needed only when it is needed in each. */
 function together(shapes: readonly DataSchema[]): ObjectData {
@@ -79,9 +105,15 @@ const GIVEN: Readonly<Record<ScriptLanguage, ReadonlyArray<{ is: RegExp; by: 'va
     { is: new RegExp(String.raw`(?<of>${CHAIN})\??\.(?:map|filter|forEach|some|every|find|findIndex|findLast|flatMap|sort|toSorted)\(\s*(?:async\s*)?\(?\s*(?:(?<one>[A-Za-z_$][\w$]*)|\{(?<many>[^{}]*)\})`, 'g'), by: 'item' },
   ],
 }
-const RUN: Readonly<Record<ScriptLanguage, RegExp>> = {
-  python: /\bdef[ \t]+run\([ \t]*(?<one>[A-Za-z_]\w*)/,
-  javascript: /\brun\s*(?:=\s*(?:async\s*)?(?:function\b[^(]*)?)?\(?\s*(?:(?<one>[A-Za-z_$][\w$]*)|\{(?<many>[^{}]*)\})/,
+const RUN: Readonly<Record<FunctionName, Record<ScriptLanguage, RegExp>>> = {
+  run: {
+    python: /\bdef[ \t]+run\([ \t]*(?<one>[A-Za-z_]\w*)/,
+    javascript: /\brun\s*(?:=\s*(?:async\s*)?(?:function\b[^(]*)?)?\(?\s*(?:(?<one>[A-Za-z_$][\w$]*)|\{(?<many>[^{}]*)\})/,
+  },
+  judge: {
+    python: /\bdef[ \t]+judge\([ \t]*(?<one>[A-Za-z_]\w*)/,
+    javascript: /\bjudge\s*(?:=\s*(?:async\s*)?(?:function\b[^(]*)?)?\(?\s*(?:(?<one>[A-Za-z_$][\w$]*)|\{(?<many>[^{}]*)\})/,
+  },
 }
 /** `a, b: c, d = 1` as the fields and the names that they get. */
 const names = (list: string): Array<[field: string, name: string]> =>
@@ -91,7 +123,7 @@ const names = (list: string): Array<[field: string, name: string]> =>
   })
 
 /** The names at this place: of two with the same name the nearest one above, or the first one below. */
-function scopeAt(language: ScriptLanguage, text: string, offset: number, input: ObjectData): { scope: Scope; run: string | null } {
+function scopeAt(language: ScriptLanguage, text: string, offset: number, { input, name }: Shapes): { scope: Scope; run: string | null } {
   type Given = { at: number; shape: (scope: Scope) => DataSchema | undefined }
   const all = new Map<string, Given[]>()
   const give = (name: string, given: Given) => all.set(name, [...(all.get(name) ?? []), given])
@@ -99,7 +131,7 @@ function scopeAt(language: ScriptLanguage, text: string, offset: number, input: 
     if (one !== undefined) give(one, { at, shape })
     for (const [field, name] of names(many ?? '')) give(name, { at, shape: (scope) => fieldOf(shape(scope), field) })
   }
-  const run = RUN[language].exec(text)
+  const run = RUN[name][language].exec(text)
   if (run) take(run.index, run.groups!.one, run.groups!.many, () => input)
   for (const { is, by } of GIVEN[language]) {
     for (const { index, groups } of text.matchAll(is)) take(index, groups!.one, groups!.many, (scope) => (by === 'value' ? shapeOf(groups!.of!, scope) : itemOf(shapeOf(groups!.of!, scope))))
@@ -193,11 +225,12 @@ function inResult(text: string, offset: number): { has: Set<string>; quote: stri
 
 /** What can be written at this place of a script. Null when nothing is known about it. */
 export function hintsInScript(files: PackageFiles, language: ScriptLanguage, id: string, text: string, offset: number): Hints | null {
-  const { input, output } = shapesFor(files, language, id)
+  const shapes = shapesFor(files, language, id)
+  const { input, output } = shapes
   const line = text.slice(Math.max(text.lastIndexOf('\n', offset - 1) + 1, offset - LONGEST_LINE), offset)
   const rest = /^[\w$-]*/.exec(text.slice(offset))![0]
   const next = text[offset + rest.length]
-  const { scope, run } = scopeAt(language, text, offset, input)
+  const { scope, run } = scopeAt(language, text, offset, shapes)
   const of = (shape: DataSchema | undefined, insert: (name: string) => string, from: number): Hints | null =>
     shape?.type !== 'object' ? null : { from, to: offset + rest.length, hints: Object.entries(shape.properties).flatMap(([name, one]): Hint[] => {
       const written = insert(name)
@@ -237,8 +270,9 @@ export function aboutInScript(files: PackageFiles, language: ScriptLanguage, id:
   const to = offset + /^[\w$-]*/.exec(text.slice(offset))![0].length
   const name = text.slice(from, to)
   if (name === '') return null
-  const { input, output } = shapesFor(files, language, id)
-  const { scope } = scopeAt(language, text, offset, input)
+  const shapes = shapesFor(files, language, id)
+  const { output } = shapes
+  const { scope } = scopeAt(language, text, offset, shapes)
   const line = text.slice(Math.max(text.lastIndexOf('\n', from - 1) + 1, from - LONGEST_LINE), from)
   const chain = IN_BRACKETS.exec(line) ?? (language === 'javascript' ? BEHIND_DOT.exec(line) : null)
   if (isInWords(language, line.slice(0, chain?.index ?? line.search(/["']?$/)))) return null

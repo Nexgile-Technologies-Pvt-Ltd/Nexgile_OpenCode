@@ -63,9 +63,13 @@ export const leftOutFiles = (files: number, { t, number }: ReportSay): string =>
 /** A kind that a comment, a page and the tree have too is called there and here the same (`specs.pieces.kind`). */
 export const kindWords = (kind: ReportLineKind, { t }: Pick<ReportSay, 't'>): string => t(kind === 'only_on_paper' || kind === 'only_in_code' ? `${K}.kind.${kind}` : `specs.pieces.kind.${kind}`);
 
+type SaidAt = { says?: string | null; places?: readonly { name: string }[] | undefined };
+/** Whether a side only names files: nobody says anything there, it is where to look. */
+export const isOnlyPlaces = ({ says, places }: SaidAt): boolean => places !== undefined && places.length > 0 && says === places.map((p) => p.name).join(', ');
+
 /** Who says something of a line, with the chapter it stands in: "handbook.md, Paying back". */
-export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] }, { t }: Pick<ReportSay, 't'>): string =>
-  [side.name ?? t(`${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
+export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] } & SaidAt, { t }: Pick<ReportSay, 't'>): string =>
+  [side.name ?? t(isOnlyPlaces(side) ? `${K}.look` : `${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
 
 /** What was decided of a line, in words. Null text: it is not worth a decision, or somebody closed it where it stands and said nothing about the text. */
 export const decidedWords = (d: { choice: string | null; text: string | null }, { t }: Pick<ReportSay, 't'>): string =>

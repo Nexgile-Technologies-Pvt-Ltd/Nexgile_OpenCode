@@ -137,6 +137,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.contentRules.try': { says: 'What becomes of a text with these rules. The text is kept nowhere.' },
   'studio.contentRules.tryFile': { says: 'The text that stands in a file, to try the rules on it. The body is the file itself.' },
   'studio.contentRules.tryInRuntime': { says: 'The same in a connected Runtime, with the checks that only the network of your company has.' },
+  'studio.contentRules.measures': { says: 'How often the model of each area is right about the rules in words, and what 1,000 texts cost there.' },
+  'studio.contentRules.measure': { says: 'Lets the model of an area judge the next test texts of one rule in words, for some seconds. It costs what the model costs.' },
   'studio.contentRules.examples': { says: 'The examples that must stay right when somebody changes the rules. A program does not get their texts.' },
   'studio.contentRules.setsSeen': { says: 'What the records of the connected Runtimes and the tests of the projects show for the ready sets of rules for laws.' },
   'studio.contentRules.timeReport': { says: 'How it stood with the ready sets of rules in a time: on which days each rule held, what proves it, and which days nobody told of. For Owners, Admins and auditors.' },
@@ -232,6 +234,22 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.registry.note': {
     says: 'Give agents an owner, tags or a folder.',
     body: { agents: [{ projectId: '01a2b3c4-5d60-7e1f-8a2b-9c3d4e5f6a7b', agent: 'letter-reader', revision: 1 }], addTags: ['finance'] },
+  },
+  'studio.registry.fields': { says: 'The notes that every agent of the organisation has, with their kinds, and how many agents have one, none, or one that does not fit.' },
+  'studio.registry.agentNotes': { says: 'The notes of one agent of a project: those that every agent has and its own, with what they were before.' },
+  'studio.registry.outsideNotes': { says: 'The same of an agent of another platform.' },
+  'studio.registry.offerValues': { says: 'What agents have in one note, the most used value first.' },
+  'studio.registry.setValues': {
+    says: 'Write notes of agents, up to 1,000 in one go: all of them or none.',
+    body: { changes: [{ of: { projectId: '01a2b3c4-5d60-7e1f-8a2b-9c3d4e5f6a7b', agent: 'letter-reader' }, note: 'SAP module', values: ['FI'], revision: 0 }] },
+  },
+  'studio.registry.lookValuesFile': {
+    says: 'Look at a table with notes, CSV or Excel, before anything is taken in: its columns, how many rows can be taken in, and what is wrong with the others.',
+    body: { fileName: 'notes.csv', content: Buffer.from('Agent,Project,SAP module\nletter-reader,Refunds,FI\n').toString('base64') },
+  },
+  'studio.registry.takeValuesFile': {
+    says: 'Take in the notes of a table that you have looked at. Rows with something wrong stay out.',
+    body: { fileName: 'notes.csv', content: Buffer.from('Agent,Project,SAP module\nletter-reader,Refunds,FI\n').toString('base64'), columns: ['SAP module'], seen: '(the word that the look gave)' },
   },
   'studio.registry.views': { says: 'Your kept filters of the library.' },
   'studio.registry.keepView': { says: 'Keep a filter of the library under a name.' },

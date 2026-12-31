@@ -121,6 +121,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   'specs.word_change.changed': 'specs.project.activity.wordChangeChanged',
   'specs.value_change.changed': 'specs.project.activity.valueChangeChanged',
+  // NXT-1: what to do in other systems (the entry holds kinds and counts, never a title or a sentence)
+  'specs.outside_actions.changed': 'specs.project.activity.outsideChanged',
   'specs.old_system.published': 'specs.project.activity.oldSystemPublished',
   // RPO-15: the forks of the product were named, compared or read
   'specs.product_fork.changed': 'specs.project.activity.productForkChanged',
@@ -542,6 +544,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.tracker.removed': 'specs.project.activity.trackerRemoved',
   'specs.tracker.mapped': 'specs.project.activity.trackerMapped',
   'specs.tracker.sync_changed': 'specs.project.activity.trackerSync',
+  'specs.tracker.agent_starts_changed': 'specs.project.activity.trackerAgentStarts',
   'specs.tracker.sending_started': 'specs.project.activity.trackerSending',
   'specs.tracker.sending_stopped': 'specs.project.activity.trackerSendingStopped',
   'specs.tracker.ticket_made': 'specs.project.activity.trackerTicketMade',
@@ -753,6 +756,24 @@ const TAKEN_KEYS: Partial<Record<string, string>> = {
   'specs.spec.created': 'specs.project.activity.specTaken',
 }
 
+/** NXT-1: what was done with the list of what to do in other systems, and what was done there. */
+const OUTSIDE_KEYS: Readonly<Record<string, string>> = {
+  looked: 'specs.project.activity.outsideLooked',
+  found: 'specs.project.activity.outsideFound',
+  changed: 'specs.project.activity.outsideEntry',
+  approved: 'specs.project.activity.outsideApproved',
+  left_out: 'specs.project.activity.outsideLeftOut',
+  not_done: 'specs.project.activity.outsideNotDone',
+  back: 'specs.project.activity.outsideBack',
+}
+const OUTSIDE_DONE_KEYS: Readonly<Record<string, string>> = {
+  ticket_create: 'specs.project.activity.outsideTicketMade',
+  ticket_change: 'specs.project.activity.outsideTicketChanged',
+  ticket_comment: 'specs.project.activity.outsideTicketCommented',
+  page_change: 'specs.project.activity.outsidePageChanged',
+  feedback_answer: 'specs.project.activity.outsideAnswered',
+}
+
 /** PAS-2: what a person did with the work that is already done. */
 const PAST_WORK_KEYS: Readonly<Record<string, string>> = {
   corrected: 'specs.project.activity.pastWorkCorrected',
@@ -840,6 +861,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const inSpec = IN_SPEC_KEYS[entry.verb]
   if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: cut(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
   if (entry.verb === 'specs.knowledge.withdrawal_set' && entry.data.withdrawn === false) return { key: 'specs.project.activity.knowledgeFileWithdrawalBack', values }
+  // #2408: what became of a copy that had stopped in the middle
+  if (entry.verb === 'specs.project.copied' && entry.data.status === 'kept') return { key: 'specs.project.activity.projectCopyKept', values }
+  if (entry.verb === 'specs.project.copied' && entry.data.rest === true) return { key: entry.data.status === 'failed' ? 'specs.project.activity.projectCopyRestStopped' : 'specs.project.activity.projectCopyRest', values }
   if (entry.verb === 'specs.project.builtin_skills_updated') {
     const [updated, added] = [Number(entry.data.updated) || 0, Number(entry.data.added) || 0]
     const counted = { ...values, updated: String(updated), added: String(added) }
@@ -853,6 +877,13 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (entry.verb === 'specs.past_work.changed') {
     const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
     return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
+  }
+  if (entry.verb === 'specs.outside_actions.changed') {
+    const { change, kind, reason } = entry.data
+    const keys = change === 'done' ? OUTSIDE_DONE_KEYS : OUTSIDE_KEYS
+    const said = change === 'done' ? kind : change
+    const its = typeof said === 'string' && Object.hasOwn(keys, said) ? keys[said] : undefined
+    return { key: change === 'found' && reason !== undefined ? 'specs.project.activity.outsideNotFound' : (its ?? key), values: { ...values, count: formatNumber(Number(entry.data.count) || 0) } }
   }
   if (entry.verb === 'specs.rule_reasons.changed') {
     const said = typeof entry.data.change === 'string' && Object.hasOwn(RULE_REASONS_KEYS, entry.data.change) ? RULE_REASONS_KEYS[entry.data.change] : undefined

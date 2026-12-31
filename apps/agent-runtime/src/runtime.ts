@@ -31,15 +31,17 @@ import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, Knowl
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
+import type { ToolHandler } from '@nexgile/agent-runtime/ready-tool'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
+import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import type { Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -101,7 +103,7 @@ export interface Runtime {
   /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
   readonly help: HelpDoors | null
   /** After a restore: the actions of an area that went out after the moment of the copy, the oldest first. Null: nobody knows. */
-  doneSince(areaId: string): Promise<{ count: number; actions: ReadonlyArray<{ at: string; action: string; key: string; runId: string; isSure: boolean }> } | null>
+  doneSince(areaId: string, restore: { id: string; beganAt: Date }): Promise<{ count: number; actions: readonly Done[] } | null>
   /** It is a copy beside the Runtime that people only look into: nothing in it works, and nothing can be changed. */
   readonly isLook: boolean
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
@@ -231,6 +233,8 @@ export interface Runtime {
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
   /** How often the model that judges is right about the rules in words (GRD-4). */
   readonly ruleMeasures: RuleMeasures
+  /** Who reads everything on a page that is a picture, area by area (BLD-4). */
+  readonly pageReaders: PageReaders
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
@@ -262,6 +266,8 @@ export interface Runtime {
   readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
+  /** One workflow or one agent as a tool over MCP, for whoever may use it (TLK-3). */
+  readonly readyTool: ToolHandler
   readonly budgets: BudgetDesk
   /** What agents cost, by the month and kept for years. */
   readonly usage: UsageDesk

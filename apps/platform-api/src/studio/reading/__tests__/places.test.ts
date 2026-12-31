@@ -144,6 +144,7 @@ describe('places for requests that read whole packages', () => {
       'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds + 5, 'studio.tryFiles.text': 100,
       'studio.pipeline.tests': STUDIO_PIPELINE_LIMITS.waitSeconds + 10, 'studio.pipeline.release': STUDIO_PIPELINE_LIMITS.waitSeconds + 10,
       'studio.contentRules.try': 60, 'studio.contentRules.runExamples': 60, 'studio.contentRules.approve': 100, 'studio.contentRules.tryInRuntime': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
+      'studio.contentRules.measure': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
       'studio.contentRules.setReport': STUDIO_RULE_SETS_LIMITS.reportSeconds,
       'studio.contentRules.timeReport': STUDIO_RULES_PERIOD_LIMITS.reportSeconds, 'studio.contentRules.timeFile': STUDIO_RULES_PERIOD_LIMITS.reportSeconds,
     }

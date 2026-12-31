@@ -402,6 +402,18 @@ export class Writes {
     for (const { part, id, actions, files } of needed.values()) {
       const entries: Readonly<Record<string, { state: EntryState; owner: string }>> = known.pkg[part]
       const entry = Object.hasOwn(entries, id) ? entries[id]! : undefined
+      const waiting = part === 'rules' && actions.size > 0 ? (known.pkg.rules[id]?.table?.variants?.of ?? []).flatMap((variant, index) => (variant.state === 'approved' ? [] : [{ ...variant, index }])) : []
+      if (waiting.length > 0) {
+        const [{ index, state, owner = entry!.owner }] = waiting as [(typeof waiting)[number]]
+        const isOne = waiting.length === 1
+        this.add({
+          code: 'WRITE_NOT_APPROVED', file: filePath(part, id), path: ['table', 'variants', 'of', index, 'state'],
+          message: isOne
+            ? `The variant "${waiting[0]!.title}" of the rule "${id}" ${STATE_WORDS[state]}. ${actions.size === 1 ? 'The action' : 'The actions'} ${listed([...actions], 5)} ${actions.size === 1 ? 'rests' : 'rest'} on it.`
+            : `${waiting.length} variants of the rule "${id}" are not approved: ${listed(waiting.map(({ title }) => title), 5)}. ${actions.size === 1 ? 'The action' : 'The actions'} ${listed([...actions], 5)} ${actions.size === 1 ? 'rests' : 'rest'} on them.`,
+          fix: `Let ${isOne ? `whoever answers for it (${owner})` : 'whoever answers for each of them'} approve it in Studio. Never write "state: approved" by hand.`,
+        })
+      }
       if (!entry || entry.state === 'approved') continue
       const word = part.slice(0, -1)
       const resting = [...actions].filter((action) => action !== id || part !== 'actions')

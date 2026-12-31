@@ -21,7 +21,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { roleAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
+import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSetFlag } from '../../shell/flags'
@@ -62,6 +62,7 @@ import {
   type DailyGroup,
 } from './usage-model'
 import { UsageThreadsCard } from './UsageThreads'
+import { UsageContainersCard } from './UsageContainers'
 import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
@@ -71,7 +72,7 @@ const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background 
 export default function UsagePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const meters = roleAllows(org.role, 'usage.read')
+  const meters = memberAllows(org, 'usage.read')
   const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
@@ -149,6 +150,7 @@ function MetersSection() {
         {period === 'current' && <FilesAtSource />}
       </SettingsCard>
       <UsageThreadsCard period={period} />
+      <UsageContainersCard period={period} />
     </>
   )
 }

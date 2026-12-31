@@ -111,9 +111,11 @@ export interface StartRequest {
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
   inTheirName?: boolean
+  /** The access key of the program that speaks for this person (TLK-3): the record names it, and its limits count beside theirs. */
+  throughKey?: string
   /** The roles of a person who may only use the starts that are open to one of them (`open_to`). Left out: every start. */
   openTo?: readonly string[]
-  /** The person sees only the runs in their own name. When the case has another run, they do not hear which one. */
+  /** The person sees only the runs in their own name, and the access key those that it has begun. When the case has another run, they do not hear which one. */
   seesOnlyOwn?: boolean
   /** Somebody tries the workflow, again and again: a case that has a run begins anew, and every kind of start will do. Only where all runs are tests. */
   isTrial?: boolean

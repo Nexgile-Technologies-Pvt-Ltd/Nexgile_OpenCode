@@ -39,7 +39,7 @@ export async function mayStartMore(deps: Pick<AppDeps, 'rateLimitStore' | 'metri
   throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
 }
 
-const mayChange = (v: WorkspaceView): boolean => v.orgAdmin || v.myAccess === 'owner' || v.myAccess === 'editor'
+const mayChange = (v: WorkspaceView): boolean => v.managesAll || v.myRights.includes('cowork.threads.start')
 
 export function threadMachineHandlers(deps: AppDeps): {
   'threadMachines.list': HandlerDef<Routes['threadMachines.list']>
@@ -51,7 +51,7 @@ export function threadMachineHandlers(deps: AppDeps): {
   'threadMachines.load': HandlerDef<Routes['threadMachines.load']>
 } {
   const seen = async (tx: OrgTx, ctx: RequestContext, workspaceId: string): Promise<WorkspaceView> => {
-    const view = ctx.org ? await workspaceView(tx, workspaceId, actorOf(ctx).userId, ctx.org.role) : null
+    const view = ctx.org ? await workspaceView(tx, workspaceId, actorOf(ctx).userId, ctx.org.standing) : null
     if (!view || view.kind !== 'interactive') throw new ApiError('not_found')
     allowed(view, 'any')
     return view

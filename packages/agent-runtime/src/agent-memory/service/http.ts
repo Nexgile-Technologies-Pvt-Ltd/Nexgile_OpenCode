@@ -32,7 +32,7 @@ export async function askService(fetch: Fetch, { method, url, headers, body }: S
   const signed = await signIn?.(sent)
   try {
     // the key goes to this address and to no other one
-    const answer = await fetch(url, { method, headers: { accept: 'application/json', ...headers, ...(sent !== null && { 'content-type': 'application/json' }), ...signed }, redirect: 'error', signal, ...(sent !== null && { body: sent }) })
+    const answer = await fetch(url, { method, headers: { accept: 'application/json', ...(sent !== null && { 'content-type': 'application/json' }), ...headers, ...signed }, redirect: 'error', signal, ...(sent !== null && { body: sent }) })
     const text = await textOf(answer)
     const json = parsed(text)
     return { status: answer.status, headers: answer.headers, json: isObject(json) ? json : null, isEmpty: text === '' }
@@ -45,7 +45,7 @@ export async function askService(fetch: Fetch, { method, url, headers, body }: S
 /** The same for a cloud, whose tokens end: one that was refused is asked for once more. */
 export async function askCloud(fetch: Fetch, signIn: SignIn, request: ServiceRequest, signal: AbortSignal): Promise<ServiceAnswer> {
   // the same one both times: by it whoever signs in knows which token was refused
-  const asked = { method: request.method, url: request.url, body: null as string | null }
+  const asked = { method: request.method, url: request.url, body: null as string | null, ...(request.headers && { headers: request.headers }) }
   const ask = (isAgain: boolean) => askService(fetch, request, signal, (body) => signIn(Object.assign(asked, { body }), { signal, isAgain }))
   const answer = await ask(false)
   return answer.status === 401 ? ask(true) : answer

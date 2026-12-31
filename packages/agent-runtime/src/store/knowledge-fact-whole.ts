@@ -71,7 +71,7 @@ export async function loadWhole(tx: AreaTx, who: FactReader, filter: FactFilter,
   const facts = all(await sqlOf(tx)<{ link: string; state: FactState; count: number; numbers: string }>`
     select x.link, x.state, count(*)::int as count, string_agg(x.from_id || ' ' || x.to_id || ' ' || x.id, ' ') as numbers from (
       ${inOrder
-        ? part`select g.* from search_documents o cross join lateral (
+        ? part`select g.link, g.state, g.from_id, g.to_id, g.id from search_documents o cross join lateral (
             select f.link, f.state, f.from_id, f.to_id, f.id from knowledge_facts f join search_documents d on ${isFitting} where f.area_id = o.area_id and f.document_id = o.id order by f.id limit ${most}) g
             where o.area_id = ${tx.area} and o.shelf_id = (select b.shelf_id from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${who.base}) order by o.id limit ${most}`
         : part`select f.link, f.state, f.from_id, f.to_id, f.id from knowledge_facts f join search_documents d on ${isFitting} limit ${most + 1}`}) x
@@ -106,6 +106,13 @@ export async function namesById(tx: AreaTx, base: string, ids: readonly string[]
   if (ids.length === 0) return new Map()
   const rows = all(await sqlOf(tx)<NamedRow>`select t.id::text as id, t.kind, t.name from knowledge_things t where t.area_id = ${tx.area} and t.base_id = ${base} and t.id = any(${numbers(tx, ids)})`)
   return new Map(rows.map((row) => [row.id, row]))
+}
+
+/** Of each fact, the document in which it stands, as the list of what waits names it. */
+export async function documentsOfFacts(tx: AreaTx, base: string, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ id: string; document: string }>`select f.id::text as id, f.document_id::text as document from knowledge_facts f where f.area_id = ${tx.area} and f.base_id = ${base} and f.id = any(${numbers(tx, ids)})`)
+  return new Map(rows.map(({ id, document }) => [id, document]))
 }
 
 const forLike = (text: string): string => text.replace(/[\\%_]/g, '\\$&')

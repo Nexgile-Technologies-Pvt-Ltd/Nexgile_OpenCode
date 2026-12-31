@@ -12,9 +12,9 @@
  * - No word of a page or of a search goes into a log line or an audit entry.
  */
 import type { OrgTx } from '@nexgile/db'
-import { roleAllows } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { WIKI_PAGE_RULES, wikiHitsText, wikiListText, wikiPageText } from '@nexgile/shared/repository-wiki'
+import { memberAllows } from '../../authz/policy.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { mayRead } from '../../wiki/access.ts'
 import { WIKI_FLAG } from '../../wiki/env.ts'
@@ -69,7 +69,7 @@ const withPages = async (tx: OrgTx, only: string | null): Promise<WikiRow[]> =>
 
 /** Those that the person can open. The Git host is asked outside a transaction. */
 async function readable(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation, only: string | null): Promise<{ wikis: WikiRow[]; isMore: boolean }> {
-  if (!roleAllows(org.role, 'repo.list')) return { wikis: [], isMore: false }
+  if (!memberAllows(org.standing, 'repo.list')) return { wikis: [], isMore: false }
   const all = await inOrg(deps, ctx, org, READ_REPOSITORY_WIKI, (tx) => withPages(tx, only))
   const may = await mayRead(deps.app, org.id, ctx.principal.userId, all.map((one) => one.id))
   return { wikis: all.slice(0, SPECS_MCP_LIMITS.wikis).filter((one) => may.has(one.id)), isMore: all.length > SPECS_MCP_LIMITS.wikis }

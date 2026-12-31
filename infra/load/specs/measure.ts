@@ -32,8 +32,13 @@ export class Book {
   /** Answers that a person got who had no right to them. */
   readonly leaks: string[] = []
   private away: Array<{ from: number; to: number }> = []
+  /** Of the pages of the large product: when each one was there, and after how long. */
+  private times: Array<{ at: number; ms: number }> = []
+  private startedAt: number
 
-  constructor(private readonly now: () => number = () => performance.now()) {}
+  constructor(private readonly now: () => number = () => performance.now()) {
+    this.startedAt = now()
+  }
 
   /** A part is away from now on, until the answer of `until` and `graceMs` more: the connections come back one after the other. */
   async during(until: () => Promise<unknown>, graceMs = 10_000): Promise<void> {
@@ -64,7 +69,16 @@ export class Book {
 
   opened(side: Side, page: string, from: number, isWhole: boolean): void {
     const to = this.now()
-    if (isWhole && !this.wasAway(from, to)) keep(this.pages, side === 'product' ? page : `${side}: ${page}`, to - from)
+    if (!isWhole || this.wasAway(from, to)) return
+    keep(this.pages, side === 'product' ? page : `${side}: ${page}`, to - from)
+    if (side === 'product') this.times.push({ at: to, ms: to - from })
+  }
+
+  /** The pages of the large product, minute by minute: whether a slow hour is slow all the time, or at one moment. */
+  minutes(): Array<Times & { minute: number }> {
+    const all = new Map<string, number[]>()
+    for (const { at, ms } of this.times) keep(all, String(Math.floor((at - this.startedAt) / 60_000)), ms)
+    return [...all].map(([minute, values]) => ({ minute: Number(minute) + 1, ...timesOf(values) })).sort((a, b) => a.minute - b.minute)
   }
 
   /** Forgets what was measured until now: that was the coming in. */
@@ -74,6 +88,8 @@ export class Book {
     this.failures.counts.clear()
     this.failures.examples.clear()
     this.requests = 0
+    this.times = []
+    this.startedAt = this.now()
   }
 
   failed(): number {

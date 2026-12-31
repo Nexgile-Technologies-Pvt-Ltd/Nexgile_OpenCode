@@ -11,6 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dayIn } from '../../ui/time.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { notAllowedText } from '../not-allowed.ts'
 import { EachLine } from '../pages/TestLines.tsx'
 import { dollarsIn, numberIn, problemText } from '../words.ts'
@@ -90,9 +91,7 @@ export function MakerModels({ models, today, others, isWhole, tried, test, add, 
               }}
             />
           </label>
-          <p role="status" className="text-label text-secondary">
-            {t('models.makers.count', { count: found.length })}
-          </p>
+          <Said className="text-label text-secondary">{t('models.makers.count', { count: found.length })}</Said>
         </div>
       )}
       {found.length === 0 && <p className="text-label">{t(models.length === 0 ? 'models.makers.none' : 'models.makers.nothing')}</p>}

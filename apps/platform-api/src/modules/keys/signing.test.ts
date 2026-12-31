@@ -6,8 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import type { Db } from '@nexgile/db'
-import { RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims, type RunnerTokenSubject } from '@nexgile/platform-client/internal'
-import { Jwks } from '@nexgile/platform-client'
+import { readRunnerTokenRights, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims, type RunnerTokenSubject } from '@nexgile/platform-client/internal'
+import { COWORK_RIGHTS, Jwks } from '@nexgile/platform-client'
 import { calculateJwkThumbprint, createLocalJWKSet, decodeProtectedHeader, jwtVerify } from 'jose'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { KeyUnavailableError, LocalKeyProvider } from './provider.ts'
@@ -184,6 +184,25 @@ describe('SigningKeys', () => {
     const second = RunnerTokenClaims.parse((await verify(s.signing, await s.signing.signRunnerToken('https://app.example.com', SUBJECT), s.clock)).payload)
     expect(second.jti).not.toBe(claims.jti)
     await expect(s.signing.signRunnerToken('https://app.example.com', { ...SUBJECT, role: 'admin' as never })).rejects.toThrow()
+  })
+
+  test('signRunnerToken: rights stand in the signed header only for somebody without all of them, and the claims stay those that every image knows (CTL-3)', async () => {
+    const s = setup()
+    await s.signing.ensureKey()
+    const signed = async (more: Partial<Parameters<typeof s.signing.signRunnerToken>[1]>) => {
+      const token = await s.signing.signRunnerToken('https://app.example.com', { ...SUBJECT, role: 'editor', ...more })
+      const { payload } = await verify(s.signing, token, s.clock)
+      RunnerTokenClaims.parse(payload) // strict: an image from before the rights reads it as it did
+      return decodeProtectedHeader(token) as Record<string, unknown>
+    }
+    expect(Object.keys(await signed({})).sort()).toEqual(['alg', 'kid', 'typ'])
+    expect(Object.keys(await signed({ rights: [...COWORK_RIGHTS] })).sort()).toEqual(['alg', 'kid', 'typ'])
+    // a viewer only looks: nothing to name
+    expect(Object.keys(await signed({ role: 'viewer', rights: [] })).sort()).toEqual(['alg', 'kid', 'typ'])
+    const limited = await signed({ rights: ['cowork.approve', 'cowork.threads.start'] })
+    expect(limited).toMatchObject({ alg: 'EdDSA', typ: RUNNER_ACCESS_TOKEN_TYP })
+    expect(readRunnerTokenRights(limited)?.sort()).toEqual(['cowork.approve', 'cowork.threads.start'])
+    expect(readRunnerTokenRights(await signed({ rights: [] }))).toEqual([])
   })
 
   test('rotation publishes the new key 24 h before it signs; the old key stays in the JWKS 1 h after it stops (fake clock)', async () => {

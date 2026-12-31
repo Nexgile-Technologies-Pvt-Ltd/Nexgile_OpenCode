@@ -89,7 +89,7 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
   const team = await specsTeam(browser, TEAM)
   const { paths } = await shop(team)
   const landmarks = () => page.locator('main, nav, aside, [role="tablist"], [role="tree"], [role="region"]').filter({ visible: true }).evaluateAll((all) => [...new Set(all.map((one) => one.getAttribute('role') ?? one.tagName.toLowerCase()))].toSorted())
-  for (const width of [1440, 1280]) {
+  for (const width of [1920, 1440, 1280]) {
     await page.setViewportSize({ ...DESK, width })
     const seen: Record<string, unknown> = {}
     const roles: Record<string, string[]> = {}

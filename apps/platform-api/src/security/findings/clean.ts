@@ -46,6 +46,9 @@ export function cut(text: string | null | undefined, max: number): string | null
 
 /** A text of several lines without a secret in it. */
 export const withoutSecrets = (text: string): string => maskSecretLines(text.split('\n')).join('\n')
+/** The same for each text in a value, such as the answer of an agent. */
+export const noSecretsIn = <T>(value: T): T =>
+  (typeof value === 'string' ? withoutSecrets(value) : Array.isArray(value) ? value.map(noSecretsIn) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, noSecretsIn(one)])) : value) as T
 const words = (text: string | null | undefined, max: number) => (text ? cut(withoutSecrets(text), max) : null)
 const oneLine = (text: string | null | undefined, max: number) => (text ? cut(withoutSecrets(text.replace(/\s+/g, ' ')), max) : null)
 

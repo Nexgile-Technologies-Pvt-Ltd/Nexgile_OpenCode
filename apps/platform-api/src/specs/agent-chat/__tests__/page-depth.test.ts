@@ -1,13 +1,13 @@
 /** DPH-4: which requirements of a text that an agent handed in say too little, and what it is told of them. */
 import { describe, expect, test } from 'bun:test'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
-import { FEW_CRITERIA, FEW_REASONS, shallowNote, shallowOf } from '../page-depth.ts'
+import { FEW_CRITERIA, FEW_REASONS, shallowNote, shallowOf, suggestedPage } from '../page-depth.ts'
 import { unansweredCases } from '../said-cases.ts'
 
 const criteria = (n: number, of = 'match') => Array.from({ length: n }, (_, i) => `${i + 1}. WHEN step ${i + 1} of ${of} ends THEN THE product SHALL write line ${i + 1}.`).join('\n')
 const deep = (id: string, title: string, n: number) => `### ${id}: ${title}\n\n**User Story:** As a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance Criteria\n\n${criteria(n, title)}`
 const feature = (...parts: string[]) => `# Match invoices\n\n## Overview\n\nInvoices and orders.\n\n## Requirements\n\n${parts.join('\n\n')}\n`
-const NOTHING = { few: [], open: [], excused: [], unsaid: [], lines: [] }
+const NOTHING = { few: [], open: [], excused: [], unsaid: [], lines: [], vague: [] }
 const CASES = ['Usual way', 'Wrong input', 'No right']
 
 describe('what says too little', () => {
@@ -31,6 +31,18 @@ describe('what says too little', () => {
     const lines = '## Rules\n\n- REQ-MAT-009: The picture of an invoice is kept for 10 years.\n'
     expect(shallowOf(`${feature(deep('REQ-MAT-001', 'Compare', 9))}\n${lines}`, 'feature')).toEqual({ ...NOTHING, lines: ['The picture of an invoice is kept for 10 years.'] })
     expect(shallowOf(`# Match invoices\n\n${lines}`, 'feature')).toEqual(NOTHING)
+  })
+
+  test('words that no test can check are named once for each requirement, in the language of the documents; other vague words are not', () => {
+    const text = (...lines: string[]) => feature(deep('REQ-MAT-001', 'Compare', 9), `### REQ-MAT-002: Send\n\n**User Story:** As a clerk, I want to send, so that I am quick.\n\n#### Acceptance Criteria\n\n${criteria(8)}\n${lines.map((l, i) => `${i + 9}. ${l}`).join('\n')}`)
+    const used = text('THE product SHALL write days and amounts as the person is used to.', 'THE product SHALL show the list as people are used to it.', 'THE product SHALL send it quickly, as the clerk is used to.')
+    expect(shallowOf(used, 'feature')).toEqual({ ...NOTHING, vague: [{ title: 'Send', words: ['is used to', 'are used to', 'quickly'] }] })
+    // the requirement stood there already: nothing to say of it again
+    expect(shallowOf(used, 'feature', used)).toEqual(NOTHING)
+    expect(shallowOf(text('WHEN an order has several invoices THEN THE product SHALL compare each with its part.', 'WHEN a clerk opens an invoice to correct it THEN THE product SHALL show the key that is used to sign it.', 'THE product SHALL show the button "Easy".'), 'feature')).toEqual(NOTHING)
+    const german = text('Das System MUSS Beträge so schreiben, wie die Person es gewohnt ist.')
+    expect(shallowOf(german, 'feature')).toEqual(NOTHING)
+    expect(shallowOf(german, 'feature', null, null, 'de').vague).toEqual([{ title: 'Send', words: ['gewohnt'] }])
   })
 
   test('a requirements document in its own form; a page of another kind and an empty text say nothing', () => {
@@ -63,11 +75,35 @@ describe('what the agent is told', () => {
     expect(whole).not.toContain('undefined')
   })
 
+  test('words that no test can check: which, where, and what to write in their place', () => {
+    const vague = [{ title: 'Send', words: ['is used to', 'quickly'] }]
+    for (const where of ['pieces', 'page'] as const) {
+      const note = shallowNote({ ...NOTHING, vague }, CASES, where)
+      expect(note).toStartWith(' This page is not in full depth yet. No test can check these words: of "Send" "is used to" and "quickly". Write in their place the number, the setting')
+      expect(note).toContain(where === 'page' ? 'insteadOf' : 'with goesOn: true and the same type and title')
+      expect(note).not.toContain('Take each of them now')
+      expect(note).not.toContain('without those lines')
+    }
+    expect(shallowNote({ ...NOTHING, vague }, [], 'pieces')).toBe('')
+    expect(shallowNote({ ...NOTHING, vague, lines: ['Kept for 10 years.'] }, CASES, 'whole')).toContain('goesOn: false')
+  })
+
+  test('three short ones of a page may be one requirement, whether the agent said something of their cases or not', () => {
+    const short = (title: string) => ({ title, criteria: 2 })
+    const [few, excused] = [[short('One approval'), short('Two approvals')], [{ ...short('Three approvals'), cases: ['No right'] }]]
+    const note = shallowNote({ ...NOTHING, few, excused }, CASES, 'pieces')
+    expect(note).toContain('limits, rights or errors of the same action? Then they are one requirement: hand in the whole page once more with goesOn: false')
+    expect(note).toContain('If not: hand in each requirement that changes once more, whole, with goesOn: true')
+    // two are not many, and a page that exists is not cut anew
+    expect(shallowNote({ ...NOTHING, few }, CASES, 'pieces')).not.toContain('the same action')
+    expect(shallowNote({ ...NOTHING, few, excused }, CASES, 'page')).not.toContain('the same action')
+  })
+
   test('many requirements and long titles stay a short note', () => {
     const few = Array.from({ length: 60 }, (_, i) => ({ title: `${i} ${'very long title '.repeat(20)}`, criteria: 3 }))
     const note = shallowNote({ ...NOTHING, few, lines: [] }, CASES, 'pieces')
     expect(note).toContain('and 48 more')
-    expect(note.length).toBeLessThan(2_800)
+    expect(note.length).toBeLessThan(3_000)
   })
 
   test('a page with one shallow rule of one line and nothing else is handed in whole', () => {
@@ -138,5 +174,36 @@ describe('what the agent says of the cases', () => {
     expect(note).toContain('hand in each requirement that changes once more, whole, with goesOn: true')
     expect(note).not.toContain('are usual')
     expect(shallowNote(of({ Compare: all }), CASES, 'pieces')).toContain('You did not say in cases what answers the cases of "Send", "Decide". Take each of them now, before another page, through all 3 cases of the project')
+  })
+})
+
+describe('the requirements that a suggestion brings into a page', () => {
+  const few = (text: string, replaced: string | null = null, kind = 'feature') => {
+    const page = suggestedPage(text, kind, replaced)
+    return page === null ? null : shallowOf(page, kind).few.map((r) => [r.title, r.criteria])
+  }
+  const [one, two] = [deep('REQ-MAT-002', 'Send', 4), deep('REQ-MAT-003', 'Decide', 3)]
+  const more = '\n2. WHEN the amount differs THEN THE product SHALL say so.\n3. IF there is no order THEN THE product SHALL say so.\n\n'
+
+  test('each of them is counted: alone, behind further criteria of the one before, with a section behind them, and as a whole page', () => {
+    const both = [['Send', 4], ['Decide', 3]]
+    expect(few(`${one}\n\n${two}`)).toEqual(both)
+    expect(few(`${more}${one}\n\n${two}`)).toEqual(both)
+    expect(few(`${one}\n\n${two}\n\n## Not part of this\n\nPaying.`)).toEqual(both)
+    expect(few(feature(`${one}\n\n${two}`))).toEqual(both)
+    // further criteria alone, words alone, and a section behind which something else has such a heading
+    for (const text of [more, 'Clerks compare invoices.', '## Words\n\n### Order\n\n1. What was ordered.']) expect(few(text)).toEqual([])
+  })
+
+  test('in the place of another text: what stands for the example of a template is new, what stands for criteria is not', () => {
+    expect(few(one, '### REQ-MAT-001: <title>')).toEqual([['Send', 4]])
+    expect(few(one, '')).toEqual([['Send', 4]])
+    expect(few(one, `### REQ-MAT-002: Send\n\n1. WHEN a day ends THEN THE product SHALL send it.`)).toBeNull()
+    // a heading for a heading is a new name
+    expect(few('### REQ-MAT-002: Send to the ledger', '### REQ-MAT-002: Send')).toBeNull()
+  })
+
+  test('a kind without cases has none', () => {
+    expect(few(one, null, 'design')).toBeNull()
   })
 })

@@ -237,7 +237,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // SPC-06: a version or a compare shows in place of the live editor, which stays connected underneath
   const view = useVersionView(documentInfo.id)
   // before the effect below: leaving the page is not looking at something else
-  useLinkedVersion(documentInfo.id)
+  useLinkedVersion(documentInfo.id, documentInfo.kind)
   useEffect(() => () => setVersionView(documentInfo.id, { kind: 'live' }), [documentInfo.id])
 
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'

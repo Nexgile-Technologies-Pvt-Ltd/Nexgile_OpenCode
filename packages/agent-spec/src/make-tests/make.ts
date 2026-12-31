@@ -4,7 +4,7 @@ import { bytesOf, sha256 } from '../release/bytes.ts'
 import type { Action } from '../schema/actions.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { AgentPackage } from '../schema/package.ts'
-import type { Rule } from '../schema/rules.ts'
+import type { Row, Rule, Table } from '../schema/rules.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
 import { casesOfAction } from './action-cases.ts'
@@ -58,8 +58,19 @@ async function digestOf(kind: 'rule' | 'action', entry: Rule | Action): Promise<
   const decides =
     'approval' in entry
       ? { input, output, valid, key: entry.key, limit: entry.limit, approval: entry.approval, object: entry.object }
-      : { input, output, valid, expressions: entry.expressions ?? null, table: entry.table ? { ...entry.table, rows: entry.table.rows.map(({ id, when, then }) => ({ id, when, then })) } : null }
+      : { input, output, valid, expressions: entry.expressions ?? null, table: entry.table ? decidesInTable(entry.table) : null }
   return `sha256:${await sha256(bytesOf(`${kind}\n${canonical(decides as unknown as Json)}`))}`
+}
+
+/** Of a table all but what is there for people: the notes, and of a variant who approves it and what the basis once said. */
+const decidesInTable = ({ variants, rows, ...table }: Table) => {
+  const plain = ({ id, when, then }: Row) => ({ id, when, then })
+  const of = variants?.of.map(({ id, values, cells, rows: own, without, otherwise }) => ({
+    id, values, without: without ?? [], otherwise: otherwise === undefined ? 'basis' : (otherwise?.then ?? null),
+    cells: Object.fromEntries(Object.entries(cells ?? {}).map(([row, { when, then }]) => [row, { when: when ?? {}, then: then ?? {} }])),
+    rows: (own ?? []).map((row) => ({ ...plain(row), before: row.before ?? null })),
+  }))
+  return { ...table, rows: rows.map(plain), ...(variants && { variants: { by: variants.by, when_none: variants.when_none ?? 'basis', of } }) }
 }
 
 /** The id follows from what goes in, so that the same case has the same file after its rule was changed. */

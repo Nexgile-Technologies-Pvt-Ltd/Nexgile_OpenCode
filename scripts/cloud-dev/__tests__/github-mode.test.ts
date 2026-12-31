@@ -141,7 +141,8 @@ describe('infra/dev/github-app-manifest.json', () => {
   })
 
   it('matches the fake App, so the fake behaves like a registered App', () => {
-    expect(fixtures.app.permissions).toEqual(manifest.default_permissions)
+    // the one permission that an App works without: docs/cloud/github-app.md, "An optional permission" (BLD-8)
+    expect(fixtures.app.permissions).toEqual({ ...manifest.default_permissions, repository_creation: 'write' })
     expect([...fixtures.app.events].sort()).toEqual([...manifest.default_events].sort())
   })
 })

@@ -1,0 +1,120 @@
+/* =============================================================================
+   Room for a finger (EVR-2). Imported by both hosts: app-ui's index.css and apps/web's index.css.
+
+   Everything that a finger presses is 44px high and wide (px: a finger does not grow with the letters), and a menu on a
+   phone is a sheet from below. It holds while `data-finger-room` stands on the page (../lib/finger-room.ts): the app and
+   the web app's own pages set it, Specs and Studio have rules of their own. Nothing changes for a mouse, however narrow
+   the window is.
+   ============================================================================= */
+@layer base {
+  :is([data-hit-area], button[role="switch"]) {
+    position: relative;
+  }
+
+  /* Whatever else a finger presses, unless it says that it is larger (this layer is the weakest). A control that has no room
+     to grow (a switch, a cross on a chip) stays as it is drawn and takes the presses around it: `data-hit-area`. A title
+     whose `after:inset-0` covers its card has them already. */
+  @media (pointer: coarse) {
+    :root[data-finger-room]
+      :is(button, select, summary, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), [role="button"], [role="tab"], [role="combobox"], [role^="menuitem"], [role="option"]):not(
+        [role="switch"],
+        [role="checkbox"],
+        [data-hit-area],
+        [class*="after:inset-0"],
+        .monaco-editor *,
+        .xterm *
+      ) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  /* Buttons, menu rows and list rows that take their size from tokens.css (4b) */
+  :root[data-finger-room] {
+    --h-control-sm: 44px;
+    --h-control: 44px;
+    --h-control-lg: 44px;
+    --h-control-xl: 44px;
+    --finger-room: 44px;
+    --row-sidebar: 44px;
+    --row-menu: 44px;
+    --row-list: 44px;
+  }
+
+  /* The ones that say that they are lower, and a link that is drawn as a button */
+  :root[data-finger-room]
+    :is(a, button, select, summary, input, [role="button"], [role="tab"], [role="combobox"], [role^="menuitem"], [role="option"]):is(
+      [class~="min-h-0"],
+      [class~="min-h-5"],
+      [class~="min-h-6"],
+      [class~="min-h-7"],
+      [class~="min-h-8"],
+      [class~="min-h-9"],
+      [class~="min-h-9.5"],
+      [class~="min-h-10"],
+      [class~="min-h-[2.375rem]"],
+      [class~="in-data-compact:min-h-9"]
+    ):not([data-hit-area], [class*="after:inset-0"]) {
+    min-height: 44px;
+  }
+
+  /* A tick or a round choice is pressed on its words */
+  :root[data-finger-room] label:has(> input:is([type="checkbox"], [type="radio"])) {
+    min-height: 44px;
+  }
+
+  :root[data-finger-room] :is([data-hit-area], button[role="switch"])::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    content: "";
+    translate: -50% -50%;
+  }
+}
+
+/* A menu on a phone comes from below, over the page: at its button it covered half of the narrow window or was cut off at
+   the edge, and its rows were out of reach of the thumb. Radix places it with inline styles, so this needs `!important`.
+   A press beside it closes it, as anywhere: the dark ground belongs to the wrapper, which is not the menu. */
+@media (pointer: coarse) and (max-width: 47.99875rem) {
+  :root[data-finger-room] [data-radix-popper-content-wrapper]:has(> :is(.motion-popover, .motion-context-menu)) {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    min-width: 0 !important;
+    padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px) / var(--webui-css-zoom, 1));
+    transform: none !important;
+
+    &::before {
+      position: fixed;
+      inset: 0;
+      background: var(--scrim);
+      content: "";
+    }
+
+    & > * {
+      position: relative;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      max-height: calc(75dvh / var(--webui-css-zoom, 1)) !important;
+      overflow-y: auto;
+      border-radius: 1rem;
+      translate: none;
+      white-space: normal;
+    }
+
+    & > [data-state="open"] {
+      animation: sheet-comes var(--dur-base, 200ms) var(--ease-out);
+    }
+  }
+}
+
+@keyframes sheet-comes {
+  from {
+    opacity: 0;
+    transform: translateY(calc(2rem * var(--motion-scale, 1)));
+  }
+}

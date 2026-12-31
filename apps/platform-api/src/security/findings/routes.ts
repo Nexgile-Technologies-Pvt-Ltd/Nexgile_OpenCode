@@ -6,7 +6,7 @@
 import type { CODE_FINDING_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { isServiceToken, memberIdOf } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -49,10 +49,10 @@ const actorOf = (ctx: RequestContext): FindingActor => {
 
 export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING_ROUTES> {
   const env: FindingsEnv = findingsEnv(deps)
-  const mayDo = (ctx: RequestContext): MayDo => ({ mayWrite: roleAllows(ctx.org!.role, 'security.write'), mayManage: roleAllows(ctx.org!.role, 'security.manage'), mayRepair: mayRepair(ctx) })
+  const mayDo = (ctx: RequestContext): MayDo => ({ mayWrite: memberAllows(ctx.org!.standing, 'security.write'), mayManage: memberAllows(ctx.org!.standing, 'security.manage'), mayRepair: mayRepair(ctx) })
   /** The switch of the threads counts for the person. A token starts them at the door of the API. */
   function mayRepair(ctx: RequestContext): boolean {
-    if (ctx.principal.kind !== 'user' || !roleAllows(ctx.org!.role, 'security.write')) return false
+    if (ctx.principal.kind !== 'user' || !memberAllows(ctx.org!.standing, 'security.write')) return false
     return ([START_OUTSIDE_FLAG, 'cloud.tasks.start'] as const).every((flag) => deps.flags.isEnabled(flag, { orgId: ctx.org!.orgId, userId: personOf(ctx)! }))
   }
 

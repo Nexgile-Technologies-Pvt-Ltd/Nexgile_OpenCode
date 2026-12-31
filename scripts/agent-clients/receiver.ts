@@ -20,6 +20,8 @@ export interface Receiver {
   calls: Call[]
   /** What comes below this path goes on to a program at this port. */
   passOn(path: string, port: number): void
+  /** The program is gone. What still comes is taken, because a host that takes nothing is called less and less. */
+  passNoMore(path: string): void
   end(): Promise<void>
 }
 
@@ -40,5 +42,5 @@ export function startReceiver({ folder, receiverPort: port }: { folder: string; 
       return await fetch(`http://127.0.0.1:${to}${path}${search}`, { method: request.method, headers: rest, body }).catch(() => new Response(null, { status: 502 }))
     },
   })
-  return { address: `https://localhost:${port}`, calls, passOn: (path, to) => void ports.set(path, to), end: () => server.stop(true) }
+  return { address: `https://localhost:${port}`, calls, passOn: (path, to) => void ports.set(path, to), passNoMore: (path) => void ports.delete(path), end: () => server.stop(true) }
 }

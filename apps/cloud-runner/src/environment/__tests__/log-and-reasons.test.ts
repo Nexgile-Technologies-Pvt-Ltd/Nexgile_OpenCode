@@ -166,6 +166,19 @@ describe('why a step failed', () => {
     expect(why.message).toContain(says)
   })
 
+  test.each([
+    ['apt-get install -y x', 'This workspace does not reach deb.debian.org, where the packages of Debian are. Whoever may change it opens it', 'step_failed', 'asked for deb.debian.org, which the network rules'],
+    ['sudo apt-get install -y x', 'E: Failed to fetch https://deb.debian.org/debian/pool/x.deb  Could not connect to deb.debian.org:443 (1.2.3.4). - connect (111: Connection refused)', 'network', 'no answer from deb.debian.org'],
+    ['sudo apt-get install -y x', "Reading package lists...\nE: Unable to locate package x", 'step_failed', 'Unable to locate package x.'],
+    ['sudo apt-get install -y x', "E: Failed to fetch https://deb.debian.org/debian/pool/x.deb  404  Not Found [IP: 1.2.3.4 443]", 'step_failed', 'exit code 1'],
+    ['cp tool /usr/local/bin', "cp: cannot create regular file '/usr/local/bin/tool': Read-only file system", 'step_failed', 'needs "sudo" in front of the command'],
+    ['./install.sh', 'This script must be run as root', 'step_failed', 'write "sudo" in front of the command'],
+  ] as const)('with system packages: %s: %s', (command, output, code, says) => {
+    const why = whyFailed(failed({ command, output, last: output.split('\n').at(-1)!, hasPackages: true }))
+    expect(why.code).toBe(code)
+    expect(why.message).toContain(says)
+  })
+
   test('a question that nobody can answer is quoted', () => {
     expect(whyFailed(failed({ timedOut: true, exitCode: null, last: 'Ok to proceed? (y) ' })).message).toContain('did not end within 30 minutes')
     const asked = whyFailed(failed({ timedOut: true, exitCode: null, last: 'Overwrite the file? [y/n] ' }))

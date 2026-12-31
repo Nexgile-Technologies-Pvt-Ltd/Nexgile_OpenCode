@@ -3,7 +3,7 @@
  * a file. docs/agents/knowledge-facts.md, "The whole graph", is the page.
  */
 import { CONFIRMED } from '@nexgile/agent-runtime/store'
-import { FactId, type NamedThing, SAVED_FORMATS, savedAsGraphMl, savedAsJson, type WholeFilter, WHOLE_LIMITS } from '@nexgile/agent-runtime/knowledge-facts'
+import { FactId, type NamedThing, PICTURE_LIMITS, SAVED_FORMATS, savedAsGraphMl, savedAsJson, type WholeFilter, WHOLE_LIMITS } from '@nexgile/agent-runtime/knowledge-facts'
 import { z } from 'zod'
 import { Day, Search } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -56,9 +56,9 @@ export const wholeFactRoutes = [
     query: z.object({
       ...Filter,
       /** Places that are open, with commas between them, those that matter most first. */
-      open: z.string().max(12_000).transform((text) => text.split(',')).pipe(z.array(Place).max(60)).optional(),
-      /** A thing that somebody looks for: everything around it is opened. */
-      thing: FactNumber.optional(),
+      open: z.string().max(12_000).transform((text) => text.split(',')).pipe(z.array(Place).max(PICTURE_LIMITS.open)).optional(),
+      /** Things that somebody looks for, with commas between them: everything around each of them is opened. */
+      thing: z.string().max(1_000).transform((text) => text.split(',')).pipe(z.array(FactNumber).max(PICTURE_LIMITS.things)).optional(),
     }),
     answer: z.object({
       version: z.int(),
@@ -87,12 +87,12 @@ export const wholeFactRoutes = [
       /** Some of the places stay closed, because there would be too many circles. */
       isCrowded: z.boolean(),
       isPart,
-      /** Where the thing is that somebody looks for, or the innermost circle that has it. Null: it is not among these facts. */
-      at: z.string().nullable(),
+      /** Where the things are that somebody looks for: the circle of each, or the innermost one that has it. One that is not among these facts is not here. */
+      at: z.array(z.object({ thing: FactNumber, place: z.string() })),
     }),
     async handle(ctx) {
       const { open, thing, ...filter } = ctx.query
-      const { circles, ...picture } = await asked(ctx.runtime.facts.whole.picture(...at(ctx), filterOf(filter), { open: open ?? [], thing: thing ?? null }))
+      const { circles, ...picture } = await asked(ctx.runtime.facts.whole.picture(...at(ctx), filterOf(filter), { open: open ?? [], things: thing ?? [] }))
       return { ...picture, circles: circles.map((circle) => ({ ...circle, thing: circle.thing && named(circle.thing) })) }
     },
   }),
@@ -149,7 +149,7 @@ export const wholeFactRoutes = [
       /** Two names that can mean the same. 1,000: so many, or more. */
       pairs: z.int(),
       contradictions: z.object({ count: z.int(), /** The first fifty. */ first: z.array(z.object({ thing: Named, link: z.string(), /** On which side of the relation it stands. */ side: z.enum(['from', 'to']), /** So many stand on the other side, where there can be only one. */ others: z.int() })) }),
-      alone: z.object({ count: z.int(), first: z.array(z.object({ thing: Named, /** What there is to it: a fact that waits for a person, one that its document does not say any more, or one that somebody has refused. */ why: z.enum(['waits', 'gone', 'refused']), fact: Fact })) }),
+      alone: z.object({ count: z.int(), first: z.array(z.object({ thing: Named, /** What there is to it: a fact that waits for a person, one that its document does not say any more, or one that somebody has refused. */ why: z.enum(['waits', 'gone', 'refused']), fact: Fact, /** The document of this fact, for `knowledge_facts.of_document`. */ document: z.uuid() })) }),
       single: z.array(z.object({ kind: z.string(), thing: Named })),
       isPart,
     }),
@@ -159,7 +159,7 @@ export const wholeFactRoutes = [
       return {
         pairs, isPart: part,
         contradictions: { count: contradictions.count, first: contradictions.first.map((one) => ({ ...one, thing: named(one.thing) })) },
-        alone: { count: alone.count, first: alone.first.map(({ thing, why }, i) => ({ thing: named(thing), why, fact: facts[i]! })) },
+        alone: { count: alone.count, first: alone.first.map(({ thing, why, document }, i) => ({ thing: named(thing), why, fact: facts[i]!, document })) },
         single: single.map(({ kind, thing }) => ({ kind, thing: named(thing) })),
       }
     },

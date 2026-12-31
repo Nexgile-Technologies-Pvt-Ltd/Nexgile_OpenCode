@@ -41,6 +41,7 @@ import { ShellLink } from '../../specs/components/parts'
 import { orgGitSettingsPath } from '../../specs/paths'
 import { SystemSignInNotes } from '../../system-sign-in/SystemSignInParts'
 import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
+import { OutsideActionsPanel } from '../OutsideActionsPanel'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, FAMILY_KEYS, familyOf, kindAsked, pausedKey, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
@@ -238,6 +239,8 @@ export default function ConnectionsPage() {
       ))}
 
       <PublishTargets targets={targets} connections={snapshot.items} relays={relaysOn} onRefresh={() => void list.refresh()} />
+
+      <OutsideActionsPanel />
 
       {dialog?.kind === 'connect' && (
         <ConnectDialog

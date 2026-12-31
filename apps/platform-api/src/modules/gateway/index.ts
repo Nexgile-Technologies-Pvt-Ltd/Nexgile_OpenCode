@@ -27,8 +27,7 @@
  * (packages/platform-client/src/gateway.ts).
  */
 import { hostname } from 'node:os'
-import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, ROUTES } from '@nexgile/platform-client'
-import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
+import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace } from '@nexgile/platform-client'
 import { recordActivity } from '../../audit/activity.ts'
 import type { OAuthPrincipal, Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -42,7 +41,7 @@ import { nextIdleExpiry, sessionState, shouldTouch } from '../identity/session-e
 import { OAUTH_GRANT_REVOKED_CHANNEL } from '../oauth/grants.ts'
 import { SESSION_REVOKED_CHANNEL } from '../identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../orgs/store.ts'
-import { WORKSPACE_ACCESS_CHANNEL, workspaceRoleFor } from '../runners/access.ts'
+import { placeFor, WORKSPACE_ACCESS_CHANNEL } from '../runners/access.ts'
 import { RUNNER_WARMUP_MS } from '../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
@@ -253,7 +252,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     opened(conn) {
       const d = conn.data
       metrics.connects.inc({ result: 'opened' })
-      conn.log.info('Gateway connection opened', { event: 'gateway_connection_opened', runner_instance_id: conn.runnerInstanceId, role: d.role })
+      conn.log.info('Gateway connection opened', { event: 'gateway_connection_opened', runner_instance_id: conn.runnerInstanceId, role: d.place.role })
       const runnerInstanceId = conn.runnerInstanceId
       if (!runnerInstanceId) return
       track(() =>
@@ -267,7 +266,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
                 actor: { type: 'user', id: d.userId },
                 target: { type: 'workspace', id: d.workspaceId },
                 outcome: 'success',
-                details: { connection_id: d.connectionId, runner_instance_id: runnerInstanceId, role: d.role },
+                details: { connection_id: d.connectionId, runner_instance_id: runnerInstanceId, role: d.place.role },
                 requestId: typeof conn.ws.data.requestId === 'string' ? conn.ws.data.requestId : null,
               },
               tx,
@@ -370,7 +369,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   }
 
   type Authorized =
-    | { kind: 'ok'; role: CloudRole; displayName: string }
+    | { kind: 'ok'; place: PersonPlace; displayName: string }
     | { kind: 'gone' }
     | { kind: 'failed' }
     | { kind: 'no_access' }
@@ -400,8 +399,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         const ws = await getWorkspace(tx, workspaceId)
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') return { kind: 'gone' as const }
         if (ws.state === 'failed') return { kind: 'failed' as const }
-        const role = await workspaceRoleFor(tx, workspaceId, principal.userId)
-        if (!role) return { kind: 'no_access' as const }
+        const place = await placeFor(tx, workspaceId, principal.userId)
+        if (!place) return { kind: 'no_access' as const }
         const [person] = await tx.named('gateway.person')<{ display_name: string | null; primary_email: string | null }>`
           select display_name, primary_email from users where id = ${principal.userId}`
         const reserved = await reserveConnection(
@@ -419,7 +418,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
           now(),
         )
         if (!reserved.ok) return { kind: 'limit' as const, limit: reserved.limit, max: reserved.max }
-        return { kind: 'ok' as const, role, displayName: person?.display_name || person?.primary_email || '' }
+        return { kind: 'ok' as const, place, displayName: person?.display_name || person?.primary_email || '' }
       },
       { name: 'gateway.upgrade' },
     )
@@ -477,7 +476,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     tokenExpiresAtMs: null,
     orgId,
     workspaceId,
-    role: 'viewer',
+    place: { role: 'viewer', rights: [] },
     displayName: '',
     traceparent,
   })
@@ -594,7 +593,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
           tokenExpiresAtMs: null,
           orgId,
           workspaceId,
-          role: v.role,
+          place: v.place,
           displayName: v.displayName,
           traceparent: upgradeTraceparent(req, url),
         },
@@ -690,7 +689,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       grantId: principal.grantId,
       clientId: principal.clientId,
       tokenExpiresAtMs: principal.expiresAt * 1000,
-      role: v.role,
+      place: v.place,
       displayName: v.displayName,
     } satisfies Partial<GatewayData>)
     track(() =>
@@ -810,17 +809,17 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
   const recheckRole = async (conn: GatewayConnection): Promise<void> => {
     const d = conn.data
-    const { role, suspended } = await db.withOrg(
+    const { place, suspended } = await db.withOrg(
       d.orgId,
       async (tx) => {
         const org = await tx.named('gateway.org_check')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${d.orgId}`
-        return { role: await workspaceRoleFor(tx, d.workspaceId, d.userId), suspended: org[0]?.suspended === true }
+        return { place: await placeFor(tx, d.workspaceId, d.userId), suspended: org[0]?.suspended === true }
       },
       { userId: d.userId, name: 'gateway.role_check' },
     )
     // OPS-13: an organisation an operator suspended (its notification may have been missed).
     if (suspended) conn.close(CLOSE.sessionEnded, 'org_suspended')
-    else if (role !== d.role) conn.close(CLOSE.sessionEnded, role ? 'role_changed' : 'access_removed')
+    else if (!samePlace(place, d.place)) conn.close(CLOSE.sessionEnded, place ? 'role_changed' : 'access_removed')
   }
 
   /**
@@ -972,7 +971,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       for (const c of affected) c.close(CLOSE.sessionEnded, 'access_removed')
       return
     }
-    // The effective role also depends on the organisation role (an editor who is an organisation viewer is a viewer).
+    // What they may do there also depends on their roles in the organisation (`placeIn`).
     void forEachLimited(affected, recheckRole)
   }
 

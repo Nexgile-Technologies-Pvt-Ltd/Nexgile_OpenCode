@@ -84,7 +84,7 @@ beforeAll(async () => {
   const fixtures = testFixtures()
   fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA || r.fullName === BETA ? { ...r, source: 'infra/dev/fixtures/hello-world' } : r))
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'rec')
   A = c.orgA.id
   P.owner = c.members.A.owner

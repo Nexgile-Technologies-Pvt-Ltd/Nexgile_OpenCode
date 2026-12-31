@@ -66,7 +66,7 @@ models:
 | `google-vertex` | The project and the location. As `model` the name of a Gemini, or `maker/name` for a [model of another maker](#models-of-other-makers-at-google) | `access: machine` takes the service account of the machine |
 | `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). And the one [that sorts](search.md#the-model-that-sorts), beside it. They write no texts, so they have only the roles `embedding` and `search-sorting` | It needs none, and no network |
 
-More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, and a model does not step in for a conversation that is longer than it can read), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, a model does not step in for a conversation that is longer than it can read, and none is asked to write more than it can), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
 
 The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose. Two more roles are for [knowledge bases](knowledge-bases.md#how-it-is-searched), and no package names them either: `search-sorting` reads what was found once more, and `search-draft` writes a possible answer before the search. Without `search-draft`, the model with the role `main` writes it.
 
@@ -159,6 +159,10 @@ The sign-in is the one of the connection. The account needs the role "Vertex AI 
 The program knows eleven makers of models by name: where each one is asked, how its models want to be asked, what they cost and read, and what its answers mean when something is wrong. So a connection is a name and a key:
 
 ```yaml
+areas:
+  finance:
+    features: [models]
+
 models:
   connections:
     gemini:
@@ -173,6 +177,10 @@ models:
       maker: nvidia-nim
       address: http://nim.internal.example.com:8000/v1   # a server of your own
       key: none
+  areas:
+    finance:
+      main: { connection: gemini, model: gemini-3.8-flash }
+      reserve: { connection: deepseek, model: deepseek-flash }
 ```
 
 `maker` gives the address and the `api`. Write an `address` beside it for another place of the same maker, or for a server of your own. When the address is one that the program knows, it says who the maker is, and `maker` can be left out: another name beside it is a mistake, and the settings are refused. So a connection that was there before gets the same without a change.
@@ -402,6 +410,22 @@ With the parts `models` and [`settings`](area-settings.md) an administrator of t
 | Amazon Bedrock | A Bedrock key, the role of the machine, or an access key |
 | Google Vertex AI | The identity of the machine, or a service account |
 | OpenAI, or a server that answers in the same way | A key, or none |
+| [Eleven makers](#makers-that-are-ready-to-choose), such as Google Gemini, Groq or Mistral | A key. A server of your own can ask for none |
+
+#### Add a provider
+
+The link **+ Add a provider** opens a page of its own (`areas/<area>/models/add`). Choose who makes the model, and the rest is filled in: the address, the way to sign in, and where you find the key.
+
+1. **Choose a maker.** Each of the [makers that are ready to choose](#makers-that-are-ready-to-choose) has its place there. The page says what its interface can and cannot do, which limits it has, where your texts go, how long the maker keeps them and whether it learns from them. Each of these has a link to the page of the maker and the day on which we read it. A maker that the [rules of the organization](content-rules.md#makers-and-places-that-get-no-text) forbid says so on its card, and there is no field for a key.
+2. **Choose where it runs,** when there is more than one place: only in the EU, only in the USA, an endpoint or a server of your own.
+3. **Enter the key and press Test.** The Runtime asks the maker which models it has. For each one the page shows how much it reads at once, its price for a million tokens in and out, and marks such as "for tries only", "calls no tools" or "ends on 12 Jan 2027". Then the cheapest model that calls tools gets the five questions of [the test](#the-test-of-a-model). Test others in the same way.
+4. **Press Add this provider,** with a name and a reason. Until then nothing is saved. The key is in no address, and it is gone when you leave the page.
+
+Sizes and prices come from our own list, and the page says from which day. A price that is older than 90 days is marked, and one that we do not have says "price not known". Where the maker itself names another price today, both stand there. A maker that gives no list, such as many servers of one's own, leads to the models that our list has for it, and you type the name of another one.
+
+After that the page **Its models** (`areas/<area>/models/of/<provider>`) has the same list, with the key that is stored. The link stands on the card of each provider. There you test a model and take it into a role with its size and its price.
+
+Azure, Google Vertex AI, Amazon Bedrock, Anthropic and any other server that answers like OpenAI need more than a key. **Fill it in by hand** has a form for them.
 
 **A key is typed once.** Before anything is saved, the Runtime looks whether it can be one: whole, for this kind of provider, a certificate with its own private key that has not ended. Then it is stored [encrypted](secrets.md), under `model:<name>` of the area. No page, no route, no log and no message shows it again. A new key takes the place of the old one, which is deleted, and what was tested with the old one counts no more. A key goes to the address for which somebody gave it and to no other: when the address or the way to sign in changes, the key is deleted, and somebody gives the new one.
 
@@ -442,7 +466,7 @@ models:
       main: { connection: azure-eu, model: large, prices: { input: "3.00", output: "15.00" } }
 ```
 
-A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away.
+A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away. `POST …/models/look` asks a maker for its models before anything is saved, `POST …/models/try-unsaved` tests one of them, and `POST …/models/connections/{connection}/look` asks one that is there. These three save nothing and answer nobody but an administrator.
 
 ### What the area knows about a model
 

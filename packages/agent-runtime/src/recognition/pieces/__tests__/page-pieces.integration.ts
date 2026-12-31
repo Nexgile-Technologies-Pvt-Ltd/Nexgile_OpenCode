@@ -2,6 +2,7 @@
  * Everything on the pages of a file (BLD-4): which pages are read, that each of them is read once, for no more money than somebody allows, that a page comes
  * later when nobody answers, and that what a person has put right stays.
  */
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Clock } from '../../../contracts/index.ts'
@@ -10,7 +11,7 @@ import { deletePersonalData, StoredRunRecord, verifyRecord } from '../../../reco
 import { listPagePieces, pageMoneyOf } from '../../../store/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
 import { KEYS, newOwner, pageOf } from '../../__tests__/support.ts'
-import { linesOfPage, type OwnerOfFile, type PageOfFile, PagePieces, PieceCorrections, type PiecesPlan, type ReadingLevel, ReadPages, textOfPages, WordCorrections } from '../../index.ts'
+import { linesOfPage, type OwnerOfFile, type PageOfFile, PagePieces, PieceCorrections, type PiecesPlan, ReadPages, textOfPages, WordCorrections } from '../../index.ts'
 import type { KeptPage } from '../../words.ts'
 import type { PiecesAnswer } from '../reader.ts'
 import { answered, at, Finder, hand } from './support.ts'
@@ -415,11 +416,11 @@ describe('a person puts it right', () => {
 
   test('a word of the first reading, and the numbers of the page are those of both', async () => {
     const file = newFile()
-    await made({ page: () => marked(pageOf('Total 64O.00?'), 1) }).pages.read(owner, file, [1])
-    expect(await now(file.id)).toMatchObject({ words: 4, unsure: 1 })
+    await made({ page: () => marked(pageOf('Total 64O.00? of the order'), 1) }).pages.read(owner, file, [1])
+    expect(await now(file.id)).toMatchObject({ words: 7, unsure: 1 })
     const answer = await new WordCorrections({ store: t.store, keys: KEYS, record, clock: systemClock }).correct(owner, { fileId: file.id, page: 1, word: 2, was: '64O.00', since: null, now: '640.00', by: 'mia' })
-    expect(answer).toMatchObject({ kind: 'done', page: { words: 4, unsure: 0, pieces: { state: 'read' } } })
-    expect(await now(file.id)).toMatchObject({ words: 4, unsure: 0 })
+    expect(answer).toMatchObject({ kind: 'done', page: { words: 7, unsure: 0, pieces: { state: 'read' } } })
+    expect(await now(file.id)).toMatchObject({ words: 7, unsure: 0 })
   })
 })
 

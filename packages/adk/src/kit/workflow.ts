@@ -58,7 +58,7 @@ export const STEP_FIELDS = {
   checks: WORKBENCH_CHECKS_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
-  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
+  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types', 'reading'],
 } as const
 
 /** When a run fails, it is tried again as a whole. Nothing is done twice: when that is not sure, a person is asked. */
@@ -130,7 +130,7 @@ export type FormFieldSpec =
   | { id: string; label: string; kind: 'number'; help?: string; required?: boolean; min?: DecimalText; max?: DecimalText }
   | { id: string; label: string; kind: 'date'; help?: string; required?: boolean; min?: Day; max?: Day }
   | { id: string; label: string; kind: 'text'; help?: string; required?: boolean; maxLength?: number }
-  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[] }
+  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[]; reading?: 'text' | 'everything' | 'itself' }
 
 /** A step that was written down. Others use its result, and name it in `after`. */
 export interface Step<Output = UnknownExpr> {

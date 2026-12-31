@@ -509,6 +509,7 @@ test('light and dark, in both languages, on every width: nothing is wider than t
   await card(page, name).getByRole('radio', { name: 'Dienstprinzipal' }).check()
   await looksRight(page)
   await card(page, name).getByRole('button', { name: 'Die Änderung verwerfen' }).click()
-  await main(page).getByRole('button', { name: '+ Anbieter hinzufügen' }).click()
+  await main(page).getByRole('link', { name: '+ Anbieter hinzufügen' }).click()
+  await main(page).getByRole('button', { name: 'Von Hand ausfüllen' }).click()
   await looksRight(page)
 })

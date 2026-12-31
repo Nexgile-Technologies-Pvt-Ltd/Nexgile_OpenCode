@@ -6,7 +6,7 @@
  *   all that became ready since the last one;
  * - `budget_low`: most of the budget is spent; once for each budget;
  * - `paused`, with its reason. That the limit of a day is reached is said once for a run: it goes on by itself, day after day;
- * - `ended`: every area is done, or somebody else stopped it. With `specs.full_depth` it says in three lines what the report has (WHL-5), and opens that.
+ * - `ended`: every area is done, or somebody else stopped it. With `specs.full_depth` it says in three lines what the report has (WHL-5), and opens that; it is said once the lines have their order.
  *
  * Nobody is told of what they did themselves. A notification has the name of an area (when it is about one), counts and
  * codes, never the name of a document or a question. The caller holds the run's row.
@@ -16,8 +16,9 @@ import { RECOVERY_LIMITS, type RecoveryPause } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
+import { readRunReport, writeRunReport } from './report-store.ts'
 import { hasReport, reportSummary } from './report.ts'
-import { writeRun, type RunRow } from './store.ts'
+import { countAreas, writeRun, type RunRow } from './store.ts'
 import { enqueueWork, sumDocuments } from './work-store.ts'
 
 export const READY_EVERY_MS = 3_600_000
@@ -80,6 +81,20 @@ export async function tellPaused(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow,
   await writeRun(tx, next, at)
   return next
 }
+
+/**
+ * WLK-2: says that a run ended, where that waited for the order of its report: the message has the number of lines that the report has, and the agent joins those that
+ * ask the same. Said once: when the order is there, when it could not be made, and at the latest `ENDED_TOLD_MS` after the end. The caller holds the run's row.
+ */
+export async function tellEndedOnce(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow): Promise<void> {
+  const report = await readRunReport(tx, run.id, { lock: true })
+  if (!report?.tell || (run.state !== 'done' && run.state !== 'stopped')) return
+  const counts = await countAreas(tx, [run.id])
+  const of = (state: string) => counts.find((c) => c.state === state)?.areas ?? 0
+  await tellEnded(tx, env, run, run.state, { done: of('done'), failed: of('failed') }, report.tell.by)
+  await writeRunReport(tx, run.id, { ...report, tell: null })
+}
+export const ENDED_TOLD_MS = 15 * 60_000
 
 /** The run ended; what still waits for a person is said with it, so that nothing is told twice. */
 export async function tellEnded(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, state: 'done' | 'stopped', counts: { done: number; failed: number }, actorId: string | null): Promise<void> {

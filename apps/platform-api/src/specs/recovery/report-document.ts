@@ -97,6 +97,11 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
   )
   if (report.models) content.push(heading(1, t('specs.recovery.models.didTitle')), bullets(modelLines(report.models, words, report.newProduct)))
   if (!report.early) content.push(...missingPart)
-  if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map((l) => `${leftOutWords(l, words)}${report.newProduct ? '' : `. ${leftOutFiles(l.files, words)}`}${l.names.length > 0 ? ` (${l.names.join(', ')})` : ''}`)))
+  const leftOutLine = (l: RecoveryReport['leftOut'][number]): string => {
+    const names = l.names.length > 0 ? ` (${l.names.join(', ')})` : ''
+    if (report.newProduct) return leftOutWords(l, words) + names
+    return l.files > 0 ? `${leftOutWords(l, words)}. ${leftOutFiles(l.files, words)}${names}` : `${leftOutWords(l, words)}${names}.`
+  }
+  if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map(leftOutLine)))
   return { type: N.doc, content }
 }

@@ -10,8 +10,9 @@
 import { DATA_LIMITS } from '@nexgile/platform-client'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { beginCheck, CHECK_JOB, check } from './check.ts'
+import { tellAsked } from './ask.ts'
 import type { DataEnv } from './env.ts'
-import { connectionById, dropOldQuestions, dueConnections, endForgotten, lockConnection, organisationsWithConnections } from './store.ts'
+import { connectionById, dropOldQuestions, dueConnections, endForgotten, forgottenQuestions, lockConnection, organisationsWithConnections, questionById } from './store.ts'
 
 export const DATA_DUE_JOB = 'data.due'
 const DUE_EVERY_SECONDS = 60
@@ -22,14 +23,25 @@ const DAY_MS = 86_400_000
 
 export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise<{ checks: number; stopped: number; dropped: number }> {
   const at = new Date(env.now())
-  const { due, ...count } = await env.db.system('data.due', async (tx) => {
+  const before = new Date(at.getTime() - FORGOTTEN_MS)
+  const { due, forgotten, dropped } = await env.db.system('data.due', async (tx) => {
     const orgs = (await organisationsWithConnections(tx)).filter(env.isOn)
     return {
       due: orgs.length === 0 ? [] : await dueConnections(tx, orgs, at, IN_A_LOOK),
-      stopped: await endForgotten(tx, new Date(at.getTime() - FORGOTTEN_MS), 'The question was lost, because the platform was started anew while it ran.'),
+      forgotten: await forgottenQuestions(tx, before, IN_A_LOOK),
       dropped: await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000),
     }
   }, { name: 'data.due' })
+  let stopped = 0
+  for (const [orgId, questions] of Map.groupBy(forgotten, ({ orgId }) => orgId)) {
+    await env.db.withOrg(orgId, async (tx) => {
+      for (const { id } of questions) {
+        if (!(await endForgotten(tx, id, before, 'The question was lost, because the platform was started anew while it ran.'))) continue
+        await tellAsked(env, tx, (await questionById(tx, id))!)
+        stopped += 1
+      }
+    }, { name: 'data.forgotten' })
+  }
   let checks = 0
   for (const { orgId, id } of due) {
     if (signal?.aborted) break
@@ -42,7 +54,7 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
       checks += 1
     }, { name: 'data.due_check' })
   }
-  return { checks, ...count }
+  return { checks, stopped, dropped }
 }
 
 export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv): void {

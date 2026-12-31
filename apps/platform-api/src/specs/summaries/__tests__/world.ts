@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { OnePageSummary, OnePageSummaryList, type ConfirmOnePageBody } from '@nexgile/platform-client'
 import type { SummaryPart } from '@nexgile/spec-model/one-page-summary'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
@@ -197,7 +198,7 @@ export async function turnOf(who: Person, projectId: string, opts: { scopes?: st
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, created_at) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5, ${at})`
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: opts.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: at, ...(opts.bare ? {} : { turn: { chatId, messageId } }) })
   // as if the prompt had carried the skills, so that no write waits for reading them
-  await w.t.admin`update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
   tokens.push(accessToken)
   return { chatId, messageId, token: accessToken }
 }

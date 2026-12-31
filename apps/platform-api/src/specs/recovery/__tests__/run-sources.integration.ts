@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { KnowledgeText } from '@nexgile/platform-client'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
+import { leftToRead } from '../source-state.ts'
 import { codeOf, SourcesWorld, textOf, type Script } from './sources-world.ts'
 
 setDefaultTimeout(60_000)
@@ -466,6 +467,10 @@ describe('what the page of the run says', () => {
     expect([statesOf(viewer), viewer.closed, viewer.onPaper.map((x) => x.says), viewer.closedOnPaper]).toEqual([{ 'Open.md': 'read', 'Viewers.md': 'not_theirs' }, { files: 1, read: 1 }, ['A refund takes a day.'], 1])
     expect(JSON.stringify(viewer)).not.toContain('Zarquon')
     expect(JSON.stringify(viewer)).not.toContain(theirs)
+    // somebody else goes on with the run: the last answer is told what an area found in the files that are open to them, and no word of the other
+    const told = async (who: 'editor' | 'viewer') => (await s.inOrg((tx) => leftToRead(tx, { userId: s.people[who].userId, projectId: p.projectId, knowledge: true, tickets: true }, ids.runId), who)).promises
+    expect((await told('editor')).map((x) => x.label)).toEqual(['Zarquon wages.md', 'Open.md'])
+    expect((await told('viewer')).map((x) => x.label)).toEqual(['Open.md'])
     // another organisation, and no run of the project
     expect((await s.call(s.people.outsider, 'specs.recovery.sources', ids)).status).toBe(404)
     expect((await s.call(s.people.editor, 'specs.recovery.sources', { ...ids, runId: Bun.randomUUIDv7() })).status).toBe(404)

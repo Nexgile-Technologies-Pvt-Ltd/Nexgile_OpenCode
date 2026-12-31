@@ -1,2 +1,2 @@
-/** Agents in Telegram (CHN-4). docs/agents/telegram-channel.md is the page. */
-export { TelegramChannel, type TelegramBot, type TelegramDeps, wordFor } from './telegram.ts'
+/** Telegram: its file is in the package that Cowork shares (DOR-4). */
+export * from '../../chat/telegram/index.ts'

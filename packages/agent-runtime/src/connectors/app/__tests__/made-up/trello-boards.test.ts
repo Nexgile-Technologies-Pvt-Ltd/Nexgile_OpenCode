@@ -69,6 +69,27 @@ describe('a new board', () => {
     const { sent: times } = await untilDone(call('make-board', { name: 'Again' }))
     expect([times, boards('Again').length]).toEqual([2, 1])
   })
+  test('waits until nothing more can come, before it is ordered again, and says that its answer was lost', async () => {
+    const orders = (): number => world.apps.log.filter(({ what }) => what.startsWith('POST api.trello.com/1/boards/')).length
+    const wants = call('make-board', { name: 'Slow', lists: ['Only'] })
+    // nothing was sent yet
+    expect((await world.connector.findWrite!(wants))?.kind).toBe('not_found')
+    const before = orders()
+    fault({ fault: 'error_500', method: 'POST', path: '/1/boards/' })
+    for (const _ of [1, 2]) expect((await world.connector.write(wants)).kind).toBe('not_known')
+    expect(orders() - before).toBe(1)
+    fault({ fault: 'lost_answer', method: 'POST', path: '/1/boards/' })
+    later(5 * MINUTE)
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    later(5 * MINUTE)
+    const made: any = await world.connector.write(wants)
+    expect([made.kind, JSON.stringify(made)]).toEqual(['done', expect.stringContaining('The first answer of Trello was lost.')])
+    expect([orders() - before, boards('Slow').length]).toEqual([2, 1])
+    // the program fell before it could say that it was done: it asks for nothing more
+    const all = sent()
+    expect(((await world.connector.write(wants)) as any).output).toEqual(made.output)
+    expect(sent()).toBe(all)
+  })
   test('is not taken for one of the same name: not for an older one, and not for one of somebody else', async () => {
     await done('make-board', { name: 'Same' })
     later(5 * MINUTE)
@@ -129,7 +150,7 @@ describe('a new board', () => {
 
 describe('a board that is there', () => {
   const world = trelloWorld()
-  const { done, notDone, lost, does, board, boards, state, as, read, fault } = world
+  const { done, notDone, lost, shown, does, board, boards, state, as, read, fault } = world
   const put = { method: 'PUT', times: 3 }
   test('gets another name, text, color and rules, and the answer says what stood there', async () => {
     const id = board('Office move').id
@@ -155,6 +176,7 @@ describe('a board that is there', () => {
     expect((await lost('open-board-again', { board: 'office move' }, put)).found).toMatchObject({ kind: 'found', output: { board: id } })
     expect(board('Office move').id).toBe(id)
     // one of the two boards with the name "Website" is closed already
+    expect(await shown('close-board', { board: 'Website' })).toEqual({ parts: [{ title: 'Website', text: '- To do\n- Doing\n- Done' }], records: (await read('find-cards', { board: 'Website' })).length, people: Object.keys(board('Website').members).length })
     await done('close-board', { board: 'Website' })
     await notDone('open-board-again', { board: 'Website' }, /more than one board "Website".*trello\.com\/b\//)
     expect(APPS.trello!.actions['close-board']).toMatchObject({ asks_first: [{ because: 'deletes' }], undo: 'open-board-again' })
@@ -181,7 +203,8 @@ describe('a board that is there', () => {
 })
 
 describe('the lists of a board', () => {
-  const { done, good, notDone, lost, does, fault, listsOf, cardsIn, shown, state, read, sent } = trelloWorld()
+  const world = trelloWorld()
+  const { done, good, notDone, lost, does, fault, listsOf, cardsIn, shown, state, read, sent } = world
   const put = { method: 'PUT', times: 3 }
   test('a new one stands at the end, at the beginning or behind another one', async () => {
     const made = await done('make-list', { board: 'Website', name: 'Checked', after: 'doing' })
@@ -204,6 +227,11 @@ describe('the lists of a board', () => {
     await notDone('rename-list', { board: 'Website', list: 'Ready', name: 'to do' }, /has a list "to do" already/)
     await notDone('rename-list', { board: 'Website', list: 'Ready' }, /Say what to change/)
     await notDone('rename-list', { board: 'Website', list: 'Ready', after: 'Ready' }, /behind itself/)
+    // one that was put away still stands at the end, and nobody sees it there
+    await done('archive-list', { board: 'Website', list: 'Doing' })
+    expect((await lost('rename-list', { board: 'Website', list: 'To do', position: 'last' }, put)).found.kind).toBe('found')
+    expect(await listsOf('Website')).toEqual(['Ready', 'To do'])
+    expect((await shown('close-board', { board: 'Website' })).parts).toEqual([{ title: 'Website', text: '- Ready\n- To do' }])
   })
   test('one is archived with its cards and comes back with them, and the person sees them first', async () => {
     expect(await shown('archive-list', { board: 'Website', list: 'Doing' })).toEqual({ parts: [{ title: 'Doing', to: 'Website', text: `- ${BREAKS}` }], records: 1 })
@@ -228,6 +256,8 @@ describe('the lists of a board', () => {
     expect(cardsIn('Done')).toEqual(['Choose a colour', 'Write the page about prices', 'One', 'Two', 'Three'])
     expect(state().cards.find((one: any) => one.name === 'An idea of last year')).toMatchObject({ list: 'To do', closed: true })
     expect((await good('move-all-cards', { board: 'Website', list: 'To do', toList: 'Done' })).output).toMatchObject({ moved: 0 })
+    // there was nothing to move, so nothing was sent
+    expect(world.apps.log.filter(({ what }) => what.includes('moveAllCards'))).toHaveLength(1)
     await notDone('move-all-cards', { board: 'Website', list: 'Done', toList: 'done' }, /in this list already/)
   })
   test('a thousand cards go with one request, also after a lost answer', async () => {
@@ -256,7 +286,16 @@ describe('the lists of a board', () => {
 })
 
 describe('labels and own fields', () => {
-  const { done, notDone, lost, does, label, field, state, read, later } = trelloWorld()
+  const world = trelloWorld()
+  const { done, notDone, lost, shown, does, label, field, state, read, later, call, fault } = world
+  test('a label that somebody deletes while a change of it is on its way', async () => {
+    const wants = call('change-label', { board: 'Website', label: 'urgent', name: 'at once' })
+    fault({ fault: 'error_500', method: 'PUT', times: 3 })
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    await done('delete-label', { board: 'Website', label: 'urgent' })
+    expect(await world.connector.findWrite!(wants)).toEqual({ kind: 'not_found' })
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: expect.stringMatching(/The board "Website" has no label [0-9a-f]{24} any more/) })
+  })
   test('a label with a name, a color or both, changed and deleted on every card', async () => {
     expect(await done('make-label', { board: 'Website', name: ' waits ', color: 'purple' })).toEqual({ board: expect.any(String), label: label('waits').id })
     expect((await lost('make-label', { board: 'Website', color: 'lime' }, { method: 'POST' })).found).toMatchObject({ kind: 'found', times: 1 })
@@ -268,6 +307,7 @@ describe('labels and own fields', () => {
     expect((await read('read-card', { card: state().cards.find((one: any) => one.name === BREAKS).id })).labels).toEqual(['at once'])
     await notDone('change-label', { board: 'Website', label: 'at once', name: null, color: 'none' }, /needs a name or a color/)
     await notDone('change-label', { board: 'Website', label: 'at once' }, /Say what to change/)
+    expect(await shown('delete-label', { board: 'Website', label: 'at once' })).toEqual({ parts: [{ title: 'at once', to: 'Website' }] })
     expect((await lost('delete-label', { board: 'Website', label: 'at once' }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', output: { name: 'at once', color: 'orange' } })
     expect(state().cards.find((one: any) => one.name === BREAKS).labels).toEqual([])
     await notDone('delete-label', { board: 'Website', label: 'at once' }, /no label "at once"/)
@@ -288,6 +328,12 @@ describe('labels and own fields', () => {
     await notDone('make-own-field', { board: 'Website', name: 'x', kind: 'text', choices: ['a'] }, /Only a field of the kind "choice"/)
     await notDone('make-own-field', { board: 'Website', name: 'x', kind: 'choice', choices: ['a', 'A'] }, /one of them twice/)
   })
+  test('two that a package would call the same ask for the number', async () => {
+    const { field: second } = await done('make-own-field', { board: 'Website', name: 'Order_number', kind: 'text' })
+    await notDone('delete-own-field', { board: 'Website', field: 'Order_number' }, /more than one field "Order_number".*Give the number of one: [0-9a-f]{24}, [0-9a-f]{24}/)
+    await done('delete-own-field', { board: 'Website', field: second })
+    expect(field('Order number')).toBeDefined()
+  })
   test('its choices, up to a hundred, come and go, and a card with one that goes has none', async () => {
     await done('make-own-field', { board: 'Website', name: 'Shelf', kind: 'choice', choices: Array.from({ length: 50 }, (_, index) => `Shelf ${index}`) })
     for (let count = 50; count < 100; count++) {
@@ -298,9 +344,12 @@ describe('labels and own fields', () => {
     expect((await lost('add-choice-to-own-field', { board: 'Website', field: 'shelf', name: 'Cellar' }, { method: 'POST' })).found).toMatchObject({ kind: 'found', times: 1, output: { field: field('Shelf').id } })
     await notDone('add-choice-to-own-field', { board: 'Website', field: 'Shelf', name: 'shelf 99' }, /has the choice "shelf 99" already/)
     await notDone('add-choice-to-own-field', { board: 'Website', field: 'Effort', name: 'x' }, /no field with choices/)
+    expect(await shown('remove-choice-of-own-field', { board: 'Website', field: 'Priority', choice: 'high' })).toEqual({ parts: [{ title: 'High', to: 'Website: Priority' }] })
     expect((await lost('remove-choice-of-own-field', { board: 'Website', field: 'Priority', choice: 'High' }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', output: { name: 'High' } })
     expect(state().cards.find((one: any) => one.name === BREAKS).values).not.toHaveProperty('Priority')
     await notDone('remove-choice-of-own-field', { board: 'Website', field: 'Priority', choice: 'High' }, /no choice "High".*"Low", "Medium"/)
+    expect(await shown('delete-own-field', { board: 'Website', field: 'Priority' })).toEqual({ parts: [{ title: 'Priority', to: 'Website', text: expect.stringMatching(/^- Low\n- Medium/) }] })
+    expect(await shown('delete-own-field', { board: 'Website', field: 'Effort' })).toEqual({ parts: [{ title: 'Effort', to: 'Website' }] })
     expect((await lost('delete-own-field', { board: 'Website', field: 'Effort' }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', output: { name: 'Effort' } })
     expect(field('Effort')).toBeUndefined()
   }, 20_000)
@@ -425,5 +474,21 @@ describe('a new board starts a run', () => {
     await done('make-board', { name: 'My own' })
     expect((await entries('board-made')).map((one: any) => one.name)).toEqual(['Fair in Wels'])
     expect((await entries('board-made', { alsoOwn: true })).map((one: any) => one.name).toSorted()).toEqual(['Fair in Wels', 'My own'])
+  })
+})
+
+describe('names as people type them', () => {
+  const { read, done, board, later } = trelloWorld()
+  test('with 200 letters, umlauts, emoji, letters from right to left and signs of a page: they stand there as they were typed', async () => {
+    for (const name of ['Ä'.repeat(200), 'Eröffnung 🏪👩‍👩‍👧 Käsegasse', 'متجر جديد في فيينا', '<b>Shop</b> & "Co" \'x\'', 'null', '0', '2027']) {
+      const { board: number } = await done('make-board', { name, lists: [name] })
+      await done('make-list', { board: number, name: `In ${name}` })
+      await done('make-label', { board: number, name, color: 'sky' })
+      await done('make-card', { board: name, list: name, title: name, labels: [name] })
+      expect(board(name).id).toBe(number)
+      expect(await read('read-board', { board: name })).toMatchObject({ name, lists: [{ name }, { name: `In ${name}` }], labels: [{ name, color: 'sky' }] })
+      expect(await read('find-cards', { board: name })).toMatchObject([{ title: name, listName: name, labels: [name] }])
+      later(10_000)
+    }
   })
 })

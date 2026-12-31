@@ -20,7 +20,7 @@
  * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Inbox, Layers3, Link2, ListChecks, MessageCircleQuestion, Quote, type LucideIcon } from 'lucide-react'
+import { Inbox, Layers3, Link2, ListChecks, MessageCircleQuestion, MessageSquareReply, Quote, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -166,27 +166,27 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
       </table>
     </Section>
   )
+  const history = (
+    <p className="text-label-sm text-foreground/70" data-feedback-history="">
+      {t('specs.feedback.item.sent', { who: submitterWords(item.submitter, t), when: relativeTime(item.createdAt, now, i18n.language) ?? item.createdAt })}
+      {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
+      {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
+    </p>
+  )
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-feedback-item={item.key}>
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-label-sm">
-          {!props.isBeside && !isPage && <span className="font-mono" data-feedback-key="">{item.key}</span>}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-label-sm">
+          <span className="font-mono text-secondary" data-feedback-key="">{item.key}</span>
           <StatusBadge status={item.status} />
           {item.kind && <KindBadge kind={item.kind} />}
           <span>{t(SOURCE_KEYS[item.source])}</span>
           {item.theme && !isPage && (
             <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink>
           )}
+          {history}
         </div>
-        <p className="text-label-sm text-foreground/70" data-feedback-history="">
-          {t('specs.feedback.item.sent', { who: submitterWords(item.submitter, t), when: relativeTime(item.createdAt, now, i18n.language) ?? item.createdAt })}
-          {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
-          {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
-        </p>
         {props.forget}
-        {props.onSort && !item.theme && (
-          <p><SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={props.busy} onClick={props.onSort} data-feedback-sort="">{t('specs.feedback.desk.move.into')}</SecondaryButton></p>
-        )}
       </div>
       <div aria-live="polite" className="empty:sr-only">
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
@@ -198,6 +198,21 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
           <BodyDiagrams body={item.body} />
+          {props.onSort && !item.theme && (
+            <p><SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={props.busy} onClick={props.onSort} data-feedback-sort="">{t('specs.feedback.desk.move.into')}</SecondaryButton></p>
+          )}
+          {item.replies && (
+            <Section title={t('specs.feedback.item.replies')} name="replies" icon={MessageSquareReply}>
+              <ul className="flex min-w-0 flex-col gap-3">
+                {item.replies.map((r) => (
+                  <li key={r.id} className="flex min-w-0 flex-col gap-1" data-feedback-reply={r.id}>
+                    <p dir="auto" className="min-w-0 whitespace-pre-wrap rounded-lg border border-border bg-background px-3 py-2.5 text-label-sm leading-relaxed wrap-anywhere">{r.text}</p>
+                    <p className="text-label-sm text-foreground/70">{t(r.byName ? 'specs.feedback.item.repliedBy' : 'specs.feedback.item.replied', { name: r.byName ?? '', when: relativeTime(r.at, now, i18n.language) ?? r.at })}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           {filesLeftOut > 0 && <p className="text-label-sm text-foreground/70" data-feedback-files-left-out="">{t('specs.feedback.item.filesLeftOut', { count: filesLeftOut })}</p>}
           {!isPage && <FromApplication item={item} />}
           {isPage && (
@@ -523,24 +538,20 @@ export function FeedbackItemPane({ org, project, client, itemKey, round, onMove,
       firstThemes={themes}
       onItem={walk.onItem}
       missing={<p className="p-4 text-label" role="status" data-desk-missing="">{t('specs.feedback.desk.missing', { key: itemKey })}</p>}
-      frame={(title, children) => <ItemFrame itemKey={itemKey} title={title} onTitle={onTitle} takesFocus={takesFocus}>{children}</ItemFrame>}
+      frame={(title, children) => <ItemFrame title={title} onTitle={onTitle} takesFocus={takesFocus}>{children}</ItemFrame>}
     />
   )
 }
 
-function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey: string; title: string | null; onTitle(title: string | null): void; takesFocus: boolean; children: ReactNode }) {
-  const { t } = useTranslation()
+function ItemFrame({ title, onTitle, takesFocus, children }: { title: string | null; onTitle(title: string | null): void; takesFocus: boolean; children: ReactNode }) {
   const isThere = title !== null
   // the agent beside it can be what took the list's room, with a question in its box
   const heading = useTitleFocus<HTMLHeadingElement>(isThere && takesFocus)
   useEffect(() => onTitle(title), [title, onTitle])
   return (
-    <article className="flex min-w-0 flex-col gap-4" aria-labelledby={isThere ? 'desk-item-title' : undefined}>
+    <article className="flex min-w-0 flex-col gap-2" aria-labelledby={isThere ? 'desk-item-title' : undefined}>
       {isThere && (
-        <header className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-label-sm text-secondary">{t('specs.feedback.desk.item', { key: itemKey })}</p>
-          <h2 id="desk-item-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto">{title}</h2>
-        </header>
+        <h2 id="desk-item-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto">{title}</h2>
       )}
       {children}
     </article>
@@ -622,7 +633,7 @@ function WalkedItem({ org, project, itemKey, client }: { org: CurrentOrg; projec
           </label>
         )}
         missing={<p className="text-label" role="status" data-walk-missing="">{t('specs.feedback.desk.missing', { key: itemKey })}</p>}
-        frame={(is, children) => <WalkedFrame itemKey={itemKey} title={is} onTitle={setTitle}>{children}</WalkedFrame>}
+        frame={(is, children) => <WalkedFrame title={is} onTitle={setTitle}>{children}</WalkedFrame>}
       />
       <div aria-live="polite" className="pointer-events-none sticky bottom-3 z-10 flex justify-center"><MoveNotice moves={moves} /></div>
       {moving && (
@@ -643,16 +654,13 @@ function WalkedItem({ org, project, itemKey, client }: { org: CurrentOrg; projec
   )
 }
 
-function WalkedFrame({ itemKey, title, onTitle, children }: { itemKey: string; title: string | null; onTitle(title: string | null): void; children: ReactNode }) {
+function WalkedFrame({ title, onTitle, children }: { title: string | null; onTitle(title: string | null): void; children: ReactNode }) {
   const heading = useTitleFocus<HTMLHeadingElement>(title !== null)
   useEffect(() => onTitle(title), [title, onTitle])
   return (
-    <article className="flex min-w-0 flex-col gap-3" aria-labelledby={title === null ? undefined : 'walked-title'}>
+    <article className="flex min-w-0 flex-col gap-2" aria-labelledby={title === null ? undefined : 'walked-title'}>
       {title !== null && (
-        <header className="flex min-w-0 flex-col gap-0.5">
-          <p className="font-mono text-label-sm text-secondary" data-feedback-key="">{itemKey}</p>
-          <h1 id="walked-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto" data-names-page="">{title}</h1>
-        </header>
+        <h1 id="walked-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto" data-names-page="">{title}</h1>
       )}
       {children}
     </article>

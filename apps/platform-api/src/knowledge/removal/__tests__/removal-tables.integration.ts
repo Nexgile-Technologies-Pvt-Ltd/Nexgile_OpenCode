@@ -113,10 +113,11 @@ const HOLDS_NONE: Record<string, string> = {
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_day_actors audit_day_counts audit_events audit_export_locks audit_looks_seen audit_month_actors audit_person_countries audit_person_quarters audit_proofs data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
-  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
-  'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies`,
+  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts`,
+  'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
+  'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
   'the phones and computers that get messages, and the keys for them': `push_devices push_deliveries push_keys push_settings`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
@@ -143,6 +144,8 @@ const HOLDS_NONE: Record<string, string> = {
     `studio_findings studio_finding_runs studio_finding_events`,
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
   'the numbers of the tests with several models, their names, and why one gave no result: no text of a case': `studio_model_tries`,
+  'the pull requests of a repository as its Git host lists them, which of their files a person has read, and what a model wrote about their changes; no line of code and no knowledge file':
+    `pull_request_repositories pull_requests pull_request_pages pull_request_read_files pull_request_explanations`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
@@ -152,6 +155,8 @@ const HOLDS_NONE: Record<string, string> = {
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
+    `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
     `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,
@@ -169,11 +174,12 @@ const HOLDS_NONE: Record<string, string> = {
   'the addresses of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses feedback_mail_addresses knowledge_mails`,
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
   'what the code of a team needs, as the files of its repositories or a text of the organisation say, and what the builds of it printed, and no knowledge file': `environments environment_builds environment_build_log`,
-  'the machines that a company connects for its workspaces: their names, what they have, how busy they are, the public halves of their keys, and ids of ours that are to be deleted on one': `own_machines own_machine_keys own_machine_certificates own_machine_leftovers`,
+  'the machines that a company connects for its workspaces: their names, what they have, how busy they are, the public halves of their keys, and ids of ours that are to be deleted on one': `own_machines own_machine_keys own_machine_certificates own_machine_leftovers own_machine_pools`,
   'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, how many runs those had, how many wait for people, what each may use of a limit, and how their settings stood on each day': `studio_runtimes studio_runtime_use studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents studio_runtime_areas studio_limit_shares studio_proof_days`,
   'the systems in the network of a company that its relays offer: their names and addresses, for which workspaces each is open, and who used which one how much': `relay_systems relay_system_uses`,
   'how many tries of a draft somebody asked for on a day, and what they cost': `studio_try_days`,
   'how bad a finding of a judge that comes with the program is in the organisation: its name and up to four numbers': `studio_judge_severities`,
+  'how a chat went from a computer into a workspace: who sent it, how large it was and which chat it is there': `chat_moves`,
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
@@ -417,20 +423,24 @@ describe('what the report reads', () => {
     shared_requirements: 'anchor requirement_id',
     shared_requirement_versions: 'requirement_id',
     spec_past_versions: 'state origin version_label author approved_by source_name proof_file_name proof_sha256 proof_url corrected',
-    feature_rules: 'ref section heading kind text_key confirmed_key',
-    rule_checks: 'state wording_key evidence_key right_key',
+    feature_rules: 'ref section heading kind text_key confirmed_key confirmed_expert',
+    rule_checks: 'state wording_key evidence_key right_key expert_name expert_key',
     rule_check_answers: 'state',
     rule_verdicts: 'anchor before_key wording_key code code_key state reason verdict commit_sha to_place place_error',
     rule_samples: 'seed ended_because',
     rule_sample_layers: '',
     rule_sample_rules: 'ref text_key code_key',
-    rule_sample_grades: 'answer',
+    rule_sample_grades: 'answer expert_name expert_key sure',
+    rule_sample_files: 'name sha256 expert state sample_was',
+    rule_sample_file_rows: 'sheet expert said answer sure problem effect',
     word_changes: 'way state putting pause error terms',
     word_change_texts: 'kind ref before_key after_key made_by state step reason',
     word_change_jobs: 'step error',
     value_changes: 'kind change_key how state meaning meaning_error error',
     value_change_places: 'found_on page_kind field ref mark fit means judged_by stays state wanted reason',
     value_change_looks: '',
+    outside_action_lists: 'made_from state problem',
+    outside_actions: 'kind system state reason account_name',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
     fork_comparison_items: 'area verdict cause reason pairs places digest state error',
     feature_comparison_rows: 'result',
@@ -502,6 +512,7 @@ describe('what the report reads', () => {
     // `kind` is one of three words, and `message_ids` are ids of letters and digits that an application makes (BTN-1)
     feedback_items: 'source submitter status kind message_ids',
     feedback_quotes: '',
+    feedback_replies: '',
     // names of a service, an environment and a tool's own word for how bad it is; the texts beside them are looked through
     feedback_alarms: 'tool fingerprint state service environment severity link message_ids',
     feedback_themes: 'status type priority',

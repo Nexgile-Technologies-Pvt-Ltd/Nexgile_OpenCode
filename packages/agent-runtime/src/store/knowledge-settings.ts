@@ -8,9 +8,9 @@
  * What an older reading of the program has made of the files is made again in the same way (`read_again`), with the settings that hold.
  */
 import type { Decimal } from '../contracts/index.ts'
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
-import { type AboutBaseDocument, addVersion, type BaseRow, cutOf, type MadeBy, type Moved, type SearchSettings, type VersionRow } from './knowledge-bases.ts'
-import { aboutFrom } from './knowledge-rows.ts'
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { type AboutBaseDocument, addVersion, type BaseRow, cutOf, getBase, type MadeBy, type Moved, type SearchSettings, type VersionRow } from './knowledge-bases.ts'
+import { aboutFrom, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { deleteDocuments, partsAreOfNow, READING } from './search.ts'
 
@@ -38,6 +38,36 @@ export async function countReadBefore(tx: AreaTx, bases: ReadonlyArray<Pick<Base
   return new Map(rows.map(({ shelf, count }) => [shelf, count]))
 }
 
+/** Below the reading of every program: somebody has read more on the pages of the document since, or wants more of them now. */
+const MORE_ON_PAGES = -1
+
+/**
+ * The documents of a base that are made of this file are read again (`basesToReadAgain`), or with `file` null all of them that have pages that are pictures.
+ * How many. The base has to be held: a document of which the text is written at this moment is there afterwards.
+ */
+export async function wantPagesAgain(tx: AreaTx, { shelf, latest }: Pick<BaseRow, 'shelf' | 'latest'>, file: string | null): Promise<number> {
+  return (await sqlOf(tx)`
+    update search_documents set reading = ${MORE_ON_PAGES} where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and reading >= 0 and (editions @> ${latest}::int or isempty(editions))
+      and (about->>'file' = ${file} or (${file}::text is null and (about ? 'recognised' or about->'noticed' @> '[{"code": "pictures"}]'))) returning id`).length
+}
+/** The base of a file, held until the transaction ends, before anything about its pages is written. Null: it belongs to none. */
+export async function holdBaseOfFile(tx: AreaTx, file: string): Promise<BaseRow | null> {
+  const row = one(await sqlOf(tx)<{ base: string | null }>`select base_id as base from files where area_id = ${tx.area} and id = ${file}`)
+  return row?.base ? getBase(tx, row.base, { holds: true }) : null
+}
+/** This document was made of what stood on its pages before. */
+export async function hasMorePages(tx: AreaTx, document: string): Promise<void> {
+  await sqlOf(tx)`update search_documents set reading = ${MORE_ON_PAGES} where area_id = ${tx.area} and id = ${document}::uuid`
+}
+/** The bases with such documents in their newest version, once nobody reads any more of their pages, and how many there are. None of which the documents are read again already. */
+export async function basesToReadAgain(tx: AreaTx, now: Date): Promise<Array<{ base: string; documents: number }>> {
+  return all(await sqlOf(tx)<{ base: string; documents: number }>`
+    select b.id as base, d.documents from knowledge_bases b cross join lateral (
+      select count(*)::int as documents, coalesce(bool_or(exists (select 1 from page_pieces p where p.area_id = d.area_id and p.file_id = d.about->>'file' and (p.state = 'reading' or (p.state = 'waiting' and p.due_at <= ${now})))), false) as goes_on
+      from search_documents d where d.area_id = b.area_id and d.shelf_id = b.shelf_id and d.reading < 0 and d.editions @> b.latest
+    ) d where b.area_id = ${tx.area} and d.documents > 0 and not d.goes_on and not exists (select 1 from knowledge_rebuilds r where r.area_id = b.area_id and r.base_id = b.id) order by b.id`)
+}
+
 export interface RebuildRow {
   base: string
   /** `settings`: the documents are cut for other ones. `read_again`: only what was read with an older reading is read again, for the settings of the base. */
@@ -46,6 +76,8 @@ export interface RebuildRow {
   settings: SearchSettings | null
   /** For `read_again`: so many had to be read again when it began. */
   documents: number | null
+  /** For `read_again`: only the documents on whose pages more was read since, or is wanted now (`wantPagesAgain`). */
+  pages: boolean
   madeBy: MadeBy
   madeAt: Date
   /** Its version answers at once. */
@@ -60,20 +92,20 @@ export async function getRebuild(tx: AreaTx, base: string): Promise<RebuildRow |
 export async function listRebuilds(tx: AreaTx, base: string | null = null): Promise<RebuildRow[]> {
   // settings can change while documents are read again for the ones of the base
   const rows = await sqlOf(tx)<Omit<RebuildRow, 'settings' | 'madeBy'> & { settings: string | null; madeAs: MadeBy['kind']; maker: string }>`
-    select r.base_id as base, r.what, (case when r.what = 'read_again' then b.settings else r.settings end)::text as settings, r.documents, r.made_as as "madeAs", r.made_by as maker, r.made_at as "madeAt", r.answers
+    select r.base_id as base, r.what, (case when r.what = 'read_again' then b.settings else r.settings end)::text as settings, r.documents, r.pages, r.made_as as "madeAs", r.made_by as maker, r.made_at as "madeAt", r.answers
     from knowledge_rebuilds r join knowledge_bases b on b.area_id = r.area_id and b.id = r.base_id
     where r.area_id = ${tx.area} and (${base}::text is null or r.base_id = ${base}) order by r.made_at, r.base_id`
   return all(rows).map(({ settings, madeAs, maker, ...row }) => ({ ...row, settings: settings === null ? null : (JSON.parse(settings) as SearchSettings), madeBy: { kind: madeAs, id: maker } }))
 }
 
 /** From now on the documents are read for these settings. What was read for others before stays when it is cut in the same way. The base has to be held. */
-export async function setRebuild(tx: AreaTx, base: Pick<BaseRow, 'id'>, { what, settings, documents, madeBy, answers }: Pick<RebuildRow, 'what' | 'documents' | 'madeBy' | 'answers'> & { settings: SearchSettings }, at: Date): Promise<void> {
+export async function setRebuild(tx: AreaTx, base: Pick<BaseRow, 'id'>, { what, settings, documents, pages = false, madeBy, answers }: Pick<RebuildRow, 'what' | 'documents' | 'madeBy' | 'answers'> & { settings: SearchSettings; pages?: boolean }, at: Date): Promise<void> {
   const before = await getRebuild(tx, base.id)
   if (before && cutOf(before.settings) !== cutOf(settings)) await dropRebuild(tx, base.id)
   await sqlOf(tx)`
-    insert into knowledge_rebuilds (area_id, base_id, what, settings, documents, made_as, made_by, made_at, answers)
-    values (${tx.area}, ${base.id}, ${what}, ${saveableJson(settings)}::text::jsonb, ${documents}, ${madeBy.kind}, ${madeBy.id}, ${at}, ${answers})
-    on conflict (area_id, base_id) do update set what = excluded.what, settings = excluded.settings, documents = excluded.documents, made_as = excluded.made_as, made_by = excluded.made_by, made_at = excluded.made_at, answers = excluded.answers`
+    insert into knowledge_rebuilds (area_id, base_id, what, settings, documents, pages, made_as, made_by, made_at, answers)
+    values (${tx.area}, ${base.id}, ${what}, ${saveableJson(settings)}::text::jsonb, ${documents}, ${pages}, ${madeBy.kind}, ${madeBy.id}, ${at}, ${answers})
+    on conflict (area_id, base_id) do update set what = excluded.what, settings = excluded.settings, documents = excluded.documents, pages = excluded.pages, made_as = excluded.made_as, made_by = excluded.made_by, made_at = excluded.made_at, answers = excluded.answers`
 }
 
 /** With every document that was read for it. False: there was none. The base has to be held. */
@@ -86,7 +118,7 @@ export async function dropRebuild(tx: AreaTx, base: string): Promise<boolean> {
 }
 
 /** Documents of the newest version that have to be read again, at most `most` new ones at a time, and none any more that has left it. How many are new. The base has to be held. */
-export async function planRereads(tx: AreaTx, base: BaseRow, settings: SearchSettings | null, at: Date, most: number): Promise<number> {
+export async function planRereads(tx: AreaTx, base: BaseRow, { settings, pages }: Pick<RebuildRow, 'settings' | 'pages'>, at: Date, most: number): Promise<number> {
   const sql = sqlOf(tx)
   const left = all(await sql<{ document: string | null }>`
     delete from knowledge_rereads r where r.area_id = ${tx.area} and r.base_id = ${base.id}
@@ -95,7 +127,7 @@ export async function planRereads(tx: AreaTx, base: BaseRow, settings: SearchSet
   return (await sql`
     insert into knowledge_rereads (area_id, of, base_id, added_at)
     select d.area_id, d.id, ${base.id}, ${at} from search_documents d
-    where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.editions @> ${base.latest}::int and (d.cut <> ${cutOf(settings)} or d.reading < ${READING})
+    where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.editions @> ${base.latest}::int and (d.cut <> ${cutOf(settings)} or d.reading < ${pages ? 0 : READING})
       and not exists (select 1 from knowledge_rereads r where r.area_id = d.area_id and r.of = d.id)
     order by d.name limit ${most} on conflict do nothing returning of`).length
 }
@@ -113,10 +145,10 @@ export interface RereadRow {
 }
 
 /** The next document to read again, for `holder` until `until`. */
-export async function takeReread(tx: AreaTx, holder: string, now: Date, until: Date): Promise<RereadRow | null> {
+export async function takeReread(tx: AreaTx, holder: string, now: Date, until: Date, not: readonly string[] = []): Promise<RereadRow | null> {
   const sql = sqlOf(tx)
   const next = one(await sql<{ of: string }>`
-    select of::text as of from knowledge_rereads where area_id = ${tx.area} and document_id is null and (held_until is null or held_until <= ${now}) order by added_at, of limit 1 for update skip locked`)
+    select of::text as of from knowledge_rereads where area_id = ${tx.area} and document_id is null and (held_until is null or held_until <= ${now}) ${not.length > 0 ? partOf(tx)`and not of = any(${words(tx, not)}::uuid[])` : partOf(tx)``} order by added_at, of limit 1 for update skip locked`)
   if (!next) return null
   const row = one(await sql<Omit<RereadRow, 'about'> & { about: string }>`
     update knowledge_rereads r set held_by = ${holder}, held_until = ${until}, tries = r.tries + 1 from search_documents d
@@ -157,9 +189,9 @@ export interface RebuildProgress {
 }
 
 /** `model`: the one that makes the vectors of this area. Null: there is none, so nothing waits for them. */
-export async function rebuildProgress(tx: AreaTx, { shelf, latest }: Pick<BaseRow, 'shelf' | 'latest'>, { what, settings, documents }: Pick<RebuildRow, 'what' | 'settings' | 'documents'>, model: string | null): Promise<RebuildProgress> {
+export async function rebuildProgress(tx: AreaTx, { shelf, latest }: Pick<BaseRow, 'shelf' | 'latest'>, { what, settings, documents, pages }: Pick<RebuildRow, 'what' | 'settings' | 'documents' | 'pages'>, model: string | null): Promise<RebuildProgress> {
   const now = one(await sqlOf(tx)<RebuildProgress>`
-    select count(*)::int as documents, count(*) filter (where (d.cut = ${cutOf(settings)} and d.reading >= ${READING}) or r.document_id is not null)::int as read,
+    select count(*)::int as documents, count(*) filter (where (d.cut = ${cutOf(settings)} and d.reading >= ${pages ? 0 : READING}) or r.document_id is not null)::int as read,
       count(*) filter (where r.document_id is not null and exists (
         select 1 from search_work w where w.area_id = r.area_id and w.document_id = r.document_id and w.model = ${model} and not w.gave_up))::int as waiting
     from search_documents d left join knowledge_rereads r on r.area_id = d.area_id and r.of = d.id

@@ -31,6 +31,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -214,6 +215,11 @@ export interface ThreadWorktreesOptions {
   hooksBase?: string
   /** Max Worktrees per repository (20). */
   maxPerRepo?: number
+  /**
+   * MCH-2: the end of each branch name that is made here, for a machine that only one thread has: it cannot see which names the threads
+   * on other machines took.
+   */
+  branchEnd?: string
   log?: (line: string) => void
 }
 
@@ -349,7 +355,7 @@ export class ThreadWorktrees {
   /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
   private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
     for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
-      const branch = threadBranch(projectId, title, n)
+      const branch = threadBranch(projectId, title, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
       if (!exists.ok) return branch
     }
@@ -703,7 +709,7 @@ export class ThreadWorktrees {
    */
   async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
     mkdirSync(this.base, { recursive: true })
-    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}.index`)
+    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(worktree, ['read-tree', 'HEAD'], { env })

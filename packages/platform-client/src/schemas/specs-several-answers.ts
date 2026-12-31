@@ -27,6 +27,7 @@ export const SEVERAL_ANSWERS_LIMITS = {
   /** Models that `offer` lists. */
   models: 60,
   answerChars: 40_000,
+  headlineChars: 200,
   sentenceChars: 2_000,
   recommendationChars: 12_000,
   /** Lines of one part of the result. */
@@ -92,8 +93,8 @@ export const SeveralAnswer = z.strictObject({
   /** Why there is no answer. */
   reason: z.enum(SEVERAL_ANSWERS_REASONS).nullable(),
   /** The answer in a few words, and what sets it apart from the others. */
-  headline: z.string().max(200),
-  line: z.string().max(200),
+  headline: z.string().max(L.headlineChars),
+  line: z.string().max(L.headlineChars),
   /** Markdown; its links are in `citations`. */
   text: z.string().max(L.answerChars),
   costUsd: Usd.nullable(),

@@ -10,13 +10,14 @@ import { SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { plainClick } from './answer-changes'
+import { SentAnswers } from './AnswerWords'
 import type { AskAgentViewProps } from './AskAgentPanel'
 import { waitingProblemKey } from './model'
 import { attachmentFileHref, messageRefHref, messageRefKind, messageRefLabels, referenceKindKey } from './references'
 import { skillTitles } from './skill-menu'
 import { shortText } from '../../../short-text'
 
-type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued'>
+type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued' | 'withText' | 'pointHref'>
 
 /** AGT-4.3: a sent question's chips: each item opens in the app, each file in a new tab. */
 function SentChips({ message, props }: { message: AgentChatMessage; props: PersonMessageProps }) {
@@ -106,6 +107,8 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
   const { t } = useTranslation()
   // GRN-2: answers to a card show above, in the card; here only what was sent
   const answers = message.answers
+  // DPH-8: what was sent for the lists of a picture or of notes says how much of them is written
+  const ofTaken = answers ? props.state.messages.some((m) => m.id === answers.messageId && m.taken) : false
   // AGT-9: a message that waits for the answer (greyed), one that could not start, and a steer the answer read
   const waiting = message.status === 'queued'
   const notAsked = waitingProblemKey(message)
@@ -132,10 +135,12 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
       )}
       {!answers ? (
         <SentText text={message.text} />
+      ) : props.withText && (answers.changed || !ofTaken) ? (
+        <SentAnswers message={message} messages={props.state.messages} pointHref={props.pointHref} />
       ) : (
         <p className="whitespace-pre-wrap break-words text-label-sm">
           {answers.skipped
-            ? t(props.state.messages.some((m) => m.id === answers.messageId && m.taken) ? 'specs.taken.sent.skip' : 'specs.agent.chat.questions.sentSkip')
+            ? t(ofTaken ? 'specs.taken.sent.skip' : 'specs.agent.chat.questions.sentSkip')
             : answers.taken
               ? takenSent(props.state.messages, answers, t)
             : answers.answers.length > 0

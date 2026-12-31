@@ -711,7 +711,7 @@
                   "to_system"
                 ]
               },
-              "description": "Where, as for \"data\". \"input\" and \"to_system\" when nothing is written."
+              "description": "Where, as for \"data\". Without it a rule in words is asked in \"input\" and \"to_system\", and a ready question where it makes sense: one about what the company says in \"to_system\" alone."
             },
             "model": {
               "type": "string",

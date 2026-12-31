@@ -12,6 +12,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { useKnownSession } from '../../shell/session'
 import { GET_STARTED_SOURCE } from '../agent/chat/get-started'
 import { FirstWeek, FirstWeekSaid, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { about as aboutMoney } from '../automations/offers-model'
@@ -79,6 +80,7 @@ export function WhatIsMissing({ report, place }: { report: RecoveryReport; place
     repositories: projectSettingsPath(place.orgSlug, place.projectKey, 'repositories'),
     files: knowledgePath(place.orgSlug, place.projectKey),
     rules: run,
+    cases: pagesHref(report, place),
     sections: pagesHref(report, place),
   }
   return (
@@ -99,8 +101,9 @@ export function WhatWasLeftOut({ report, place }: { report: RecoveryReport; plac
       <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/80">
         {report.leftOut.map((l, i) => (
           <li key={i} className="min-w-0 wrap-anywhere" data-report-left={l.why}>
-            <bdi>{leftOutWords(l, say)}</bdi>
-            {!report.newProduct && <>. <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
+            <bdi>{leftOutWords(l, say)}</bdi>{!report.newProduct && '.'}
+            {/* a product without code has none, nor a plan that stands only in a document */}
+            {!report.newProduct && l.files > 0 && <> <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
             {l.names.length > 0 && <span className="text-foreground/70"> (<bdi>{l.names.join(', ')}</bdi>)</span>}
           </li>
         ))}
@@ -170,26 +173,31 @@ function DraftTests({ report, org, project, pages, pagesProblem, readPages }: Ne
 function SendQuestions({ report, org, project, client, store, onSaid }: NextProps) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
+  const { session } = useKnownSession()
+  const me = session?.user.id
   const lines = useMemo(() => askable(report.lines), [report.lines])
   if (lines.length === 0 || !report.allowed.includes('ask')) return null
-  const names = [...new Set(lines.flatMap((l) => l.mayKnow?.name ?? []))]
-  const n = { count: lines.length, formatted: formatNumber(lines.length) }
+  // nobody sends a question to themselves: what the reader may know waits for their answer, unless it is all there is
+  const others = lines.filter((l) => l.mayKnow?.id !== me)
+  const sent = others.length > 0 ? others : lines
+  const names = [...new Set(others.flatMap((l) => l.mayKnow?.name ?? []))]
+  const n = { count: sent.length, formatted: formatNumber(sent.length) }
   return (
     <>
       <NextRow icon={Users} name="questions" words={names.length > 0 && names.length <= 3 ? t(`${K}.next.questionsTo`, { ...n, people: formatList(names) }) : t(`${K}.next.questions`, n)} price={t(`${K}.next.free`)} onStart={() => setOpen(true)} />
-      {isOpen && <QuestionsDialog {...{ lines, org, project, client, store, onSaid }} onClose={() => setOpen(false)} />}
+      {isOpen && <QuestionsDialog {...{ lines: sent, me, org, project, client, store, onSaid }} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 /** Who gets which question, before any is sent. */
-function QuestionsDialog({ lines, org, project, client, store, onSaid, onClose }: Pick<NextProps, 'org' | 'project' | 'client' | 'store' | 'onSaid'> & { lines: ReturnType<typeof askable>; onClose(): void }) {
+function QuestionsDialog({ lines, me, org, project, client, store, onSaid, onClose }: Pick<NextProps, 'org' | 'project' | 'client' | 'store' | 'onSaid'> & { lines: ReturnType<typeof askable>; me: string | undefined; onClose(): void }) {
   const { t } = useTranslation()
   const send = useSendOf(reportProblem, () => void store.read())
   const members = useProjectMembers(client, org.orgId, project.id)
   // as they were when the dialog opened: one that somebody else decides meanwhile does not change what is read here
   const [own] = useState(lines)
-  const [to, setTo] = useState<ReadonlyMap<string, string>>(() => new Map(own.map((l) => [l.id, l.mayKnow?.id ?? ''])))
+  const [to, setTo] = useState<ReadonlyMap<string, string>>(() => new Map(own.map((l) => [l.id, l.mayKnow && l.mayKnow.id !== me ? l.mayKnow.id : ''])))
   const unnamed = t('specs.members.unnamed')
   const people = new Map([...own.flatMap((l) => (l.mayKnow ? [[l.mayKnow.id, l.mayKnow.name ?? unnamed] as const] : [])), ...members.filter((m) => !m.accountDeleted).map((m) => [m.userId, m.displayName ?? unnamed] as const)])
   const asks = own.flatMap((l) => (to.get(l.id) ? [{ line: l.id, seen: l.seen, personId: to.get(l.id)! }] : []))

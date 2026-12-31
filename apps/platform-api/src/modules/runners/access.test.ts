@@ -1,6 +1,6 @@
 /**
- * The pure rules of workspace access (PLT-07 step 1, D11): the role that applies, the caller's access level, the
- * registered `workspace` resolver and activity rule, and PLT-04's member-removed hook registry. The routes, the
+ * The pure rules of workspace access (PLT-07 step 1, D11): the caller's access level (what a place opens: `placeIn`
+ * of the client and its tests), the registered `workspace` resolver and activity rule, and PLT-04's member-removed hook registry. The routes, the
  * resolver against PostgreSQL and the hooks are in test/workspaces.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
@@ -9,34 +9,17 @@ import { activityVisibilityTypes } from '../../audit/activity.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { defaultResourceGrants } from '../../authz/authorize.ts'
 import { registerOnMemberRemoved, runMemberRemovedHooks, type MemberRemoved } from '../orgs/hooks.ts'
-import { effectiveRole, WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver } from './access.ts'
+import { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver } from './access.ts'
 import { accessLevel } from './store.ts'
-
-describe('effectiveRole', () => {
-  test('an editor who is an organisation viewer counts as a viewer; owners and viewers keep their role', () => {
-    expect(effectiveRole('editor', 'viewer')).toBe('viewer')
-    for (const orgRole of ['owner', 'admin', 'editor'] as const) expect(effectiveRole('editor', orgRole)).toBe('editor')
-    for (const orgRole of ['owner', 'admin', 'editor', 'viewer'] as const) {
-      expect(effectiveRole('owner', orgRole)).toBe('owner')
-      expect(effectiveRole('viewer', orgRole)).toBe('viewer')
-    }
-  })
-
-  test('no row or no membership is no role', () => {
-    expect(effectiveRole(null, 'owner')).toBeNull()
-    expect(effectiveRole('owner', null)).toBeNull()
-    expect(effectiveRole(null, null)).toBeNull()
-  })
-})
 
 describe('accessLevel', () => {
   test('the workspace role first (capped), else manage for organisation owners and admins, else nothing', () => {
-    expect(accessLevel('editor', 'viewer')).toBe('viewer')
-    expect(accessLevel('editor', 'admin')).toBe('editor')
-    expect(accessLevel(null, 'owner')).toBe('manage')
-    expect(accessLevel(null, 'admin')).toBe('manage')
-    expect(accessLevel(null, 'editor')).toBeNull()
-    expect(accessLevel(null, 'viewer')).toBeNull()
+    expect(accessLevel('editor', { role: 'viewer' })).toBe('viewer')
+    expect(accessLevel('editor', { role: 'admin' })).toBe('editor')
+    expect(accessLevel(null, { role: 'owner' })).toBe('manage')
+    expect(accessLevel(null, { role: 'admin' })).toBe('manage')
+    expect(accessLevel(null, { role: 'editor' })).toBeNull()
+    expect(accessLevel(null, { role: 'viewer' })).toBeNull()
   })
 })
 

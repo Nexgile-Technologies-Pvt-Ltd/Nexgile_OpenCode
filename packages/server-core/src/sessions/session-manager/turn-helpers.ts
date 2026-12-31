@@ -237,7 +237,7 @@ export function canSteerTextPayload(
 ): boolean {
   if (attachments?.length || storedAttachments?.length) return false
   return !Object.entries(options ?? {}).some(([key, value]) => {
-    if (value === undefined || key === 'optimisticMessageId') return false
+    if (value === undefined || key === 'optimisticMessageId' || key === 'sentAs') return false
     if ((key === 'skillSlugs' || key === 'badges') && Array.isArray(value) && !value.length) return false
     if (key === 'hidden' && value === false) return false
     // Only how the chat shows the message: the model reads the same words

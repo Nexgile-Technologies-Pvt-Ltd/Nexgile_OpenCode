@@ -25,7 +25,7 @@ export type LeftOut = 'secret' | 'personal_data'
 const TITLE_CHARS = 500
 
 /** The text as it may be stored, or why it may not. `policy` is null while nothing is looked for. */
-function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): { text: string } | { leftOut: LeftOut } {
+export function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): { text: string } | { leftOut: LeftOut } {
   // PostgreSQL stores no zero character
   const safe = text.replaceAll('\0', '')
   // a password next to its name too: a ticket is where people write the sign-in of a test system down, and a Knowledge file's line with one is hidden
@@ -41,7 +41,7 @@ function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): 
 
 const filled = (facts: Record<string, unknown>) => Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0)))
 
-const digestOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
+export const digestOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
 
 /** A ticket's row, without what depends on the copy (its id, when it was read). `rule`: which of its comments are kept, if they were read. */
 export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rule: CommentRule | null) {

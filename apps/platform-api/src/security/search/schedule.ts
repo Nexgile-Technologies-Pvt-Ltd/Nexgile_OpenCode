@@ -5,6 +5,8 @@
  *
  * A night is noted as over only when its search has begun. When this process ends in between, or the Git host gives no answer, somebody looks again a quarter of an hour later, for
  * as long as it is night.
+ *
+ * The same job calls searches at which nobody works any more though they are not over.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { branchMatches } from '../../automations/triggers/branches.ts'
@@ -17,7 +19,7 @@ import { connected, SourceError } from '../../wiki/source.ts'
 import type { SearchEnv } from './env.ts'
 import { headOfBranch } from './estimate.ts'
 import { BY_ITSELF, continueSearch, startSearch } from './service.ts'
-import { lastCompleted, newestSearch, openSearch, repositoryRow, type SearchRow, settingsOf, type SettingsRow } from './store.ts'
+import { enqueueRun, lastCompleted, newestSearch, openSearch, repositoryRow, type SearchRow, settingsOf, type SettingsRow } from './store.ts'
 
 export const DUE_JOB = 'code_search.due'
 export const PUSH_SUBSCRIBER = 'code_search.pushes'
@@ -29,6 +31,8 @@ const NIGHT_MS = 4 * 3_600_000
 /** Several pushes one after the other are one search. */
 const AFTER_PUSH_MS = 5 * 60_000
 const MONTH_DAYS = 30
+/** Longer than anybody holds a search and than the pauses between tries. */
+const LOST_MS = 10 * 60_000
 
 export interface Due {
   orgId: string
@@ -60,6 +64,27 @@ export async function beginDueSearches(env: SearchEnv, signal?: AbortSignal): Pr
     }
   }
   return begun
+}
+
+/**
+ * Searches at which nobody works and that no job will call: the queue lost it, or gave up while the database was away. A search that is well says so every few
+ * seconds, and one that waits has a job for that time. Two who look at the same moment are one. Returns how many.
+ */
+export async function callLostSearches(env: SearchEnv, signal?: AbortSignal): Promise<number> {
+  const before = new Date(env.now() - LOST_MS)
+  const lost = await env.db.system(
+    'security.searches',
+    (tx: Tx) => tx.named('code_search.lost')<{ orgId: string; id: string }>`
+      select org_id as "orgId", id from code_searches
+      where status in ('queued', 'running', 'stopping') and updated_at < ${before} and (held_until is null or held_until < ${before}) and (waits_until is null or waits_until < ${before})
+      order by updated_at limit ${IN_A_LOOK}`,
+    { name: 'code_search.lost' },
+  )
+  for (const { orgId, id } of lost) {
+    if (signal?.aborted) break
+    await env.db.withOrg(orgId, (tx) => enqueueRun(tx, id, `lost:${Math.floor(env.now() / LOST_MS)}`), { name: 'code_search.call_lost' })
+  }
+  return lost.length
 }
 
 type Reason = 'version' | 'night'
@@ -207,6 +232,8 @@ export function registerDueJob(registry: JobRegistry, envOf: () => SearchEnv | n
     async handler(_payload, ctx) {
       const env = envOf()
       if (!env) return
+      const lost = await callLostSearches(env, ctx.signal)
+      if (lost > 0) ctx.log.warn('Searches that nobody worked at were called again', { event: 'code_search.lost', searches: lost })
       const begun = await beginDueSearches(env, ctx.signal)
       if (begun > 0) ctx.log.info('Searches began by themselves', { event: 'code_search.begun', searches: begun })
     },

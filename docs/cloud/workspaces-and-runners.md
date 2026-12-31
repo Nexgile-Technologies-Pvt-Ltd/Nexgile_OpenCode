@@ -260,6 +260,41 @@ whose deletion is undone.
 **What it costs.** The seconds are recorded for the workspace, as its own are, and once more for each machine
 ([usage](usage-and-quotas.md#the-machines-of-threads)). `RUNNER_HOUR_PRICES_USD` says what an hour of each size costs; without it no cost is shown.
 
+### How a thread works there
+
+MCH-2, behind the same switch. A workstream says where its threads work (**Workstream settings, Threads, Threads work on**), and a person
+says it for one thread before it starts. The code is `packages/server-core/src/threads/far/`; `apps/cloud-runner/src/thread-machine.ts` connects it with the platform.
+
+**The coordinator stays in the workspace, the thread's chat runs on its machine.** That machine has the whole engine, for this one thread. The
+workspace has the thread's record, its chats and its files as the machine told them last, so every page works with the workspace alone, also while the machine sleeps.
+
+| What goes where | When | What it is |
+| --- | --- | --- |
+| Workspace to machine: the kit | at each start of the machine | settings of the workspace and the workstream, memory, instructions, skills, sources and variables, and the thread with its chats. Never another chat, another workstream, or the file with the sign-ins: the machine asks for the sign-ins that this thread may use, and what renews one stays in the workspace |
+| Workspace to machine: notes | when somebody writes, answers, stops, resolves … | each has a number and is on the workspace's disk before it is sent. The machine writes down which one it did last, so each is done once |
+| Machine to workspace: what is now | as it happens, a few times a second at most | the record, the end of each chat, new files. A message that is lost is told again with the next one, and one that comes twice changes nothing |
+| Machine to workspace: the work | after each turn, and before the machine goes | the branch, and what is not committed, as a Git bundle. So nothing goes with the machine, also when the workstream opens no pull request |
+| A page's call that needs the machine | when somebody opens a file, a terminal, the browser, the app | the workspace checks the rights and hands the call on; the machine checks them once more. `far/router.ts` names each call that may go there |
+
+**The line.** Neither has the other's address or a key for it. Each message is a request of its runner to platform-api, which looks up who belongs to whom and calls the other runner:
+
+| Internal route, below `/internal/v1/runner` | Who calls | What it does |
+| --- | --- | --- |
+| `GET /thread-machines` | the workspace | Whether there are machines, in which sizes, how many at once, and those that are there |
+| `POST /thread-machines/start`, `/rest` | the workspace | A machine for a thread; let it sleep, or let it go. In the name of a person, with their role at that moment, or of the workspace itself |
+| `POST /thread-machines/call` | the workspace | A message for the machine, or a page's call for it |
+| `POST /thread-home` | the machine | A message for its workspace; the workspace wakes up for a report, a question and the like |
+
+platform-api keeps none of it: no message, no text of a chat, neither in the database nor in a log.
+
+**What stays the workspace's alone:** notifications, the watch over pull requests and checks, schedules, the memory (what the thread wants to remember is a
+proposal, which a person accepts), Apply to my folder and the merge.
+
+**When something is not there.** Without a place for one more machine the thread waits, and its card says its place in the line. When there can be none (the switch is off, a
+workspace on a machine of the customer), it works in the workspace. When the machine cannot start, a thread that had not begun fails, and its card says why; one that had begun waits, with **Try again**. While the line is
+cut both go on; what was said meanwhile is told when it is back. A machine that is killed starts again and goes on with the last step. A finished thread that nobody uses
+for ten minutes gives its machine back; while its app is [shared](previews.md) it only sleeps.
+
 **Measured.** `bun scripts/thread-machines-eval/run.ts start` takes the time from the request to the first command and the pause of the
 workspace, `kill` kills containers at random places, both on the local stack with real containers. On a machine with 4 processors and a workspace of 2.1 GB in 20,000 files (31 December 2026) 20 threads
 had their first command after 8.5 seconds (median; 95 of 100 within 8.9), and a program of the workspace that writes all the time waited

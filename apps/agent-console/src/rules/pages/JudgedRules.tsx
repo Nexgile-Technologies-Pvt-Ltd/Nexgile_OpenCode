@@ -83,8 +83,8 @@ export function RulesInWords({ area, judged, from = new Set(), name }: { area: A
         </p>
       )}
       <ul className="divide-y divide-subtle rounded-lg border bg-paper">
-        {rules.map((rule) => (
-          <OneRule {...rule} key={rule.key} measured={data?.rules.find((one) => one.rule === rule.key)} measuring={running?.rule === rule.key ? running : null} isAllowed={isAllowed} isBusy={running !== null} go={(again) => measures.go([rule.key], again)} />
+        {rules.map(({ key, ...rule }) => (
+          <OneRule key={key} {...rule} measured={data?.rules.find((one) => one.rule === key)} measuring={running?.rule === key ? running : null} isAllowed={isAllowed} isBusy={running !== null} go={(again) => measures.go([key], again)} />
         ))}
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-3 empty:hidden">

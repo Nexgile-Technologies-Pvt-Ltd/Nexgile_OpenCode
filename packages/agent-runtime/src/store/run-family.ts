@@ -5,9 +5,9 @@ import type { StarterKind } from './runs.ts'
 /**
  * For a query that begins with `with recursive`: `family` has the ids of the runs that belong together with this one, and its own. A run belongs
  * together with those that it has started and with the one that has started it, with the one that it repeats, and a turn of a conversation with all
- * the others of it: what one has read or changed counts for the next one. `runId` can be a column of what stands before it (`eachRun`).
+ * the others of it: what one has read or changed counts for the next one.
  */
-export function runFamily(tx: AreaTx, runId: string | ReturnType<ReturnType<typeof partOf>>) {
+export function runFamily(tx: AreaTx, runId: string) {
   return partOf(tx)`
     up as (
       select id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = ${runId}
@@ -24,8 +24,28 @@ export function runFamily(tx: AreaTx, runId: string | ReturnType<ReturnType<type
     )`
 }
 
-/** Many runs in one query: a table `each_run` with the column `id`. What is asked for each of them stands in a `cross join lateral` behind it, so that it is read run by run, as for one alone. */
-export const eachRun = (tx: AreaTx, runIds: readonly string[]) => partOf(tx)`(select distinct id from jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb) id) each_run`
+/**
+ * The same for many runs at once: `seeds` has each of them as `run`, with the `seed` of its family, and `families` has under each `seed` the ids of
+ * the runs that belong together. The messages of one conversation share their family, so it is looked up once and not for each of them. What is
+ * asked of a family stands in a CTE `as materialized`, and `seeds` is joined to that: PostgreSQL would ask it for each run again.
+ */
+export function runFamilies(tx: AreaTx, runIds: readonly string[]) {
+  return partOf(tx)`
+    up as (
+      select id as run, id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+      union all select up.run, r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+    ), seeds as (
+      select distinct run, case when workflow like 'chat:%' then 'case ' || case_id else id end as seed, case when workflow like 'chat:%' then case_id end as talk, case when workflow not like 'chat:%' then id end as top
+      from up where parent_run_id is null and (repeats_run_id is null or workflow like 'chat:%')
+    ), families as (
+      select s.seed, r.id from (select distinct seed, talk, top from seeds) s cross join lateral (
+        select s.top as id where s.top is not null
+        union all select id from runs where area_id = ${tx.area} and case_id = s.talk and parent_run_id is null) r
+      union select f.seed, r.id from families f cross join lateral (
+        select id from runs where area_id = ${tx.area} and parent_run_id = f.id
+        union all select id from runs where area_id = ${tx.area} and repeats_run_id = f.id and parent_run_id is null) r
+    )`
+}
 
 /**
  * The runs that do the same work, because one repeats the other (FLW-10): this one, the one that it repeats, the one which that one has repeated and

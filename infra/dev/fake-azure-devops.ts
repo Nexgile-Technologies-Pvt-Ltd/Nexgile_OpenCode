@@ -24,6 +24,7 @@ import { join } from 'node:path'
 import { FIELD } from '../../apps/platform-api/test/fakes/azure-processes.ts'
 import { madeUpCertificate, type AppCertificate } from '../../apps/platform-api/test/fakes/certificate.ts'
 import type { AddWorkItem, ChangeWorkItem } from '../../apps/platform-api/test/fakes/fake-azure-boards.ts'
+import { idOf } from '../../apps/platform-api/test/fakes/fake-azure-git.ts'
 import { createFakeAzureDevOps, type AccessLevel, type FakeAzureDevOps, type ProjectRole } from '../../apps/platform-api/test/fakes/fake-azure-devops.ts'
 import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
@@ -210,6 +211,19 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         if (i.complete && !repo.complete(known(i.complete), { squash: i.squash })) throw new BadCommand(`the pull request ${i.complete} has conflicts`)
         if (i.abandon) repo.abandon(known(i.abandon))
         return { opened, pullRequests: repo.pullRequests }
+      },
+    },
+    comment: {
+      takes: '{ organisation, project, name, pullRequest: <number>, thread: <id>, body?, person?: <e-mail address>, status?: "active" | "fixed" | "wontFix" | "closed" | "byDesign" | "pending" }: an answer in a thread of a pull request, or another state of it',
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        const pr = need(repo.pullRequests.find(p => p.id === i.pullRequest), `the pull request ${i.pullRequest}`)
+        const thread = need(pr.threads.find(t => t.id === i.thread), `the thread ${i.thread}`)
+        if (i.status) thread.status = i.status
+        if (!i.body) return { thread }
+        const email = String(i.person ?? 'person@example.test')
+        thread.comments.push({ id: Math.max(...thread.comments.map(c => c.id)) + 1, author: idOf(email), content: i.body, type: 'text', parent: thread.comments[0]!.id, by: { displayName: email.split('@')[0]!, uniqueName: email } })
+        return { thread }
       },
     },
     build: {

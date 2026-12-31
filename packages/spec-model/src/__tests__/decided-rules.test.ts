@@ -103,6 +103,37 @@ describe('the sentences that speak of the same', () => {
     expect(nearRule({ text: LEDGER.was }).saysNew(LEDGER.was)).toBe(false);
   });
 
+  test('the words that only the old rule has, as they stand there, while few sentences have them', () => {
+    const rule = { text: LEDGER.was, now: LEDGER.now };
+    const near = nearRule(rule);
+    near.find(textPieces(OTHERS));
+    expect(near.oldWords('Finance gets a nightly ledger file.')).toEqual(['nightly', 'file']);
+    expect(near.oldWords('Sent Nightly, NIGHT for night, to the ledger')).toEqual(['nightly', 'night']);
+    // the ledger is in the new rule as well, and a sentence about something else is not near
+    expect(near.oldWords('Invoices reach the ledger after an approval.')).toEqual([]);
+    expect(near.oldWords('A supplier has a name.')).toEqual([]);
+    // another decision of the same meeting still speaks of a file
+    expect(nearRule(rule, { also: ['The ledger file has the number of the order.'] }).oldWords('Finance gets a nightly ledger file.')).toEqual(['nightly']);
+    // of a rule that is gone, and of something new, no word is the old one
+    expect(nearRule({ text: LEDGER.was }).oldWords(LEDGER.was)).toEqual([]);
+    expect(nearRule({ text: 'Not part of this: Credit notes', now: 'Not part of this: Credit notes' }).oldWords('Credit notes')).toEqual([]);
+    expect(nearRule({ text: '承認された請求書は毎晩台帳に送られる。', now: '承認された請求書はすぐに台帳に送られる。' }).oldWords('毎晩、請求書が台帳に入る。')).toEqual(['毎晩']);
+  });
+
+  test('an old word that many sentences have tells nothing, one that fills a page does', () => {
+    const rule = { text: 'The next approver gets a letter by post.', now: 'Every approver gets an email at once.' };
+    const many = (n: number, of: number) => Array.from({ length: of }, (_, i) => (i < n ? `The next approver of step ${i} waits.` : `Order ${i} has a shelf.`)).join('\n\n');
+    const asked = (text: string) => {
+      const near = nearRule(rule);
+      near.find(textPieces(`${text}\n\nThe letter goes by post.`));
+      return [near.oldWords('The next approver waits.'), near.oldWords('The next letter goes by post.')];
+    };
+    expect(asked(many(40, 60))).toEqual([['next'], ['next', 'letter', 'post']]);
+    expect(asked(many(60, 200))).toEqual([[], ['letter', 'post']]);
+    // one of forty in a large project
+    expect(asked(many(60, 2500))).toEqual([['next'], ['next', 'letter', 'post']]);
+  });
+
   test('words with another ending are the same, short ones and those of every rule say nothing', () => {
     expect(wordsOfRule('The system shall pay each approved invoice, and it pays the invoices.')).toEqual(['pay', 'approved', 'invoic']);
     expect(wordsOfRule('WENN jemand bezahlt, SOLL DAS SYSTEM die Rechnung ablegen')).toEqual(wordsOfRule('jemand bezahlt, die Rechnung ablegen'));

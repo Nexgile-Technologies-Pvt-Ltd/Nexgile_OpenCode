@@ -104,9 +104,11 @@ export function groupsOf(items: readonly PageToTake[]): PageGroups {
 /**
  * BIG-3: what **Accept all without a flag** takes: nothing speaks against the page, nobody still looks at it, and this person did not change its
  * words, for then those are to be read once more. A change of a page that exists goes with the others; what the reader sent to somebody else stays,
- * and where the organisation wants the pages of a spec accepted one by one, they stay too.
+ * and where the organisation wants the pages of a spec accepted one by one, they stay too. `withFlags`: what **Accept 14 with their flags** takes. As
+ * with **Accept with the flag** on one page, the flags come along, and an agent that still looks goes on in the page.
  */
-export const isForOnePress = (page: PageToTake, isChanged: boolean): boolean => (page.change ? waits(page) : page.state === 'waits') && (page.sent ? page.sent.isToMe : page.of === null) && page.flags === 0 && page.checking === 0 && !page.isLookedAt && !page.oneByOne && !isChanged
+export const isForOnePress = (page: PageToTake, isChanged: boolean, { withFlags = false }: { withFlags?: boolean } = {}): boolean =>
+  (page.change ? waits(page) : page.state === 'waits') && (page.sent ? page.sent.isToMe : page.of === null) && (withFlags || (page.flags === 0 && page.checking === 0 && !page.isLookedAt)) && !page.oneByOne && !isChanged
 
 /** Of two answers about presses the one that says how it stands: the newer press, and of one press the later answer. */
 export function laterTake(a: PageTake | null, b: PageTake | null): PageTake | null {

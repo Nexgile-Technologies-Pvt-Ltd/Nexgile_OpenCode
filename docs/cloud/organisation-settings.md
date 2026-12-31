@@ -14,8 +14,8 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Group | Pages |
 |---|---|
 | Organisation | Setup, General, Data |
-| People | Members, Guests, Single sign-on |
-| Code and agents | Workspaces, Environments, Machines, Git, AI, Automations, New parts of Studio, Design of emails |
+| People | Members, Guests, Roles, Single sign-on |
+| Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
@@ -31,10 +31,12 @@ A group without a page that your role can see is not shown.
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
+| Roles | the built-in roles, and those that the organisation puts together itself: make, change, give, take away, delete; what one person may do ([roles.md](roles.md)) | as owner, for the rights that they have | not shown | not shown |
 | Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Environments | add, change, build, stop, delete; the steps, the files and the log | as owner | read only: state, age, duration, size | read only |
 | Machines | pair a machine of your own, pause, rename, remove it, and say who may have workspaces there ([own-machines.md](own-machines.md)) | as owner | not shown | not shown |
+| Databases | connect a database or a warehouse, choose what may be seen, the limits, who may ask, the record ([data-connections.md](data-connections.md)); behind the switch `cloud.data_agent` | as owner | read only: those that are open for them | not shown |
 | Git | install, remove, refresh | as owner | read only | read only |
 | Automatic review | opened from Git: the settings and limits of each repository, the numbers, the rules, reviews to make up ([automatic-review.md](automatic-review.md)) | as owner | the numbers of repositories that they may open; adds lines to the rules | read only: the same numbers |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
@@ -53,7 +55,7 @@ A group without a page that your role can see is not shown.
 | Billing | the subscription, plans, billing email | not shown | not shown | not shown |
 | Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
 
-A [personal space](organisations-and-roles.md) has no Members, Guests or Single sign-on: it has one person.
+A [personal space](organisations-and-roles.md) has no Members, Guests, Roles or Single sign-on: it has one person.
 
 The server decides every action. If your role changes while a page is open, the page shows "You are not allowed to do
 this" for what you can no longer do. The address of a page your role cannot see says
@@ -190,6 +192,9 @@ The table lists the workspaces you can see, with their repositories, owner, stat
   owners and admins for any workspace.
 - **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. The list
   still names that person, with "(left the organisation)". Pick a member who is an owner, admin or editor.
+- **Docker and system packages** (where the organisation has them): whether `docker` works in the workspaces, and the most
+  memory and disk it gets in each. Every member reads it, owners and admins change it
+  ([Docker in a workspace](docker-in-a-workspace.md)).
 - **Specs agent workspaces** (organisation owners and admins): the workspaces the Specs agent works in. Nobody opens
   them, so they have Code index, Settings, Stop and Delete only.
 
@@ -280,7 +285,8 @@ four characters of a key. More in [organisation AI settings](organisation-ai.md)
 The hosts the organisation's cloud workspaces may reach besides the built-in ones, one to a line (`api.example.com`, or
 `*.example.com` for every name below it, also `a.b.example.com`, but not `example.com`), at most 200, without `https://`, a port or
 a path, and no IP address. Each wrong line is named under the list, and nothing is saved until all are right. A server that tests
-are run against, an MCP server or a package registry has to be listed here. A workspace takes the change when it next starts. The
+are run against, an MCP server or a package registry has to be listed here. Buttons add the hosts of common sources, of the
+tools of a language, and of Docker's images and Debian's packages. A workspace takes the change when it next starts. The
 agents of Specs have no Stop button: they take it by themselves once nobody has used them for a minute, and a test run with the
 agent waits for it.
 
@@ -323,6 +329,8 @@ and when the monthly limits reset. Owners and admins also see:
   US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers. Models that nobody entered a
   price for ([organisation-ai.md](organisation-ai.md#the-models-of-a-server-of-your-own)) are named under the AI cost, which
   does not hold what they did; when there was nothing else, it is "Not known".
+- **Docker and system packages**, where the organisation has them: for each workspace how long Docker ran, the most memory and
+  disk it had, and what was installed ([Docker in a workspace](docker-in-a-workspace.md)).
 - **Day by day**: a meter, a range of days (UTC, at most 400) and a split (workspace, member, runner size or model),
   as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
 - **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is

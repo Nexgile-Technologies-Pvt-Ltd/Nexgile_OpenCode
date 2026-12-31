@@ -19,6 +19,7 @@ import {
 } from './mobile-menu-pages'
 import type { AppMenuProps } from './types'
 import { useSettingsMenuItems } from '@/host/settings-pages'
+import { useRightsAllow } from '@/host'
 
 const SNAPPY_SPRING = { type: 'spring' as const, stiffness: 400, damping: 36, mass: 0.8 }
 const BACKDROP_FADE = { duration: 0.18 }
@@ -106,10 +107,19 @@ export function MobileAppMenu(props: AppMenuProps) {
     window.electronAPI.isDebugMode().then(setIsDebugMode, () => setIsDebugMode(false))
   }, [])
 
+  // The focus goes into the menu with it and back to its button, for whoever has a keyboard on the phone or hears the page
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !state.isOpen && (document.activeElement === document.body || document.activeElement?.closest('[data-mobile-menu-layer]'))) triggerRef.current?.focus({ preventScroll: true })
+    wasOpen.current = state.isOpen
+  }, [state.isOpen])
+
   const settingsItems = useSettingsMenuItems()
+  const mayStart = useRightsAllow('sessions:create')
   const pages = useMemo(
-    () => buildMobileMenuPages({ hasNewWindow: !!props.onNewWindow, isDebugMode, settingsItems }),
-    [props.onNewWindow, isDebugMode, settingsItems],
+    () => buildMobileMenuPages({ hasNewWindow: !!props.onNewWindow, mayStart, isDebugMode, settingsItems, places: props.places }),
+    [props.onNewWindow, mayStart, isDebugMode, settingsItems, props.places],
   )
 
   const close = React.useCallback(() => dispatch({ type: 'close' }), [])
@@ -157,6 +167,10 @@ export function MobileAppMenu(props: AppMenuProps) {
         }
         close()
         return
+      case 'place':
+        row.action.open()
+        close()
+        return
       case 'settingsSubpage':
         props.onOpenSettingsSubpage(row.action.subpage)
         close()
@@ -178,6 +192,9 @@ export function MobileAppMenu(props: AppMenuProps) {
   return (
     <>
       <TopBarButton
+        ref={triggerRef}
+        aria-haspopup="dialog"
+        aria-expanded={state.isOpen}
         onClick={() => state.isOpen ? close() : dispatch({ type: 'open' })}
         aria-label={t('menu.craftMenu')}
         data-state={state.isOpen ? 'open' : 'closed'}
@@ -209,6 +226,10 @@ interface SheetProps {
 function MobileMenuSheet({ state, pages, onPop, onClose, onActivateRow, t }: SheetProps) {
   const portalTarget = useMobileMenuPortalTarget(state.isOpen)
   const layerRef = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (state.isOpen) sheetRef.current?.focus({ preventScroll: true })
+  }, [state.isOpen, portalTarget])
   // Once closed, the sheet is out of reach at once while it slides away: no taps, no focus, nothing for a screen
   // reader. The page under it never waits for the exit animation, which on a phone now and then did not finish and
   // left an invisible layer over the page that took every tap.
@@ -238,7 +259,12 @@ function MobileMenuSheet({ state, pages, onPop, onClose, onActivateRow, t }: She
               onClick={onClose}
             />
             <motion.div
-              className="absolute inset-0 bg-background overflow-hidden"
+              className="absolute inset-0 bg-background overflow-hidden outline-none"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('menu.craftMenu')}
+              tabIndex={-1}
+              ref={sheetRef}
               variants={{ open: { y: '0%' }, closed: { y: '100%' } }}
               transition={SNAPPY_SPRING}
             >
@@ -289,7 +315,7 @@ function PageStack({ pages, stack, onPop, onClose, onActivateRow, t }: PageStack
             transition={SNAPPY_SPRING}
           >
             <MobileMenuPage
-              title={t(page.titleKey)}
+              title={page.title ?? t(page.titleKey)}
               showBack={depth > 0}
               onBack={onPop}
               onClose={onClose}
@@ -298,8 +324,8 @@ function PageStack({ pages, stack, onPop, onClose, onActivateRow, t }: PageStack
                 {page.rows.map((row) => (
                   <li key={row.id}>
                     <MobileMenuItem
-                      icon={renderRowIcon(row.iconName, row.id)}
-                      label={t(row.labelKey)}
+                      icon={row.icon ? <span className="contents [&_svg]:size-5">{row.icon}</span> : renderRowIcon(row.iconName, row.id)}
+                      label={row.title ?? t(row.labelKey)}
                       affordance={affordanceFor(row.action)}
                       onClick={() => onActivateRow(row)}
                     />

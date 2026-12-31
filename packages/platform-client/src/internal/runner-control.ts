@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { CodePageSchema } from '../schemas/code-index.ts'
+import { WORKSPACE_ACCESS_MAX } from '../schemas/workspaces.ts'
 import { RunnerSpendState } from './spend.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
@@ -90,6 +91,15 @@ export const WorkspaceInfo = z.object({
 })
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>
 
+/** What the organisation lets Docker in its workspaces do (MCH-5). */
+export const RunnerContainers = z.object({
+  isOn: z.boolean(),
+  /** At most, of the workspace's memory and disk. */
+  memoryMb: z.number().int().min(1),
+  diskGb: z.number().int().min(1),
+})
+export type RunnerContainers = z.infer<typeof RunnerContainers>
+
 export const RunnerRegisterResponse = z.object({
   sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
   expiresAt: iso,
@@ -105,6 +115,8 @@ export const RunnerRegisterResponse = z.object({
     heartbeatSeconds: z.number().int().min(5).max(600),
     idleStopMinutes: z.number().int().min(0),
   }),
+  /** MCH-5: as in the heartbeat's answer, so that the first command already has it. */
+  containers: RunnerContainers.optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -171,15 +183,6 @@ export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 /** The flags of features that are not for everybody yet and that begin inside the runner. */
 export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen', 'cloud.person_commits', 'cloud.thread_machines'] as const
 
-/** What the organisation lets Docker in its workspaces do (MCH-5). */
-export const RunnerContainers = z.object({
-  isOn: z.boolean(),
-  /** At most, of the workspace's memory and disk. */
-  memoryMb: z.number().int().min(1),
-  diskGb: z.number().int().min(1),
-})
-export type RunnerContainers = z.infer<typeof RunnerContainers>
-
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
   stopBy: iso.optional(),
@@ -198,6 +201,12 @@ export const RunnerHeartbeatResponse = z.object({
   personSourcesVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
+  /**
+   * CTL-3: whoever may work in the workspace, for what its agent does in somebody's name: a person who is not here has no right. `rights` stands beside
+   * those who do not have all of them. Absent where nothing beside the list of the workspace counts: the organisation has no roles of its own, an
+   * agent's own workspace, and platforms before them.
+   */
+  people: z.array(z.object({ id: z.uuid(), isOwner: z.literal(true).optional(), rights: z.array(z.string().max(60)).max(100).optional() })).max(WORKSPACE_ACCESS_MAX + 1).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

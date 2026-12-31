@@ -246,6 +246,8 @@ export class MadeUpPlatform {
     'specs.recovery.get': () => this.recoveryRun(),
     'specs.recovery.start': () => this.startRun(),
     'specs.recovery.continue': () => {
+      const { spentUsd, budgetUsd } = this.recoveryRun()
+      if (spentUsd >= budgetUsd) throw refused(409, 'recovery_budget_spent', 'The run has spent its budget.')
       if (!this.tree || this.run!.started) return this.startRun()
       this.run!.state = 'reading'
       return this.recoveryRun()
@@ -365,7 +367,7 @@ export class MadeUpPlatform {
     }
     const left = r.started || !this.tree ? this.areas.length - this.areasDone : 0
     return {
-      id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
+      id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), budgetUsd: r.budgetUsd, spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
       areas: { waiting: left, running: 0, done: this.areasDone, failed: 0, left_out: 0 }, allowed: r.state === 'running' ? ['pause', 'stop'] : ['start'],
       ...(this.hasDepth() ? { withSources: true as const } : {}),
       ...(this.tree && r.state !== 'reading' && !(r.state === 'paused' && !r.started) ? { treeVersion: 3 } : {}),
@@ -403,17 +405,21 @@ export class MadeUpPlatform {
     }
   }
 
-  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says. */
-  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string }> }> = []
+  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says; `inTheWay`: how often another suggestion beside a place keeps it open. */
+  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string; inTheWay?: number }> }> = []
   /** How often an agent still reads which sentences tell an old rule. */
   reading = 0
   private wrote(c: MadeUpPlatform['valueChanges'][number]): string {
     for (const p of c.places) {
-      if (!c.asked.includes(p.id)) continue
+      if (!c.asked.includes(p.id) || p.state !== 'open') continue
+      if (p.inTheWay) {
+        p.inTheWay--
+        continue
+      }
       Object.assign(p, p.refuses ? { reason: p.refuses } : { state: p.way === 'suggest' ? 'suggested' : 'changed' })
       if (p.state === 'suggested') this.pages[0]!.waiting.push({ id: this.id('suggestion'), text: `${c.now} (${p.name})` })
     }
-    c.state = 'changed'
+    c.state = c.places.some((p) => p.inTheWay !== undefined && p.state === 'open') ? 'open' : 'changed'
     return 'changing'
   }
 

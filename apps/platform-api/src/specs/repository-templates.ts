@@ -38,6 +38,7 @@ import {
   type TemplateCheck,
 } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { type Who } from '../authz/own-roles.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -49,6 +50,7 @@ import { personRepositoryAccess } from '../modules/git/person-access.ts'
 import { createPageUrl, templateHost, TemplateHostError, type TemplateHost } from '../modules/git/template-host.ts'
 import { credentialsOf, type CredentialRow } from '../modules/git/token-store.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { mayManageGit } from './authz.ts'
 import { enqueueLinkCheck } from './design-docs/jobs.ts'
 import { repositoryConnected } from './design-docs/store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, repositoryJson, specsContext, WRITES } from './http.ts'
@@ -105,10 +107,9 @@ const webUrlOf = (c: Connections, i: InstallationRow) => (i.provider === 'github
 const pathUrl = (webUrl: string, fullName: string) => `${webUrl}/${fullName.split('/').map(encodeURIComponent).join('/')}`
 /** `connectionsOf` keeps these two only. */
 const providerOf = (i: Pick<InstallationRow, 'provider'>) => i.provider as RepositoryTemplate['provider']
-const isOrgAdmin = (role: string) => role === 'owner' || role === 'admin'
-const mayUse = (row: Pick<TemplateRow, 'usableBy'>, role: string) => row.usableBy === 'project_admins' || isOrgAdmin(role)
+const mayUse = (row: Pick<TemplateRow, 'usableBy'>, who: Who) => row.usableBy === 'project_admins' || mayManageGit(who)
 
-function templateJson(row: TemplateRow, c: Connections, role: string): RepositoryTemplate {
+function templateJson(row: TemplateRow, c: Connections, who: Who): RepositoryTemplate {
   const installation = c.byId.get(row.installationId)!
   const webUrl = webUrlOf(c, installation)
   return {
@@ -120,7 +121,7 @@ function templateJson(row: TemplateRow, c: Connections, role: string): Repositor
     url: pathUrl(webUrl, row.fullName),
     purpose: row.purpose,
     usableBy: row.usableBy,
-    mayUse: mayUse(row, role),
+    mayUse: mayUse(row, who),
     revision: row.revision,
     updatedAt: row.updatedAt.toISOString(),
   }
@@ -132,7 +133,7 @@ export async function repositoryNameRule(tx: OrgTx): Promise<string | null> {
 }
 
 /** The templates whose connection is still there, by name. */
-export async function listTemplates(tx: OrgTx, githubWebUrl: string, role: string, enabled: boolean): Promise<RepositoryTemplateList> {
+export async function listTemplates(tx: OrgTx, githubWebUrl: string, who: Who, enabled: boolean): Promise<RepositoryTemplateList> {
   const c = await connectionsOf(tx, githubWebUrl)
   const rows = await tx.named('specs.repository_templates.list')<TemplateRow>`
     select ${COLUMNS(tx)} from repository_templates where org_id = ${tx.orgId} order by lower(full_name), id`
@@ -143,10 +144,10 @@ export async function listTemplates(tx: OrgTx, githubWebUrl: string, role: strin
     .sort((a, b) => a.owner.localeCompare(b.owner, 'en'))
   return {
     enabled,
-    items: rows.filter((r) => c.byId.has(r.installationId)).map((r) => templateJson(r, c, role)),
+    items: rows.filter((r) => c.byId.has(r.installationId)).map((r) => templateJson(r, c, who)),
     nameRule: await repositoryNameRule(tx),
     owners: owners.slice(0, 500),
-    mayManage: isOrgAdmin(role),
+    mayManage: mayManageGit(who),
   }
 }
 
@@ -185,7 +186,7 @@ function connectionIn(c: Connections, installationId: string, path: string): Ins
   return installation
 }
 
-export async function createTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, githubWebUrl: string, role: string, body: SaveRepositoryTemplateBody): Promise<RepositoryTemplate> {
+export async function createTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, githubWebUrl: string, who: Who, body: SaveRepositoryTemplateBody): Promise<RepositoryTemplate> {
   const c = await connectionsOf(tx, githubWebUrl)
   const installation = connectionIn(c, body.installationId, 'body.installationId')
   requirePathOf(installation, body.fullName)
@@ -204,10 +205,10 @@ export async function createTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     returning ${COLUMNS(tx)}`
   if (!rows[0]) throw sameTemplate()
   await audited(tx, ctx, actor, 'created', rows[0], providerOf(installation))
-  return templateJson(rows[0], c, role)
+  return templateJson(rows[0], c, who)
 }
 
-export async function updateTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, githubWebUrl: string, role: string, id: string, body: SaveRepositoryTemplateBody & { revision: number }): Promise<RepositoryTemplate> {
+export async function updateTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, githubWebUrl: string, who: Who, id: string, body: SaveRepositoryTemplateBody & { revision: number }): Promise<RepositoryTemplate> {
   const c = await connectionsOf(tx, githubWebUrl)
   const before = await templateOf(tx, id, c)
   const installation = connectionIn(c, body.installationId, 'body.installationId')
@@ -225,7 +226,7 @@ export async function updateTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     })
   if (!rows[0]) throw new ApiError('stale_revision', 'Somebody changed this template since you opened it: look at it again, then save.', { details: { revision: before.revision } })
   await audited(tx, ctx, actor, 'updated', rows[0], providerOf(installation))
-  return templateJson(rows[0], c, role)
+  return templateJson(rows[0], c, who)
 }
 
 export async function deleteTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, githubWebUrl: string, id: string): Promise<void> {
@@ -262,10 +263,10 @@ interface Asked {
   fitsRule: boolean
 }
 
-async function readAsked(tx: OrgTx, githubWebUrl: string, role: string, body: CheckRepositoryCreationBody): Promise<Asked> {
+async function readAsked(tx: OrgTx, githubWebUrl: string, who: Who, body: CheckRepositoryCreationBody): Promise<Asked> {
   const c = await connectionsOf(tx, githubWebUrl)
   const template = await templateOf(tx, body.templateId, c)
-  if (!mayUse(template, role)) throw new ApiError('forbidden', "Only the organisation's owners and admins start a repository from this template.", { details: { reason: 'template_for_admins' } })
+  if (!mayUse(template, who)) throw new ApiError('forbidden', "Only the organisation's owners and admins start a repository from this template.", { details: { reason: 'template_for_admins' } })
   const installation = connectionIn(c, body.installationId, 'body.installationId')
   const from = c.byId.get(template.installationId)!
   const refuse = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -549,7 +550,7 @@ type R = typeof SPECS_REPOSITORY_TEMPLATE_ROUTES
 export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
   const githubWebUrl = deps.git.github.webUrl
   const envOf = (ctx: RequestContext, orgId: string): CreationEnv => ({ deps, orgId, requestId: ctx.requestId })
-  const roleOf = (ctx: RequestContext) => ctx.org!.role
+  const whoIs = (ctx: RequestContext) => ctx.org!.standing
   const manage = { action: 'git.installation.manage', orgFrom: 'params.orgId' } as const
   const ofProject = { action: 'specs.repositories.manage', orgFrom: 'params.orgId', resource: projectResource } as const
   return {
@@ -558,7 +559,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return listTemplates(orgScope(ctx).tx, githubWebUrl, roleOf(ctx), deps.flags.isEnabled(REPOSITORY_TEMPLATES_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId }))
+        return listTemplates(orgScope(ctx).tx, githubWebUrl, whoIs(ctx), deps.flags.isEnabled(REPOSITORY_TEMPLATES_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId }))
       },
     },
     // the host is asked about the template once it is saved, so the row has its own transaction
@@ -568,7 +569,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        const saved = await deps.db.withOrg(params.orgId, (tx) => createTemplate(tx, specsContext(deps, ctx), actor, githubWebUrl, roleOf(ctx), body), { userId: actor.userId, name: 'specs.repository_templates.create' })
+        const saved = await deps.db.withOrg(params.orgId, (tx) => createTemplate(tx, specsContext(deps, ctx), actor, githubWebUrl, whoIs(ctx), body), { userId: actor.userId, name: 'specs.repository_templates.create' })
         ctx.log.info('Repository template added', { event: 'specs.repository_template.created', template_id: saved.id })
         return { ...saved, check: await checkTemplate(envOf(ctx, params.orgId), saved) }
       },
@@ -579,7 +580,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        const saved = await deps.db.withOrg(params.orgId, (tx) => updateTemplate(tx, specsContext(deps, ctx), actor, githubWebUrl, roleOf(ctx), params.templateId, body), { userId: actor.userId, name: 'specs.repository_templates.update' })
+        const saved = await deps.db.withOrg(params.orgId, (tx) => updateTemplate(tx, specsContext(deps, ctx), actor, githubWebUrl, whoIs(ctx), params.templateId, body), { userId: actor.userId, name: 'specs.repository_templates.update' })
         ctx.log.info('Repository template saved', { event: 'specs.repository_template.updated', template_id: saved.id })
         return { ...saved, check: await checkTemplate(envOf(ctx, params.orgId), saved) }
       },
@@ -618,7 +619,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: TEMPLATE_CHECKS_RATE,
       audit: { none: 'asks the Git host about a name and changes nothing' },
       async handle(ctx, { params, body }) {
-        const asked = await deps.db.withOrg(params.orgId, (tx) => readAsked(tx, githubWebUrl, roleOf(ctx), body), { name: 'specs.repository_creations.asked' })
+        const asked = await deps.db.withOrg(params.orgId, (tx) => readAsked(tx, githubWebUrl, whoIs(ctx), body), { name: 'specs.repository_creations.asked' })
         return checkAsked(envOf(ctx, params.orgId), actorOf(ctx).userId, asked)
       },
     },
@@ -630,7 +631,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
         const env = envOf(ctx, params.orgId)
         const actor = actorOf(ctx)
         const { description = '', ...wanted } = body
-        const asked = await deps.db.withOrg(params.orgId, (tx) => readAsked(tx, githubWebUrl, roleOf(ctx), wanted), { name: 'specs.repository_creations.asked' })
+        const asked = await deps.db.withOrg(params.orgId, (tx) => readAsked(tx, githubWebUrl, whoIs(ctx), wanted), { name: 'specs.repository_creations.asked' })
         const refusal = refusalOf(await checkAsked(env, actor.userId, asked), asked.fullName)
         if (refusal) throw refusal
         // GitLab's page takes the group by its id; without it the person chooses the group there

@@ -1456,6 +1456,21 @@ export function askForSpecAgentAnswer(tag: string): string {
   return `Your last message holds no code block tagged \`${tag}\`, so nothing of it can be used. Answer now in the form that "## Answer" in my first message asks for: write the whole answer inside the code block, not a part of it, and nothing about this message. Do not read anything more.`;
 }
 
+/** The heading by which the runner knows that half an answer is of use too (`takesLastWords`). A prompt says under it what its agent answers then. */
+export const SPEC_AGENT_LAST_WORDS_HEADING = '## When you are told that the time is over';
+export const takesLastWords = (prompt: string): boolean => prompt.includes(`\n${SPEC_AGENT_LAST_WORDS_HEADING}\n`);
+/** The part of its money, or of its time, after which such an agent is stopped at its next look and asked for its answer: the rest is for writing it. */
+export const SPEC_AGENT_LAST_WORDS_AT = 0.7;
+
+/** What the runner asks then, in the same session. */
+export function askForSpecAgentLastWords(tag: string): string {
+  return [
+    '## The time is over',
+    '',
+    `Your work was stopped here: it has taken nearly all that it may cost. Do not open, search or list anything any more. Answer now in the form that "## Answer" in my first message asks for, in one code block tagged \`${tag}\`, with what you found and checked so far. What you did not get to is named as the section "${SPEC_AGENT_LAST_WORDS_HEADING.slice(3)}" says. An answer that comes later is lost.`,
+  ].join('\n');
+}
+
 // ---------------------------------------------------------------------------
 // Runner channels (`specs:runAgentJob`, `specs:cancelAgentJob`, `specs:agentJobFinished`)
 // ---------------------------------------------------------------------------

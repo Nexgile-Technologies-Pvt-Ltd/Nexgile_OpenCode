@@ -105,8 +105,9 @@ export const togglePanel = (page: Page) => page.getByRole('button', { name: en('
 export const terminalToggle = (page: Page) => page.getByRole('button', { name: en('terminal.togglePane'), exact: true })
 
 export async function newChat(page: Page): Promise<string> {
-  await page.getByTestId('project-threads-button').click()
-  await page.getByTestId('threads-panel-new-chat').click()
+  const start = page.getByTestId('threads-panel-new-chat')
+  if (!await start.isVisible()) await page.getByTestId('project-threads-button').click()
+  await start.click()
   await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
   let sessionId = ''
   await expect.poll(() => (sessionId = /session\/([\w.-]+)/.exec(decodeURIComponent(page.url()))?.[1] ?? ''), { message: 'the chat\'s address names its session' }).not.toBe('')

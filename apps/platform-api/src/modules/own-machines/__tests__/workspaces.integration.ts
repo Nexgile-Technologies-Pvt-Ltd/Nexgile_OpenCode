@@ -269,7 +269,7 @@ describe('where a new workspace runs', () => {
     try {
       const { owner } = members()
       const at = (method: string, to: string, body?: unknown) => own.app.call(owner, method, to, body)
-      expect((await at('GET', `/api/v1/orgs/${A()}/workspace-places`)).body.items).toEqual([{ kind: 'own_machines', problem: null }])
+      expect((await at('GET', `/api/v1/orgs/${A()}/workspace-places`)).body.items).toEqual([{ kind: 'own_machines', problem: null, isUsual: true }])
       const made = await at('POST', path(), { name: 'nowhere-else', repositoryIds: [await repository()] })
       expect([made.status, made.body.workspace.runsOn]).toEqual([201, { kind: 'own_machines', state: 'works', since: null, machine: { id: program.identity.machineId, name: 'press-shop' } }])
       const asked = await at('POST', path(), { name: 'cloud-please', repositoryIds: [await repository()], runsOn: 'cloud' })

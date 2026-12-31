@@ -40,6 +40,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
     const projects = loadWorkspaceProjects(workspaceRootPath)
     pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId }, workspaceId, projects)
+    const { threadsServiceStarted, getThreadsService } = await import('../../threads/service')
+    if (threadsServiceStarted()) getThreadsService().projectsSaved(projects.map(project => project.config.id))
   }
 
   /**

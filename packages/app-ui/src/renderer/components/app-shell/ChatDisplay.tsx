@@ -42,7 +42,7 @@ import {
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
 import { preferencesObject } from "@/lib/preferences-form"
-import { useRoleAllows } from "@/host"
+import { useRoleAllows, useRightsAllow } from "@/host"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -87,6 +87,7 @@ import { RPC_CHANNELS, type BackgroundTaskOutput } from "@nexgile/shared/protoco
 import { agentDocument } from "./BackgroundTaskChip"
 import { sendRequestAnswer, type AnswerSent } from "@/lib/request-answer"
 import { runCommandMessage } from "@/lib/run-command-message"
+import { focusFirstControl } from "@/lib/tab-focus"
 import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useNavigation } from "@/contexts/NavigationContext"
@@ -104,8 +105,10 @@ import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { SourceSignInCard } from "./chat-display/SourceSignInCard"
 import { BudgetEndCard } from "./chat-display/BudgetEndCard"
+import { withMoveCards } from "@/components/chat-to-cloud/ChatMoveCard"
+import { placesOfMoves } from "@/components/chat-to-cloud/places"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
-import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
+import { useMayReact, useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator, statusParts } from "./chat-display/ProcessingIndicator"
 import { EndFollow } from "./chat-display/end-follow"
 import { findPlaces, matchAfterStep, NO_MATCH, splitPlaces, type SearchMatch } from "./chat-display/search-matches"
@@ -418,6 +421,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Emoji reactions: the person's on any message, the agent's on the person's
   const toggleReaction = useToggleSessionReaction(session?.id)
   const renderReactions = useResponseReactions(session?.id)
+  // What the person's own roles leave out is not offered (CTL-3): highlights and comments, and the answers to a plan
+  const mayComment = useMayReact()
+  const mayAnswerPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
+  const mayProceedWithPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
 
   // Panel focus state (for multi-panel auto-scroll behavior)
   const appShellContext = useAppShellContext()
@@ -478,9 +485,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     zoneId: 'chat',
     enabled: isFocusedPanel,
     focusFirst: () => {
-      if (isFocusedPanelRef.current) {
-        textareaRef.current?.focus()
-      }
+      if (!isFocusedPanelRef.current) return
+      textareaRef.current?.focus()
+      // A chat that a person only reads has no message box: its first control instead, or Tab led nowhere
+      if (!zoneRef.current?.contains(document.activeElement)) focusFirstControl(zoneRef.current)
     },
   })
 
@@ -1520,6 +1528,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     activePlanIndex >= 0 ? activePlanIndex : allTurns.length)
   const turns = allTurns.slice(startIndex)
   const hasMoreAbove = startIndex > 0
+  // Where the chat went on elsewhere, or came from (CLI-5)
+  const moveCards = placesOfMoves(session?.moves, session?.messages ?? [], turns, hasMoreAbove)
 
   // Per-prompt checkpoints (KR-107 Restore, KR-108 Revert): reloaded whenever the transcript or
   // the processing state changes, which is when a turn adds, reverts or drops one.
@@ -1865,7 +1875,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   {!compactMode && hasUnrenderedLoadedMessages && <NoRenderableMessages />}
                   {/* Load more indicator - shown when there are older messages */}
                   {hasMoreAbove && <EarlierMessagesHint count={startIndex} />}
-                  {turns.map((turn, index) => {
+                  {withMoveCards(turns.map((turn, index) => {
                     // Compute turn key and check if it's a search match
                     const turnKey = getTurnKey(turn)
                     const isCurrentMatch = isSearchActive && validMatches[currentMatchIndex]?.turnId === turnKey
@@ -1888,7 +1898,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             compactMode={compactMode}
-                            onToggleReaction={toggleReaction}
+                            onToggleReaction={mayComment ? toggleReaction : undefined}
                             // Edit and Restore sit beside Copy, under the bubble. They work while a reply
                             // runs (the server stops it first); only a message the server has not taken
                             // in yet has nothing to rewind to, and a thread's first one (`shownAs`), which
@@ -2069,7 +2079,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         sendMessageKey={sendMessageKey}
                         openAnnotationRequest={openAnnotationRequest}
                         renderReactions={renderReactions}
-                        onAddAnnotation={async (messageId, annotation) => {
+                        onAddAnnotation={!mayComment ? undefined : async (messageId, annotation) => {
                           if (!session) return
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
@@ -2084,7 +2094,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             throw error
                           }
                         }}
-                        onRemoveAnnotation={async (messageId, annotationId) => {
+                        onRemoveAnnotation={!mayComment ? undefined : async (messageId, annotationId) => {
                           if (!session) return
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
@@ -2098,7 +2108,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             })
                           }
                         }}
-                        onUpdateAnnotation={async (messageId, annotationId, patch) => {
+                        onUpdateAnnotation={!mayComment ? undefined : async (messageId, annotationId, patch) => {
                           if (!session) return
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
@@ -2129,7 +2139,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             },
                           }))
                         }}
-                        onPlanExitChoice={handlePlanExitChoice}
+                        onPlanExitChoice={mayAnswerPlan ? handlePlanExitChoice : undefined}
+                        planMayProceed={mayProceedWithPlan}
                         onOpenUiPreview={handleOpenUiPreview}
                         onOpenHtmlPreview={handleOpenHtmlPreview}
                         onAcceptPlanWithCompact={() => {
@@ -2224,7 +2235,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       )}
                       </TurnFrame>
                     )
-                  })}
+                  }), moveCards)}
                     </div>
                     )}
                 </div>

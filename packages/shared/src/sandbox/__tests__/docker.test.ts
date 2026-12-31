@@ -13,7 +13,7 @@ import { dockerCommandEnv, normalizeSandboxSettings, SANDBOX_DOCKER_ENV } from '
 describe('dockerCommandEnv', () => {
   it('keeps a sign-in to a registry where commands may write, and tells Testcontainers what this engine is', () => {
     expect(dockerCommandEnv('/data/home')).toEqual({
-      DOCKER_CONFIG: '/data/home/.local/config/docker', TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: '/var/run/docker.sock', TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED: 'false', TESTCONTAINERS_RYUK_PRIVILEGED: 'false',
+      DOCKER_CONFIG: '/data/home/.local/config/docker', TESTCONTAINERS_HOST_OVERRIDE: 'localhost', TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: '/var/run/docker.sock', TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED: 'false', TESTCONTAINERS_RYUK_PRIVILEGED: 'false',
     })
     expect(dockerCommandEnv(undefined)).not.toHaveProperty('DOCKER_CONFIG')
   })

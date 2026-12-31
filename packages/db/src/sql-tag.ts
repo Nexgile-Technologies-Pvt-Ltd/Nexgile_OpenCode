@@ -33,15 +33,18 @@ export interface QueryObserver {
   onQuery?(name: string, durationMs: number, failed: boolean): void
 }
 
+/** The ones that were looked at: a program has one for each query in its code, and asks this again at each run of the query. */
+const KNOWN_STRINGS = new WeakSet<object>()
+
 /** True for the frozen strings array a template literal produces (a hand-built array is not frozen). */
 export function isTemplateStrings(value: unknown): value is TemplateStringsArray {
-  return (
-    Array.isArray(value) &&
-    Object.isFrozen(value) &&
-    Array.isArray((value as unknown as { raw?: unknown }).raw) &&
-    Object.isFrozen((value as unknown as { raw: unknown }).raw) &&
-    value.every((s) => typeof s === 'string')
-  )
+  if (!Array.isArray(value)) return false
+  if (KNOWN_STRINGS.has(value)) return true
+  const { raw } = value as unknown as { raw?: unknown }
+  // both are frozen, so what is true of them once stays true
+  if (!Object.isFrozen(value) || !Array.isArray(raw) || !Object.isFrozen(raw) || !value.every((s) => typeof s === 'string')) return false
+  KNOWN_STRINGS.add(value)
+  return true
 }
 
 export const QUERY_NAME = /^[a-z][a-zA-Z0-9_.:-]{0,99}$/

@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hammer } from 'lucide-react'
-import { roleAllows, STUDIO_BUILDERS_BY, STUDIO_USE_LIMITS as L, type PlatformClient, type StudioBuildersColumn, type StudioBuildersReport } from '@nexgile/platform-client'
+import { memberAllows, type PlatformClient, STUDIO_BUILDERS_BY, STUDIO_USE_LIMITS as L, type StudioBuildersColumn, type StudioBuildersReport } from '@nexgile/platform-client'
 import { formatDay, formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -119,8 +119,9 @@ function ShowsPeople({ client, orgId, isShown, disabled, onTurned }: { client: B
 }
 
 function OpenBuilders({ client }: { client: BuildersClient }) {
-  const { orgId, slug, role, personal } = useCurrentOrg()
-  const seesAll = roleAllows(role, 'studio.runtime.manage')
+  const org = useCurrentOrg()
+  const { orgId, slug, personal } = org
+  const seesAll = memberAllows(org, 'studio.runtime.manage')
   const query = useShellSearch()
   const asked = useMemo(() => askedOf(query), [query])
   // the columns are chosen here, and ask for nothing new

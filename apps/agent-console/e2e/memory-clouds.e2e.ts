@@ -5,8 +5,8 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
-type Cloud = 'agentcore' | 'azurefoundry' | 'vertex'
-const TITLES = { mem0: 'Mem0', agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank' }
+type Cloud = 'agentcore' | 'azurefoundry' | 'vertex' | 'supermemory'
+const TITLES = { mem0: 'Mem0', agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank', supermemory: 'Supermemory' }
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
 const hears = (page: Page, text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
@@ -86,7 +86,7 @@ test('what a cloud does and what the Runtime does in its place stands there befo
   const page = await open(bench, context, area)
 
   await expect(page.getByRole('heading', { level: 1, name: 'Where memories lie' })).toBeVisible()
-  await expect(places(page).getByRole('listitem')).toHaveCount(5)
+  await expect(places(page).getByRole('listitem')).toHaveCount(7)
   await expect(places(page).getByRole('listitem').first()).toContainText('Used now')
   await expect(main(page).getByRole('region', { name: 'Database of this Runtime' })).toContainText('Nothing leaves your network.')
   await choose(page, 'agentcore')
@@ -275,6 +275,46 @@ test('Stop, pressed a moment too late, takes nothing away: the question says tha
   await page.reload()
   await press(page, 'Bring it back')
   await expect.poll(() => atCloud(bench, 'vertex', mark), { timeout: 40_000 }).toEqual([])
+})
+
+test('Supermemory needs a key and nothing else, says what it does, takes the entries, and gives them back', async ({ context, bench }) => {
+  test.setTimeout(120_000)
+  const [area, mark] = ['purlin', unique('mark')]
+  // the second is what this service would take for the address of a page
+  await remembered(bench, area, [`Wants mail, ${mark}.`, `https://acme.example/${mark}`])
+  const page = await open(bench, context, area)
+  await expect(places(page).getByRole('listitem').filter({ hasText: 'Supermemory' })).toContainText('Its cloud')
+  await choose(page, 'supermemory')
+  const cloud = service(page, 'supermemory')
+  await expect(cloud.getByRole('row', { name: /^Forgets when its time is over/ })).toHaveText(/no\s*(Here: )?we do it$/)
+  await expect(cloud.getByRole('row', { name: /^Found at once/ })).toContainText('after about a minute')
+  await expect(cloud).toContainText('Its own drawing of facts (taskType: memory) stays off')
+  await startOf(page, 'supermemory')
+  const form = dialog(page)
+  await expect(form.getByRole('link', { name: 'Where to find it' })).toHaveAttribute('href', 'https://console.supermemory.ai')
+  await expect(form.getByLabel('Sign-in')).toHaveCount(0)
+  await expect(form.getByLabel('Region')).toHaveCount(0)
+  await expectAccessible(page)
+  const { address, key } = await bench.tell('memoryCloud', { kind: 'supermemory', fault: 'none' })
+  await form.getByLabel('Address').fill(address)
+  await form.getByLabel('Key', { exact: true }).fill('sm_of-somebody-else')
+  await form.getByRole('checkbox', { name: /^I agree that what agents remember in this area leaves our network and goes to Supermemory/ }).check()
+  await form.getByLabel('Reason, for the record').fill(REASON)
+  await settled(page)
+  await form.getByRole('button', { name: 'Try it and connect' }).click()
+  await expect(form).toContainText('The service does not take this key', { timeout: 20_000 })
+  expect(await atCloud(bench, 'supermemory', mark)).toEqual([])
+  await form.getByLabel('Key', { exact: true }).fill(key)
+  await settled(page)
+  await form.getByRole('button', { name: 'Try it and connect' }).click()
+  await expect(form).toHaveCount(0, { timeout: 40_000 })
+  await expect(now(page).getByRole('listitem').filter({ hasText: 'Supermemory' })).toContainText('Used now', { timeout: 40_000 })
+  await expect(now(page)).toContainText('2 entries stand there.')
+  expect(await atCloud(bench, 'supermemory', mark)).toEqual([`Wants mail, ${mark}.`, `https://acme.example/${mark}`])
+  await expectAccessible(page)
+  await press(page, 'Bring it back')
+  await expect.poll(() => atCloud(bench, 'supermemory', mark), { timeout: 40_000 }).toEqual([])
+  await expect(now(page)).toContainText('Database of this Runtime')
 })
 
 test('what somebody changes or deletes in the pages of the cloud is said, and an administrator decides', async ({ context, bench }) => {

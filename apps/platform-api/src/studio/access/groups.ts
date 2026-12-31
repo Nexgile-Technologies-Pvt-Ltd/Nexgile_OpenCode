@@ -157,7 +157,7 @@ export async function deleteGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor,
   const roles = (await groupHasRoles(tx, [id])) ? await peopleOfHolder(tx, { kind: 'group', id }) : []
   await tx.named('studio.groups.delete')`delete from org_groups where org_id = ${tx.orgId} and id = ${id}`
   await record(env, tx, actor, 'studio.group.deleted', { type: 'org_group', id }, { people, projects, ...why(reason) })
-  await rightsChanged(tx, roles)
+  await rightsChanged(tx, roles, new Date(env.now()))
 }
 
 export async function addPerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, userId: string, reason?: string): Promise<StudioGroup> {
@@ -170,7 +170,7 @@ export async function addPerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, i
     insert into org_group_members (org_id, group_id, user_id, added_by, added_at) values (${tx.orgId}, ${id}, ${userId}, ${actor.userId}, ${new Date(env.now())}) on conflict do nothing returning 1`
   if (added.length > 0) {
     await record(env, tx, actor, 'studio.group.person_added', { type: 'org_group', id }, { userId, ...why(reason) })
-    if (await groupHasRoles(tx, [id])) await rightsChanged(tx, [userId])
+    if (await groupHasRoles(tx, [id])) await rightsChanged(tx, [userId], null)
   }
   return groupOf(tx, id)
 }
@@ -181,5 +181,5 @@ export async function removePerson(env: AccessEnv, tx: OrgTx, actor: AccessActor
   const removed = await tx.named('studio.groups.remove')`delete from org_group_members where org_id = ${tx.orgId} and group_id = ${id} and user_id = ${userId} returning 1`
   if (removed.length === 0) throw new ApiError('not_found', 'This person is not in the group any more.', { details: { reason: 'entry_gone' } })
   await record(env, tx, actor, 'studio.group.person_removed', { type: 'org_group', id }, { userId, ...why(reason) })
-  if (await groupHasRoles(tx, [id])) await rightsChanged(tx, [userId])
+  if (await groupHasRoles(tx, [id])) await rightsChanged(tx, [userId], new Date(env.now()))
 }

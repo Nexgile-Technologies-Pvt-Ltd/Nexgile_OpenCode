@@ -203,7 +203,7 @@ export class PersonSources implements OwnSignInsHost {
       const at = answer.states.find((state) => state.id === id)
       // Of work that nobody waits for, the platform names only the sources that allow it
       if (!answer.person || (!at && who.kind === 'work')) found.set(id, { state: 'nobody' })
-      else if (at) found.set(id, at.state === 'signed_in' && at.signIn ? { state: 'signed_in', person: answer.person, signIn: at.signIn } : { state: at.state === 'ended' ? 'ended' : 'needed', person: answer.person })
+      else if (at) found.set(id, at.state === 'signed_in' && at.signIn ? { state: 'signed_in', person: answer.person, signIn: at.signIn } : { state: at.state === 'ended' ? 'ended' : 'needed', person: answer.person, ...(answer.name ? { name: answer.name } : {}) })
       else void this.ask()
     }
     return found

@@ -7,7 +7,7 @@ import { AreaRounds } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  type AreaTx, type Carried, clearMemoryOutside, countKeptOutside, countLeftOutside, countMemoryOutside, countKeptTalksOutside, countTalksOutside, doubtUnseenMemory, dropMemoryOutside, endMemoryService, fillMemoryOutside, getMemoryServices, hasTalksOutside, holdSettings, isMemoryMoved, isMemoryOnItsWay, leaveMemoryService, livingOutside, newestOutside, noteCarried, noteMemoryServiceAway, noteTalksAway, type CarriedRow, type EntryToCarry, settleTroubles, type Store, takeMemoryToCarry, takeMemoryToDelete, useMemoryService,
+  type AreaTx, type Carried, clearMemoryOutside, countKeptOutside, countLeftOutside, countMemoryOutside, countKeptTalksOutside, countTalksOutside, doubtUnseenMemory, dropMemoryOutside, endMemoryService, fillMemoryOutside, getMemoryServices, hasTalksOutside, holdSettings, isAboutOutside, isMemoryMoved, isMemoryOnItsWay, leaveMemoryService, listLeftOutside, livingOutside, type MemoryEntryKey, newestOutside, noteCarried, noteMemoryServiceAway, noteTalksAway, type CarriedRow, type EntryToCarry, settleTroubles, type Store, takeMemoryToCarry, takeMemoryToDelete, useMemoryService,
 } from '../../store/index.ts'
 import { forEachOf, forgetThere } from './forget.ts'
 import { HIDDEN, LONG } from '../memory.ts'
@@ -41,6 +41,8 @@ const LOOK_AGAIN_AT_ONCE = 200
 const COUNT_EVERY_MS = 60_000
 /** So many memories stand in one line of the record. */
 const NAMED = 20
+/** One without a list is asked for each entry by its id: so many at a time. */
+const LEFT_AT_ONCE = 500
 
 export const MEMORY_SERVICE_TROUBLES = { away: 'memory.service_away', notDeleted: 'memory.service_keeps', changed: 'memory.service_changed' } as const
 
@@ -67,7 +69,8 @@ export interface MemoryCarrierParts {
   requestMs?: number
 }
 
-type LimitedService = { [Method in 'write' | 'read' | 'correct' | 'delete' | 'list']: (...args: Parameters<MemoryService[Method]> extends [...infer Given, AbortSignal] ? Given : never) => ReturnType<MemoryService[Method]> }
+type WithoutSignal<Ask> = Ask extends (...args: [...infer Given, AbortSignal]) => infer Answer ? (...args: Given) => Answer : never
+type LimitedService = { [Method in 'write' | 'read' | 'correct' | 'delete']: WithoutSignal<MemoryService[Method]> } & { [Method in 'list' | 'idOf' | 'forget']?: WithoutSignal<NonNullable<MemoryService[Method]>> }
 type Limited = Omit<OpenService, 'service'> & { service: LimitedService & { close(space: string): Promise<void> } }
 
 /** The conversations of a service wait by themselves. */
@@ -85,6 +88,9 @@ const limitedTalks = (talks: TalkService, over: () => AbortSignal): TalkService 
   list: (space, after) => talks.list(space, after, over()),
   whereIs: (space, id, person) => talks.whereIs(space, id, person),
 })
+
+/** An entry that is deleted here already, to ask for its id there. It has our key, and nothing of what it said. */
+const standIn = ({ memory, number }: CarriedRow, about: string, now: Date): OutsideEntry => ({ key: keyOfEntry({ memory, number }), version: 0, text: 'Deleted.', about, memory, package: '', agent: '', at: now, until: new Date(now.getTime() + 3_600_000) })
 
 /** What has happened in one round, for the record. */
 interface Round {
@@ -226,21 +232,28 @@ export class MemoryCarrier {
   private async carry(areaId: string, open: Limited, one: EntryToCarry): Promise<Carried> {
     const { service, row: { space } } = open
     const later = (): Carried => ({ after: this.again(one.tries), isInVain: true })
-    if (one.state === 'doubt') return this.shown(one, one.there === null ? null : await service.read(space, one.there), one.version)
+    if (one.state === 'doubt') {
+      const there = one.there === null ? null : await service.read(space, one.there)
+      return there?.still ? later() : this.shown(one, there, one.version)
+    }
 
+    let { there } = one
     /** It stays in this database, and what the service has of it goes. */
     const stays = async (): Promise<Carried> => {
-      if (one.there !== null) await service.delete(space, [one.there])
+      if (there !== null) {
+        await service.delete(space, [there])
+        // it may still be reading the text, and does not delete it before: then it is asked again
+        if ((await service.read(space, there)) !== null) return later()
+      }
       return { state: 'stays', of: one.newest, there: null, version: null, sent: null }
     }
     // the rules can have changed since it was written
     if (!(await this.mayLeave(areaId, one))) return stays()
 
     const entry: OutsideEntry = { key: keyOfEntry(one), version: one.newest, text: one.text, about: one.about, memory: one.memory, package: one.package, agent: one.agent, at: one.at, until: one.until }
-    let { there } = one
     if (there === null && one.triedAt !== null) {
       // somebody has begun to send it, and the answer was lost
-      there = await this.findByKey(open, entry)
+      there = await this.idOf(open, entry)
       if (there === null && this.parts.clock.now().getTime() - one.triedAt.getTime() < appearsWithin(open)) return later()
       await this.note(areaId, open, one, there === null ? { triedAt: this.parts.clock.now(), goesOn: true } : { there, sent: null, goesOn: true })
     }
@@ -258,8 +271,9 @@ export class MemoryCarrier {
       await this.note(areaId, open, one, { there, sent: one.newest, goesOn: true })
     }
     const found = await service.read(space, there)
+    if (found?.still === 'failed') return stays()
     // it shows an entry only after a while, or the text of before for a while
-    if (found === null || (found.text !== one.text && one.version !== null && one.tries < TELL_AFTER)) return later()
+    if (found === null || found.still || (found.text !== one.text && one.version !== null && one.tries < TELL_AFTER)) return later()
     return this.shown(one, found, one.newest)
   }
 
@@ -274,9 +288,12 @@ export class MemoryCarrier {
     return found.text === one.text ? { state: 'there', of: version ?? one.newest, version, sent: null, seenAt: this.parts.clock.now() } : { state: 'differs', of: one.newest, sent: null }
   }
 
-  private async findByKey({ service, row: { space } }: Limited, { key, about, memory }: OutsideEntry): Promise<string | null> {
+  /** By its key: the answer with its id was lost. Null: it is not there, or not yet. */
+  private async idOf({ service, row: { space } }: Limited, entry: OutsideEntry): Promise<string | null> {
+    if (service.idOf) return service.idOf(space, entry)
+    const { key, about, memory } = entry
     for (let after: string | null = null; ; ) {
-      const { entries, next }: Awaited<ReturnType<MemoryService['list']>> = await service.list({ space, about, memory }, after)
+      const { entries, next }: Awaited<ReturnType<NonNullable<MemoryService['list']>>> = await service.list!({ space, about, memory }, after)
       const found = entries.find((one) => one.key === key)
       if (found || next === null) return found?.id ?? null
       after = next
@@ -301,7 +318,13 @@ export class MemoryCarrier {
     try {
       // what it was given and has not shown yet can still appear there
       const late = rows.flatMap(({ there, triedAt, seenAt }) => (triedAt !== null && (there === null || seenAt === null) ? [triedAt.getTime() + appearsWithin(open)] : [])).filter((until) => until > now.getTime())
-      const left = await forgetThere(open.service, { space: open.row.space, about }, { ids: rows.flatMap(({ there }) => there ?? []), stay: (keys) => store.inArea(areaId, (tx) => livingOutside(tx, open.row.id, keys), 'memory_service.living') })
+      const { service, row: { id, space } } = open
+      const ids = rows.flatMap(({ there }) => there ?? [])
+      // no list shows what stands there although its answer was lost
+      if (!service.list) for (const row of rows) if (row.there === null && row.triedAt !== null) ids.push(...((await this.idOf(open, standIn(row, about, clock.now()))) ?? []))
+      // everything about somebody goes at once, also what others have added there, unless something is to stay. Nothing new about them is sent as long as these rows are in our hands
+      if (service.forget && !(await store.inArea(areaId, (tx) => isAboutOutside(tx, id, about), 'memory_service.is_about'))) await service.forget(space, about)
+      const left = await forgetThere(service, { space, about }, { ids, stay: (keys) => store.inArea(areaId, (tx) => livingOutside(tx, id, keys), 'memory_service.living') })
       if (left > 0) await giveBack(({ tries }) => ({ after: this.again(tries), isInVain: true }))
       else if (late.length > 0) await giveBack(() => ({ after: new Date(Math.min(...late)) }))
       else {
@@ -354,7 +377,7 @@ export class MemoryCarrier {
     // another program has something in its hands still
     if (all === null) return false
     // the list of the service says what there is, but some of them show a new entry in it only after a while, and by its id at once
-    const left = await forgetThere(service, { space: row.space }, { ids, stay: () => Promise.resolve([]) })
+    const left = service.list ? await forgetThere(service, { space: row.space }, { ids, stay: () => Promise.resolve([]) }) : await this.forgetWithoutList(areaId, open)
     if (left > 0) {
       const times = (this.paused.get(row.id)?.times ?? 0) + 1
       this.paused.set(row.id, { areaId, until: this.again(times - 1).getTime(), times })
@@ -375,6 +398,28 @@ export class MemoryCarrier {
     return true
   }
 
+  /** Everything of the area, one after the other: nothing but the book here says what there is. Gives how many it still shows. */
+  private async forgetWithoutList(areaId: string, open: Limited): Promise<number> {
+    const { store, clock } = this.parts
+    const { service, row: { id, space } } = open
+    let left = 0
+    const abouts = new Set<string>()
+    for (let after: MemoryEntryKey | null = null; ; ) {
+      const rows: CarriedRow[] = await store.inArea(areaId, (tx) => listLeftOutside(tx, id, { after, limit: LEFT_AT_ONCE }), 'memory_service.left')
+      const ids: string[] = []
+      await forEachOf(rows, async (row) => {
+        const there = row.there ?? (await this.idOf(open, standIn(row, row.about, clock.now())))
+        if (there !== null) ids.push(there)
+      })
+      left += await forgetThere(service, { space }, { ids, stay: () => Promise.resolve([]) })
+      for (const { about } of rows) abouts.add(about)
+      if (rows.length < LEFT_AT_ONCE) break
+      after = rows.at(-1)!
+    }
+    if (service.forget) await forEachOf([...abouts], (about) => service.forget!(space, about))
+    return left
+  }
+
   private note(areaId: string, { row }: Limited, one: CarriedRow, carried: Carried): Promise<boolean> {
     return this.parts.store.inArea(areaId, (tx) => noteCarried(tx, row.id, one, this.me, carried), 'memory_service.note')
   }
@@ -389,7 +434,9 @@ export class MemoryCarrier {
       read: (space, id) => service.read(space, id, over()),
       correct: (space, id, entry) => service.correct(space, id, entry, over()),
       delete: (space, ids) => service.delete(space, ids, over()),
-      list: (within, after) => service.list(within, after, over()),
+      ...(service.list && { list: (within, after) => service.list!(within, after, over()) }),
+      ...(service.idOf && { idOf: (space, entry) => service.idOf!(space, entry, over()) }),
+      ...(service.forget && { forget: (space, about) => service.forget!(space, about, over()) }),
       close: async (space) => service.close?.(space, over()),
     }
   }

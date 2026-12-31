@@ -20,6 +20,7 @@ const STARTED: Readonly<Record<string, { named: string; plain: string; service?:
   comment: { named: 'threads.outside.started.commentNamed', plain: 'threads.outside.started.comment' },
   cli: { named: 'threads.outside.started.cliNamed', plain: 'threads.outside.started.cli' },
   security: { named: 'threads.outside.started.securityNamed', plain: 'threads.outside.started.security' },
+  ticket: { named: 'threads.outside.started.ticketNamed', plain: 'threads.outside.started.ticket' },
 }
 
 const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
@@ -30,6 +31,7 @@ const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
   comment: { named: 'threads.outside.sent.commentNamed', plain: 'threads.outside.sent.comment' },
   cli: { named: 'threads.outside.sent.cliNamed', plain: 'threads.outside.sent.cli' },
   security: { named: 'threads.outside.sent.securityNamed', plain: 'threads.outside.sent.security' },
+  ticket: { named: 'threads.outside.sent.ticketNamed', plain: 'threads.outside.sent.ticket' },
 }
 
 const known = <T>(table: Readonly<Record<string, T>>, door: string): T | undefined => (Object.hasOwn(table, door) ? table[door] : undefined)

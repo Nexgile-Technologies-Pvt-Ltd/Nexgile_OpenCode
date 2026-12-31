@@ -27,6 +27,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { FlagKey } from '@nexgile/platform-client'
+import { memberAllows } from '../authz/policy.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
@@ -395,7 +396,7 @@ export function automationHandlers(deps: AppDeps, compare: CompareElsewhere): Ha
       async handle(ctx) {
         const scope = orgScope(ctx)
         const pause = await orgPauseView(scope.tx)
-        return { orgPause: pause.json, canPause: scope.role === 'owner' || scope.role === 'admin' }
+        return { orgPause: pause.json, canPause: memberAllows(scope.standing, 'automations.pause') }
       },
     },
 

@@ -1,7 +1,7 @@
 /** Who sees what of a case. */
 import { SEES_VALUES } from '@nexgile/agent-runtime/people'
 import { ROLES, type RunFilter } from '@nexgile/agent-runtime/store'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import type { Reader } from './others-data.ts'
 
 /** Who sees the values of the cases of an area, but for those of `others-data.ts`. An approver sees those of what they decide, in the inbox. */
@@ -22,8 +22,11 @@ export const seesAllRuns = (caller: Caller, area: string): boolean => {
   return ROLES.some((role) => roles.has(role))
 }
 
-/** The runs that a caller sees. A role that only a package names, such as `employee`, shows the runs in the name of its person and no others (#1617). */
-export const runsOf = (caller: Caller, area: string): Pick<RunFilter, 'forPerson'> => (seesAllRuns(caller, area) ? {} : { forPerson: caller.kind === 'person' ? caller.id : '' })
+/**
+ * The runs that a caller sees. A role that only a package names, such as `employee`, shows the runs in the name of its person and no others (#1617), and a key
+ * that was made for one example those that it has begun itself (TLK-3).
+ */
+export const runsOf = (caller: Caller, area: string): Pick<RunFilter, 'forPerson' | 'begunBy'> => (seesAllRuns(caller, area) ? {} : isProgramKey(caller) ? { begunBy: caller.id } : { forPerson: caller.kind === 'person' ? caller.id : '' })
 
 /** An auditor also sees what was read with the own access of a person. */
 export const readerOf = (caller: Caller, area: string): Reader => ({ person: caller.kind === 'person' ? caller.id : null, isAuditor: rolesOf(caller, area).has('auditor') })

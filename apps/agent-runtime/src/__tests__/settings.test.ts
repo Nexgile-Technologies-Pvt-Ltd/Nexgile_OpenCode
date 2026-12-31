@@ -615,7 +615,7 @@ models:
 
   test('a mistake in them is told with its field and its line, like every other one, and never with a value', () => {
     expect(wrong('{ env: CLAUDE_KEY }', 'hidden-word')).toEqual([{ field: 'models.connections.claude.key', line: 37, message: expect.stringContaining('say where the key lies: { env: NAME } or { file: /path }') }])
-    expect(wrong('kind: anthropic, ', '')).toMatchObject([{ field: 'models.connections.claude.kind', message: expect.stringContaining('openai-compatible, anthropic') }])
+    expect(wrong('kind: anthropic, ', '')).toMatchObject([{ field: 'models.connections.claude.kind', message: expect.stringContaining('openai-compatible, google-gemini, anthropic') }])
     expect(wrong('connection: claude, ', '')).toMatchObject([{ field: 'models.areas.finance.main.connection', message: 'is missing' }])
     expect(wrong('connection: claude', 'connection: gpt')).toMatchObject([{ field: 'models.areas.finance.main.connection', line: 40, message: 'there is no connection "gpt"' }])
     expect(wrong('model: made-up', 'model: made-up, prices: { input: 3, output: "15" }')).toMatchObject([{ field: 'models.areas.finance.main.prices.input', message: 'write a price as text, such as "2.50"' }])

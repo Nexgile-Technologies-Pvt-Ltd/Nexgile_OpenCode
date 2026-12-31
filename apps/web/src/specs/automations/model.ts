@@ -269,6 +269,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
   // no automation may use these; an answer of the project agent, or a connected program, may wait with them (TRC-9)
   start_next_work_item: 'specs.automations.tool.startNextWorkItem',
+  look_what_follows: 'specs.automations.tool.lookWhatFollows',
   update_work_item_status: 'specs.automations.tool.updateWorkItemStatus',
   create_work_item: 'specs.automations.tool.createWorkItem',
   update_work_item: 'specs.automations.tool.updateWorkItem',

@@ -120,8 +120,8 @@ export const nowOf = async (tx: OrgTx): Promise<Date> => (await tx.named('specs.
 
 /** Whether somebody can still do something about it: an approved page is not changed, and a comment on it says that it has to be. */
 export const isForPeople = (p: Pick<PlaceRow, 'stays'>): boolean => p.stays === null || p.stays === 'approved'
-/** What an agent is asked about: what nobody can do anything about is only listed. */
-export const isAsked = (p: PlaceRow): boolean => p.means === 'waiting' && isForPeople(p) && p.state === 'open'
+/** What an agent is asked about: what nobody can do anything about is only listed. Of a file only what means the same is told, so it is asked about, too. */
+export const isAsked = (p: PlaceRow): boolean => p.means === 'waiting' && (isForPeople(p) || p.foundOn === 'file') && p.state === 'open'
 
 /** Whether an agent still has to look for sentences that tell an old rule in other words. */
 export const waitsForReading = ({ facts }: Pick<ChangeRow, 'facts'>): boolean => facts.kind === 'rule' && facts.near === 'waits'

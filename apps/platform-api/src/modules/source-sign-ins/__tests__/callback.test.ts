@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import type { WorkspaceRole } from '@nexgile/platform-client'
+import { placeIn, type WorkspaceRole } from '@nexgile/platform-client'
 import type { AuditEventInput } from '../../../audit/sink.ts'
 import { RunnerCallError } from '../../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../../runners/errors.ts'
@@ -64,7 +64,7 @@ function world(): World {
       const role = roles.get(userId) ?? null
       // As the workspace resolver: a member not on the access list has no grant.
       if (!role) return { allowed: false, reason: 'resource', member: true }
-      return { allowed: true, role }
+      return { allowed: true, place: placeIn(role, { role: 'editor' }) }
     },
     ensureRunning: (row) => {
       ensure.calls++

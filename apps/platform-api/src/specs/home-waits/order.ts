@@ -36,6 +36,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   chat_question: { weight: 'unfinished', action: 'answer' },
   page_alert: { weight: 'unfinished', action: 'read' },
   old_system: { weight: 'unfinished', action: 'go_on' },
+  written_page: { weight: 'proposed', action: 'read' },
   suggestion: { weight: 'proposed', action: 'review' },
   proposed_point: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },

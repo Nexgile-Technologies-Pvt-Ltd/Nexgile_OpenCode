@@ -1,12 +1,11 @@
 /** What a maker of models can do, which limits it has, and what it says about the texts that it gets (BLD-1). Each comes from a page of the maker, with the day on which somebody read it. */
-import { type AddressId, type Can, type DataPlace, type MakerId, makerOf, MAKERS_READ } from '@nexgile/agent-spec/model-makers'
+import { type AddressId, type Can, type DataPlace, groupsOf, type MakerId, makerOf, MAKERS_READ } from '@nexgile/agent-spec/model-makers'
 import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { placesIn } from '../goes-to.ts'
-import { groupsOf } from './makers.ts'
 
 export const OUTSIDE = 'font-semibold underline underline-offset-2'
 export const Outside = ({ to, children }: { to: string; children: string }) => (

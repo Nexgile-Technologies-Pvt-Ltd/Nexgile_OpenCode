@@ -303,6 +303,7 @@ manual checks run before each release.
 | No serious or critical violation on every screen below | axe-core, put into the page by Playwright (the app's policy blocks `eval`) | `apps/web/e2e/accessibility.e2e.ts` |
 | No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
+| Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
 | No sideways scroll at 320 to 1280 px, headings whole at 200% text | layout measured in the page | `apps/web/e2e/responsive.e2e.ts` |
 | What became of a press is read out once, after the place where the focus is, and the focus is somewhere | the sentences that the page gives to a screen reader ([how](agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) | `apps/web/e2e/heard.e2e.ts`, `apps/web/e2e/studio/heard.e2e.ts` |
@@ -310,7 +311,7 @@ manual checks run before each release.
 
 Projects (`apps/web/e2e/playwright.config.ts`): `chromium`, `firefox` and
 `webkit` at 1280 px; `mobile-chromium` (Pixel 7 at 390 × 844) and
-`mobile-webkit` (iPhone 13), which run only the accessibility and touch files;
+`mobile-webkit` (iPhone 13), which run only the accessibility, touch and Cowork-on-a-phone files;
 `edge` (Microsoft Edge) only in the nightly run (`NEXGILE_E2E_EDGE=1`). Firefox
 has no mobile mode in Playwright: its narrow checks set 390 px with
 `page.setViewportSize`.
@@ -391,7 +392,7 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`), the pages of Cowork that not everybody opens (Security, the wikis of repositories), the settings and
+  (`apps/web/src/studio/routes.tsx`), the pages of Cowork that not everybody opens (Security, the wikis of repositories, the pull requests), the settings and
   the account, and the shared app's mount modules. A key counts as named when a
   string in the code equals it, or starts it in a template or a concatenation;
   then every key under that prefix goes in.

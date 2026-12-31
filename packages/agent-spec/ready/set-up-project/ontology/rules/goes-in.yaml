@@ -1,0 +1,29 @@
+id: goes-in
+title: Does it go into the project?
+description: What the agent proposes goes in only when it is new, belongs to a part of the project, and names no link and no account.
+input:
+  type: object
+  properties:
+    isThere: { type: boolean, title: The same work stands there already }
+    hasPart: { type: boolean, title: Its part is one of the project }
+    title: { type: string, title: What to do }
+    text: { type: string, title: What the order says about it }
+  required: [isThere, hasPart, title]
+output:
+  type: object
+  properties:
+    goes: { type: boolean }
+    why: { type: string }
+  required: [goes, why]
+table:
+  fits: first
+  rows:
+    - { id: there, when: { isThere: { expr: "${input.isThere}" } }, then: { goes: false, why: It is in the project already. } }
+    - { id: no-part, when: { hasPart: { expr: "not ${input.hasPart}" } }, then: { goes: false, why: The project has no such part. } }
+    - { id: link-in-title, when: { title: { expr: "matches(lower(${input.title}), '(@|https?:|www[.]|[a-z0-9-][.](com|net|org|io|de|eu|shop|link|info|biz|me|ly)([^a-z]|$))')" } }, then: { goes: false, why: It names a link or an account. } }
+    - { id: link-in-text, when: { text: { expr: "not is_missing(${input.text}) and matches(lower(${input.text}), '(@|https?:|www[.]|[a-z0-9-][.](com|net|org|io|de|eu|shop|link|info|biz|me|ly)([^a-z]|$))')" } }, then: { goes: false, why: It names a link or an account. } }
+  otherwise: { goes: true, why: It is new. }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: What stands in it, quote: "Links and accounts of other people do not stand in it" }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

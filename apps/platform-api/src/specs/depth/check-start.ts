@@ -15,6 +15,7 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
+import { filesLeftOut } from '../recovery/left-out.ts'
 import { modelsOfRun, type WorkModel } from '../recovery/step-models.ts'
 import { costsOfWords } from '../recovery/run-estimate.ts'
 import { readRun, type RunRow } from '../recovery/store.ts'
@@ -29,7 +30,11 @@ export const DEPTH_KIND = 'check_depth'
 /** What a check may cost: this part of what its answer cost, but never less than `CHECK_LEAST_USD`, or than this for each requirement. */
 const PART_OF_WRITING = 0.6
 const PER_REQUIREMENT_USD = 0.1
-/** TIM-3: and in a run never less than so many times what the look at its requirements usually costs with the model of its word: a strong one costs several times as much. */
+/**
+ * TIM-3: and in a run never less than so many times what the look at its requirements usually costs with the model of its word: a strong one costs
+ * several times as much. The person agreed to the budget of the run, so that is the limit then, and not what any single job may cost: a check that
+ * ends in the middle of its first questions has nothing to show for its money.
+ */
 const TIMES_USUAL = 2
 /** With less than this left in the budget of a run nothing begins. */
 const RUN_LEAST_USD = 0.05
@@ -100,12 +105,13 @@ async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boole
   const chosen = run && ready ? (await modelsOfRun(tx, run, { switchOn: jobs.flagEnabled, hosted: ready.hostedModel, at: new Date(env.now()) }))('complete', run) : null
   if (chosen && 'away' in chosen) return notBegun(env, tx, want, 'not_answered')
   const share = want.writingUsd === null ? PER_REQUIREMENT_USD * want.requirements : PART_OF_WRITING * want.writingUsd
-  const usual = run && chosen?.model ? (await costsOfWords(tx, run)).usd[chosen.model.word].look * want.requirements : 0
-  const maxCostUsd = usd(Math.min(jobs.config.jobMaxCostUsd, Math.max(CHECK_LEAST_USD, share, TIMES_USUAL * usual), room))
+  const inRun = run && chosen?.model ? TIMES_USUAL * (await costsOfWords(tx, run)).usd[chosen.model.word].look * want.requirements : 0
+  const mostUsd = Math.max(jobs.config.jobMaxCostUsd, inRun)
+  const maxCostUsd = usd(Math.min(mostUsd, Math.max(CHECK_LEAST_USD, share, inRun), room))
   const check = rowOf(want, { agentJobId: null, maxCostUsd, model: chosen?.model ?? null })
   const job = await createAgentJobWith(jobs, tx, {
-    projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd,
-    depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements },
+      projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run),
+      depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements, mostUsd },
   })
   if (!(await insertCheck(tx, { ...check, agentJobId: job.id }, new Date(env.now())))) throw new AtWork()
   return shown(tx, check.id)

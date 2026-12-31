@@ -35,6 +35,7 @@
  *
  * WHL-7: Get started of a new product: both say on which page the whole product can be written in one go, and where that stands
  * (`wholeProduct`), so that the agent names an address that exists. It cannot start it: that costs something, and a person says so.
+ * WHL-6: also of a product that exists, and in Reverse engineering, which writes one part of it.
  *
  * RPO-13: from the step `report` on, both answer whether **Detect code drift** is on for each connected repository
  * (`codeDrift`, automations/code-drift-offer.ts), for the run's report; absent while that check is switched off.
@@ -406,19 +407,24 @@ async function codeDriftOf(deps: McpToolDeps, tx: OrgTx, projectId: string, work
 
 type WholeProduct = { url: string; state: RecoveryRunState | null }
 
-/** WHL-7: the way to the whole product in one go, as the agent is told it. */
-export function wholeProductLine({ url, state }: WholeProduct): string {
-  const what = 'an agent makes one tree of all features from the description, the product pages, the answers and Knowledge, a person changes and approves it once, and helpers write the page of every feature'
+/** WHL-7: the way to the whole product in one go, as the agent is told it; `hasCode`: of one that exists (WHL-6), in which this workflow writes one part. */
+export function wholeProductLine({ url, state }: WholeProduct, hasCode = false): string {
+  const from = hasCode ? 'the code and the documents' : 'the description, the product pages, the answers and Knowledge'
+  const what = `an agent makes one tree of all features from ${from}, a person changes and approves it once, and helpers write the page of every feature`
   if (state === 'done') return `The whole product was written in one go: its features have their pages. The page of that run, with its report: ${url}`
   if (state === null || RECOVERY_ENDED.includes(state)) return `The whole product can be written in one go: ${what}. You cannot start it: the person does, on this page: ${url}`
   return `The whole product is being written in one go (${state}): ${what}. Write no page of a feature meanwhile. Its page, which says what it waits for: ${url}`
 }
 
-/** Of a new product only: one that exists is read from its code, and one that is partly built is asked about area by area. */
+/**
+ * Of Get started, but for a product that is partly built, which is asked about area by area. WHL-6: of Reverse engineering, which writes one
+ * part: while it is at none, or while the whole is being written.
+ */
 async function wholeProduct(deps: McpToolDeps, tx: OrgTx, found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null, userId: string): Promise<WholeProduct | null> {
-  const product = run === null ? 'new' : ((run.state as GetStartedState).product ?? 'new')
-  if (workflow !== 'get_started' || product !== 'new') return null
+  const isPart = workflow === 'reverse_engineering'
+  if (!isPart && (workflow !== 'get_started' || (run?.state as GetStartedState | undefined)?.product === 'mixed')) return null
   const at = await wholeProductOf((key, who) => deps.app.flags.isEnabled(key, who), tx, { userId, projectId: found.hit.id })
+  if (at && isPart && run !== null && run.state.step !== 'done' && (at.state === null || RECOVERY_ENDED.includes(at.state))) return null
   return at && { url: `${projectUrl(deps, found.org.slug, found.hit.key)}/recovery${at.runId === null || at.state === 'stopped' || at.state === 'failed' ? '?plan=new' : `?run=${at.runId}`}`, state: at.state }
 }
 
@@ -433,7 +439,7 @@ function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAge
     ...(whole ? { wholeProduct: whole } : {}),
   }
   const role = project.mayCreate ? [] : [onlySuggests(workflow, run === null || run.state.step === 'done' ? null : run.state)]
-  const inOneGo = whole ? [wholeProductLine(whole)] : []
+  const inOneGo = whole ? [wholeProductLine(whole, workflow === 'reverse_engineering' || (run?.state as GetStartedState | undefined)?.product === 'existing')] : []
   if (!run) return { result, text: [`${workflow} has not been started in ${project.key}: start it from its first step.`, ...role, ...inOneGo].join('\n') }
   const s = run.state
   const drift = codeDrift ? codeDriftLine(codeDrift) : null

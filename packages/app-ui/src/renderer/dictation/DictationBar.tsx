@@ -81,12 +81,13 @@ function LanguageChoice({ control, heard }: { control: DictationControl; heard: 
   )
 }
 
-function Wave({ wave, isOn }: { wave: readonly number[]; isOn: boolean }) {
+function Wave({ control, isOn }: { control: DictationControl; isOn: boolean }) {
+  const wave = React.useSyncExternalStore(control.onLoudness, control.loudness)
   const shown = Array.from({ length: WAVE_BARS }, (_, i) => wave[wave.length - WAVE_BARS + i] ?? 0)
   return (
     <span className="flex h-8 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden" aria-hidden="true" data-dictation-wave="" data-level={(wave.at(-1) ?? 0).toFixed(2)}>
       {shown.map((level, i) => (
-        <span key={i} className={cn('w-[3px] shrink-0 rounded-full transition-[height] duration-100', isOn ? 'bg-accent-solid' : 'bg-fill-pressed')} style={{ height: `${Math.round(4 + 26 * level)}px` }} />
+        <span key={i} className={cn('w-[3px] shrink-0 rounded-full', isOn ? 'bg-accent-solid' : 'bg-fill-pressed')} style={{ height: `${Math.round(4 + 26 * level)}px` }} />
       ))}
     </span>
   )
@@ -302,22 +303,23 @@ export function DictationBar({ control, state, showsPending = false, onSend, onE
   }
   if (phase === 'off') return <Ended control={control} state={state} className={className} />
   if (phase === 'model') return <div className={cn('@container/dictation', className)} onKeyDown={onKeyDown}><ModelQuestion control={control} state={state} onCancel={cancel} /></div>
+  const emptyLine = (session: ControlState['session']): string => session?.isWorking ? t('dictation.working') : isListening && !session?.isWritten ? t('dictation.speakNow') : ''
   const status = isFinishing ? t('dictation.finishing') : isListening ? t('dictation.listening') : t('dictation.starting')
   const row = onSend ? ROWS.withSend : ROWS.alone
   return (
-    <div className={cn('@container/dictation flex flex-col gap-2', className)} role="group" aria-label={t('dictation.title')} data-dictation-bar={session?.phase ?? 'starting'} onKeyDown={onKeyDown}>
+    <div className={cn('@container/dictation flex flex-col gap-2', className)} role="group" aria-label={t('dictation.title')} data-dictation-bar={session?.phase ?? 'starting'} data-dictation-working={session?.isWorking || undefined} onKeyDown={onKeyDown}>
       <span className="sr-only" role="status">{status}</span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <LanguageChoice control={control} heard={session?.heardLanguage ?? null} />
         <span className={cn('ml-auto text-label tabular-nums text-foreground', row.time)} data-dictation-time="">{isListening || isFinishing ? clock(session.seconds) : '…'}</span>
-        <span className={cn('flex w-full min-w-0', row.wave)}><Wave wave={session?.wave ?? []} isOn={isListening} /></span>
+        <span className={cn('flex w-full min-w-0', row.wave)}><Wave control={control} isOn={isListening} /></span>
         <span className={cn('grid w-full grid-flow-col auto-cols-fr gap-2.5', row.buttons)}>
           <Button type="button" variant="secondary" size="lg" disabled={isFinishing} onClick={() => { void control.stop(); onEnd?.() }} data-dictation-stop="">{t(isFinishing ? 'dictation.finishing' : 'dictation.stop')}</Button>
           {onSend && <Button type="button" size="lg" disabled={isFinishing} onClick={onSend} data-dictation-send="">{t('dictation.send')}</Button>}
         </span>
       </div>
       {showsPending && (
-        <p className="min-h-5 text-label text-tertiary" data-dictation-pending="">{session?.pending ? t('dictation.pending', { words: session.pending }) : isListening && !session.isWritten ? t('dictation.speakNow') : ''}</p>
+        <p className="min-h-5 text-label text-tertiary" data-dictation-pending="">{session?.pending ? t('dictation.pending', { words: session.pending }) : emptyLine(session)}</p>
       )}
       <SpeechProblem control={control} state={state} onCancel={cancel} />
       {state.fetching && <Fetching fetching={state.fetching} />}

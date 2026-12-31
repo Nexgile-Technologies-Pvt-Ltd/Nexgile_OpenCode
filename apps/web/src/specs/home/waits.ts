@@ -62,6 +62,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   chat_question: 'specs.project.waits.chip.chatQuestion',
   meeting: 'specs.project.waits.chip.meeting',
   old_system: 'specs.project.waits.chip.oldSystem',
+  written_page: 'specs.project.waits.chip.sentPage',
   suggestion: 'specs.project.waits.chip.suggestion',
   proposed_point: 'specs.project.waits.chip.openPoint',
   status_proposal: 'specs.project.waits.chip.statusProposal',
@@ -103,6 +104,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   meeting: 'specs.project.waits.kind.meeting',
   page_alert: 'specs.project.waits.kind.pageAlert',
   old_system: 'specs.project.waits.kind.oldSystem',
+  written_page: 'specs.project.waits.kind.writtenPage',
   suggestion: 'specs.project.waits.kind.suggestion',
   proposed_point: 'specs.project.waits.kind.proposedPoint',
   status_proposal: 'specs.project.waits.kind.statusProposal',
@@ -113,7 +115,7 @@ export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', reworded_item: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', reworded_item: 'differs', meeting: 'proposed', written_page: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -166,6 +168,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return wait.place === 'item' ? (wait.action === 'assign' ? assignItemPath(orgSlug, projectKey, wait.key) : workItemPath(orgSlug, projectKey, wait.key)) : (wait.action === 'assign' ? assignBugPath : testBugPath)(orgSlug, projectKey, Number(wait.key.slice(wait.key.indexOf('-') + 1)))
     case 'chat_question':
       return askPath(orgSlug, projectKey, wait.chatId)
+    case 'written_page':
+      return takeOverPath(orgSlug, projectKey, { chat: wait.chatId })
     case 'meeting':
       return meetingPath(orgSlug, projectKey, wait.fileId)
     case 'page_alert':
@@ -233,6 +237,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'question_set':
     case 'automation_call':
     case 'chat_question':
+    case 'written_page':
     case 'meeting':
     case 'old_system':
       return wait.title ?? t(CHIP_KEYS[wait.kind])
@@ -338,6 +343,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [{ text: t('specs.project.waits.decisions', { count: wait.waiting }) }, name ? asked : { text: t('specs.project.waits.meetingRead', { when }) }]
     case 'chat_question':
       return [{ text: t('specs.project.waits.agentAsks', { count: wait.waiting }) }, { text: when }]
+    case 'written_page':
+      return [{ text: t('specs.project.waits.writtenPages', { count: wait.waiting, n: formatNumber(wait.waiting) }) }, { text: when }]
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':

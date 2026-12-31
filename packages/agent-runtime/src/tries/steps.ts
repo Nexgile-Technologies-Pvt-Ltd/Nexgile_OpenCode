@@ -289,7 +289,7 @@ export class TrySteps {
         return
       }
       case 'rule.decided':
-        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 2 && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
+        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
       case 'answer.scored':
         return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':

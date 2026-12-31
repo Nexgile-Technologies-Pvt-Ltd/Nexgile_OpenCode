@@ -10,6 +10,7 @@ import { withoutValues } from '../src/docker.ts'
 import { cardsFrom, dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
 import { variablesFor } from '../src/machine.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { factsOf } from '../src/worker.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -81,6 +82,14 @@ describe('what the machine has', () => {
     expect(asked({ ...info, ServerVersion: '20.10.24' })).rejects.toThrow('too old')
     expect(asked({ ...info, OSType: 'windows' })).rejects.toThrow('Linux on x86-64')
     expect(asked({ ...info, Architecture: 'riscv64' })).rejects.toThrow('Linux on x86-64')
+  })
+  test('is all of it for workspaces, or as much as its administrator gives', async () => {
+    const all = await asked(info)
+    const given = async (limits: Parameters<typeof factsOf>[2]) => (({ processors, memoryMiB }) => ({ processors, memoryMiB }))(await factsOf(all, dir, limits))
+    expect(await given({})).toEqual({ processors: 32, memoryMiB: 131_072 })
+    expect(await given({ processors: 24, memoryGiB: 96 })).toEqual({ processors: 24, memoryMiB: 98_304 })
+    // more than there is stays what there is
+    expect(await given({ processors: 64, memoryGiB: 1_024 })).toEqual({ processors: 32, memoryMiB: 131_072 })
   })
   test('its graphics cards, and how busy it is', () => {
     expect(cardsFrom('NVIDIA RTX 6000 Ada Generation, 49140\nNVIDIA A100, 40960\n')).toEqual([{ name: 'NVIDIA RTX 6000 Ada Generation', memoryMiB: 49_140 }, { name: 'NVIDIA A100', memoryMiB: 40_960 }])

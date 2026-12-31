@@ -40,7 +40,7 @@ export function pastVersionHandlers(deps: AppDeps): Handlers<typeof SPECS_PAST_V
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const document = await readPastDocument(tx, params.documentId)
         if (!document) throw new ApiError('not_found')
         traceProject(ctx, document.projectId)
@@ -65,7 +65,7 @@ export function pastVersionHandlers(deps: AppDeps): Handlers<typeof SPECS_PAST_V
             enabled: jobs.flagEnabled(PAST_VERSIONS_FLAG, who),
             agent: {
               enabled: readingSwitchedOff(jobs, who) === null,
-              readiness: await agentReadiness(tx, document.projectId, { flagOn: jobs.flagEnabled('specs.agent_drafting', who), canFix: mayManageOrgAi(role), hosted: jobs.hostedModel ?? null }),
+              readiness: await agentReadiness(tx, document.projectId, { flagOn: jobs.flagEnabled('specs.agent_drafting', who), canFix: mayManageOrgAi(standing), hosted: jobs.hostedModel ?? null }),
               job: job && jobJson(job),
             },
             sourceKinds: kindsWithVersions(deps.knowledgeConnectors),

@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { COWORK_RIGHTS } from './rights.ts'
 
 export const WORKSPACE_STATES = ['pending', 'provisioning', 'starting', 'running', 'stopping', 'stopped', 'failed', 'deleting', 'deleted'] as const
 export type WorkspaceState = (typeof WORKSPACE_STATES)[number]
@@ -139,13 +140,16 @@ export const WorkspacePlace = z.strictObject({
   place: z.number().int().min(1),
   /** How many wait in the organisation. */
   waiting: z.number().int().min(1),
-  /** An estimate, never a promise. */
-  aboutSeconds: z.number().int().min(0),
+  /** An estimate, never a promise. Null (MCH-10): it waits for a machine of its organisation, and nobody can say how long that takes. */
+  aboutSeconds: z.number().int().min(0).nullable(),
 })
 export type WorkspacePlace = z.infer<typeof WorkspacePlace>
 
-/** `away`: the machine has no connection now; the workspace goes on there, and nobody reaches it. `removed`: the organisation took it away for good. */
-export const WORKSPACE_MACHINE_STATES = ['works', 'away', 'removed'] as const
+/**
+ * `away`: the machine has no connection now; the workspace goes on there, and nobody reaches it. `removed`: the organisation took it away for good.
+ * `waits` (MCH-10): no machine of its pool has room for it yet; it has none, and nothing of it is in our cloud. `no_pool`: the pool that it waited for is gone.
+ */
+export const WORKSPACE_MACHINE_STATES = ['works', 'away', 'removed', 'waits', 'no_pool'] as const
 /** MCH-9 (docs/cloud/own-machines.md). */
 export const WorkspaceMachine = z.strictObject({
   kind: z.literal('own_machines'),
@@ -154,6 +158,8 @@ export const WorkspaceMachine = z.strictObject({
   since: Timestamp.nullable(),
   /** Which one: only for the owners and admins of the organisation. */
   machine: z.strictObject({ id: Id, name: z.string().max(100) }).optional(),
+  /** MCH-10: the name of the pool that it was made for, which everybody may know. */
+  pool: z.string().max(100).optional(),
 })
 export type WorkspaceMachine = z.infer<typeof WorkspaceMachine>
 
@@ -181,6 +187,11 @@ export const Workspace = z.strictObject({
   lastActiveAt: Timestamp.nullable(),
   createdAt: Timestamp,
   myAccess: z.enum(WORKSPACE_ACCESS_LEVELS),
+  /**
+   * CTL-3: what the caller may do in it (`COWORK_RIGHTS`), only where the organisation's own roles let them do less than `myAccess` does.
+   * Absent: everything that `myAccess` allows.
+   */
+  myRights: z.array(z.enum(COWORK_RIGHTS)).max(50).optional(),
   /** `specs_agent` only: the spec project whose agent works in it. All of them have the same name. */
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }).nullable().optional(),
   line: WorkspacePlace.optional(),
@@ -204,12 +215,16 @@ export const CreateWorkspaceBody = z.strictObject({
   timeZone: TimeZone.prefault('UTC'),
   idleStopMinutes: IdleStopMinutes.default(IDLE_STOP_MINUTES_DEFAULT),
   /**
-   * MCH-9: where it runs, for good: its disk is there. `workspaces.places` says which there are. Without it our cloud, or the organisation's machines
-   * where the installation has no cloud. A personal workspace has no choice.
+   * MCH-9: where it runs, for good: its disk is there. `workspaces.places` says which there are. Without it the rules of the organisation's pools, else our
+   * cloud, or the organisation's machines where the installation has no cloud. A personal workspace has no choice.
    */
   runsOn: z.enum(['cloud', 'own_machines']).optional(),
-}).refine(body => !(body.personal && body.runsOn), {
-  path: ['runsOn'], message: 'A personal workspace runs in the cloud',
+  /** MCH-10: a pool of the organisation's machines, in place of `runsOn`. Without either, the rules of the pools decide. */
+  poolId: Id.optional(),
+}).refine(body => !(body.personal && (body.runsOn || body.poolId)), {
+  path: ['runsOn'], message: 'A personal workspace has no choice of its place',
+}).refine(body => !(body.runsOn && body.poolId), {
+  path: ['poolId'], message: 'cannot stand beside runsOn',
 }).refine(body => body.personal ? body.repositoryIds.length === 0 : body.repositoryIds.length > 0, {
   path: ['repositoryIds'], message: 'Only the personal workspace must have no repositories',
 })
@@ -275,7 +290,7 @@ export const WorkspaceAccessEntry = z.strictObject({
 export const WorkspaceAccessList = z.strictObject({ items: z.array(WorkspaceAccessEntry).max(WORKSPACE_ACCESS_MAX) })
 
 export const SetWorkspaceAccessBody = z.strictObject({
-  /** An organisation member whose role is `viewer` can only be a workspace `viewer` (403 otherwise). */
+  /** An organisation member whose role is `viewer` can only be a workspace `viewer` (403 otherwise), unless one of their own roles works in workspaces (CTL-3). */
   role: z.enum(WORKSPACE_MEMBER_ROLES),
 })
 

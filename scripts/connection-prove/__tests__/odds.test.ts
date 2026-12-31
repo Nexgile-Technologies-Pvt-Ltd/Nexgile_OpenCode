@@ -83,7 +83,7 @@ describe('the service', () => {
 
 describe('the account', () => {
   test('has nothing in it: what needs something says so, and is no mistake', async () => {
-    const { run } = await world.check('trello', { alters: async (asked, given) => (/^GET .*(members|labels|boards|lists)$/.test(asked) && given.ok ? answer(200, []) : given) })
+    const { run } = await world.check('trello', { alters: async (asked, given) => (/^GET .*(members|labels|boards|lists|organizations)$/.test(asked) && given.ok ? answer(200, []) : given) })
     const { report } = await run()
     expect(report.results.filter(({ state }) => state === 'differs').map(({ name, differences }) => [name, differences])).toEqual([])
     expect([report.left, marksIn(world.apps, 'trello')]).toEqual([[], []])

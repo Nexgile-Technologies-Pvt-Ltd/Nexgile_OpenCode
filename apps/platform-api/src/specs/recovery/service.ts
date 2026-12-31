@@ -55,12 +55,13 @@ import { countVerdicts, openRulesOf, openVerdicts, verdictCosts } from '../rule-
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { branchesJson, dropLostLinks, dropUnfinished } from './branch-pages.ts'
 import { isBranchSpent, type BranchesAtOnce } from './course.ts'
-import { estimateOf, timeLeftOf, withChecks, withPages } from './estimate.ts'
-import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
+import { estimateOf, RULES_MEASURED_FROM, timeLeftOf, withChecks, withPages } from './estimate.ts'
+import { leftOutOfBody } from './left-out.ts'
+import { ENDED_TOLD_MS, tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { designIdsOf, isOfSystem } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
-import { COSTS_WITHOUT_WORDS, costsOfWords, pageCosts, ruleRange, treeRunEstimate, type WordCosts } from './run-estimate.ts'
+import { checkMinutes, costsOfWords, costsWithoutWords, pageCosts, ruleRange, treeRunEstimate, type WordCosts } from './run-estimate.ts'
 import { modelsOfAreas, runModelJson } from './run-models.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
@@ -176,11 +177,12 @@ const rangeOf = ({ lowUsd, highUsd }: RecoveryEstimate) => ({ lowUsd, highUsd })
  * The time that the areas left will take. An area starts only with its whole limit left of the day, so a day holds a little less than its limit; a
  * branch of a tree takes what is left (`atOnce`: how many of them write at the same time).
  */
-async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, left: number, at: Date, day: DayLimit, atOnce: number | undefined): Promise<RecoveryTimeLeft | null> {
+async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, left: number, at: Date, day: DayLimit, o: { atOnce: number | undefined; checksMs: number }): Promise<RecoveryTimeLeft | null> {
+  const { atOnce, checksMs } = o
   // areas are done and cost nothing: the model has no known price, so no limit of the day holds the run back
   const free = run.spentUsd === 0
   const money = { lowUsd: free ? 0 : Math.max(0, estimate.lowUsd - run.spentUsd), highUsd: free ? 0 : Math.max(0, estimate.highUsd - run.spentUsd) }
-  const usual = Math.min(day.areaUsd, (money.lowUsd + money.highUsd) / 2 / left)
+  const usual = Math.min(day.areaUsd, (money.lowUsd + money.highUsd) / 2 / Math.max(1, left))
   const usable = (usd: number) => (atOnce === undefined ? usd - day.areaUsd + usual : usd)
   const isDeep = fullDepthOf(tx.orgId)
   const areas = (await readAreaWork(tx, run.id, at)).filter((a) => isDeep || !a.isPage)
@@ -189,12 +191,13 @@ async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, left
     areas,
     pagesToCome: isDeep ? pagesToCome(run, (await designsToCome(tx, [run])).get(run.id) ?? 0) : 0,
     ...(atOnce === undefined ? {} : { atOnce }),
+    checksMs,
     money: { ...money, limitUsd: day.limitUsd, todayUsd: Math.max(0, usable(day.leftUsd)), dayUsd: Math.max(usual, usable(day.limitUsd)) },
   })
 }
 
-/** `day`: asked only for a run that works or is paused; `branches`: how many may write at the same time, only of one with a tree. */
-export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at: Date, day: () => Promise<DayLimit>, branches?: () => Promise<BranchesAtOnce>): Promise<RecoveryRun> {
+/** `day`: asked only for a run that works or is paused; `places`: how many may write, and how many answers check rules, at the same time, only of one with a tree. */
+export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at: Date, day: () => Promise<DayLimit>, places?: { branches(): Promise<BranchesAtOnce>; checks(): Promise<number> }): Promise<RecoveryRun> {
   const [summary] = await runList(tx, [run])
   const { areas, pages, files, filesDone } = summary!
   const counts = await countAreas(tx, [run.id])
@@ -207,19 +210,21 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   /** DGN-3: designs of features without a row. Of an area without a branch, what it costs is thought with them until one has ended. */
   const designs = pagesLeft > 0 ? ((await designsToCome(tx, [run])).get(run.id) ?? 0) : 0
   const pagesMore = (estimate: RecoveryEstimate) => pagesLeft - (estimate.basis === 'assumed' ? designs : 0)
+  let rulesToCome = 0
   /** TIM-3: what the run costs with the models of each word. */
   const estimateByWord = async (costs: WordCosts): Promise<(word: ModelWord) => RecoveryEstimate> => {
     const design = pagesLeft > 0 ? await readPageCosts(tx, run.id) : []
     const written = run.treeVersion > 0 ? await treeRunEstimate(tx, run, checks.open, at, costs) : null
+    rulesToCome = written?.rulesToCome ?? 0
     const ofAreas = written ? null : await estimateOfAreas()
     return (word) => {
-      const estimate = written ? written(word) : withChecks(ofAreas!, run.spentUsd, { ...checks, each: ruleRange(costs, checks.ended.words, word) })
+      const estimate = written ? written.of(word) : withChecks(ofAreas!, run.spentUsd, { ...checks, each: ruleRange(costs, checks.ended.words, word) })
       const more = written ? pagesLeft : pagesMore(estimate)
       return more > 0 ? withPages(estimate, { left: more, ...pageCosts(costs, design, word) }) : estimate
     }
   }
   const estimateBefore = async (): Promise<RecoveryEstimate> => {
-    if (run.treeVersion > 0) return (await estimateByWord(COSTS_WITHOUT_WORDS))('strong')
+    if (run.treeVersion > 0) return (await estimateByWord(costsWithoutWords(run)))('strong')
     const estimate = withChecks(await estimateOfAreas(), run.spentUsd, checks)
     const more = pagesMore(estimate)
     return more > 0 ? withPages(estimate, { left: more, ended: (await readPageCosts(tx, run.id)).map((p) => p.usd) }) : estimate
@@ -232,7 +237,10 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const waitsForTree = await waitsForApproval(tx, run)
   // before the tree is approved there is no area yet: a person hears how much of it fits while they can still leave something out
   const inTree = going && run.treeVersion > 0 ? await countNewPages(tx, run.id) : 0
-  const atOnce = going && run.treeVersion > 0 ? await branches?.() : undefined
+  const atOnce = going && run.treeVersion > 0 ? await places?.branches() : undefined
+  // rules wait only where somebody checks them; their time counts as they took until now
+  const rules = going && run.treeVersion > 0 && viewer.mayCheck ? checks.open + rulesToCome : 0
+  const checksMs = rules > 0 ? checkMinutes(rules, (await places?.checks()) ?? 1, checks.ended.rules >= RULES_MEASURED_FROM ? checks.ended.ms / 1000 / checks.ended.rules : undefined) * 60_000 : 0
   const map = viewer.hasMap && run.mapState !== null ? await readRunMapHead(tx, run.id) : null
   return {
     ...summary!,
@@ -244,7 +252,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     repositories: await readRepositories(tx, run.id),
     merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
     estimate,
-    timeLeft: estimate && run.state !== 'planned' && left + pagesLeft > 0 ? await timeLeft(tx, run, estimate, left + pagesLeft, at, await day(), atOnce?.now) : null,
+    timeLeft: estimate && run.state !== 'planned' && (left + pagesLeft > 0 || checksMs > 0) ? await timeLeft(tx, run, estimate, left + pagesLeft, at, await day(), { atOnce: atOnce?.now, checksMs }) : null,
     noMachine: run.state === 'running' && areas.running + (pages?.running ?? 0) === 0 && withoutMachine(await readJobs(tx, run.id)) !== null,
     ...proposed,
     questions,
@@ -394,13 +402,14 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
     id,
     projectId,
     // there is nothing to plan: its rules are known at once
-    ...(checks ? { kind: 'check', state: 'planned' } : makesTree ? { way: 'tree' } : {}),
+    ...(checks ? { kind: 'check', state: 'planned' } : makesTree ? { way: 'tree', isNew: connected.length === 0 } : {}),
     filesPerArea: body.filesPerArea ?? RECOVERY_LIMITS.filesPerArea,
     withCovered: body.withCovered ?? false,
     withSources: !checks && fullDepthOf(tx.orgId),
     withTests: body.withTests ?? false,
     withUnused: body.withUnused ?? false,
     repositoryIds: chosen,
+    leftOut: makesTree ? await leftOutOfBody(tx, { userId: actor.userId, projectId }, body.leaveOut) : null,
     budgetUsd: body.budgetUsd ?? null,
     ...(viewer.hasWords ? { modelWord: body.model ?? 'recommended', mayBeWeaker: body.mayBeWeaker ?? false } : {}),
     createdBy: actor.userId,
@@ -536,13 +545,20 @@ export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext & Recover
   const counts = await countAreas(tx, [run.id])
   const done = counts.find((c) => c.state === 'done')
   if (done?.areas) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
-  if (run.kind === 'write' && fullDepthOf(tx.orgId)) {
+  const isOrdered = run.kind === 'write' && fullDepthOf(tx.orgId)
+  // the message has the number of lines of the report, which is known once the agent said which of them ask the same
+  const isToldLater = isOrdered && run.startedAt !== null
+  if (isOrdered) {
     // what stopped it is known now only: the run that ended is not paused any more
-    await writeRunReport(tx, run.id, { early: state === 'stopped' ? (run.pause ?? 'person') : null, order: null })
-    if (run.startedAt) await createJobQueue(db).enqueue({ kind: RECOVERY_REPORT_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-report:${run.id}`, runAt: at, maxAttempts: RECOVERY_REPORT_ATTEMPTS }, tx)
+    await writeRunReport(tx, run.id, { early: state === 'stopped' ? (run.pause ?? 'person') : null, order: null, tell: isToldLater ? { by: actor?.userId ?? null } : null })
+    if (isToldLater) {
+      const job = { kind: RECOVERY_REPORT_JOB, maxAttempts: RECOVERY_REPORT_ATTEMPTS }
+      await createJobQueue(db).enqueue({ ...job, payload: { runId: run.id }, dedupeKey: `specs-recovery-report:${run.id}`, runAt: at }, tx)
+      await createJobQueue(db).enqueue({ ...job, payload: { runId: run.id, tell: true }, dedupeKey: `specs-recovery-report:${run.id}:tell`, runAt: new Date(at.getTime() + ENDED_TOLD_MS) }, tx)
+    }
   }
   await said(tx, ctx, actor, run, state, { areas: done?.areas ?? 0 })
-  await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
+  if (!isToldLater) await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
   return next
 }
 

@@ -16,7 +16,7 @@ import { useLoaded } from '../../settings/components/use-loaded'
 import type { WorkspacePlace } from './CardSignIn'
 import { ChooseDialog } from './ChooseDialog'
 import { placeOf, signInWithKey } from './model'
-import { KeyDialog, OwnSignInButton, OwnSignInNotes, SignedInAs } from './parts'
+import { KeyDialog, OwnSignInButton, OwnSignInNotes, SignedInAs, THUMB } from './parts'
 import { PeopleDialog } from './PeopleDialog'
 import { useOwnSignIns } from './use-own-sign-in'
 
@@ -25,7 +25,7 @@ const WHOSE: Record<PersonSourceMode, string> = { all: 'web.ownSignIns.page.all'
 /** A source that was made just now: its workspace tells the platform of it within a moment. */
 const LOOK_AGAIN_MS = [1_500, 4_000, 10_000]
 
-export function OfSource({ place: { client, orgId, workspaceId }, slug, name, onChanged }: ComponentProps<HostSourceSignIns['OfSource']> & { place: WorkspacePlace }) {
+export function OfSource({ place: { client, orgId, workspaceId }, slug, name, onChanged, onWhose }: ComponentProps<HostSourceSignIns['OfSource']> & { place: WorkspacePlace }) {
   const { t } = useTranslation()
   const params = { orgId, workspaceId, slug }
   const { state, reload, refresh, set } = useLoaded(`${workspaceId}/${slug}`, async () => (await client.call('personSources.ofWorkspace', { params })).source)
@@ -42,6 +42,12 @@ export function OfSource({ place: { client, orgId, workspaceId }, slug, name, on
     const timer = setTimeout(() => { setLooks(looks + 1); refresh() }, LOOK_AGAIN_MS[looks])
     return () => clearTimeout(timer)
   }, [isUnknown, looks, refresh])
+
+  const mode = found?.mode ?? null
+  useEffect(() => {
+    onWhose(mode)
+    return () => onWhose(null)
+  }, [mode, onWhose])
 
   if (state.status === 'error') return <LoadFailed error={state.error} onRetry={reload} name="source-sign-ins" />
   if (!found || (found.mode === 'all' && !found.canChoose)) return null
@@ -62,7 +68,7 @@ export function OfSource({ place: { client, orgId, workspaceId }, slug, name, on
     <Info_Section
       title={t('web.ownSignIns.page.title')}
       description={t(WHOSE[found.mode])}
-      actions={found.canChoose ? <SecondaryButton className="!px-3 !py-1 !text-label-sm" onClick={() => setOpen('choose')} data-source-choose="">{t('web.ownSignIns.page.change')}</SecondaryButton> : undefined}
+      actions={found.canChoose ? <SecondaryButton className={`!px-3 !py-1 !text-label-sm ${THUMB}`} onClick={() => setOpen('choose')} data-source-choose="">{t('web.ownSignIns.page.change')}</SecondaryButton> : undefined}
     >
       <div className="flex flex-col divide-y divide-border text-label-sm" data-whose-sign-in={found.mode}>
         {found.mode === 'all' && <p className="px-3.5 py-3 text-secondary">{t('web.ownSignIns.page.allHint')}</p>}
@@ -115,7 +121,7 @@ function Everybody({ source, onShow }: { source: PersonSource; onShow(): void })
           {` ${t('web.ownSignIns.page.workspaces', { count: source.workspaces, shown: formatNumber(source.workspaces) })}`}
         </p>
       </div>
-      {signedIn + ended > 0 && <SecondaryButton className="!px-3 !py-1 !text-label-sm" onClick={onShow} data-show-people="">{t('web.ownSignIns.page.show')}</SecondaryButton>}
+      {signedIn + ended > 0 && <SecondaryButton className={`!px-3 !py-1 !text-label-sm ${THUMB}`} onClick={onShow} data-show-people="">{t('web.ownSignIns.page.show')}</SecondaryButton>}
     </div>
   )
 }

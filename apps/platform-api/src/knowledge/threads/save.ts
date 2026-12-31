@@ -45,7 +45,7 @@ export async function offerTo(tx: OrgTx, kind: ChatConnectionKind, address: stri
   const projects: OfferedProject[] = []
   let cursor: string | null = null
   do {
-    const page: Awaited<ReturnType<typeof listViewableProjects>> = await listViewableProjects(tx, member.userId, member.role, { limit: 100, ...(cursor ? { cursor } : {}) })
+    const page: Awaited<ReturnType<typeof listViewableProjects>> = await listViewableProjects(tx, member.userId, member.who, { limit: 100, ...(cursor ? { cursor } : {}) })
     for (const { project, myRole } of page.items) if (knowledgeActionsIn({ kind: 'project', role: myRole })?.has('knowledge.manage')) projects.push({ id: project.id, name: project.name, key: project.key })
     cursor = page.nextCursor
   } while (cursor && projects.length <= PROJECTS_OFFERED)

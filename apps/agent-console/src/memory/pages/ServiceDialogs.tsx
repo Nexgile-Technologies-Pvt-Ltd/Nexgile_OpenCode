@@ -14,7 +14,8 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type DraftField, draftFor, fieldsOf, isOptional, type Kept, KEY_WAYS, missingIn, needsAddress, type Offer, PROBLEMS, type ServiceDraft, type SignInWay, TRY_TAKES, usedOf, whereOf, type WhereKept } from '../service.ts'
+import { type Call, type DraftField, draftFor, fieldsOf, isOptional, type Kept, KEY_WAYS, missingIn, needsAddress, type Offer, PROBLEMS, type ServiceDraft, type SignInWay, titleOf, TRY_TAKES, usedOf, whereOf, type WhereKept } from '../service.ts'
+import { CheckOutput, linesIn, WithoutCalls } from './ServiceTrial.tsx'
 
 export interface ServiceDialogProps {
   area: AreaOfMe
@@ -32,14 +33,16 @@ const NOTHING_WRONG: ReadonlyMap<DraftField, TextKey> = new Map()
 const WRONG = '[aria-invalid="true"]:is(input, select)'
 
 /** Why a service or its key was not taken. `isTrial`: nothing of the area has left, because the Runtime tried it with a made-up entry only. */
-function NotTaken({ failure, isTrial = false }: { failure: Failure; isTrial?: boolean }) {
+function NotTaken({ failure, isTrial = false, address }: { failure: Failure; isTrial?: boolean; address?: string }) {
   const { t } = useTexts()
   const { error } = failure
   const words = error?.reason ? PROBLEMS[error.reason] : undefined
   if (!error || !words) return <Refused failure={failure} />
   return (
     <Notice kind="bad" title={t(words)}>
-      {error.fields.map(({ message }) => (
+      {error.reason === 'wrong' && address && <CheckOutput address={address} lines={linesIn(error.fields)} />}
+      {/* what a service lacks stands in the form, in the language of the page */}
+      {!['wrong', 'lacks'].includes(error.reason!) && error.fields.map(({ message }) => (
         // the Runtime says what the service has answered, and it speaks English
         <p key={message} lang="en" className="mt-1 wrap-anywhere">
           {visible(message)}
@@ -59,7 +62,9 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
   const [draft, setDraft] = useState<ServiceDraft>(() => draftFor(offer))
   const [wrong, setWrong] = useState(NOTHING_WRONG)
   const done = useRef<{ waits: boolean; isSlow: boolean }>({ waits: false, isSlow: false })
-  const title = visible(offer.title)
+  const named = titleOf(offer)
+  const title = 'key' in named ? t(named.key) : visible(named.title)
+  const isOwn = offer.vendor === null
   const from = usedOf(now)
   const set = (next: Partial<ServiceDraft>, ...healed: DraftField[]): void => {
     setDraft({ ...draft, ...next })
@@ -83,13 +88,13 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       label={t('memoryService.connect')}
       named={`${t('memoryService.connect')}: ${title}`}
       confirmLook="main"
-      title={t('memoryService.connect.title', { service: title })}
+      title={isOwn ? t('memoryService.connect.title.own') : t('memoryService.connect.title', { service: title })}
       confirm={t('memoryService.connect.now')}
       reasonLabel={t('changes.reason')}
       isForm
       onOpen={() => {
         // what somebody has filled in before stays, except the key and the yes
-        setDraft({ ...draft, keys: { ...draft.keys, value: '' }, isAgreed: false })
+        setDraft({ ...draft, keys: { ...draft.keys, value: '' }, lacks: [], doesWithout: false, isAgreed: false })
         setWrong(NOTHING_WRONG)
         done.current = { waits: false, isSlow: false }
       }}
@@ -97,10 +102,14 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       isReady={isReady}
       send={async (reason) => {
         const body = { ...whereOf(offer, draft), textsLeaveTheNetwork: true as const, replaces: offer.change, reason }
-        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area: area.id, service: offer.id }, body }, { timeoutMs: TRY_TAKES })
-        done.current = { waits: state === 'waits', isSlow: state === 'connected' && (foundAfterMs === null || foundAfterMs > SLOW_MS) }
+        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area: area.id, service: offer.id }, body }, { timeoutMs: TRY_TAKES }).catch((error: unknown) => {
+          // the form asks about them then, and the words of the person stay
+          if (error instanceof ApiError && error.reason === 'lacks') setDraft((last) => ({ ...last, lacks: linesIn(error.fields).flatMap(({ id, is }) => (is === 'missing' && isCall(id) ? [id] : [])), doesWithout: false }))
+          throw error
+        })
+        done.current = { waits: state === 'waits', isSlow: state === 'connected' && (foundAfterMs === null ? offer.promises.foundAfter !== null : foundAfterMs > SLOW_MS) }
       }}
-      failed={(failure) => <NotTaken failure={failure} isTrial />}
+      failed={(failure) => <NotTaken failure={failure} isTrial address={draft.address.trim()} />}
       refresh={() => void known.refresh()}
       at={known.at}
       said={() => (done.current.waits ? t('changes.said.waits') : [t('memoryService.connect.said'), done.current.isSlow && t('memoryService.connect.slow')].filter(Boolean).join(' '))}
@@ -110,10 +119,10 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       <div ref={box} className="space-y-4">
         <p className="text-label">{t('memoryService.connect.what', { count: now.entries })}</p>
         {from && <p className="text-label">{t('memoryService.connect.from', { from: visible(from.title) })}</p>}
-        <p className="text-label text-secondary">{t('memoryService.connect.tried')}</p>
+        {!isOwn && <p className="text-label text-secondary">{t('memoryService.connect.tried')}</p>}
         {needsAddress(offer) && (
-          <Field field="address" label={t('memoryService.address')} hint={offer.address === null ? t('memoryService.address.own', { example: offer.addressExample }) : t('memoryService.address.hint')} error={say('address')}>
-            {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" aria-required onChange={(event) => set({ address: event.target.value }, 'address')} />}
+          <Field field="address" label={t('memoryService.address')} hint={isOwn ? t('memoryService.address.company', { example: offer.addressExample }) : offer.address === null ? t('memoryService.address.own', { example: offer.addressExample }) : t('memoryService.address.hint')} error={say('address')}>
+            {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" aria-required onChange={(event) => set({ address: event.target.value, lacks: [], doesWithout: false }, 'address')} />}
           </Field>
         )}
         {offer.signIn.length > 1 && (
@@ -171,11 +180,20 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
           </Field>
         )}
         {offer.talks && <Tick field="talks" label={t('memoryService.talks.connect', { service: visible(offer.talks.title) })} hint={t('memoryService.talks.what')} error={null} isOn={draft.talks} set={(talks) => set({ talks, isAgreed: false }, 'agreed')} />}
-        <Tick field="agreed" label={t(draft.talks && offer.talks ? 'memoryService.yes.talks' : 'memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
+        {draft.lacks.length > 0 && (
+          <div className="space-y-2 rounded-lg border border-subtle px-3 py-2 text-label">
+            <p className="font-medium">{t('memoryService.without')}</p>
+            <WithoutCalls calls={draft.lacks} />
+            <Tick field="without" label={t('memoryService.without.agree')} error={null} isOn={draft.doesWithout} set={(doesWithout) => set({ doesWithout })} />
+          </div>
+        )}
+        <Tick field="agreed" label={isOwn ? t('memoryService.yes.own') : t(draft.talks && offer.talks ? 'memoryService.yes.talks' : 'memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
       </div>
     </ReasonDialog>
   )
 }
+
+const isCall = (id: string): id is Call => id === 'find' || id === 'list' || id === 'forget'
 
 function KeyField({ value, set, error, offer }: { value: string; set(text: string): void; error: string | null; offer: Pick<Offer, 'keyAt' | 'keyForm'> | undefined }) {
   const { t } = useTexts()
@@ -185,7 +203,7 @@ function KeyField({ value, set, error, offer }: { value: string; set(text: strin
       <Field field="key" label={t('memoryService.key')} hint={[form && t(`memoryService.key.${form}`), t('memoryService.key.hint')].filter(Boolean).join(' ')} error={error}>
         {(shared) => <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={20_000} aria-required value={value} onChange={(event) => set(event.target.value)} />}
       </Field>
-      {offer && (
+      {offer?.keyAt && (
         <a href={offer.keyAt} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
           {t('memoryService.key.where')}
         </a>

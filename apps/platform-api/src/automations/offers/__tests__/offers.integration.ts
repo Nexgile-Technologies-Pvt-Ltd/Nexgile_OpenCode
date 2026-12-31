@@ -289,6 +289,16 @@ describe('the moments, and what Yes does at once', () => {
     expect((await read(s.id)).offers[0]).toMatchObject({ offer: 'design', cause: { documentId: feature, title: 'Checkout <b>' } })
   })
 
+  test('a design into which only a changed value was put is still older than its requirements (WLK-3)', async () => {
+    await newDay()
+    const s = await scene()
+    await changesRequirements(s)
+    await w.t.admin`update spec_documents set text_changed_at = ${new Date(w.clock.now)} where id = ${s.design}`
+    expect((await read(s.id)).offers).toEqual([])
+    await w.t.admin`update spec_documents set behind_since = ${new Date(w.clock.now - DAY)} where id = ${s.design}`
+    expect((await read(s.id)).offers.map((o) => o.offer)).toEqual(['design'])
+  })
+
   test('code was merged that pages name: the push is compared at once, and its first check beside it', async () => {
     await newDay()
     const s = await scene()

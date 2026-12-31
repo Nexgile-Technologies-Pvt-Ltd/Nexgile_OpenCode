@@ -333,6 +333,9 @@ internal static class Api
         worker.hand_over POST /api/v1/worker/calls/{ticket}/files
         workers.list GET /api/v1/areas/{area}/workers
         door.mcp POST /api/v1/door/mcp
+        ready_code.get GET /api/v1/areas/{area}/ready-code
+        ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+        ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
         """;
 }
 
@@ -1289,6 +1292,13 @@ public sealed record RunInfoRepeatedBy
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoThroughKey
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesStepsPlanMoney
 {
     [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
@@ -1319,10 +1329,33 @@ public sealed record RunInfoNamesSteps
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariantsBy
+{
+    [JsonPropertyName("field")] public string Field { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariantsOf
+{
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("note")] public string? Note { get; init; }
+    [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariants
+{
+    [JsonPropertyName("by")] public RunInfoNamesRulesVariantsBy By { get; init; } = null!;
+    [JsonPropertyName("of")] public IReadOnlyDictionary<string, RunInfoNamesRulesVariantsOf> Of { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesRules
 {
     [JsonPropertyName("title")] public string Title { get; init; } = null!;
     [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+    [JsonPropertyName("variants")] public RunInfoNamesRulesVariants? Variants { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
@@ -1450,6 +1483,7 @@ public sealed record RunInfo
     [JsonPropertyName("repeats")] public RunInfoRepeats? Repeats { get; init; }
     [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
     [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
+    [JsonPropertyName("throughKey")] public RunInfoThroughKey? ThroughKey { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }

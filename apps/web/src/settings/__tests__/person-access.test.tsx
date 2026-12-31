@@ -20,8 +20,8 @@ const view = (over: Partial<PersonAccessViewProps> = {}) =>
 describe('whose access the agent reads with (BRN-4)', () => {
   test('owners and admins switch it (git.installation.manage, as the route checks); editors and viewers read it', () => {
     for (const role of ORG_ROLES) {
-      expect([role, gitControls(role).canManage]).toEqual([role, roleAllows(role, 'git.installation.manage')])
-      expect([role, gitControls(role).canManage]).toEqual([role, role === 'owner' || role === 'admin'])
+      expect([role, gitControls({ role }).canManage]).toEqual([role, roleAllows(role, 'git.installation.manage')])
+      expect([role, gitControls({ role }).canManage]).toEqual([role, role === 'owner' || role === 'admin'])
     }
   })
 

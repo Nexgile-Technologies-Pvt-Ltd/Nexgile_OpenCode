@@ -35,12 +35,14 @@ import { HOSTED_RUNNER_SLUG, type HostedModelGate } from '../../modules/ai-setti
 import { chosenWords, modelForWork, offerOf, wordsOf } from '../../modules/ai-settings/model-words.ts'
 import { readAiPolicy } from '../../modules/ai-settings/service.ts'
 import { workOfQuestion } from '@nexgile/spec-model/question-work'
+import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import type { StoredAnswerModel } from '../agent-jobs/answer-model.ts'
 import { agentReadiness, agentWorkspaceOf } from '../agent-jobs/readiness.ts'
 import { pricesOfAnswers, pricesOfRuns } from '../agent-jobs/work-price.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import type { LongRun } from './workflow-caps.ts'
 import { seesPictures, type ModelAddress } from './sees-pictures.ts'
+import { readableSkill } from './skills.ts'
 
 /** The message key of a model a chat may not name (the web app's sentence). */
 export const MODEL_NOT_ALLOWED = 'specs.agent.chat.model.notAllowed'
@@ -232,6 +234,12 @@ const CHECKING: ReadonlySet<LongRun> = new Set<LongRun>(['review', 'parity', 'mi
 export function workOfTurn(longWork: LongRun | null, question: string): ModelWork {
   if (longWork === null || longWork === 'helpers') return workOfQuestion(question)
   return CHECKING.has(longWork) ? 'check' : 'build'
+}
+
+/** CWK-7: the word of a skill that says how hard its work is, for a person who may read it. */
+export async function wordOfSkill(tx: OrgTx, who: { userId: string; projectId: string }, skillId: string): Promise<ModelWord | null> {
+  const skill = await readableSkill(tx, who, skillId)
+  return (skill && readSkillFrontMatter(skill.markdown).model) ?? null
 }
 
 export interface ModelByWord {

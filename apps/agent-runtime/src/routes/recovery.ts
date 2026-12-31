@@ -38,7 +38,7 @@ const AreaRecovery = z.object({
    * What the Runtime did outside after the moment of the backup, the oldest first, 1,000 at most of `count`. `isSure`: false for one that never got an answer. Null: nobody knows, because the database of before was not there any more, or for
    * a caller who sees only their own runs.
    */
-  since: z.object({ count: z.number(), actions: z.array(z.object({ at: time, action: z.string(), key: z.string(), runId: Id, isSure: z.boolean() })) }).nullable(),
+  since: z.object({ count: z.number(), actions: z.array(z.object({ at: time, action: z.string(), /** The key fields of the action, such as the number of an invoice. */ about: z.array(z.string()), /** What the business system got as the key of the call. Null: it takes none. */ key: z.string().nullable(), runId: Id, isSure: z.boolean() })) }).nullable(),
   /** This is a copy beside the Runtime, to look at. Nothing in it works, and nothing can be changed. */
   isLook: z.boolean(),
 })
@@ -75,7 +75,7 @@ export const recoveryRoutes = [
         otherRuns,
         waiting: { notThere: waiting.not_there, unclear: waiting.unclear },
         actions: (seesAllRuns(caller, area) ? actions : []).map(({ questionId, runId, action, saw, askedAt }) => ({ questionId, runId, action, saw, askedAt: askedAt.toISOString() })),
-        since: last && !isLook && seesAllRuns(caller, area) ? await doneSince(area).then((since) => since && { count: since.count, actions: [...since.actions] }) : null,
+        since: last && !isLook && seesAllRuns(caller, area) ? await doneSince(area, last).then((since) => since && { count: since.count, actions: [...since.actions] }) : null,
         isLook,
       }
     },

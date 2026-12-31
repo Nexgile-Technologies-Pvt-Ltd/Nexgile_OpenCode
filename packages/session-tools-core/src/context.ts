@@ -432,6 +432,12 @@ export interface SessionToolContext {
   repositoryWiki?(args: Record<string, unknown>): Promise<string>;
 
   /**
+   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  databases?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
@@ -1154,6 +1160,9 @@ export interface ArtifactRowsToolReadResult {
 // ============================================================
 
 /** What `start_thread` is asked (the Coding Agent's `startThreadRequestSchema`, the fields used here). */
+/** MCH-2: the machine of a thread as the coordinator names it. */
+export type ThreadMachineChoice = 'workspace' | 'small' | 'medium' | 'large';
+
 export interface StartThreadToolInput {
   title: string;
   task: string;
@@ -1167,6 +1176,8 @@ export interface StartThreadToolInput {
   waits_for?: string[];
   /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
   budget?: number | string;
+  /** MCH-2: where it works, when the person said so: on the workspace's machine, or on one of its own of this size. */
+  machine?: ThreadMachineChoice;
   /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
   repositories?: string[];
   /** The thread that asked the coordinator for this work: it is told which thread took it. */
@@ -1268,6 +1279,7 @@ export interface CardThreadToolInput {
   mode?: string;
   /** Its budget in USD, when the person gave one ("$5" or 5). */
   budget?: number | string;
+  machine?: ThreadMachineChoice;
 }
 
 /** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */

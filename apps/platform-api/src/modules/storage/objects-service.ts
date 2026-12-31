@@ -432,14 +432,17 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
   }
   const dropJoined = (input: StoredInput) => store.deleteObject(specOf(input.class).bucket, input.key).catch(() => {})
 
+  /** Without a version (a bucket without versioning), the stored object must still be the one that was checked: its signed PUT works for 15 minutes. */
+  const stillChecked = async (object: ObjectRow): Promise<void> => {
+    if (object.versionId || !object.etag || specOf(object.class).uploadedBy === 'server') return
+    const head = await store.head(object.bucket, object.key)
+    if (!head || head.etag !== object.etag) throw new ApiError('conflict', 'The object changed after it was checked.', { details: { reason: 'object_changed' } })
+  }
+
   const signDownload: ObjectsService['signDownload'] = async (object, opts = {}) => {
     if (object.state !== 'ready') throw notReady()
     const spec = specOf(object.class)
-    // Without a version (a bucket without versioning), the stored object must still be the one that was checked.
-    if (!object.versionId && object.etag && spec.uploadedBy !== 'server') {
-      const head = await store.head(object.bucket, object.key)
-      if (!head || head.etag !== object.etag) throw new ApiError('conflict', 'The object changed after it was checked.', { details: { reason: 'object_changed' } })
-    }
+    await stillChecked(object)
     const expiresInSeconds = opts.expiresInSeconds ?? spec.downloadLinkSeconds ?? DEFAULT_DOWNLOAD_LINK_SECONDS
     options.metrics?.signedUrls.inc({ class: object.class, method: 'GET' })
     const signed = await store.presignGet(object.bucket, object.key, {
@@ -786,6 +789,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.read' })
       if (!object) throw notFound()
       if (object.state !== 'ready') throw notReady()
+      await stillChecked(object)
       const body = await store.get(object.bucket, object.key, { ...(object.versionId ? { versionId: object.versionId } : {}), ...(opts.range ? { range: opts.range } : {}) })
       if (!body) throw notFound()
       return body

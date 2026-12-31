@@ -170,6 +170,23 @@ export const sectionHeadings = (markdown: string): string[] => cut(markdown).sec
 export const unwrittenSections = (markdown: string): string[] =>
   cut(markdown).sections.flatMap((s) => (s.heading !== '' && s.body.every((line) => line.trim() === '' || isItalicNote(line.trim())) ? [s.heading] : []))
 
+/** Sections that a page may do without. */
+const MAY_BE_LEFT_OUT: ReadonlySet<FeaturePageSection> = new Set(['words', 'rules'])
+
+/**
+ * WHL-7: a fitted page without the sections of words and of rules in which nothing stands but the line that says what belongs there: whoever wrote
+ * it copied them from the template and had nothing to say. Every other line stays as it is, also a section that a page has to have.
+ */
+export function withoutUnusedSections(page: FittedFeature): FittedFeature {
+  const { before, sections } = cut(page.markdown)
+  const isUnused = (s: Section) => MAY_BE_LEFT_OUT.has(featurePageSectionOf(s.heading)!) && s.body.every((line) => line.trim() === '' || isItalicNote(line.trim()))
+  const kept = sections.filter((s) => !isUnused(s))
+  if (kept.length === sections.length) return page
+  const left = new Set(kept.map((s) => s.heading))
+  const markdown = `${[...before, ...kept.flatMap((s) => [s.line, ...s.body])].join('\n').trimEnd()}\n`
+  return { ...page, markdown, added: page.added.filter((name) => left.has(name)) }
+}
+
 // ── what a template will not do ────────────────────────────────────────────
 
 export type FeatureTemplateProblem =

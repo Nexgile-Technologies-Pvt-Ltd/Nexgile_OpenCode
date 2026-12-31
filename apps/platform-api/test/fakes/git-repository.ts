@@ -5,7 +5,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
+import { branchSha, commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 
 export interface TreeEntry {
   path: string
@@ -65,7 +65,7 @@ export class FakeGitRepository {
   }
 
   head(branch: string): string | null {
-    return revParse(this.dir, `refs/heads/${branch}`)
+    return branchSha(this.dir, branch)
   }
 
   /** The commit of a commit id, a branch or a full ref; null when it is none. */
@@ -197,9 +197,9 @@ export class FakeGitRepository {
   /**
    * One commit with these files on `branch`, on `parent` (the branch's head without it; null for a first commit); `merges`
    * makes it a merge of these commits too, whose files are to be given. Answers the commit, or null when the branch is not at
-   * `parent` any more.
+   * `parent` any more; `force` (PRQ-3) puts it there wherever it is, as a forced push does.
    */
-  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string } } = {}): string | null {
+  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string }; force?: boolean } = {}): string | null {
     const current = this.head(branch)
     const parent = o.parent === undefined ? current : o.parent
     const who = o.author ?? PERSON
@@ -232,7 +232,7 @@ export class FakeGitRepository {
     const r = spawnSync('git', ['fast-import', '--quiet', '--date-format=raw'], { cwd: this.dir, env: gitEnv(), input: Buffer.concat(parts), maxBuffer: 16 * 1024 * 1024 })
     if (r.status !== 0) throw new Error(`git fast-import failed: ${r.stderr.toString().slice(0, 500)}`)
     const sha = this.git(['rev-parse', made]).trim()
-    const moved = this.setRef(`refs/heads/${branch}`, sha, current === null ? null : parent)
+    const moved = this.setRef(`refs/heads/${branch}`, sha, current === null || o.force ? current : parent)
     this.git(['update-ref', '-d', made])
     return moved ? sha : null
   }

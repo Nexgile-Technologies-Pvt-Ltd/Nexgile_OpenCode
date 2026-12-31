@@ -25,6 +25,18 @@ It stands behind the switch [`cloud.own_roles`](../runbooks/kill-switches.md#clo
 - **Deleting a role that somebody has** asks what they get instead: nothing, or another role.
 - **A right that a later version adds** is off in every own role and shown as new until the role is saved again.
 
+## The page
+
+Settings, Roles ([organisation-settings.md](organisation-settings.md)) is there for whoever has "Manage roles".
+
+- **Make a role.** Start from a built-in role, from one of your own or from nothing, then switch rights on and off. A right with a lock is one that you do not have
+  yourself, so you cannot add it. Save says how many people it changes.
+- **Give it.** To people, groups and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
+- **Who has it** stands beside the role, also for the built-in ones, with whether somebody has it themselves or through a group.
+- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "All rights".
+- **Two people at one role**: whoever saves second is told who changed it, and chooses between their own changes on top of the others' and the saved role.
+- **Merging alone** is a role with one right: "Merge" needs no "Start threads".
+
 ## The rights
 
 A right opens actions of `authorize()`; each action belongs to one right, to everybody, or to the built-in roles only.
@@ -36,23 +48,23 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `cowork.approve` | Approve | Answer what an agent asks before it goes on, accept a plan, and approve changes |  | admin, editor |
 | `cowork.merge` | Merge | Merge a pull request | `cowork.approve` | admin, editor |
 | `cowork.files.change` | Change files | Edit, add and delete files in the editor of a workspace, and undo what an agent changed |  | admin, editor |
-| `cowork.terminal` | Use the terminal | Open a terminal and run commands in a workspace |  | admin, editor |
-| `cowork.browser.use` | Use the browser | Use the browser of a workspace and take it over from the agent |  | admin, editor |
+| `cowork.terminal` | Use the terminal | Open a terminal and run commands in a workspace. They run with the access of the workspace to the Git server, so they can push and merge too |  | admin, editor |
+| `cowork.browser.use` | Use the browser | Use the browser of a workspace, take it over from the agent, and share previews |  | admin, editor |
 | `cowork.browser.sign_ins` | Use saved sign-ins of the browser | Sign in with accounts that are saved for test environments | `cowork.browser.use` | admin, editor |
 | `cowork.sources.use` | Use sources | Add sources to a chat and let the agent use them |  | admin, editor |
 | `cowork.settings` | Change the settings of a workspace | Its instructions, permissions, sources, skills and schedules |  | admin, editor |
-| `workspaces.create` | Create workspaces | Make workspaces, and with them threads and chats of one's own |  | admin, editor |
+| `workspaces.create` | Create workspaces | Make workspaces, and with them threads and chats of one’s own |  | admin, editor |
 | `workspaces.manage` | Manage all workspaces | Stop, start and delete the workspaces of other people |  | admin |
 | `environments.manage` | Manage environments | Set up what workspaces start with, and build it |  | admin |
 | `machines.manage` | Manage own machines | Connect, pause and remove machines of the organisation |  | admin |
 | `git.manage` | Connect Git | Connect Git servers and repositories, and change the settings of Git |  | admin |
-| `wiki.edit` | Edit the wiki | Change pages of a repository's wiki |  | admin, editor |
+| `wiki.edit` | Edit the wiki | Change pages of a repository’s wiki |  | admin, editor |
 | `wiki.manage` | Manage wikis | Turn wikis on and off, and choose what they cover | `wiki.edit` | admin |
 | `specs.work` | Work in Specs | Change what one has a place in: projects, specs, documents and work items |  | admin, editor |
 | `specs.projects.create` | Create projects in Specs | Start new projects | `specs.work` | admin, editor |
 | `specs.manage` | Manage all projects in Specs | See and manage every project, also the private ones | `specs.work` | admin |
 | `automations.pause` | Pause automations | Stop all automations of the organisation, and let them go on |  | admin |
-| `knowledge.connect` | Connect document systems | Connect the places where documents are kept, and pause or remove them |  | admin |
+| `knowledge.connect` | Connect document systems | Connect the places where documents are kept, and add and remove files of the whole organisation |  | admin |
 | `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
 | `data.ask` | Ask databases | Ask the databases of the organisation that are open for one, in a chat |  | admin, editor |
 | `data.manage` | Connect databases | Connect databases and warehouses, and say what of them may be seen, by whom and how much | `data.ask` | admin |
@@ -82,6 +94,43 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 
 An Owner has every right. A right that makes no sense without another one takes it along: switching it on switches on the other, and switching the other off
 switches off this one.
+
+## In a workspace
+
+What somebody may do in a workspace has two halves: their **place** there (whose workspace it is, who works in it, who only looks on; its owner says so) and the
+**rights** of their roles in the organisation that begin with `cowork.`. Each thing needs both.
+
+- Owner, Admin and Editor of the organisation have all of these rights, so for them the place alone decides, as it always did.
+- **A Viewer of the organisation with an own role** has exactly the rights of that role in the workspaces where they are added to work. Without a single one of
+  them they can only be added to look on.
+- What the workspace is set up with (its instructions, permissions, sources, skills, schedules, secrets) needs the place of its owner and "Change the settings of
+  a workspace". Its Docker and system packages need this right too, and any place where somebody works.
+- "Edit automatically" and "Skip all approvals" let an agent go on without a person's answer. Only somebody with "Approve" can choose them.
+- "Use the terminal" is a wide right: a command runs with the access of the workspace, so whoever has it can push and merge at the Git server too. What nobody
+  should be able to do there belongs into the rules of the repository.
+
+[What the cloud offers](../cloud-features.md) names the rights of every call. The gateway checks each one before it goes to the workspace, and the workspace
+checks it again: its access token names the rights in its signed header (`nexgile_rights`) for somebody who does not have all of them. The page of the workspace
+hides what is not theirs.
+
+When a role changes, the open connection of everybody with it ends at once and the page connects again with what holds now. That takes about two seconds.
+
+### What the agent may do for somebody
+
+An agent works for whoever wrote to it, often long after they did. It does these things only when that person may do them at that moment:
+
+- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through their APIs, a push that names the main branch, a tool of a source that merges,
+  and "Merge when ready", which looks at the moment of the merge at who turned it on.
+- **Use sources**: every tool of a connected source.
+- **Use saved sign-ins of the browser**: opening a page with a sign-in that is saved for a test environment, or typing a saved test account.
+
+The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds for
+running work within that time. If several people wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights
+of the owner of the workspace. Somebody who left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so;
+"Merge when ready" waits.
+
+This keeps an agent from doing by mistake or on request what the person may not do. It reads the command, so it is no wall against a script that hides a merge: the
+rules of the repository at the Git server are.
 
 ## Over the API
 

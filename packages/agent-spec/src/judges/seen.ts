@@ -155,4 +155,6 @@ export interface JudgePoint {
   call?: number
   message?: number
   sentence?: number
+  /** Fields of the answer, as a program of the package has named them (EVA-5): `total`, `lines[2].amount`. */
+  fields?: readonly string[]
 }

@@ -64,6 +64,19 @@ describe('who may what', () => {
     expect((await as(editor, 'GET', `${x.at(sales.id)}/questions`)).body.items).toEqual([])
     expect((await as(editor, 'POST', `${x.at(sales.id)}/questions`, { title: 'One', statement: 'select 1' })).status).toBe(401)
     expect((await as(await token(API_TOKEN_SCOPE_NAMES.filter((name) => name !== 'data:read'), 'admin'), 'GET', x.at())).status).toBe(403)
+    // a token of a person sees what they see, and asks as little; one without the scope is told which it lacks
+    const personal = async (scopes: readonly ApiTokenScope[], who = x.P.admin) =>
+      (await x.w.t.db.withOrg(x.A, (tx) => insertToken(tx, { kind: 'personal', userId: who.userId, name: 'mine', scopes, serviceRole: null, createdBy: who.userId, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000) }))).token
+    const ofAdmin = await personal(['data:read'])
+    const seen = await as(ofAdmin, 'GET', x.at(sales.id))
+    expect([seen.status, (seen.body.connection as DataConnection).account]).toEqual([200, shop.reader])
+    for (const [method, path, body] of [['POST', `${x.at(sales.id)}/questions`, { title: 'One', statement: 'select 1' }], ['PATCH', x.at(sales.id), { expectedVersion: 1, about: 'x' }], ['DELETE', x.at(sales.id), undefined]] as const) {
+      const { status: no, text: why } = await as(ofAdmin, method, path, body)
+      expect([method, no === 401 || no === 403], why).toEqual([method, true])
+    }
+    const without = await as(await personal(['workspaces:read']), 'GET', x.at())
+    expect([without.status, without.text], without.text).toEqual([403, expect.stringContaining('data:read') as unknown as string])
+    expect((await as(await personal(['data:read'], x.P.viewer), 'GET', x.at())).status).toBe(403)
     // one that is open for some people only is not open for a program
     const closed = await x.connected(shop.body(), { audience: { of: 'people', people: [x.P.editor.userId] } })
     expect((await as(editor, 'GET', x.at(closed.id))).status).toBe(404)
@@ -114,15 +127,29 @@ describe('a new connection', () => {
     }
   }, 60_000)
 
+  test('says no secret, also when the server says it back', async () => {
+    const word = `word-${Bun.randomUUIDv7().slice(-12)}`
+    await shop.withPassword(word, async () => {
+      const { connection } = await x.call(x.P.admin, 'POST', x.at(), shop.body({ settings: { ...shop.settings(), database: word }, secret: { password: word } }), 201)
+      await x.work()
+      const { message } = (await x.get(connection.id)).proof!.steps.find(({ state }) => state === 'no')!
+      expect(message).toContain('database')
+      expect(message).not.toContain(word)
+      await gone(connection.id)
+    })
+  }, 30_000)
+
   test('is refused with the field that is wrong, before anything is kept', async () => {
     const place = shop.settings()
     const wrong: Array<[Parameters<typeof shop.body>[0], string]> = [
       [{ way: 'key' }, 'body.way'], [{ settings: { ...place, host: '' } }, 'body.settings.host'], [{ settings: { ...place, port: 70_000 } }, 'body.settings.port'], [{ settings: { ...place, sign_in: 'machine' } }, 'body.settings.sign_in'],
       [{ settings: { ...place, ca: 'no certificate' } }, 'body.settings.ca'], [{ settings: { ...place, most_seconds: 9_999 } }, 'body.settings.most_seconds'], [{ secret: {} }, 'body.secret.password'], [{ secret: { password: 'a', key: 'b' } }, 'body.secret.key'],
-      [{ relaySystemId: '0190a0a0-0000-7000-8000-000000000001' }, 'body.relaySystemId'], [{ system: 'sqlserver', way: 'password', settings: { ...place, sign_in: 'kerberos' } }, 'body.settings.sign_in'],
+      [{ system: 'sqlserver', way: 'password', settings: { ...place, sign_in: 'kerberos' } }, 'body.settings.sign_in'],
       [{ system: 'bigquery', way: 'key', settings: { project: 'acme-dev-1', location: 'EU' }, secret: { key: 'no JSON' } }, 'body.secret.key'],
     ]
     const before = (await x.call(x.P.admin, 'GET', x.at())).items.length
+    // a system behind a relay, while that part of the product is turned off here; relayed.integration.ts has the rest
+    expect(await make({ relaySystemId: '0190a0a0-0000-7000-8000-000000000001' })).toMatchObject({ status: 403, body: { error: { code: 'feature_disabled', details: { flag: 'cloud.private_network' } } } })
     for (const [over, path] of wrong) {
       const res = await make(over)
       expect([path, res.status, (detailsOf(res) as Array<{ path: string }> | undefined)?.[0]?.path], res.text).toEqual([path, 400, path])
@@ -233,6 +260,8 @@ describe('what somebody who asks sees', () => {
     expect(mine.proof!.steps.every(({ message }) => message === '')).toBe(true)
     const { text } = await x.api.call(x.P.editor, 'GET', x.at(sales.id))
     for (const word of [shop.reader, shop.name, '127.0.0.1']) expect(text).not.toContain(word)
+    // whether this installation calls some addresses without encryption is for whoever connects one
+    expect([(await x.call(x.P.editor, 'GET', x.at())).mayBePlain, (await x.call(x.P.admin, 'GET', x.at())).mayBePlain]).toEqual([false, true])
     expect(await x.get(sales.id)).toMatchObject({ account: shop.reader, settings: { host: '127.0.0.1', database: shop.name, sign_in: 'password' }, may: { manage: true, ask: true } })
   })
 
@@ -293,8 +322,43 @@ describe('what somebody who asks sees', () => {
     const first = await x.call(x.P.admin, 'GET', `${x.at(sales.id)}/questions?limit=1`)
     const second = await x.call(x.P.admin, 'GET', `${x.at(sales.id)}/questions?limit=1&cursor=${first.nextCursor}`)
     expect([first.items[0].id, second.items[0].id]).toEqual([theirs.id, mine.id])
+    // at another connection there is no such question
+    const other = await x.connected(shop.body({ name: 'other' }))
+    expect((await x.api.call(x.P.admin, 'GET', `${x.at(other.id)}/questions/${mine.id}`)).status).toBe(404)
+    await gone(other.id)
   }, 30_000)
+
+  test('of a workspace: whoever may be in it and may ask, and nobody else', async () => {
+    const list = async (who: keyof typeof x.P, of: string) => (await x.api.call(x.P[who], 'GET', `/api/v1/orgs/${x.A}/workspaces/${of}/data-questions`)).status
+    const [ofEditor, ofViewer] = [await x.workspace(), await x.workspace(x.P.viewer)]
+    expect([await list('editor', ofEditor), await list('viewer', ofViewer), (await x.api.call(x.outsider, 'GET', `/api/v1/orgs/${x.A}/workspaces/${ofEditor}/data-questions`)).status]).toEqual([200, 403, 404])
+  })
 })
+
+test('a check that is ordered twice is one, and a paused connection has none', async () => {
+  const made = await x.connected(shop.body({ name: 'twice' }))
+  const check = () => x.api.call(x.P.admin, 'POST', `${x.at(made.id)}/check`)
+  expect((await Promise.all([check(), check(), check()])).map(({ status }) => status)).toEqual([202, 202, 202])
+  expect(await x.work()).toBe(1)
+  await x.change(made.id, { isPaused: true })
+  const { status, body } = await check()
+  expect([status, body.error.details]).toEqual([409, { reason: 'paused' }])
+  const ofADay = async () => {
+    x.w.clock.now += 25 * 3600_000
+    await x.due()
+    return Number((await x.w.t.admin`select count(*) as n from jobs where kind = 'data.check' and status = 'queued' and payload->>'connectionId' = ${made.id}`)[0].n)
+  }
+  try {
+    expect(await ofADay()).toBe(0)
+    await x.change(made.id, { isPaused: false })
+    await x.work()
+    expect(await ofADay()).toBe(1)
+  } finally {
+    x.w.clock.now -= 50 * 3600_000
+    await x.work()
+  }
+  await gone(made.id)
+}, 30_000)
 
 test('a connection that is gone takes what it knew along, and its questions stay in the record', async () => {
   const made = await x.connected(shop.body({ name: 'short' }))

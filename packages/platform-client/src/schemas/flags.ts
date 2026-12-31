@@ -25,10 +25,14 @@ export const FLAG_KEYS = [
   'cloud.findings',
   'cloud.weakness_search',
   'cloud.environments',
+  // MCH-5: Docker and system packages in a workspace
+  'cloud.containers',
   'cloud.runner.wake',
   'cloud.tasks.start',
   // AUT-1: something from outside starts a task of a Cowork workspace
   'cloud.task_starts',
+  // DOR-7: a ticket that is assigned to the agent, or a comment that mentions it, gives it work
+  'cloud.ticket_agents',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',
@@ -53,7 +57,10 @@ export const FLAG_KEYS = [
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
+  'cloud.handoff',
   'cloud.private_network',
+  // PRQ-4: the open pull requests, and a page that shows and explains one
+  'cloud.pull_request_page',
   // WIS-3: a wiki for each repository that keeps itself up to date
   'cloud.repository_wiki',
   // WIS-4: databases and warehouses that a chat can ask
@@ -257,6 +264,7 @@ export const FLAG_KEYS = [
   'specs.word_changes',
   // #2219: the plan "Specs in full depth"
   'specs.full_depth',
+  'specs.outside_actions',
   // NXT-2: several models answer one hard question and judge each other
   'specs.several_answers',
   // RPO-11: submodules and large files kept in Git LFS

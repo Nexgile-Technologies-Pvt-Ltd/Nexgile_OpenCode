@@ -13,7 +13,7 @@
  * A copy that a program of the company makes is a table of its own: a rule for every table holds there too, and one for a single table does not.
  */
 import { createHash } from 'node:crypto'
-import type { DataHidden, DataShown, DataTableName } from '@nexgile/platform-client'
+import { type DataHidden, type DataShown, type DataTableName, dataShownBy, isDataRuleFor } from '@nexgile/platform-client'
 import type { Uses } from './statement/uses.ts'
 
 export interface KnownTable extends DataTableName {
@@ -42,23 +42,10 @@ export interface Standing {
 
 export const keyOf = ({ schema, name }: DataTableName): string => `${schema}\0${name}`
 const low = (name: string): string => name.toLowerCase()
-const isName = (rule: string | null, name: string): boolean => rule === null || low(rule) === low(name)
-const isRuleFor = (rule: DataHidden, table: DataTableName): boolean => isName(rule.schema, table.schema) && isName(rule.table, table.name)
 
 /** What a view is: another one with the same name is another view. */
 export const markOf = ({ definition, columns }: Pick<KnownTable, 'definition' | 'columns'>): string => createHash('sha256').update(JSON.stringify([definition, columns.map(({ name }) => name)])).digest('base64url')
 
-/** What shows less comes first. */
-const LESS: readonly DataShown[] = ['nothing', 'whether', 'last_four', 'behind_at']
-const weightOf = ({ schema, table }: DataHidden): number => (table === null ? 0 : 2) + (schema === null ? 0 : 1)
-/** Null: it is shown as it is. Undefined: no rule says anything. */
-function shownBy(rules: readonly DataHidden[], column: string): DataShown | null | undefined {
-  const own = rules.filter((rule) => low(rule.column) === low(column))
-  if (own.length === 0) return undefined
-  const most = Math.max(...own.map(weightOf))
-  const says = own.filter((rule) => weightOf(rule) === most).map(({ shown }) => shown)
-  return LESS.find((shown) => says.includes(shown)) ?? null
-}
 /** The name stands in it as a word of its own, in quotes or not. */
 const names = (text: string, column: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}_$])${column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_$])`, 'iu').test(text)
 
@@ -77,13 +64,13 @@ export function whatIsSeen(tables: readonly KnownTable[], { seen, hidden: rules,
   }
   const hiddenIn = (table: KnownTable): Record<string, DataShown> => {
     const family = withParents(table)
-    const own = rules.filter((rule) => family.some((one) => isRuleFor(rule, one)))
+    const own = rules.filter((rule) => family.some((one) => isDataRuleFor(rule, one)))
     if (own.length === 0) return {}
     const found: Record<string, DataShown> = {}
-    const says = new Map(table.columns.map(({ name }) => [name, shownBy(own, name)]))
+    const says = new Map(table.columns.map(({ name }) => [name, dataShownBy(own, name)]))
     const isHidden = [...says].filter(([, shown]) => shown).map(([name]) => name)
     // one that the account may not read can stand behind one that it may
-    const behind = [...isHidden, ...table.others.filter((name) => shownBy(own, name))]
+    const behind = [...isHidden, ...table.others.filter((name) => dataShownBy(own, name))]
     for (const { name, madeOf } of table.columns) {
       const shown = says.get(name)
       if (shown) found[name] = shown
@@ -117,7 +104,7 @@ export function whatIsSeen(tables: readonly KnownTable[], { seen, hidden: rules,
     const hidden = standings.get(key)!
     if (!schemas.has(table.schema) && !chosen.has(key)) return [key, { state: 'not_chosen', hidden, lost: [] }]
     const there = new Set([...table.columns.map(({ name }) => low(name)), ...table.others.map(low)])
-    const lost = [...new Set(rules.filter((rule) => rule.table !== null && rule.shown !== 'all' && isRuleFor(rule, table) && !there.has(low(rule.column))).map(({ column }) => column))]
+    const lost = [...new Set(rules.filter((rule) => rule.table !== null && rule.shown !== 'all' && isDataRuleFor(rule, table) && !there.has(low(rule.column))).map(({ column }) => column))]
     if (lost.length > 0) return [key, { state: 'lost_rule', hidden, lost }]
     // where nothing is hidden, no view can show it
     const isHiding = rules.some(({ shown }) => shown !== 'all')

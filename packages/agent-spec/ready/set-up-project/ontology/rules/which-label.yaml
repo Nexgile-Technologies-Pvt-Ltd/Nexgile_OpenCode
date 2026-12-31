@@ -1,0 +1,24 @@
+id: which-label
+title: Which label does the card get?
+description: The label shows at a glance which cards wait for the customer, which cost money, and which cannot be moved to another day.
+input:
+  type: object
+  properties:
+    about: { type: string, enum: [customer, money, fixed_day, other] }
+  required: [about]
+output:
+  type: object
+  properties:
+    labels: { type: array, maxItems: 1, items: { type: string } }
+  required: [labels]
+table:
+  fits: first
+  rows:
+    - { id: customer, when: { about: customer }, then: { labels: [Waits for the customer] } }
+    - { id: money, when: { about: money }, then: { labels: [Money] } }
+    - { id: fixed-day, when: { about: fixed_day }, then: { labels: [Fixed day] } }
+  otherwise: { labels: [] }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: What stands in it, quote: "Each piece of work says what to do in a few words, and by which day." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

@@ -50,6 +50,7 @@ import { RoleHelp, RoleSelect } from './RoleSelect'
 const ORG_NOTE_KEYS: Record<Exclude<OrgRoleNote, null>, string> = {
   orgOwner: 'specs.members.orgOwner',
   orgAdmin: 'specs.members.orgAdmin',
+  orgOwnRole: 'specs.members.orgOwnRole',
   orgViewer: 'specs.members.orgViewer',
 }
 
@@ -106,7 +107,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const orgRoles = useMemo(() => new Map((people.status === 'ready' ? people.value.people : []).map(p => [p.userId, p])), [people])
   const unnamed = t('specs.members.unnamed')
   /** What the server refuses (`last_owner`) is not offered, once everybody is read: with fewer it could be another one. */
-  const isLastOwner = (m: SpecProjectMember) => members.status === 'ready' && !members.hasMore && isOnlyOwner(m, members.items, userOf => orgRoles.get(userOf)?.role)
+  const isLastOwner = (m: SpecProjectMember) => members.status === 'ready' && !members.hasMore && isOnlyOwner(m, members.items, userOf => orgRoles.get(userOf))
   const nameOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => m.displayName || orgRoles.get(m.userId)?.email || unnamed
   /** Somebody was taken out of the project, whichever way. */
   function gone(member: SpecProjectMember) {
@@ -135,7 +136,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   /** What happened, and that somebody with the organisation's view-only role still only looks at the project. */
   function roleNotice(key: string, name: string, member: SpecProjectMember): string {
     const said = t(key, { name, role: t(ROLE_KEYS[member.role]) })
-    return onlyViews(orgRoles.get(member.userId)?.role, member.role) ? `${said} ${t('specs.members.onlyViews')}` : said
+    return onlyViews(orgRoles.get(member.userId), member.role) ? `${said} ${t('specs.members.onlyViews')}` : said
   }
 
   async function changeRole(member: SpecProjectMember, role: SpecsRole) {
@@ -164,7 +165,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       key: 'name',
       header: t('specs.members.columnName'),
       cell: (m) => {
-        const note = orgRoleNote(orgRoles.get(m.userId)?.role)
+        const note = orgRoleNote(orgRoles.get(m.userId))
         const email = orgRoles.get(m.userId)?.email
         return (
           <div className="flex min-w-0 flex-col">
@@ -272,7 +273,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
           }}
         />
       )}
-      {canInviteToOrg(org.role) && !org.personal && (
+      {canInviteToOrg(org) && !org.personal && (
         <p className="text-label-sm">
           <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-invite-link="">{t('specs.members.invite')}</ShellLink>
         </p>

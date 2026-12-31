@@ -88,6 +88,7 @@ function workspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     deletedAt: null,
     suspendedAt: null,
     ownMachineId: null,
+    ownMachinePoolId: null,
     ...over,
   }
 }

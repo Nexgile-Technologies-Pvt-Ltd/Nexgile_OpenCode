@@ -34,7 +34,7 @@ input:
   description: One order.
   properties:
     orderId: { type: string, title: Number, description: The number of the order., minLength: 1, maxLength: 20 }
-    photo: { type: string, title: Photo, description: Of the order., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000 }
+    photo: { type: string, title: Photo, description: Of the order., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, reading: itself }
   required: [orderId]
 output:
   type: object

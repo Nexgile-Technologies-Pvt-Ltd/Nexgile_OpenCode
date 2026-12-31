@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { BrowserContextOptions, Page } from '@playwright/test'
 import type { RecoveryReportLine } from '@nexgile/platform-client'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
-import { KIM, LINES, ORDERS, RETURNS, type ReportService } from './report-fixtures'
+import { KIM, LINES, ME, ORDERS, RETURNS, type ReportService } from './report-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/report-entry.tsx'))
 type InPage = Window & { service: ReportService; letGo?(): void }
@@ -59,11 +59,11 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await Promise.all([PAID, INVOICE, SHIPPED, GIFT].map((one) => does(page, one)))).toEqual(['decide', 'decide', 'ask', 'answer'])
     expect(await row(page, CHARGED).locator('[data-report-new]').count()).toBe(1)
     expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes, $7.80')
-    expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files')
+    expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files Only a plan, no code: An app for the phone.')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
     await page.locator('[data-report-next-step="rule-reasons"]').waitFor()
-    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Find out who asked for each requirement | at most $2.50 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Find out who asked for each requirement | at most $2.50 | Start', 'Send 3 open questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
     expect(await text(page, '[data-report-accept]')).toBe('Accept what is not flagged, 2 pages')
     // each number leads somewhere
     expect(await page.locator('[data-report-number]').evaluateAll((all) => all.every((one) => (one as HTMLAnchorElement).getAttribute('href')!.startsWith('/o/acme-dev/specs/SHOP/')))).toBe(true)
@@ -97,6 +97,45 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await page.evaluate(() => (window as unknown as InPage).service.written(1, true))
     await one.getByText('This is in the text of the page.').waitFor({ timeout: 10_000 })
     expect(await one.locator('[data-report-change-open]').count()).toBe(0)
+  }), 60_000)
+
+  test('a flag of a page that nobody accepted yet: one press on an answer, and the page says it at once, without the agent (WHL-4)', () => open('', async (page) => {
+    const waits = { title: RETURNS.title, kind: 'feature' as const, documentId: null, name: 'send-something-back', isGone: false, proposal: { messageId: RETURNS.pageId, proposalId: 'p1' } }
+    await set(page, CHARGED, {
+      does: 'waiting', page: waits, pages: [RETURNS],
+      options: [{ id: '1', label: '14 days, as the handbook says', isRecommended: true, text: { is: 'writes', line: 'The shop keeps it for 14 days.' } }, { id: '0', label: '30 days, as the code does', isRecommended: false, text: { is: 'keeps' } }],
+    })
+    await look(page)
+    await row(page, CHARGED).locator('[data-report-does]').click()
+    const one = sheet(page, CHARGED)
+    await one.getByText('Nobody took it over yet, so your answer goes into its text at once.').waitFor()
+    await one.getByText('The page says then: The shop keeps it for 14 days.').waitFor()
+    await one.locator('[data-report-answer="option:0"]').check()
+    // nothing is left for the agent to write
+    expect(await one.locator('[data-report-with-page]').count()).toBe(0)
+    await one.locator('[data-report-answer="option:1"]').check()
+    expect(await one.locator('[data-report-with-page]').count()).toBe(0)
+    await one.locator('[data-report-save]').click()
+    await one.locator('[data-report-decision]').waitFor()
+    expect(await bodies(page, 'decide')).toEqual([{ line: CHARGED, seen: expect.any(String), choice: 'other', optionId: '1' }])
+    expect(await bodies(page, 'change')).toEqual([])
+    // taken back, and in the person's own words: those are written by the agent
+    await one.locator('[data-report-back]').click()
+    await one.locator('[data-report-answer="other"]').check()
+    await one.locator('[data-report-text]').fill('Until it is packed')
+    expect(await one.locator('[data-report-with-page]').isChecked()).toBe(true)
+    await one.locator('[data-report-save]').click()
+    await one.getByText('The agent writes this into the page.').waitFor()
+    expect(await bodies(page, 'change')).toEqual([{ line: CHARGED, seen: expect.any(String), pageId: RETURNS.pageId }])
+  }), 60_000)
+
+  test('a reader sees the flag of such a page, and that it waits', () => open('?as=viewer', async (page) => {
+    await set(page, CHARGED, { does: 'waiting', page: { title: RETURNS.title, kind: 'feature', documentId: null, name: 'send-something-back', isGone: false, proposal: null }, options: [{ id: '0', label: '30 days', isRecommended: false, text: { is: 'keeps' } }] })
+    await look(page)
+    await row(page, CHARGED).locator('[data-report-does]').click()
+    await sheet(page, CHARGED).getByText(RETURNS.title).first().waitFor()
+    expect(await sheet(page, CHARGED).locator('[data-report-answer]').count()).toBe(0)
+    expect(await sheet(page, CHARGED).getByText('goes into its text at once').count()).toBe(0)
   }), 60_000)
 
   test('two decisions of one page wait for each other', () => open(`?sheet=line:${CHARGED}`, async (page) => {
@@ -182,6 +221,13 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await title(page, /10 things need you/)
   }), 60_000)
 
+  test('nobody is told to ask themselves: who may know it answers it', () => open(`?me=${KIM.id}`, async (page) => {
+    expect(await does(page, SHIPPED)).toBe('answer')
+    await row(page, SHIPPED).locator('[data-report-does]').click()
+    await sheet(page, SHIPPED).locator('[data-report-decide]').waitFor()
+    expect(await bodies(page, 'ask')).toEqual([])
+  }), 60_000)
+
   test('one press asks who may know, once; a person is chosen in the sheet', () => open('', async (page) => {
     await line(page, 'ask', 'held')
     const button = row(page, SHIPPED).locator('[data-report-does="ask"]')
@@ -197,6 +243,38 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await sheet(page, GIFT).locator('[data-report-person]').selectOption({ label: 'Adam Orders' })
     await sheet(page, GIFT).locator('[data-report-ask-send]').click()
     await sheet(page, GIFT).locator('[data-report-decision="asked"]').filter({ hasText: 'Adam Orders was asked' }).waitFor()
+  }), 60_000)
+
+  test('what the reader was asked stands before everything else and is counted; what others were asked stays folded', () => open('', async (page) => {
+    await set(page, GIFT, { state: 'asked', asked: { person: ME, at: '2026-12-30T08:00:00.000Z' } })
+    await set(page, SHIPPED, { state: 'asked', asked: { person: KIM, at: '2026-12-30T08:00:00.000Z' } })
+    await look(page)
+    const mine = page.locator('[data-report-mine="1"]')
+    await mine.getByRole('heading', { name: 'Asked of you, 1' }).waitFor()
+    expect(await page.locator('[data-report-lines] h3').first().innerText()).toBe('Asked of you, 1')
+    expect(await mine.locator('[data-report-line]').evaluateAll((all) => all.map((l) => l.getAttribute('data-report-line')))).toEqual([GIFT])
+    await title(page, /9 things need you/)
+    const others = page.locator('[data-report-folded="asked"]')
+    expect([await others.count(), await others.getAttribute('data-count'), await others.locator('summary').innerText()]).toEqual([1, '1', 'Asked, 1'])
+    // answered, it is decided as every other one
+    await mine.locator('[data-report-does="decide"]').click()
+    await sheet(page, GIFT).locator('[data-report-answer="other"]').check()
+    await sheet(page, GIFT).locator('[data-report-text]').fill('At the till')
+    await sheet(page, GIFT).locator('[data-report-save]').click()
+    await page.locator('[data-report-mine]').waitFor({ state: 'detached' })
+    await title(page, /8 things need you/)
+  }), 60_000)
+
+  test('the places that the agent names open one by one: a document, a file of the code on its host, and one that nobody can open', () => open('', async (page) => {
+    const [fileId, url] = [KIM.id, 'https://git.test/acme/shop/blob/main/src/price.ts']
+    await set(page, GIFT, { sides: [{ who: 'agent', name: null, says: '07-delivery.md, src/price.ts, old.txt', headings: [], file: null, url: null, places: [{ name: '07-delivery.md', fileId, url: null }, { name: 'src/price.ts', fileId: null, url }, { name: 'old.txt', fileId: null, url: null }] }] })
+    await look(page)
+    await row(page, GIFT).locator('h4 a').click()
+    const places = sheet(page, GIFT).locator('[data-report-places="3"] li')
+    expect(await places.allInnerTexts()).toEqual(['07-delivery.md', 'src/price.ts', 'old.txt'])
+    expect(await places.locator('a').evaluateAll((all) => all.map((a) => [a.getAttribute('href'), a.getAttribute('target')]))).toEqual([[`/o/acme-dev/specs/SHOP/knowledge/${fileId}`, null], [url, '_blank']])
+    // their names stand there once
+    expect((await sheet(page, GIFT).innerText()).split('src/price.ts')).toHaveLength(2)
   }), 60_000)
 
   test('a question that was not sent says so at its line', () => open('', async (page) => {
@@ -221,6 +299,26 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await dialog.waitFor({ state: 'detached' })
     expect(await bodies(page, 'ask')).toEqual([{ asks: [{ line: SHIPPED, seen: '11.0', personId: KIM.id }, { line: GIFT, seen: '13.0', personId: KIM.id }] }])
     await title(page, /8 things need you/)
+  }), 60_000)
+
+  test('nobody sends a question to themselves: what the reader may know waits for their answer', () => open(`?me=${KIM.id}`, async (page) => {
+    const step = page.locator('[data-report-next-step="questions"]')
+    // three are open, one of them is Kim's own
+    await step.getByText('Send 2 open questions to Adam Orders').waitFor()
+    await step.locator('[data-report-start]').click()
+    const dialog = page.locator('[data-settings-dialog="report-questions"]')
+    await dialog.locator('[data-report-question]').nth(1).waitFor()
+    expect(await dialog.locator('[data-report-question]').evaluateAll((all) => all.map((one) => one.getAttribute('data-report-question')))).toEqual([LONGEST, GIFT])
+    await dialog.getByRole('button', { name: 'Send 1 question' }).waitFor()
+  }), 60_000)
+
+  test('all of them are the reader\'s own: they still go to whom the reader chooses, and to nobody before', () => open(`?me=${KIM.id}&lines=30`, async (page) => {
+    const step = page.locator('[data-report-next-step="questions"]')
+    await step.getByText('Send 10 open questions to people who may know').waitFor()
+    await step.locator('[data-report-start]').click()
+    const dialog = page.locator('[data-settings-dialog="report-questions"]')
+    await dialog.locator('[data-report-question]').nth(9).waitFor()
+    expect(await dialog.locator('[data-report-question] select').evaluateAll((all) => all.map((one) => (one as HTMLSelectElement).value).join(''))).toBe('')
   }), 60_000)
 
   test('the automations are switched on after a look at each, not by the first press', () => open('', async (page) => {

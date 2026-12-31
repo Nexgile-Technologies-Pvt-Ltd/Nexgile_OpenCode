@@ -1,7 +1,7 @@
 /** CTL-7 (#2387): who chooses, who signs in, whose sign-in a call has, and how each of them ends. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DESK_CLIENT, DESK_PEOPLE, deskKey } from '../../../../../../infra/dev/fake-oauth-mcp/tickets.ts'
-import { A, API, app, ask, askStates, at, audits, B, beginIn, call, choose, choosesThere, clear, closeWorld, comesBack, desk, deskUrl, flip, FLAG, isThere, KEYED, log, look, MCP, me, mine, noOf, ok, openWorld, P, report, shared, signIn, sources, states, Talk, tryReport, w, whyNot } from './world.ts'
+import { A, API, app, ask, askStates, at, audits, B, beginIn, bootstrapTokenOf, call, choose, choosesThere, clear, closeWorld, comesBack, desk, deskUrl, flip, FLAG, isThere, KEYED, limits, log, look, MCP, me, mine, noOf, ok, openWorld, P, report, shared, signIn, sources, states, Talk, tryReport, w, whyNot } from './world.ts'
 
 beforeAll(() => openWorld('persons'))
 afterAll(closeWorld)
@@ -131,10 +131,13 @@ describe('a call goes out as the person whom it serves', () => {
     await signIn(P.owner, id, 'olivia')
     const night = { work: 'automation:nightly-report' }
     expect(await whyNot(new Talk(ws.session, id, night).use('who_am_i'))).toBe('nobody')
-    expect(await states(ws.session, night, id)).toEqual({ person: P.owner.userId, states: [] })
+    // nobody in its chat says who the owner is
+    const [{ name }] = await w.t.admin<[{ name: string }]>`select display_name as name from users where id = ${P.owner.userId}`
+    expect(await states(ws.session, night, id)).toEqual({ person: P.owner.userId, name, states: [] })
     await choose(ws, 'tickets', { unattended: true })
     expect(await new Talk(ws.session, id, night).use('who_am_i')).toBe('olivia@tickets.test')
     expect(await states(ws.session, night, id)).toMatchObject({ person: P.owner.userId, states: [{ id, state: 'signed_in' }] })
+    expect(await states(ws.session, person(P.owner), id)).not.toHaveProperty('name')
     // a cloud run is its requester's, and of no other workspace
     expect(await whyNot(new Talk(ws.session, id, { work: `run:${crypto.randomUUID()}` }).use('who_am_i'))).toBe('nobody')
     ok(await me(P.owner, 'DELETE', `/${A}/${id}`))
@@ -159,6 +162,8 @@ describe('a call goes out as the person whom it serves', () => {
     eddie.session = talk.session
     expect((await eddie.say('tools/call', { name: 'who_am_i', arguments: {} })).status).toBe(404)
     expect(desk.record.map((r) => r.person)).toEqual(['mia', 'mia-other'])
+    // and the desk was not even asked in the session of somebody else
+    expect(desk.strangers).toBe(0)
     // the first account was given back at the desk
     await sources.told()
     expect([desk.liveOf('mia'), desk.liveOf('mia-other')]).toEqual([0, 1])
@@ -179,8 +184,29 @@ describe('a call goes out as the person whom it serves', () => {
     for (const body of ['', '{}', '{}\n', 'no json\n', `${JSON.stringify({ source: id, for: { person: 'x' }, method: 'GET', path: '/', headers: {} })}\n`, `${JSON.stringify({ source: id, for: person(P.owner), method: 'TRACE', path: '/', headers: {} })}\n`, `${'x'.repeat(140_000)}\n`]) {
       expect((await init(type, body)).status).toBe(400)
     }
+    // what a runner begins with is not enough
+    expect((await ask(bootstrapTokenOf(ws.id), { source: id, for: person(P.owner), method: 'POST' })).status).toBe(401)
     expect((await app.request('/internal/v1/runner/person-sources/call', { listener: 'public', method: 'POST', headers: { authorization: `Bearer ${ws.session}`, ...type }, body: '{}\n' })).status).toBe(404)
     expect(desk.record).toEqual([])
+  })
+
+  test('600 calls a minute for one person, and 1,200 from one workspace: then it waits, and the others go on', async () => {
+    const ws = await shared(MCP())
+    const id = await choose(ws, 'tickets')
+    await signIn(P.owner, id, 'olivia')
+    await signIn(P.editor, id, 'eddie')
+    const [olivia, eddie] = [new Talk(ws.session, id, person(P.owner)), new Talk(ws.session, id, person(P.editor))]
+    const spend = async (key: string, calls: number) => { for (let i = 0; i < calls; i++) await limits.hit(`person_sources:${key}`, calls, 60) }
+    await spend(`person:${A}:${P.owner.userId}`, 600)
+    const no = await olivia.say('initialize')
+    expect([no.status, noOf(no), Number(no.headers.get('retry-after')) > 0]).toEqual([429, null, true])
+    expect(await eddie.use('who_am_i')).toBe('eddie@tickets.test')
+    const [{ id: runner }] = await w.t.admin<[{ id: string }]>`select id from runner_instances where workspace_id = ${ws.id} and stopped_at is null`
+    await spend(`runner:${runner}`, 1_200)
+    expect((await eddie.say('ping')).status).toBe(429)
+    w.clock.now += 61_000
+    await isThere(ws.id, P.owner)
+    expect(await olivia.use('who_am_i')).toBe('olivia@tickets.test')
   })
 })
 
@@ -416,6 +442,10 @@ describe('an administrator chooses', () => {
     const { source } = (await look(ws, 'tickets'))!
     const second = await Promise.all(['own', 'both'].map((mode) => call('PATCH', `/person-sources/${source!.id}`, { mode, unattended: true, version: 1 })))
     expect(second.map((r) => r.status).sort()).toEqual([200, 409])
+    // and later too: whoever saves what they opened before that is told, here and on the page of a workspace
+    for (const late of [await put('all', 1), await put('all', null), await call('PATCH', `/person-sources/${source!.id}`, { mode: 'all', unattended: false, version: 1 })]) {
+      expect([late.status, late.body.error.details]).toEqual([409, expect.objectContaining({ reason: 'changed_meanwhile', source: expect.objectContaining({ version: 2 }) })])
+    }
     // the same choice again changes nothing, and is no entry in the log
     const now = ok(second.find((r) => r.status === 200)!).source
     const entries = (await audits()).length
@@ -461,6 +491,39 @@ describe('an administrator chooses', () => {
     expect((await call('GET', '/person-sources?cursor=x')).status).toBe(400)
     expect((await tryReport(ws.session, { sources: [{ slug: 'a' }] })).status).toBe(400)
     expect((await askStates(ws.session, { for: {}, ids: [] })).status).toBe(400)
+    // the same on the list of the organisation
+    const id = await choose(ws, 'tickets')
+    for (const [body, path] of [[{ version: 1 }, 'mode'], [{ mode: 'some', version: 1 }, 'mode'], [{ mode: 'own' }, 'version'], [{ mode: 'own', version: 1, unattended: 1 }, 'unattended'], [{ mode: 'own', version: 1, extra: 1 }, '']] as const) {
+      const res = await call('PATCH', `/person-sources/${id}`, body, P.owner)
+      expect([res.status, res.body.error.details[0].path]).toEqual([400, expect.stringContaining(path)])
+    }
+    for (const [method, path] of [['PATCH', '/person-sources/tickets'], ['GET', '/person-sources/tickets/people'], ['DELETE', '/person-sources/tickets/people'], ['DELETE', `/person-sources/${id}/people/mia`]] as const) expect([path, (await call(method, path, method === 'PATCH' ? { mode: 'own', version: 1 } : undefined)).status]).toEqual([path, 400])
+    const nobody = crypto.randomUUID()
+    for (const [method, path] of [['PATCH', `/person-sources/${nobody}`], ['GET', `/person-sources/${nobody}/people`], ['DELETE', `/person-sources/${nobody}/people`]] as const) expect([path, (await call(method, path, method === 'PATCH' ? { mode: 'own', version: 1 } : undefined)).status]).toEqual([path, 404])
+    expect((await look(ws, 'tickets'))!).toMatchObject({ mode: 'own', source: { version: 1 } })
+  })
+
+  test('the same request twice, at the same moment and later: it happens once', async () => {
+    const ws = await shared(MCP(), KEYED())
+    const [mcp, keyed] = [await choose(ws, 'tickets'), await choose(ws, 'tickets-key')]
+    // twice "Sign in": two windows, and the one that is finished counts
+    const pages = await Promise.all([beginIn(P.admin, mcp), beginIn(P.admin, mcp)])
+    expect(new Set(pages).size).toBe(2)
+    for (const page of pages) await comesBack(P.admin, await choosesThere(page, 'mia'))
+    // twice the same key
+    const keys = await Promise.all([0, 1].map(() => me(P.admin, 'POST', `/${A}/${keyed}`, { key: { key: deskKey('mia') } })))
+    expect(keys.every((r) => r.status === 200 || r.status === 409)).toBe(true)
+    expect((await mine(P.admin)).map((s) => s.mine.state)).toEqual(['signed_in', 'signed_in'])
+    expect((await look(ws, 'tickets'))!.source!.people).toEqual({ signedIn: 1, ended: 0 })
+    // twice "Sign out", and twice "Sign out everybody"
+    const before = (await audits()).length
+    const outs = await Promise.all([0, 1].map(() => me(P.admin, 'DELETE', `/${A}/${mcp}`)))
+    expect(outs.map((r) => r.status).every((s) => s === 200 || s === 204)).toBe(true)
+    expect((await audits()).length).toBe(before + 1)
+    const alls = await Promise.all([0, 1].map(() => call('DELETE', `/person-sources/${keyed}/people`)))
+    expect(alls.map((r) => r.status).every((s) => s === 200 || s === 204)).toBe(true)
+    expect((await audits()).length).toBe(before + 2)
+    expect((await mine(P.admin)).map((s) => s.mine.state === 'signed_in')).toEqual([false, false])
   })
 })
 

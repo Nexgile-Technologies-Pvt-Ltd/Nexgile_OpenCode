@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { zoneAfter } from '../FocusContext'
+import { isDrawn, zoneAfter } from '../FocusContext'
 
 const all = () => true
 
@@ -22,5 +22,18 @@ describe('zoneAfter', () => {
   it('stays where it is when nothing else is on screen, and nowhere when nothing is', () => {
     expect(zoneAfter('chat', 1, id => id === 'chat')).toBe('chat')
     expect(zoneAfter('chat', 1, () => false)).toBeNull()
+  })
+})
+
+describe('isDrawn', () => {
+  it('is false for a zone without an element: the sidebar of a phone, which took Tab and led nowhere', () => {
+    expect(isDrawn(null)).toBe(false)
+    expect(isDrawn(undefined)).toBe(false)
+  })
+
+  it('is false in a part of the shell that is folded away, and else true', () => {
+    const inside = (part: string | null) => ({ closest: ((selector: string) => selector === part ? {} : null) as Element['closest'] })
+    expect(isDrawn(inside('[inert]'))).toBe(false)
+    expect(isDrawn(inside(null))).toBe(true)
   })
 })

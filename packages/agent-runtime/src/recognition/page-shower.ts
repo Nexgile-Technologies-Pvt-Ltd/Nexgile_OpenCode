@@ -29,8 +29,8 @@ export function createPageShower({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, c
     async show(bytes, order, signal) {
       const answer = await showers.run(bytes, { args: [JSON.stringify(order)], ...(signal && { signal }) })
       if (!answer.ok) return answer
-      const { base64, width, height } = JSON.parse(answer.said) as { base64: string; width: number; height: number }
-      return { ok: true, bytes: new Uint8Array(Buffer.from(base64, 'base64')), width, height }
+      const { base64, ...shown } = JSON.parse(answer.said) as { base64: string } & Omit<Shown, 'bytes'>
+      return { ok: true, bytes: new Uint8Array(Buffer.from(base64, 'base64')), ...shown }
     },
     async count(bytes, form, signal) {
       const answer = await showers.run(bytes, { args: [JSON.stringify({ count: form } satisfies CountOrder)], ...(signal && { signal }) })

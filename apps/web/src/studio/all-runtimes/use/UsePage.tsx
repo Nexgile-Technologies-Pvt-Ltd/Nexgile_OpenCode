@@ -5,7 +5,7 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Server } from 'lucide-react'
-import { roleAllows, STUDIO_USE_BY, type StudioUseReport } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_USE_BY, type StudioUseReport } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
@@ -62,10 +62,11 @@ function Empty({ orgSlug, hasRuntimes }: { orgSlug: string; hasRuntimes: boolean
 }
 
 function OpenUse({ client }: { client: AllRuntimesClient }) {
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const query = useShellSearch()
   const asked = useMemo(() => askedOf(query), [query])
-  const seesAll = roleAllows(role, 'studio.runtime.manage')
+  const seesAll = memberAllows(org, 'studio.runtime.manage')
   // the columns are chosen here, and ask for nothing new
   const { lastError, ...reading } = useReport(JSON.stringify(namesPeople(asked) && !seesAll ? null : questionOf(asked)), useCallback((question: NonNullable<ReturnType<typeof questionOf>>, signal: AbortSignal) =>
     client.call('studio.allRuntimes.use', { params: { orgId }, query: question }, { signal }), [client, orgId]))

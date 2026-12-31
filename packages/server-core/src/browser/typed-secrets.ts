@@ -301,7 +301,7 @@ export const projectSecretNotSetError = (name: string, key: string): string =>
   `${name} has no value yet: a project admin sets secret:${key} in the project's settings (Test accounts). Nothing was typed. If the case needs this sign-in, record it Blocked and say which value is missing.`
 
 /** Why a name was refused, for the host's counters (`runner_browser_secret_types_total{result}`). */
-export type TypedSecretRefusal = 'not_approved' | 'wrong_environment' | 'unknown' | 'no_value' | 'locked' | 'not_in_cloud'
+export type TypedSecretRefusal = 'not_approved' | 'wrong_environment' | 'unknown' | 'no_value' | 'locked' | 'not_in_cloud' | 'no_right'
 
 /** An error typing by name; `reason` says why (its message never carries a value). */
 export class TypedSecretError extends Error {

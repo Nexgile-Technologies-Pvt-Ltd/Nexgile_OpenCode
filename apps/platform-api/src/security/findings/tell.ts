@@ -8,6 +8,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_FINDING_SEVERITIES, type CodeFindingSeverity } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
@@ -45,15 +46,13 @@ export const tellBy = (db: Db): FindingsEnv['tell'] => async (tx, news) => {
   if (payload) await createJobQueue(db).enqueue({ kind: TELL_JOB, orgId: tx.orgId, payload, maxAttempts: ATTEMPTS }, tx)
 }
 
-const membersWho = (tx: OrgTx) => tx.named('security.tell_managers')<{ userId: string }>`select user_id as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
-
 /** Tells them; answers how many. Throws while the Git host gives no answer, so that the job asks again. */
 export async function tellManagers(deps: PersonAccessDeps & Pick<AppDeps, 'notifier'>, orgId: string, payload: TellPayload, key: string, isLast: boolean): Promise<number> {
   const about = await deps.db.withOrg(
     orgId,
     async (tx) => {
       const [repository] = await tx.named('security.tell_repository')<{ fullName: string }>`select full_name as "fullName" from repositories where org_id = ${tx.orgId} and id = ${payload.repositoryId} and removed_at is null`
-      return { repository, people: (await membersWho(tx)).map(({ userId }) => userId).filter((id) => id !== payload.by) }
+      return { repository, people: (await peopleWho(tx, 'security.manage')).filter((id) => id !== payload.by) }
     },
     { name: 'security.tell_about' },
   )

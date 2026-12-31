@@ -220,7 +220,7 @@ describe('with the switch on', () => {
     await read(id)
     const whole = (path = '', who: Who = 'eddie') => good(as(who, 'GET', facts(id, `/whole${path}`)))
     const picture = await whole()
-    expect(picture).toMatchObject({ version: 1, facts: 7, things: 9, isPart: false, isCrowded: false, at: null, left: { lines: 0, facts: 0 } })
+    expect(picture).toMatchObject({ version: 1, facts: 7, things: 9, isPart: false, isCrowded: false, at: [], left: { lines: 0, facts: 0 } })
     expect(picture.circles.map(({ place, things, facts: of, what, isOpen }: any) => [place, things, of, what, isOpen])).toEqual([['order', 2, 2, 'kind', false], ['part', 3, 5, 'kind', false], ['supplier', 2, 2, 'kind', false], ['unit', 2, 5, 'kind', false]])
     expect(picture.lines).toEqual([{ from: 'part', to: 'unit', link: 'built_into', facts: 3 }, { from: 'supplier', to: 'part', link: 'delivers', facts: 2 }, { from: 'unit', to: 'order', link: 'waited_for', facts: 2 }])
     // Sven may not read the secret, and nothing says that there is something
@@ -242,11 +242,14 @@ describe('with the switch on', () => {
     const way = await whole(`/way?start=${start}&end=${end}`)
     expect([way.start.name, way.steps.map(({ to, isBack, fact }: any) => [fact.link, isBack, to.name]), way.end.name]).toEqual(['Nordwerk GmbH', [['delivers', false, 'P-30'], ['built_into', false, 'U-2'], ['waited_for', false, '4712']], '4712'])
     expect(await whole(`/way?start=${start}&end=${end}&link=delivers`)).toMatchObject({ steps: null, end: null })
-    expect((await whole(`?thing=${end}`)).at).toBe(`order.t${end}`)
+    expect((await whole(`?thing=${end}`)).at).toEqual([{ thing: end, place: `order.t${end}` }])
     const looks = await whole('/looks')
     expect(looks).toMatchObject({ pairs: 1, contradictions: { count: 0 }, alone: { count: 0 }, single: [], isPart: false })
     await good(as('eddie', 'POST', facts(id, '/decisions'), { facts: (await whole('/facts?document=orders')).facts.map((fact: any) => fact.id), was: 'approved', is: 'refused' }))
     expect(await whole('/looks')).toMatchObject({ alone: { count: 2, first: [{ thing: { kind: 'order', name: '4711' }, why: 'refused', fact: { words: expect.stringContaining('4711'), document: { name: 'orders' } } }, { thing: { name: '4712' } }] } })
+    // each leads to the list of its document, where somebody decides about it
+    const [{ fact: refused, document }] = (await whole('/looks')).alone.first
+    expect((await good(as('eddie', 'GET', facts(id, `/documents/${document}?state=refused`)))).facts.map((fact: any) => fact.id)).toContain(refused.id)
 
     const file = async (who: Who, format: string) => {
       const { status, headers, body } = await as(who, 'GET', facts(id, `/whole/file?format=${format}`))
@@ -294,7 +297,7 @@ describe('with the switch off', () => {
     await good(setKinds(id, { trusted: ['hand'] }))
     await read(id)
     await startWith('knowledge')
-    for (const path of ['', '/things', '/pairs', '/waiting']) expect([path, (await as('olga', 'GET', facts(id, path))).status]).toEqual([path, 404])
+    for (const path of ['', '/things', '/pairs', '/waiting', '/whole', '/whole/things', '/whole/facts', '/whole/looks', '/whole/way?start=1&end=2', '/whole/file']) expect([path, (await as('olga', 'GET', facts(id, path))).status]).toEqual([path, 404])
     expect((await as('olga', 'POST', facts(id, '/questions'), { question: 'Which orders wait because of P-20?' })).status).toBe(404)
     expect((await good(as('sven', 'GET', `${BASES}/${id}`))).id).toBe(id)
     await change(id, { orders: `${ORDERS} Unit U-3 is waited for by order 4713.` })

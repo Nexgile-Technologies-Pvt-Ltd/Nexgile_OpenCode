@@ -33,6 +33,7 @@ export function createDesktopHost(): AppHost {
     ...(dictation ? { dictation } : {}),
     // HND-05: who the person is in a cloud workspace, and their role there
     get workspaceAccess() { return person.workspaceAccess },
+    get workspaceRights() { return person.workspaceRights },
     get memberId() { return person.memberId },
     minRoleOf: person.minRoleOf,
     onMemberChanged: person.onMemberChanged,

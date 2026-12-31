@@ -1,9 +1,9 @@
 /** The page that adds a maker of models (BLD-1): what the form sends, what the rules of the organisation say before a key is typed, and which model is asked first. */
 import { describe, expect, test } from 'bun:test'
-import { MAKER_IDS, makerOf } from '@nexgile/agent-spec/model-makers'
+import { groupsOf, MAKER_IDS, makerOf } from '@nexgile/agent-spec/model-makers'
 import { valueOf } from '../../provider.ts'
 import {
-  addressAt, begin, CARDS, cardOf, draftFor, firstToTest, forbiddenAt, foundIn, groupsOf, isForbidden, keyParts, type ModelOfMaker, mostlyFrom, nameFor, placeNow, resultOf, savedAs, typedModel, valuesFor,
+  addressAt, begin, CARDS, cardOf, draftFor, firstToTest, forbiddenAt, foundIn, isForbidden, keyParts, type ModelOfMaker, mostlyFrom, nameFor, placeNow, resultOf, savedAs, typedModel, valuesFor,
 } from '../makers.ts'
 
 const NOW = { cacheRead: '0', cacheWrite: '0' }

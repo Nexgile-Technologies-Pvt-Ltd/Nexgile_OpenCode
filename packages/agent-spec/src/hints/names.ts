@@ -5,6 +5,7 @@ import { nameOfQuestion } from '../content-rules/judged/names.ts'
 import { questionsAt } from '../content-rules/judged/questions.ts'
 import { type CalledKind, rangeFrom } from '../others/index.ts'
 import { STEP_KINDS, TESTED, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
+import { BASIS } from '../schema/variants.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
 import { isNamed } from './half-written.ts'
 import { isFields } from './json-schema.ts'
@@ -60,6 +61,11 @@ function startIn(here: Here, trigger: ProblemPath): { app: AppFacts; start: AppS
   return { app, start: startOf(app, { start, version }), versions: (Object.hasOwn(app.starts, start) ? app.starts[start]! : []).map((one) => one.version) }
 }
 
+/** The cells of a variant: of a row of the basis, whose id stands in the path, of a row of its own, and of what holds when no row fits. */
+const IN_VARIANT = {
+  when: /^table\.variants\.of\.\*\.(?:rows\.\*|cells\.[^.]+(?:\.basis)?)\.when$/,
+  then: /^table\.variants\.of\.\*\.(?:rows\.\*|cells\.[^.]+(?:\.basis)?|otherwise(?:\.basis)?)\.then$/,
+}
 /** What a row of a decision table gives, as far as the file says it: of a rule that gives a list, one item, and nothing where the rows are counted (`givesOf`). */
 function givenByRow(rule: Fields): unknown {
   const [fits, output] = [textAt(rule, ['table', 'fits']), at(rule, ['output'])]
@@ -159,6 +165,22 @@ const once = (names: Name[]): Name[] => [...new Map(names.map((one) => [one.name
 
 const isKind = (kind: string) => (STEP_KINDS as readonly string[]).includes(kind)
 
+/** The fields of an input that can choose a variant, also one inside another: `customer.plan`. */
+const choosing = (input: unknown, before = '', deep = 1): Name[] => fieldsOf(input).flatMap(({ name, title, shape }): Name[] => {
+  const type = textAt(shape, ['type'])
+  if (type === 'object') return deep < 4 ? choosing(shape, `${before}${name}.`, deep + 1) : []
+  return ['string', 'integer', 'boolean'].includes(type) && textAt(shape, ['format']) === '' ? [{ name: `${before}${name}`, ...(title !== undefined && { title }) }] : []
+})
+const fieldAt = (input: unknown, path: string): unknown => path.split('.').reduce((shape, name) => at(shape, ['properties', name]), input)
+/** What such a field can be, when its shape says so. */
+const valuesOf = (shape: unknown): Name[] | null => (listAt(shape, ['enum']).length === 0 ? null : listAt(shape, ['enum']).map((value) => ({ name: String(value) })))
+const rowsOfBasis = (rule: unknown): Name[] => listAt(rule, ['table', 'rows']).flatMap((row) => (textAt(row, ['id']) === '' ? [] : [{ name: textAt(row, ['id']), ...(textAt(row, ['note']) !== '' && { title: textAt(row, ['note']) }) }]))
+/** The variants of the table that a test is about, and its basis. */
+const variantsOfTest = (here: Here): Name[] => {
+  const all = listAt(here.value('rules', textAt(here.file, ['rule'])), ['table', 'variants', 'of'])
+  return all.length === 0 ? [] : [{ name: BASIS, title: 'The table without its variants' }, ...all.flatMap((one) => (isFields(one) ? named(one) : []))]
+}
+
 /** The names for a value. Null when this place takes no name of the package. */
 export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   const { file } = here
@@ -256,7 +278,14 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'from.object' || where === 'to.object') return things(here, 'objects')
       if (where === 'from.fields.*' || where === 'to.fields.*') return fieldsOfObject(here, textAt(file, [path[0]!, 'object']))
       return where === 'when.field' ? fieldsOfObject(here, textAt(file, ['from', 'object'])) : null
+    case 'rules':
+      if (where === 'table.variants.by') return choosing(at(file, ['input']))
+      // the rows of the basis, without those that the variant names already
+      if (where === 'table.variants.of.*.without.*') return rowsOfBasis(file).filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
+      if (where === 'table.variants.of.*.rows.*.before') return rowsOfBasis(file)
+      return where.startsWith('table.variants.of.*.values.') ? valuesOf(fieldAt(at(file, ['input']), textAt(file, ['table', 'variants', 'by']))) : null
     case 'tests': {
+      if (where === 'variants.in' || where === 'variants.in.*') return [...(where === 'variants.in' ? [{ name: 'all' }] : []), ...variantsOfTest(here).filter(({ name }) => !listAt(file, ['variants', 'in']).includes(name))]
       if (path.length === 1 && ['workflow', 'agent', 'rule', 'action'].includes(String(last))) return things(here, PART_OF[last!]!)
       if (where === 'memory.*.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['memory'])))
       if (/^(?:expect\.)?kept\.\*\.workflow$/.test(where)) return things(here, 'workflows').filter(({ name }) => keptIn(here.value('workflows', name)).length > 0)
@@ -284,6 +313,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     }
     case 'judges':
       if (where === 'model') return models(here)
+      if (where === 'code.script') return things(here, textAt(file, ['code', 'language']) === 'javascript' ? 'javascript' : 'python')
       return where === 'check.tool' || where === 'check.tools.*' ? usable(here) : null
     case 'wishes':
       if (where === 'with.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['chat'])))
@@ -353,10 +383,12 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'reads': return where === 'call.values' ? valuesOfCall(here) : null
     case 'actions': return where === 'check.with' ? inputOf(here, 'reads', textAt(file, ['check', 'read'])) : where === 'call.values' ? valuesOfCall(here) : null
     case 'rules':
-      if (where === 'table.rows.*.when') return fieldsOf(at(file, ['input']))
-      if (where === 'table.rows.*.then' || where === 'table.otherwise' || where === 'table.order') return fieldsOf(givenByRow(fieldsAt(file, [])))
+      if (where === 'table.variants.of.*.cells') return rowsOfBasis(file)
+      if (where === 'table.rows.*.when' || IN_VARIANT.when.test(where)) return fieldsOf(at(file, ['input']))
+      if (where === 'table.rows.*.then' || where === 'table.otherwise' || where === 'table.order' || IN_VARIANT.then.test(where)) return fieldsOf(givenByRow(fieldsAt(file, [])))
       return where === 'expressions' ? fieldsOf(at(file, ['output'])) : null
     case 'tests': {
+      if (where === 'variants.but') return variantsOfTest(here)
       if (where === 'start') return connections(here)
       if (where === 'expect.systems.*.with') return inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read']))
       if (where === 'recorded.*.with' || where === 'recorded.*.gave') {

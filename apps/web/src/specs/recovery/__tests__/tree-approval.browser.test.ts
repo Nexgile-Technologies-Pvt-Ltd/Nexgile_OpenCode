@@ -26,7 +26,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       const faults: string[] = []
       page.on('pageerror', (error) => faults.push(String(error)))
       if (query) await page.goto(new URL(query, page.url()).href)
-      await page.locator(query.startsWith('/?plan=nothing') ? '[data-new-product-nothing]' : /^\/\?(?:plan|model)/.test(query) ? '[data-recovery-save]' : '[data-product-tree]').waitFor()
+      await page.locator(/^\/\?(?:plan|model)/.test(query) ? '[data-recovery-save]' : '[data-product-tree]').waitFor()
       await work(page)
       expect(faults).toEqual([])
     }, { viewport: { width: 1200, height: 4000 }, ...options })
@@ -74,6 +74,8 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(await page.locator('[data-tree-read]').count()).toBe(5)
       expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('23')
       expect(await page.locator('[data-tree-differences]').getAttribute('data-tree-differences')).toBe('5')
+      // who never saw it asks first what a press can break
+      expect(await page.locator('[data-tree-proposed]').innerText()).toContain('nothing that is there is overwritten')
       const left = await page.locator('[data-tree-card="left"]').innerText()
       for (const words of ['Gift cards', '118', 'Message bus', '708']) expect(left).toContain(words)
       // the badge says it in the words of the source, not only that there is something
@@ -390,6 +392,26 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('nor what came with the answer to their own change: the press says so first, and the next one approves', async () => {
+    await open('', async (page) => {
+      const basket = await featureOf(page, 'BSK')
+      await elsewhere(page, { do: 'rename', id: basket.id, version: basket.version, name: 'Cart' }, false)
+      await line(page, 'change', 'held')
+      await row(page, 'ORD').focus()
+      await page.keyboard.press('Alt+ArrowDown')
+      await waitForCalls(page, 'change', 1)
+      // pressed while the own change is still on its way
+      await page.locator('[data-tree-approve]').click()
+      await page.evaluate(() => (window as unknown as InPage).letGo!())
+      await page.locator('[data-tree-other]').waitFor()
+      await row(page, 'BSK').filter({ hasText: 'Cart' }).waitFor()
+      expect(await calls(page, 'approve')).toEqual([])
+      await page.locator('[data-tree-approve]').click()
+      await page.locator('[data-run-state="running"]').waitFor()
+      expect(await calls(page, 'approve')).toHaveLength(1)
+    })
+  }, 60_000)
+
   test('a double press starts it once, with the budget and the model that the page shows', async () => {
     await open('', async (page) => {
       await line(page, 'approve', 'held')
@@ -702,6 +724,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await page.locator('[data-tree-answer="working"]').waitFor()
       expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q2', text: 'Only the big suppliers, once a week' })
       expect(await card.locator('[data-tree-question]').count()).toBe(0)
+      expect(await card.locator('p[role="status"]').innerText()).toBe('Your answer is kept. The agent changes the tree for it.')
       // nobody approves meanwhile, and what is decided can be looked at but not sent
       expect(await page.locator('[data-tree-approve]').getAttribute('aria-disabled')).toBe('true')
       await card.locator('[data-tree-question-open="q3"]').click()
@@ -710,6 +733,8 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
 
       await put(page, { ask: null, allowed: ['change', 'ask', 'answer', 'approve', 'budget'] })
       await page.waitForFunction(() => document.querySelector('[data-tree-question-take]')?.getAttribute('aria-disabled') === null)
+      // it is done: what the agent was about to do stands there no more
+      await page.waitForFunction(() => document.querySelector('[data-tree-card="questions"] p[role="status"]')?.textContent === '')
       await card.locator('input[value="0"]').check()
       await card.locator('[data-tree-question-take]').click()
       await waitForCalls(page, 'answer', 3)
@@ -757,27 +782,17 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
-  test('the dialog before it says that the product is read, what that may cost and that nothing is written before the tree is approved; without the switch it is as it was', async () => {
-    const dialogOf = async (query: string) => {
-      let said = ''
-      let sent: unknown
-      await open(query, async (page) => {
-        const plan = dialog(page, 'recovery-plan')
-        said = await plan.innerText()
-        await save(page, 'recovery-plan')
-        await page.locator('[data-plan-sent="1"]').waitFor({ state: 'attached' })
-        sent = JSON.parse((await page.locator('[data-plan-sent]').textContent())!)[0]
-      })
-      return { said, sent }
-    }
-    const [tree, areas] = [await dialogOf('/?plan'), await dialogOf('/?plan=areas')]
-    for (const words of ['Read the product', 'Nothing is written before you approve the tree', 'Without a budget it stops at $2.00 to $25.00']) expect(tree.said).toContain(words)
-    expect(tree.said).not.toMatch(/\bareas?\b/)
-    expect(areas.said).toContain('Files in an area')
-    expect(areas.said).toContain('Plan the areas')
-    expect(areas.said).not.toContain('Read the product')
-    expect(tree.sent).toEqual({ filesPerArea: 100, withTests: false, withCovered: false, withUnused: false })
-    expect(areas.sent).toEqual(tree.sent)
+  test('without the switch the dialog plans areas as it did, and says nothing of a tree', async () => {
+    await open('/?plan=areas', async (page) => {
+      const plan = dialog(page, 'recovery-plan')
+      const said = await plan.innerText()
+      expect(said).toContain('Files in an area')
+      expect(said).toContain('Plan the areas')
+      expect(said).not.toContain('tree')
+      await save(page, 'recovery-plan')
+      await page.locator('[data-plan-sent="1"]').waitFor({ state: 'attached' })
+      expect(JSON.parse((await page.locator('[data-plan-sent]').textContent())!)[0]).toEqual({ filesPerArea: 100, withTests: false, withCovered: false, withUnused: false })
+    })
   }, 60_000)
 
   // TIM-2: the one picker of Specs
@@ -835,36 +850,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
-  test('WHL-7: the start of a product without code says what will be read, and sends no word of code', async () => {
-    await open('/?plan=new&words', async (page) => {
-      const it = dialog(page, 'recovery-new-product')
-      expect(await it.locator('[data-tree-read]').evaluateAll((rows) => rows.map((r) => r.textContent))).toEqual(['Description of the project', 'Answers in Get startedDec 20, 2026', 'Brief.mdNov 24, 2026', 'Meeting of 10 DecemberDec 10, 2026, 34 min', 'Scan of a form.pdfNot readIt has no text that can be read.'])
-      await it.locator('[data-recovery-amount]').fill('0')
-      await save(page, 'recovery-new-product')
-      await it.locator('[data-recovery-amount][aria-invalid="true"]').waitFor()
-      expect(await page.locator('[data-plan-sent]').getAttribute('data-plan-sent')).toBe('0')
-      await it.locator('[data-recovery-amount]').fill('6')
-      await save(page, 'recovery-new-product')
-      await page.locator('[data-plan-said="planned"]').waitFor({ state: 'attached' })
-      expect(JSON.parse((await page.locator('[data-plan-sent]').textContent())!)).toEqual([{ budgetUsd: 6, model: 'recommended', mayBeWeaker: false }])
-    })
-  })
-  test('WHL-7: an editor is not asked for an amount; somebody was faster; and a product of which nobody wrote anything says where to begin', async () => {
-    await open('/?plan=new&as=editor&refused', async (page) => {
-      const it = dialog(page, 'recovery-new-product')
-      expect(await it.locator('[data-recovery-amount]').count()).toBe(0)
-      await save(page, 'recovery-new-product')
-      await page.locator('[data-plan-said="stale"]').waitFor({ state: 'attached' })
-      expect(await it.locator('[role="alert"]').innerText()).toContain('run')
-    })
-    await open('/?plan=nothing', async (page) => {
-      const it = dialog(page, 'recovery-new-product')
-      expect(await it.locator('[data-new-product-nothing] a').evaluateAll((all) => all.map((a) => a.getAttribute('href')))).toEqual(['/o/acme-dev/specs/SHOP/settings/general', '/o/acme-dev/specs/SHOP/knowledge'])
-      expect(await it.locator('[data-recovery-save]').count()).toBe(0)
-    })
-  })
-
-  test('TIM-3: the dialogs that plan a run and a check have the choice, and send nothing of it where there is none', async () => {
+  test('TIM-3: the dialog that plans a check has the choice, and sends nothing of it where there is none', async () => {
     const sentBy = async (query: string, choose: (page: Page) => Promise<void> = async () => {}) => {
       let sent: unknown
       await open(query, async (page) => {
@@ -879,7 +865,6 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await press(page, 'strong')
       await page.locator('[data-recovery-weaker]').check()
     }
-    expect(await sentBy('/?plan&words', strong)).toMatchObject({ model: 'strong', mayBeWeaker: true })
     expect(await sentBy('/?plan=check&words', strong)).toEqual({ kind: 'check', model: 'strong', mayBeWeaker: true })
     expect(await sentBy('/?plan=check&words', async (page) => void (await picker(page).waitFor()))).toEqual({ kind: 'check', model: 'recommended', mayBeWeaker: false })
     expect(await sentBy('/?plan=check')).toEqual({ kind: 'check' })

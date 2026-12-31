@@ -1035,7 +1035,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           target,
           async (scope) => {
             await breakGlass(scope)
-            return { orgId: scope.orgId, role: scope.role, ...(scope.standing && { standing: scope.standing }), ...(scope.studioApprover && { studioApprover: scope.studioApprover }), ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
+            return { orgId: scope.orgId, standing: scope.standing, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
         )

@@ -11,7 +11,7 @@ import { useSettled } from '../../settings/components/use-settled'
 import { LongList } from './LongList'
 import { tellTabs } from './message'
 import type { SourcesClient } from './model'
-import { SignedInAs } from './parts'
+import { SignedInAs, THUMB } from './parts'
 
 const SEARCH_MS = 250
 
@@ -66,7 +66,7 @@ export function PeopleDialog({ client, orgId, source, onEnded, onClose }: { clie
                 {person.name && <p className="text-secondary">{person.email}</p>}
               </div>
               <p className="min-w-0"><span className="sr-only">{t('web.ownSignIns.signedInAs')} </span><SignedInAs mine={signIn} /></p>
-              <SecondaryButton className="justify-self-start !px-3 !py-1 !text-label-sm @lg:justify-self-end" onClick={() => setEnding(person)} aria-label={t('web.ownSignIns.people.signOutOf', { name: person.name || person.email })}>{t('web.systemSignIn.signOut')}</SecondaryButton>
+              <SecondaryButton className={`justify-self-start !px-3 !py-1 !text-label-sm @lg:justify-self-end ${THUMB}`} onClick={() => setEnding(person)} aria-label={t('web.ownSignIns.people.signOutOf', { name: person.name || person.email })}>{t('web.systemSignIn.signOut')}</SecondaryButton>
             </div>
           )}
         </LongList>

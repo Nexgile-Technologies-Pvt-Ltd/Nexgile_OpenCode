@@ -19,7 +19,7 @@ import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/brow
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { useHostCapabilities, useRoleAllows } from '@/host'
+import { useHostCapabilities, useRoleAllows, useRightsAllow } from '@/host'
 import { openSettingsFile } from '@/lib/settings-file'
 import { cn } from '@/lib/utils'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
@@ -231,6 +231,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
 
 function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; saved: boolean; onChanged: () => void }) {
   const { t } = useTranslation()
+  const mayChange = useRightsAllow(RPC_CHANNELS.browserSettings.SET_SECRET)
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -284,10 +285,10 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
     <span className="flex flex-col items-end gap-1">
       <span className="flex items-center gap-2">
         <span className="text-label-sm text-tertiary">{saved ? t('settings.browser.testAccounts.saved') : t('settings.browser.testAccounts.notSaved')}</span>
-        <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+        {mayChange && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
           {saved ? t('settings.browser.testAccounts.change') : t('settings.browser.testAccounts.set')}
-        </Button>
-        {saved && (
+        </Button>}
+        {saved && mayChange && (
           <Button variant="ghost" size="sm" onClick={() => { void remove() }}>
             {t('settings.browser.testAccounts.remove')}
           </Button>
@@ -382,6 +383,7 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
     return () => { live = false }
   }, [workspaceId, place])
 
+  const mayForget = useRightsAllow(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN)
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
 
   return (
@@ -408,13 +410,13 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
                 }),
               ].filter(Boolean).join(' · ')}
             >
-              <Button variant="ghost" size="sm" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetSignIn(workspaceId, signIn.environment, signIn.session, place).then(setSignIns) }}>
+              {mayForget && <Button variant="ghost" size="sm" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetSignIn(workspaceId, signIn.environment, signIn.session, place).then(setSignIns) }}>
                 {t('settings.browser.signIns.forget')}
-              </Button>
+              </Button>}
             </SettingsRow>
           ))
         )}
-        {signIns && signIns.length > 1 && (
+        {signIns && signIns.length > 1 && mayForget && (
           <SettingsCardFooter>
             <Button variant="ghost" size="md" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetAllSignIns(workspaceId, place).then(setSignIns) }}>
               {t('settings.browser.signIns.forgetAll')}

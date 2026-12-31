@@ -6,6 +6,7 @@
 import type { AUDIT_OVERVIEW_ROUTES } from '@nexgile/platform-client'
 import { createJobQueue } from '@nexgile/db'
 import { memberIdOf, orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -92,10 +93,11 @@ export function auditOverviewHandlers(deps: AppDeps): Handlers<typeof AUDIT_OVER
     'audit.look.unsee': {
       authz: READ, rateLimit: CHANGES, audit: { none: 'audit.look_unseen is recorded when it was seen' },
       async handle(ctx, { body: { id } }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const { look } = await found(ctx, id)
         const by = memberIdOf(ctx.principal)
-        const mayAll = role === 'owner' || role === 'admin'
+        // an auditor reads the log; what somebody else wrote stays for whoever looks after the organisation
+        const mayAll = memberAllows(standing, 'org.update')
         const gone = await tx.named('audit.look_unsee')`delete from audit_looks_seen where org_id = ${tx.orgId} and look = ${id} and (seen_by = ${by} or ${mayAll}) returning look`
         if (gone.length > 0) await record(ctx, 'audit.look_unseen', about(id))
         else if (look.seen !== null) throw new ApiError('forbidden', 'Only the person who wrote it, an Owner or an Admin takes it back.')

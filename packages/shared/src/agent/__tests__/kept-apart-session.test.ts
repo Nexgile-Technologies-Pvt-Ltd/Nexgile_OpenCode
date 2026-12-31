@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { SessionSandbox } from '../../sandbox/session-sandbox.ts'
 import { ClaudeAgent } from '../claude-agent.ts'
+import { cliEnvOverrides } from '../claude-agent/cli-env.ts'
 import { PiAgent } from '../pi-agent.ts'
 import { setSessionKeptApart } from '../session-scoped-tool-callback-registry.ts'
 import type { BackendConfig } from '../backend/types.ts'
@@ -80,4 +81,19 @@ it('leaves the workspace\'s folder out of what the sandbox of a Claude session o
   expect(opened(true)).toMatchObject({ sessionPath: own })
   expect(opened(true).workspaceRootPath).toBeUndefined()
   expect(opened(false)).toMatchObject({ sessionPath: own, workspaceRootPath: dir })
+})
+
+it('tells the Claude CLI in the cloud that its commands get no system folders and no Docker of the workspace', () => {
+  const before = process.env.NEXGILE_SANDBOX_REQUIRED
+  try {
+    const told = (required: string, keptApart: boolean) => {
+      process.env.NEXGILE_SANDBOX_REQUIRED = required
+      setSessionKeptApart('chat', keptApart)
+      return cliEnvOverrides('chat', { A: 'b' })
+    }
+    expect([told('1', true), told('1', false), told('', true)]).toEqual([{ A: 'b', NEXGILE_SANDBOX_APART: '1' }, { A: 'b' }, { A: 'b' }])
+  } finally {
+    if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+    else process.env.NEXGILE_SANDBOX_REQUIRED = before
+  }
 })

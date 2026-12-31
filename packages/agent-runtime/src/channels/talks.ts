@@ -2,7 +2,7 @@
  * The conversations that a channel leads to. They are those of the Runtime itself (CHT-1, #1983): the same rules, limits, approvals, checks of
  * texts and record as everywhere. A channel only carries what a person writes there, and what the agent answers back.
  */
-import type { AnswerFile, SaidBefore } from './channel.ts'
+import type { AnswerFile, SaidBefore } from '../chat/index.ts'
 
 export interface TalkAgent {
   /** `refunds.helpdesk`: the package and the agent in it, as the settings name it. */

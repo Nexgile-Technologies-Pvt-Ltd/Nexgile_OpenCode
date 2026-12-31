@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SpecsRoleSchema } from './specs.ts'
+import { SpecsRoleSchema } from './specs-opening.ts'
 
 export const SPECS_COLLAB_ACCESS = ['write', 'read'] as const
 export type SpecsCollabAccess = (typeof SPECS_COLLAB_ACCESS)[number]

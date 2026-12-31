@@ -9,11 +9,13 @@
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { CoworkThread } from '@nexgile/platform-client'
 import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
-import { outsideThreadChange, type SendToOutsideThreadRequest, type StartOutsideThreadRequest } from '@nexgile/shared/threads/outside'
+import { outsideThreadChange, type OutsidePlanStep, type SendToOutsideThreadRequest, type StartOutsideThreadRequest } from '@nexgile/shared/threads/outside'
+import type { ReadOutsideThreadRequest, ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { HandoffConfig } from '../../src/config.ts'
+import { configureCallbacks, registerCallbackJob, type CallbacksEnv } from '../../src/cowork/threads/api/callbacks.ts'
 import { registerCoworkThreadJobs } from '../../src/cowork/threads/dispatcher.ts'
-import { coworkThreadsEnvOf, registerCoworkThreadHooks } from '../../src/cowork/threads/env.ts'
+import { callbacksEnvOf, coworkThreadsEnvOf, registerCoworkThreadHooks } from '../../src/cowork/threads/env.ts'
 import { configureCoworkThreads, startThread, WORK_JOB, type CoworkThreadsEnv, type DoorCaller, type StartedThread, type StartThreadInput, type ThreadsFlag } from '../../src/cowork/threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../../src/cowork/threads/store.ts'
 import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
@@ -25,17 +27,19 @@ import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrg
 
 export type ThreadsPeople = Record<'owner' | 'admin' | 'dana' | 'ravi' | 'viewer' | 'outsider', Person>
 /** What a test says of a thread at the runner. */
-export type ThreadSays = Partial<Pick<ThreadRecord, 'running' | 'stopped' | 'needsYou' | 'asks' | 'lastReport' | 'pr' | 'branch' | 'budget' | 'resolvedAt' | 'retry' | 'folderRequest' | 'personSaid'>>
+export type ThreadSays = Partial<Pick<ThreadRecord, 'running' | 'stopped' | 'needsYou' | 'asks' | 'lastReport' | 'pr' | 'branch' | 'budget' | 'resolvedAt' | 'retry' | 'folderRequest' | 'personSaid'>> & { plan?: OutsidePlanStep[] }
 
 /** A thread at the made-up runner. */
 export interface RunnerThread extends ThreadSays {
   id: string
   workspaceId: string
   sessionId: string
-  outside: { id: string }
+  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[] }
   /** What it was told, the task first. */
   told: string[]
   taken: string[]
+  /** What it answers when its chat or its files are read. */
+  inside?: Partial<Record<ReadOutsideThreadRequest['what'], ReadOutsideThreadResult>>
 }
 
 export interface ThreadsWorld {
@@ -48,6 +52,8 @@ export interface ThreadsWorld {
   /** Dana's workspace, Ravi's, and one of Dana's in which Ravi only reads, with both repositories. */
   WS: Record<'dana' | 'ravi' | 'shared', string>
   env: CoworkThreadsEnv
+  /** The calls to the addresses of callers: `fetch` and `resolve` are the test's. */
+  callbacks: CallbacksEnv
   config: HandoffConfig
   flags: Record<ThreadsFlag, boolean>
   runner: FakeRunnerCalls
@@ -56,7 +62,7 @@ export interface ThreadsWorld {
   starts: StartOutsideThreadRequest[]
   sends: SendToOutsideThreadRequest[]
   /** What the runner does instead of answering: an answer, or an error to throw. */
-  instead: { start: ((req: StartOutsideThreadRequest) => unknown) | null; send: ((req: SendToOutsideThreadRequest) => unknown) | null; read: (() => unknown) | null }
+  instead: { start: ((req: StartOutsideThreadRequest) => unknown) | null; send: ((req: SendToOutsideThreadRequest) => unknown) | null; read: (() => unknown) | null; inside: ((req: ReadOutsideThreadRequest) => unknown) | null }
   caller(who: Person, o?: Partial<DoorCaller>): DoorCaller
   start(who: Person, input?: Partial<StartThreadInput>, caller?: Partial<DoorCaller>): Promise<StartedThread>
   /** Starts one and has it working. */
@@ -141,7 +147,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
   const runner = createFakeRunnerCalls()
   const at = new Map<string, RunnerThread>()
   const [starts, sends]: [StartOutsideThreadRequest[], SendToOutsideThreadRequest[]] = [[], []]
-  const instead: ThreadsWorld['instead'] = { start: null, send: null, read: null }
+  const instead: ThreadsWorld['instead'] = { start: null, send: null, read: null, inside: null }
   let told = 0
   // one after the other, and not ahead of the clock
   const nextAt = () => new Date((told = Math.max(told + 1, w.clock.now))).toISOString()
@@ -157,7 +163,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) {
       const id = `${tag}-thread-${at.size + 1}`
       thread = {
-        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
+        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
         budget: { usd: req.budgetUsd, base: req.budgetUsd, spentUsd: 0 } as RunnerThread['budget'],
       }
       at.set(req.id, thread)
@@ -183,6 +189,17 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     const thread = byThreadId(args[2])
     if (thread) Object.assign(thread, { running: false, stopped: { reason: 'person', at: nextAt() } })
   })
+  runner.onCall('threads:readOutsideThread', (args) => {
+    const req = args[1] as ReadOutsideThreadRequest
+    const scripted = instead.inside?.(req)
+    if (scripted) return scripted
+    const thread = at.get(req.id)
+    if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }
+    const said = thread.inside?.[req.what]
+    if (said) return said
+    if (req.what === 'changes') return { ok: true, what: 'changes', files: [], more: false, base: 'main' }
+    return { ok: true, what: 'messages', messages: thread.told.map((text, i) => ({ id: `${thread.id}-m${i + 1}`, from: 'person', door: 'api', text, at: new Date(w.clock.now).toISOString() })), more: false }
+  })
   runner.onCall('threads:getProject', (_args, call) => {
     const scripted = instead.read?.()
     if (scripted) return scripted
@@ -195,14 +212,17 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
   const flags: ThreadsWorld['flags'] = { 'cloud.start_outside': true, 'cloud.tasks.start': true, 'cloud.workspace.create': true }
   const env: CoworkThreadsEnv = { ...coworkThreadsEnvOf(w.deps), config, now: () => w.clock.now, startTimeoutSeconds: 120, flagEnabled: (key) => flags[key], runnerCalls: runner.deps }
   configureCoworkThreads(env)
+  const callbacks: CallbacksEnv = { ...callbacksEnvOf(w.deps), now: () => w.clock.now }
+  configureCallbacks(callbacks)
   const removers = [registerCoworkThreadHooks(), registerRunnerHooks({ runners: w.deps.runners, auditSink: w.deps.auditSink, logger: w.deps.logger })]
   const registry = new JobRegistry()
   registerCoworkThreadJobs(registry)
+  registerCallbackJob(registry)
   const queue: JobQueue = createJobQueue(w.t.db)
   let keys = 0
 
   const world: ThreadsWorld = {
-    w, c, A, P, repos, WS, env, config, flags, runner, at, starts, sends, instead, workspace, repository, mayRun,
+    w, c, A, P, repos, WS, env, callbacks, config, flags, runner, at, starts, sends, instead, workspace, repository, mayRun,
     caller: (who, o = {}) => ({ orgId: A, userId: who.userId, door: 'api', fromName: 'build', ...o }),
     start: (who, input = {}, caller = {}) => startThread(world.caller(who, caller), { key: `${tag}-${++keys}`, task: 'Fix the red test in cart.test.ts.', ...(input.workspaceId || input.repository ? {} : { workspaceId: WS.dana }), ...input }),
     async working(who, input = {}, caller = {}) {
@@ -241,7 +261,9 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     change(id, says) {
       const thread = at.get(id)
       if (!thread) throw new Error(`the runner has no thread ${id}`)
-      return Object.assign(thread, says)
+      const { plan, ...rest } = says
+      if (plan) thread.outside.plan = plan
+      return Object.assign(thread, rest)
     },
     async say(id, says, o = {}) {
       const thread = world.change(id, says)
@@ -268,6 +290,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     audit: async (threadId) => (await w.t.admin`select action, actor_type as "actorType", actor_id as "actorId", details from audit_events where target_id = ${threadId} order by occurred_at, id`) as Awaited<ReturnType<ThreadsWorld['audit']>>,
     async close() {
       configureCoworkThreads(null)
+      configureCallbacks(null)
       for (const remove of removers) remove()
       if (!on) await w.close()
     },

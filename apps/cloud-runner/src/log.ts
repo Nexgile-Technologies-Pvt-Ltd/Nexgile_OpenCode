@@ -24,6 +24,7 @@ export type RunnerLogEvent =
   | 'runner.jwks_fetch'
   | 'runner.shutdown_step'
   | 'runner.platform_call'
+  | 'runner.database_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
   | 'runner.credential'
@@ -38,6 +39,7 @@ export type RunnerLogEvent =
   | 'runner.engine_workspace'
   | 'runner.register'
   | 'runner.heartbeat'
+  | 'runner.people'
   | 'volume.claim'
   | 'volume.copy'
   | 'volume.hold'
@@ -63,6 +65,8 @@ export type RunnerLogEvent =
   | 'runner.disk'
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
   | 'runner.file_transfer'
+  | 'runner.chat_moved'
+  | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'
   | 'runner.session_reaped'
@@ -118,6 +122,7 @@ export type RunnerLogEvent =
   | 'trust.record_mismatch'
   | 'trust.reconcile'
   | 'trust.threads'
+  | 'threads.far'
   // The agent's browser (browser.ts, RUN-06): never a URL path, a page's content or a secret
   | 'runner.browser'
   | 'runner.browser_no_gateway'
@@ -181,7 +186,12 @@ export type RunnerLogEvent =
   | 'containers.reset'
   | 'containers.socket'
   | 'containers.certificates'
-  | 'containers.offer'
+  | 'containers.use'
+  // MCH-5: the system packages of the workspace (system/packages.ts)
+  | 'system_packages.start'
+  | 'system_packages.changed'
+  | 'system_packages.again'
+  | 'system_packages.reset'
   | 'containers.host_refused'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page

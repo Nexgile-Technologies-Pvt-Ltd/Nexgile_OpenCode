@@ -499,7 +499,7 @@ describe('detailOf (RPO-7.3)', () => {
     for (const rules of [{ agree: 9, person: 0 }, { agree: 9 }, null, 'x', undefined]) expect(said('ended', { state: 'done', done: 0, failed: 0, documents: 0, rules })).toBeNull()
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 0 })).toBeNull()
     // WHL-5: what its report has to decide comes before the rest
-    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, report: { differs: 9, nobody: 5 } })).toEqual({ key: 'web.notifications.inbox.recoveryReport', values: { count: 14 } })
+    expect(said('ended', { projectKey: 'SHOP', state: 'done', done: 4, failed: 0, documents: 2, report: { differs: 9, nobody: 5 } })).toEqual({ key: 'web.notifications.inbox.recoveryReport', values: { count: 14, projectKey: 'SHOP' } })
     for (const report of [{ differs: 0, nobody: 0 }, { differs: '9' }, null]) expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, report })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
     for (const reason of RECOVERY_PAUSES) expect(Object.hasOwn(en, said('paused', { reason })!.key)).toBe(true)
   })
@@ -517,6 +517,15 @@ describe('the end of longer work of the agent (TIM-1)', () => {
     expect(said({ why: 'done', pages: 0, left: 0 })).toBeNull()
     for (const why of ['asks', ...AGENT_WORK_ENDS]) if (why !== 'done' && why !== 'stopped') expect(Object.hasOwn(en, said({ why, pages: 1 })!.key), why).toBe(true)
     for (const payload of [{ why: 'constructor' }, {}, { why: 'done', pages: '2' }]) expect(said(payload)).toBeNull()
+  })
+
+  test('five that end at the same time say where each of them was', () => {
+    const lines = (type: string, payload: object) => linesOf({ type, payload: { projectId: 'p', projectKey: 'PAY', ...payload } }, WORDS)
+    expect(lines('specs.agent_work.ended', { why: 'done', pages: 1 })).toEqual({ subject: 'PAY', detail: { key: 'web.notifications.inbox.agentWork.done', values: { count: 1 } } })
+    expect(lines('specs.recovery_run.paused', { reason: 'budget' }).subject).toBe('PAY')
+    // one line is enough where the sentence says it, and what has a name of its own keeps it
+    expect(lines('specs.recovery_run.ended', { documents: 3, report: { differs: 1, nobody: 1 } })).toMatchObject({ subject: null, detail: { values: { projectKey: 'PAY' } } })
+    expect(lines('specs.recovery_run.areas_ready', { documents: 3, name: 'src/billing' }).subject).toBe('src/billing')
   })
 })
 

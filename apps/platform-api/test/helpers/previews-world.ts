@@ -57,7 +57,7 @@ export interface Engine {
   start: PreviewStartResult
   asked: Array<{ owner: string; port: number; again: boolean }>
   comments: PreviewCommentArgs[]
-  links: Array<{ thread: string; preview: { url: string; until: string } | null }>
+  links: Array<{ thread: string; preview: { url: string; until: string } | null; sharedUntil?: string | null }>
   threads: Map<string, string>
 }
 
@@ -213,8 +213,8 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
       engine.comments.push(comment)
       return { state: 'sent' }
     },
-    link: async (thread, preview) => {
-      engine.links.push({ thread, preview })
+    link: async (thread, preview, sharedUntil) => {
+      engine.links.push({ thread, preview, ...(sharedUntil !== undefined && { sharedUntil }) })
       return true
     },
     emit: (entries) => void events.push(...entries),

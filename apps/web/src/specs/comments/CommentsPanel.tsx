@@ -522,6 +522,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         ...(ask ? { ask } : {}),
         finding: {
           name: numberOf(selected),
+          hasSheet: !ctx.shared && !ctx.guest,
           onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
           onNotAProblem: (reason: string) => dismiss(selected.id, reason),
           offers,

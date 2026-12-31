@@ -30,6 +30,9 @@ export type Block =
   | { is: 'rule' }
   | { is: 'table'; rows: Array<Array<{ header: boolean; words: Inline[] }>> }
 
+/** A value as text in Markdown: names of a tracker and of people start no form. */
+export const wordsOnly = (value: string): string => value.replace(/[\\`*_{}[\]<>()#+!|~=&-]/g, '\\$&')
+
 // ── what the parser says, in fewer kinds ─────────────────────────────────────
 
 const attrsOf = (node: Json): Json => (isObject(node.attrs) ? node.attrs : {})

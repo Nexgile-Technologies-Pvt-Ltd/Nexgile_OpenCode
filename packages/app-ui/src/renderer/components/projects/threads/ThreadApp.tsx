@@ -35,15 +35,25 @@ interface ThreadAppsValue {
   reload: () => void
   workspaceId: string
   projectSlug: string
+  /** MCH-2: opens an address of a thread's app. One on a machine of its own answers only in that thread's browser. */
+  openUrl?: (threadId: string, url: string, external?: boolean) => void
 }
 
 export const ThreadAppsContext = createContext<ThreadAppsValue | null>(null)
 
 /** The apps of a project's threads, for the cards under it. */
-export function ThreadAppsProvider({ workspaceId, projectSlug, available, children }: {
+/** Opens the address of a thread's app where that thread works. */
+export function useOpenThreadApp(threadId: string): (url: string, external?: boolean) => void {
+  const { onUrlClick } = useMarkdownLinks()
+  const openUrl = useContext(ThreadAppsContext)?.openUrl
+  return (url, external) => (openUrl ? openUrl(threadId, url, external) : onUrlClick?.(url, external))
+}
+
+export function ThreadAppsProvider({ workspaceId, projectSlug, available, openUrl, children }: {
   workspaceId: string
   projectSlug: string
   available: boolean
+  openUrl?: ThreadAppsValue['openUrl']
   children: React.ReactNode
 }) {
   const [apps, setApps] = useState<ReadonlyMap<string, ThreadAppStatus>>(new Map())
@@ -69,14 +79,14 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, childr
     return () => clearInterval(timer)
   }, [running, reload])
 
-  const value = useMemo(() => ({ available, apps, reload, workspaceId, projectSlug }), [available, apps, reload, workspaceId, projectSlug])
+  const value = useMemo(() => ({ available, apps, reload, workspaceId, projectSlug, ...(openUrl && { openUrl }) }), [available, apps, reload, workspaceId, projectSlug, openUrl])
   return <ThreadAppsContext.Provider value={value}>{children}</ThreadAppsContext.Provider>
 }
 
 /** **Run app** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
 export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
-  const { onUrlClick } = useMarkdownLinks()
+  const openApp = useOpenThreadApp(thread.id)
   const context = useContext(ThreadAppsContext)
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
@@ -105,11 +115,11 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
       <div className="flex flex-wrap items-center gap-2 text-label-sm">
         {app?.running ? (
           <>
-            <span className="text-secondary" data-testid="thread-app-running">{t('threads.app.running', { port: app.port })}</span>
-            {app.wantedPort && app.wantedPort !== app.port && (
+            <span className="text-secondary" data-testid="thread-app-running">{/* MCH-2: the line of its machine says its port */ thread.machine ? t('threads.app.runningHere') : t('threads.app.running', { port: app.port })}</span>
+            {!thread.machine && app.wantedPort && app.wantedPort !== app.port && (
               <span className="text-tertiary">{t('threads.app.moved', { port: app.wantedPort })}</span>
             )}
-            <Button size="sm" variant="ghost" onClick={event => onUrlClick?.(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
+            <Button size="sm" variant="ghost" onClick={event => openApp(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
               {t('threads.app.open')}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">

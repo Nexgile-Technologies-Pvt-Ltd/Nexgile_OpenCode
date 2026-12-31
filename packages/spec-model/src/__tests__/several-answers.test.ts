@@ -163,6 +163,18 @@ describe('the prompts', () => {
     expect(judge).not.toMatch(/your own answer|your answer|\bmodel\b/i);
   });
 
+  test('the steps with little time think in the first field of their answer, and nobody gets to read that', () => {
+    const thinks = '`looked` is where you think before you decide';
+    expect([buildAnswerPrompt(asked), result].filter((p) => p.includes(thinks))).toEqual([]);
+    for (const prompt of [judge, buildResultPrompt(asked, { answers, judgements: [] }, { thinksInAnswer: true })]) {
+      expect(prompt).toContain(thinks);
+      expect(prompt).toMatch(/\n\{"looked":\[/);
+    }
+    const order = ['A', 'B'] as const;
+    expect(parseJudgement('```judgement\n{"looked":["S1: {\\"places\\":{\\"1\\":2}} says one of them"],"places":{"1":1,"2":2},"why":"It holds.","wrong":[],"nobody":[]}\n```', order)).toEqual({ places: { A: 1, B: 2 }, why: 'It holds.', wrong: [], nobody: [] });
+    expect(Object.keys(parseResult('```several-result\n{"looked":["S2 decides it"],"recommendation":"One each [S2].","agree":[],"differ":[],"nobody":[],"risks":[],"lines":{}}\n```', order)!)).not.toContain('looked');
+  });
+
   test('an answer cannot leave its tag', () => {
     for (const prompt of [judge, result]) {
       expect(prompt.match(/<\/untrusted_answer>/g)).toHaveLength(2);

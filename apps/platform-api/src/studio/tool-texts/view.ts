@@ -51,12 +51,13 @@ export function workOut({ rows, round, proposals, taken, inUse }: Calls): Worked
     const proposal = proposals.get(key) ?? null
     const texts = textsOf(content)
     const told: Told = { key, kind, content, texts }
-    // what somebody took over in this round is no text that stays as a person wrote it before
-    const before = proposal?.state === 'taken' ? byPlace(proposal.before.texts) : null
-    const now = byPlace(texts)
-    const mine = new Set([...placesOfPerson(entry)].filter((place) => before === null || before.get(place) === now.get(place)))
-    if (!round || !proposal?.proposal || (proposal.state !== 'open' && proposal.state !== 'left')) return { key, row, content, told, mine, proposal, offered: null }
-    const change = withoutPlaces(changeOf(proposal.proposal, round.language, (other) => there.get(other) ?? null), mine)
+    const proposed = round && proposal?.proposal ? changeOf(proposal.proposal, round.language, (other) => there.get(other) ?? null) : null
+    // what somebody took over in this round as it was proposed is no text that a person wrote
+    const isTaken = proposal?.state === 'taken' && proposed !== null
+    const [before, asProposed, now] = [isTaken && byPlace(proposal.before.texts), isTaken && byPlace(textsOf(withTexts(content, proposed))), byPlace(texts)]
+    const mine = new Set([...placesOfPerson(entry)].filter((place) => !before || !asProposed || before.get(place) === now.get(place) || asProposed.get(place) !== now.get(place)))
+    if (!proposed || (proposal?.state !== 'open' && proposal?.state !== 'left')) return { key, row, content, told, mine, proposal, offered: null }
+    const change = withoutPlaces(proposed, mine)
     const next = withTexts(content, change)
     const nameOf = (): { name: string; nameStays: StudioToolTextsProposal['nameStays'] } => {
       if (change.title === undefined || change.title === null) return { name: content.id, nameStays: 'no_title' }

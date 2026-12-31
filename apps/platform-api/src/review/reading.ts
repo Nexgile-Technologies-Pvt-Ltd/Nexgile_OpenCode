@@ -57,9 +57,9 @@ const PICTURE_TEXT = /\.svg$/i
 const saysGenerated = (hunks: readonly Hunk[]): boolean =>
   hunks.some((h) => h.lines.some((l) => l.sign !== '-' && l.newLine !== null && l.newLine <= 8 && GENERATED_MARK.test(l.text)))
 
-const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|rb|php|java|kt|kts|scala|groovy|go|rs|c|cc|cpp|cxx|h|hh|hpp|cs|fs|vb|swift|m|mm|dart|ex|exs|erl|clj|hs|ml|lua|pl|pm|r|jl|sh|bash|zsh|ps1|sql|abap|cls|trigger|cob|cbl|sol|zig|nim)$/i
-const RUNS_THINGS = /(?:^|\/)(?:dockerfile[^/]*|containerfile|makefile|jenkinsfile|\.gitlab-ci\.yml|docker-compose[^/]*\.ya?ml|[^/]*\.(?:tf|hcl|bicep|gradle|cmake|nix))$|(?:^|\/)\.github\/workflows\//i
-const TEST = /(?:^|\/)(?:tests?|__tests__|spec|specs|e2e|testdata|fixtures|__mocks__)\/|[._-](?:test|spec|integration)\.[a-z]+$|_test\.(?:go|py|rb|dart|exs)$|(?:^|\/)test_[^/]*\.py$|Tests?\.(?:java|kt|cs|swift)$/
+export const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|rb|php|java|kt|kts|scala|groovy|go|rs|c|cc|cpp|cxx|h|hh|hpp|cs|fs|vb|swift|m|mm|dart|ex|exs|erl|clj|hs|ml|lua|pl|pm|r|jl|sh|bash|zsh|ps1|sql|abap|cls|trigger|cob|cbl|sol|zig|nim)$/i
+export const RUNS_THINGS = /(?:^|\/)(?:dockerfile[^/]*|containerfile|makefile|jenkinsfile|\.gitlab-ci\.yml|docker-compose[^/]*\.ya?ml|[^/]*\.(?:tf|hcl|bicep|gradle|cmake|nix))$|(?:^|\/)\.github\/workflows\//i
+export const TEST = /(?:^|\/)(?:tests?|__tests__|spec|specs|e2e|testdata|fixtures|__mocks__)\/|[._-](?:test|spec|integration)\.[a-z]+$|_test\.(?:go|py|rb|dart|exs)$|(?:^|\/)test_[^/]*\.py$|Tests?\.(?:java|kt|cs|swift)$/
 const WORDS = /\.(?:md|mdx|rst|txt|adoc|csv|tsv|json|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|po|properties|strings|resx)$/i
 const CAREFUL = /auth|login|session|token|secret|crypt|password|permission|access|role|polic|security|sign|payment|billing|invoice|checkout|price|migrat|delete|admin|webhook|upload|sanitiz|escape/i
 
@@ -74,7 +74,7 @@ export function weightOf(path: string, changedLines: number): number {
 }
 
 /** Why this file says nothing to a reviewer, or null when it should be read. Its hunks are parsed and its moved lines marked. */
-function nothingIn(file: ChangedFile, hunks: readonly Hunk[]): NotReadWhy | null {
+export function nothingIn(file: ChangedFile, hunks: readonly Hunk[]): NotReadWhy | null {
   const name = file.path.slice(file.path.lastIndexOf('/') + 1).toLowerCase()
   if (LOCK_FILES.has(name)) return 'lock'
   if (BINARY_NAME.test(file.path) || PICTURE_TEXT.test(file.path)) return 'binary'

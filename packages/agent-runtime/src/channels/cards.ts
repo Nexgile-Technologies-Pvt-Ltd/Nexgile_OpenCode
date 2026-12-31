@@ -14,7 +14,7 @@ import {
   addTrouble, cardKey, countCardsSince, delayCard, delayChannelEvent, getCard, getChannelPerson, mailInstead, putCard, takeCard, touchCard, type AreaTx, type CardRow, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import type { AskAnswer, AskedHere, AskNow, Asks } from './asks.ts'
-import type { AskCard, Channel, ChannelEvent, Language, Message } from './channel.ts'
+import type { AskCard, Channel, ChannelEvent, Language, Message } from '../chat/index.ts'
 import { LEASE_MS, type OutboxDeps } from './outbox.ts'
 import { plain, say, type Words } from './words.ts'
 

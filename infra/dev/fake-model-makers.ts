@@ -93,6 +93,7 @@ export async function startModelMakers({ port = 0, folder }: { port?: number; fo
     if (!isJson) return Response.json({ error: 'A command is sent as application/json.' }, { status: 415 })
     const { maker, what = [], status, more } = JSON.parse(text) as { maker: MakerId; what?: Parameters<MadeUpMakers['plan']>[1][]; status?: number; more?: number }
     if (!MAKER_IDS.includes(maker)) return Response.json({ error: `maker is one of ${MAKER_IDS.join(', ')}` }, { status: 400 })
+    if (!Array.isArray(what) || what.some((one) => !(TROUBLES as readonly unknown[]).includes(one))) return Response.json({ error: `what is a list with some of ${TROUBLES.join(', ')}` }, { status: 400 })
     if (pathname === '/_dev/trouble') makers.plan(maker, ...what)
     else lists.set(maker, { ...(status !== undefined && { status }), ...(more !== undefined && { more: Math.min(more, 6_000) }) })
     return Response.json({ ok: true })

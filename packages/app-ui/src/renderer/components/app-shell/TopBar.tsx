@@ -31,7 +31,7 @@ import type { Workspace } from "../../../shared/types"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { CompactWorkspaceSwitcher } from "./CompactWorkspaceSwitcher"
 import { getDocUrl, getDocsIndexUrl } from "@nexgile/shared/docs/doc-links"
-import { AppMenu } from "../AppMenu"
+import { AppMenu, type AppMenuProps } from "../AppMenu"
 import { peekAppHost } from "@/host"
 import { HOST_TOP } from "./TitleBar"
 
@@ -62,6 +62,8 @@ interface TopBarProps {
   onAddBrowserPanel: () => void
   /** When true, hides controls that don't apply in compact/mobile layout */
   isCompact?: boolean
+  /** Where the sidebar leads, for the menu of a phone, which has no sidebar */
+  places?: AppMenuProps['places']
 }
 
 export function TopBar({
@@ -87,6 +89,7 @@ export function TopBar({
   onAddSessionPanel,
   onAddBrowserPanel,
   isCompact,
+  places,
 }: TopBarProps) {
   const { t } = useTranslation()
   const [maxVisibleBrowserBadges, setMaxVisibleBrowserBadges] = useState(3)
@@ -176,6 +179,7 @@ export function TopBar({
           onOpenStoredUserPreferences={onOpenStoredUserPreferences}
           onToggleSidebar={onToggleSidebar}
           onToggleFocusMode={onToggleFocusMode}
+          places={places}
         />
         </div>
 

@@ -35,6 +35,7 @@ import { nearOf, useFeatureTools } from '../../menu/menu-choices'
 import { useFeaturePairs } from '../../one-page/useFeaturePairs'
 import { toolsPath } from '../../paths'
 import { mayChangeFeatures, projectAllows } from '../../permissions'
+import { WholeProductLink } from '../../recovery/WholeProductLink'
 import { RetiredFeatures, retiredShown } from '../../retirement/RetiredFeatures'
 import { RoomNotice } from '../../room/RoomNotice'
 import { specsProblem } from '../../specs-errors'
@@ -173,7 +174,10 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           <ProjectEmpty icon={Layers3} data-features-empty="">
             <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
             <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.onePage.noFeatures') : t('specs.features.page.emptyReadOnly')}</p>
-            {mayCreate && <PrimaryButton className="gap-2" onClick={() => page.open('new')} data-new-feature=""><Plus aria-hidden="true" className="size-4" />{t('specs.features.page.newFeature')}</PrimaryButton>}
+            <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 empty:hidden">
+              {mayCreate && <PrimaryButton className="gap-2" onClick={() => page.open('new')} data-new-feature=""><Plus aria-hidden="true" className="size-4" />{t('specs.features.page.newFeature')}</PrimaryButton>}
+              <WholeProductLink org={org} project={project} client={client} />
+            </div>
           </ProjectEmpty>
           {gone}
         </div>

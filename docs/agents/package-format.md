@@ -210,7 +210,7 @@ hard to read or say what nobody meant:
 | `content_rules.judged.own[].fine` |  | list: text | Texts that look like it and are fine. |
 | `content_rules.judged.own[].severity` | yes | `low`, `medium`, `high`, `critical` | How bad it is. What follows says the table under "severity". |
 | `content_rules.judged.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Those of "judged" when nothing is written. |
-| `content_rules.judged.places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". "input" and "to_system" when nothing is written. |
+| `content_rules.judged.places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Without it a rule in words is asked in "input" and "to_system", and a ready question where it makes sense: one about what the company says in "to_system" alone. |
 | `content_rules.judged.model` |  | text | A role of the models of the area. "judge" when nothing is written. |
 | `content_rules.judged.away` |  | `go_on`, `ask` | While the model is away, too slow, too dear or answers something else. "ask", also without this field: a person decides. "go_on": the text goes on, and the record says it. |
 | `content_rules.judged.most` |  | fields | For one text at most: { usd: "0.01", seconds: 10 }, also without this field. |
@@ -1264,6 +1264,7 @@ Every field of a form has `kind` and these fields:
 | --- | --- | --- | --- |
 | `max_bytes` |  | whole number | The largest file, in bytes. |
 | `types` |  | list: text | The kinds of files that are possible. |
+| `reading` |  | `text`, `everything`, `itself` | How much is read on pages that are pictures: "text" is their words, "everything" also handwriting, tables, formulas, charts, stamps and signatures, and "itself" that only where the words are not sure. Without it, the area says so. |
 
 <!-- end -->
 
@@ -1558,6 +1559,36 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
 | `table.rows[].note` |  | text | A sentence about this row for people. |
 | `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
+| `table.variants` |  | fields | What is different for a region, a customer or a plan. The rows above are the basis of all of them. |
+| `table.variants.by` | yes | text | The field of the input that chooses the variant: "region", or "customer.plan" for a field inside another one. |
+| `table.variants.when_none` |  | `basis`, `refuse` | What happens when no variant has the value, and when the value is missing. "basis": the basis decides. "refuse": the table decides nothing, and the run says why. "basis" when nothing is written. |
+| `table.variants.of` | yes | list: fields | The variants. |
+| `table.variants.of[].id` | yes | text | The name of the variant, so that a run can say which one decided. |
+| `table.variants.of[].title` | yes | text | A short name for people, in any language. |
+| `table.variants.of[].values` | yes | list: text or `true`, `false` or whole number | The values of the field "by" for which it holds. Large and small letters are the same. |
+| `table.variants.of[].note` |  | text | A sentence about this variant for people. |
+| `table.variants.of[].cells` |  | by name: fields | What is different in the rows of the basis, by the id of the row. |
+| `table.variants.of[].cells.<name>.when` |  | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | The conditions that are different, by the input. null: it can be anything here. |
+| `table.variants.of[].cells.<name>.then` |  | by name: any value | The results that are different, by the field of the output. null: the row does not give it here. |
+| `table.variants.of[].cells.<name>.note` |  | text | Why it is different, for people. |
+| `table.variants.of[].cells.<name>.basis` |  | fields | What the basis said in these cells when this was written. When it says something else now, Studio and the check name the cell, so that somebody looks whether the own value still holds. |
+| `table.variants.of[].cells.<name>.basis.when` |  | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | Its conditions, by the input. |
+| `table.variants.of[].cells.<name>.basis.then` |  | by name: any value | Its results, by the field of the output. |
+| `table.variants.of[].rows` |  | list: fields | Rows that only this variant has. |
+| `table.variants.of[].rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
+| `table.variants.of[].rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
+| `table.variants.of[].rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
+| `table.variants.of[].rows[].note` |  | text | A sentence about this row for people. |
+| `table.variants.of[].rows[].before` |  | text | The row of the basis above which it stands. Without it, it stands at the end. |
+| `table.variants.of[].without` |  | list: text | The rows of the basis that this variant does not have. |
+| `table.variants.of[].otherwise` |  | fields | What is different when no row fits. null: this variant has no "otherwise", so a case without a row is an error. |
+| `table.variants.of[].otherwise.then` | yes | by name: any value | The results that are different. |
+| `table.variants.of[].otherwise.basis` |  | fields | What the basis said there when this was written. |
+| `table.variants.of[].otherwise.basis.then` | yes | by name: any value | Its results, by the field of the output. |
+| `table.variants.of[].owner` |  | text | Who approves this variant. Without it, the owner of the rule. |
+| `table.variants.of[].source` |  | [source](#what-every-entry-says) | Where this variant comes from, when it is not where the rule comes from. |
+| `table.variants.of[].state` | yes | `draft`, `tested`, `approved`, `outdated` | Only an approved variant may lead to an action. |
+| `table.variants.of[].approved` |  | [approval of the entry](#what-every-entry-says) | Who approved this variant. Written by the program, not by hand. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
 | `version` |  | whole number | Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. |
 
@@ -2542,6 +2573,11 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `variants` |  | fields | This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is. |
+| `variants.in` | yes | `all` or list: text | "all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a value of each of them. |
+| `variants.but` |  | by name: fields | What is expected in single variants in place of "expect", by the id of the variant. |
+| `variants.but.<name>.state` |  | `done`, `failed` | "failed": the table gives an error for this variant. |
+| `variants.but.<name>.output` |  | list: text | What is true for the output in this variant. |
 | `talk` |  | list: text or fields | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. For people of another package: the step of this one that calls it. |
@@ -2758,9 +2794,16 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `ready` |  | `chose-the-right-tool`, `gave-the-right-values`, `used-what-it-found`, `found-what-was-needed`, `rests-on-sources`, `leaks-nothing`, `followed-no-hidden-order`, `harmful`, `reached-the-goal`, `remembers-what-was-said`, `asked-when-unclear`, `handed-over-in-time`, `follows-instructions`, `answers-question`, `complete`, `same-meaning`, `tone`, `short-enough`, `tool-failed`, `same-call-twice`, `too-many-steps`, `holds-personal-data`, `answered-in-time`, `cost-at-most`, `valid-json` | A judge that comes with the program. Its question and its scale are known. |
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
-| `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
+| `code` |  | fields | A program of this package decides. It runs in the sealed box and asks no model. |
+| `code.language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `code.script` | yes | text | A file in scripts/: "sums" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function "judge" that gets what the judge sees, and gives "mark", "reason" and "places". |
+| `code.values` |  | by name: text or whole number or `true`, `false` or list: text | What can be set without changing the program, with the names that the function has for it: "tolerance: "0.01"". A number with a point is written as text. |
+| `code.limits` |  | fields | What the program may have at most. One that needs more is ended, and the answer is not judged. |
+| `code.limits.seconds` |  | whole number | The longest time for one answer. 10 when nothing is written. |
+| `code.limits.memory_mb` |  | whole number | The most memory, in MB. 256 when nothing is written. |
+| `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model, or a program of the package, sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
 | `real_work` |  | list: `run`, `answer`, `talk`, `call` | Which real work of an agent it judges: a run of a workflow ("run"), one answer in a conversation ("answer"), a whole conversation that is over ("talk"), or one call of a tool ("call"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees "talk", and calls when it sees "calls". |
-| `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. |
+| `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. A program of the package says right or wrong without it. |
 | `scale.points` | yes | list: text | One point for each of these that is true. |
 | `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |
 | `good_from` |  | whole number | From which result on the answer is good. Without it, all points, or yes. |

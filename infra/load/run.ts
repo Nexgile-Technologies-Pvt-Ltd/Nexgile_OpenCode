@@ -2,7 +2,7 @@
 /**
  * Runs one load scenario (OPS-08 step 8):
  *
- *   bun infra/load/run.ts --scenario <L1..L9|GA|A1..A7|S1> --env <local|staging> [--scale <n>] [--duration <s|m|h>] [--out <dir>]
+ *   bun infra/load/run.ts --scenario <L1..L9|GA|A1..A8|S1> --env <local|staging> [--scale <n>] [--duration <s|m|h>] [--out <dir>]
  *   (bun run load:run …)
  *
  * - **Production is refused** (`--env production`, or a target whose host is under the production domain but not the
@@ -11,7 +11,7 @@
  *   runner:image`), scale 0.05 by default and a short default duration (`--duration` sets it). The run's log and its
  *   result file go to `infra/load/results/local/` (git-ignored); `run.link` is the log as a `file://` URL and
  *   `release.sha` the checked-out commit, and `check.ts` checks the result before the command exits.
- * - **The Agent Runtime** (A1 to A7, SHP-5): each starts an installation of its own on this machine, so no stack has to run. It needs
+ * - **The Agent Runtime** (A1 to A8, SHP-5): each starts an installation of its own on this machine, so no stack has to run. It needs
  *   `AGENTS_LOAD_DATABASE_URL` or `TEST_DATABASE_URL`, an administrator's login of a PostgreSQL on this machine. There is no staging run.
  * - **Specs** (S1, WLK-4): forty people in a very large product, on a database and with programs of its own (docs in README.md).
  * - **Staging** waits for #580 A (the load people on the account server, the load generators and the staging fake
@@ -45,15 +45,16 @@ import { A4 } from './scenarios/A4-agents-waiting.ts'
 import { A5 } from './scenarios/A5-agents-slow-system.ts'
 import { A6 } from './scenarios/A6-agents-moved-database.ts'
 import { A7 } from './scenarios/A7-agents-everything.ts'
+import { A8 } from './scenarios/A8-agents-monday.ts'
 import { GA } from './scenarios/GA.ts'
 import { S1 } from './scenarios/S1-specs-large-product.ts'
 import { NOT_COLLECTED_LOCALLY, type Scenario } from './scenarios/types.ts'
 
-export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA|A1..A7|S1> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
+export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA|A1..A8|S1> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
 export const REPO_ROOT = resolve(LOAD_DIR, '..', '..')
 export const LOCAL_RESULTS = join(LOAD_DIR, 'results', 'local')
 
-export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4, L5, L6, L7, L8, L9, GA, A1, A2, A3, A4, A5, A6, A7, S1 }
+export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4, L5, L6, L7, L8, L9, GA, A1, A2, A3, A4, A5, A6, A7, A8, S1 }
 
 /** Why a scenario cannot run yet, for the ones M1 does not run. */
 export const STAGING_NEEDS = [

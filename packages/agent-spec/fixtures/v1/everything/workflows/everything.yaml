@@ -46,7 +46,7 @@ steps:
       - { id: number, label: Number, help: Write one., required: false, kind: number, min: "0", max: "9.5" }
       - { id: day, label: Day, help: Take one., required: false, kind: date, min: 2027-01-01, max: 2027-12-31 }
       - { id: words, label: Words, help: Write some., required: false, kind: text, max_length: 100 }
-      - { id: file, label: File, help: Take one., required: false, kind: file, max_bytes: 1000000, types: [application/pdf, image/*] }
+      - { id: file, label: File, help: Take one., required: false, kind: file, max_bytes: 1000000, types: [application/pdf, image/*], reading: everything }
     deadline: 1h
     stand_in: role:shop-head
     give_up: 3h

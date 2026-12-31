@@ -9,7 +9,8 @@
  * **What a message says is not used, only which ticket it is about.** The ticket is then read from the tracker, once for all
  * messages that came meanwhile (hear.ts), so a message that comes twice, late or in another order changes nothing, and one
  * that is lost is found by the next question what changed. The id is kept until then, the message is not. One thing no ticket
- * says: who put a label on it, which is kept at its pair (labeled.ts).
+ * says: who put a label on it, which is kept at its pair (labeled.ts), and what an agent may have to hear of
+ * (automations/ticket-starts/news.ts), ids only.
  */
 import type { Db } from '@nexgile/db'
 import { TRACKER_SYNC_LIMITS } from '@nexgile/platform-client'
@@ -19,6 +20,7 @@ import { unpackEncrypted, type DecryptForOrg } from '../../notifications/email-d
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { holdsSecret, SECRET_HEADER, workItemOf } from '../azure/webhooks.ts'
+import { noteNews } from '../../automations/ticket-starts/news.ts'
 import { isObject, numberIdOf } from '../jira/fields.ts'
 import { enqueueHear } from './queue.ts'
 import { keepLabeled, labelsPutOn } from './labeled.ts'
@@ -79,6 +81,8 @@ export interface WebhookDeps {
   auditSink: AuditSink
   now(): number
   enabled(orgId: string): boolean
+  /** Whether a ticket may give an agent work (DOR-7). */
+  agents?(orgId: string): boolean
   /** `tracker_webhooks_total{result}` */
   webhooks?: Counter
 }
@@ -109,8 +113,8 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   }
   const [hook] = await deps.db.system(
     'webhook.route',
-    (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; externalId: string; key: string; secret: Uint8Array; on: boolean }>`
-      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, p.external_id as "externalId", p.key, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
+    (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; externalId: string; address: string; key: string; secret: Uint8Array; on: boolean }>`
+      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, p.external_id as "externalId", p.address, p.key, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
       where s.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null`,
     { name: 'trackers.webhook' },
@@ -151,6 +155,8 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
       const put = ticket === null ? null : labelsPutOn[message.from](body)
       // before the ticket is read, so that who it was is known when the label is taken over
       if (ticket !== null && put) await keepLabeled(tx, trackerId, ticket, put, new Date(deps.now()))
+      // DOR-7: the ticket was given to an agent, or somebody wrote to it. Heard also after the switch went off, for the agents that work
+      if (ticket !== null) await noteNews(tx, deps.agents?.(orgId) ?? false, { id: trackerId, address: hook.address, kind: hook.kind }, body, new Date(deps.now()))
       if (await hear(tx, trackerId, ticket, new Date(deps.now()))) await enqueueHear(tx, trackerId)
     },
     { name: 'trackers.webhook_heard' },

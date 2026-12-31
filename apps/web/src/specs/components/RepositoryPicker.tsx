@@ -17,7 +17,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, roleAllows, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, memberAllows, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -281,7 +281,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             ? (
                 <>
                   <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.noInstallation')}</p>
-                  {roleAllows(org.role, 'git.installation.manage')
+                  {memberAllows(org, 'git.installation.manage')
                     ? <ShellLink href={orgGitSettingsPath(org.slug)} className={PRIMARY_BUTTON_CLASS} data-git-settings-link="">{t('specs.project.repositories.connectGit')}</ShellLink>
                     : (
                         <p className="text-label-sm text-foreground/70">
@@ -568,7 +568,7 @@ function NotInTheList({ org }: { org: CurrentOrg }) {
   const { t } = useTranslation()
   return (
     <p className="text-label-sm text-foreground/70" data-repository-missing="">
-      {t(roleAllows(org.role, 'git.installation.manage') ? 'specs.project.repositories.missing' : 'specs.project.repositories.missingWho')}{' '}
+      {t(memberAllows(org, 'git.installation.manage') ? 'specs.project.repositories.missing' : 'specs.project.repositories.missingWho')}{' '}
       <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4">{t('specs.project.repositories.gitSettings')}</ShellLink>
     </p>
   )

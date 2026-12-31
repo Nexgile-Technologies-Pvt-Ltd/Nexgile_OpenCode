@@ -303,6 +303,8 @@ test('a rule is told with the row that decided, with all rows that fit, and with
     decided({ v: 2, row: null, rows: ['late', 'very-late'] }),
     decided({ v: 2, row: null, rows: ['late'] }),
     decided({ v: 2, row: null, rows: [] }),
+    decided({ v: 3, variant: 'austria', row: 'late', rows: null }),
+    decided({ v: 3, variant: null, row: null, rows: ['late', 'very-late'] }),
     { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
   ]
   const lines: string[] = []
@@ -312,8 +314,11 @@ test('a rule is told with the row that decided, with all rows that fit, and with
   while (lines.length < events.length) await Bun.sleep(5)
   stop.abort()
   await following
-  const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points says'.length))
-  expect(says).toEqual([' with the row late', '', ' with the row late', ' with the rows late, very-late', ' with the row late', ' without a row that fits'])
+  const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points'.length))
+  expect(says).toEqual([
+    ' says with the row late', ' says', ' says with the row late', ' says with the rows late, very-late', ' says with the row late', ' says without a row that fits',
+    ', in its variant austria, says with the row late', ', in its basis, says with the rows late, very-late',
+  ])
 })
 
 test('what a step does with a knowledge base is told with the documents, also when there was nothing to do', async () => {

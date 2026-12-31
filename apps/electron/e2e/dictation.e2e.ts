@@ -5,7 +5,10 @@
  * German recording into text with it, twice: the second time nothing is fetched. All else about dictation is in apps/web/e2e/dictation.e2e.ts.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { createReadStream, mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -108,8 +111,24 @@ test('the real model on this computer, fetched once', async ({ launch }) => {
   const recording = join(import.meta.dirname, '../../web/e2e/fixtures/dictation/de-4.ogg')
   const sound = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', recording, '-f', 's16le', '-ac', '1', '-ar', String(RATE), '-'], { maxBuffer: 1e8 })
   const args = microphone(Float32Array.from(new Int16Array(sound.buffer.slice(sound.byteOffset, sound.byteOffset + sound.length)), (value) => value / 32_768))
+  // A machine whose proxy the app does not trust gives the files from a folder (DICTATION_MODEL_DIR, `<folder>/<model>/<path>`); the app compares their sums
+  const folder = process.env.DICTATION_MODEL_DIR
+  const files = createServer((request, answer) => {
+    answer.setHeader('access-control-allow-origin', '*')
+    createReadStream(join(folder ?? '', 'small', new URL(request.url ?? '', 'http://files').pathname)).on('error', () => answer.writeHead(404).end()).pipe(answer)
+  }).listen(0, '127.0.0.1')
+  await once(files, 'listening')
+  const mirror = folder ? `http://127.0.0.1:${(files.address() as AddressInfo).port}/` : null
   for (const isFirst of [true, false]) {
     const { app, window } = await launch({ args, env: SWITCH })
+    await app.evaluate(({ session }, mirror) => {
+      const seen = globalThis as unknown as { fetched: number }
+      seen.fetched = 0
+      session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://huggingface.co/*'] }, ({ url }, answer) => {
+        seen.fetched += 1
+        answer(mirror ? { redirectURL: mirror + url.split('/resolve/')[1]?.split('/').slice(1).join('/') } : {})
+      })
+    }, mirror)
     if (isFirst) await completeOnboardingWithFakeLlm(window, llm)
     await composer(window).click()
     await mic(window).click()
@@ -125,7 +144,11 @@ test('the real model on this computer, fetched once', async ({ launch }) => {
     await window.keyboard.press('Delete')
     await mic(window).click()
     await listens(window)
-    await expect(composer(window)).toContainText('Schreib dafür einen Test', { timeout: 60_000 })
+    await expect(composer(window)).toContainText('Wenn ein Kunde zwei Gutscheine hat', { timeout: 60_000 })
+    const fetched = await app.evaluate(() => (globalThis as unknown as { fetched: number }).fetched)
+    if (isFirst) expect(fetched).toBeGreaterThan(0)
+    else expect(fetched).toBe(0)
     await app.close()
   }
+  files.close()
 })

@@ -7,7 +7,7 @@
  * - The words of a refusal, under the field it belongs to (`slug_taken`, a reserved slug).
  * - After a delete, `/welcome` says so (`deleted-notice.ts`).
  */
-import { roleAllows, type OrgRole } from '@nexgile/platform-client'
+import { memberAllows, type MemberStanding } from '@nexgile/platform-client'
 import { checkName, checkSlug, slugTakenProblem, type NameFault, type SlugFault } from '../../pages/create-org'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
@@ -19,16 +19,16 @@ export interface GeneralControls {
 }
 
 /**
- * What the General page offers `role`. A personal space (ADR 0014) offers none of it: it keeps its name and URL name,
+ * What the General page offers somebody. A personal space (ADR 0014) offers none of it: it keeps its name and URL name,
  * has nobody to hand it to, and its one member neither leaves it nor deletes it (it goes with their account).
  */
-export function generalControls(role: OrgRole, personal = false): GeneralControls {
+export function generalControls(who: MemberStanding, personal = false): GeneralControls {
   if (personal) return { canEdit: false, canTransfer: false, canDelete: false, canLeave: false }
   return {
-    canEdit: roleAllows(role, 'org.update'),
-    canTransfer: roleAllows(role, 'org.transfer'),
-    canDelete: roleAllows(role, 'org.delete'),
-    canLeave: roleAllows(role, 'member.leave'),
+    canEdit: memberAllows(who, 'org.update'),
+    canTransfer: memberAllows(who, 'org.transfer'),
+    canDelete: memberAllows(who, 'org.delete'),
+    canLeave: memberAllows(who, 'member.leave'),
   }
 }
 

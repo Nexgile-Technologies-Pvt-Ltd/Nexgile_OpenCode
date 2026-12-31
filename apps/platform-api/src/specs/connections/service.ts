@@ -7,7 +7,8 @@
  * and the switches leave of that.
  */
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
-import type { Connections, ConnectionsQuery, OrgRole, SPECS_CONNECTION_ROUTES } from '@nexgile/platform-client'
+import type { Connections, ConnectionsQuery, SPECS_CONNECTION_ROUTES } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
 import { scopesCover } from '../../authz/scopes.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -32,8 +33,8 @@ export interface ConnectionsRequest extends ConnectionsQuery {
   projectId: string
   /** Who asks; `scopes` where a token leaves out some of what they may read. */
   who: SourceReader
-  /** The organisation role of a member, null for a guest of the project; left out when the caller does not know it. */
-  orgRole?: OrgRole | null
+  /** Who a member is in the organisation, null for a guest of the project; left out when the caller does not know it. */
+  member?: Who | null
   /** For a file that proves something: only what a person said is a reason, not what was compared and fits. */
   isProof?: true
 }
@@ -50,9 +51,9 @@ export async function connectionsOf(deps: Pick<AppDeps, 'db' | 'flags' | 'git'>,
     tests: deps.flags.isEnabled('specs.tests', { orgId: i.orgId, userId: who.userId }) && testsActionsOf(LOWEST)!.has('tests.read') && mayRead('tests.read'),
     feedback: feedbackActionsOf(LOWEST)!.has('feedback.read') && mayRead('feedback.read'),
     knowledge: mayReadKnowledge(who),
-    ...(i.orgRole === undefined
+    ...(i.member === undefined
       ? {}
-      : { places: new Map([[i.projectId, knowledgeActionsIn({ kind: 'project', role: LOWEST })!.has('knowledge.read')], [null, knowledgeActionsIn({ kind: 'org', orgRole: i.orgRole })?.has('knowledge.read') ?? false]] as const) }),
+      : { places: new Map([[i.projectId, knowledgeActionsIn({ kind: 'project', role: LOWEST })!.has('knowledge.read')], [null, knowledgeActionsIn({ kind: 'org', who: i.member })?.has('knowledge.read') ?? false]] as const) }),
   }
   const attempt = (as: ConnectionsReader, options: WalkOptions) => deps.db.withOrg(i.orgId, (tx: OrgTx) => walkConnections(tx, as, i.projectId, start, options), { userId: who.userId, name: 'specs.connections.get' })
   const read = async (as: ConnectionsReader) => {
@@ -82,7 +83,7 @@ export function connectionHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CO
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
         const scope = ctx.org
-        return connectionsOf(deps, { ...query, ...params, who: readerOf(ctx.principal), ...(scope ? { orgRole: scope.projectGuest ? null : scope.role } : {}) }, ctx.log)
+        return connectionsOf(deps, { ...query, ...params, who: readerOf(ctx.principal), ...(scope ? { member: scope.projectGuest ? null : scope.standing } : {}) }, ctx.log)
       },
     },
   }

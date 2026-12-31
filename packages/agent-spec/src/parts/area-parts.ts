@@ -153,10 +153,10 @@ export const AREA_PARTS = {
   },
   models: {
     title: { en: 'Several models for each role', de: 'Mehrere Modelle für jede Rolle' },
-    does: { en: 'A list of tested models that step in when one is away, and temperature and top-p for each role.', de: 'Eine Liste getesteter Modelle, die einspringen, wenn eines ausfällt, und Temperatur und Top-p für jede Rolle.' },
+    does: { en: 'A list of tested models that step in when one is away, and temperature and top-p for each role. Eleven makers of models stand ready to choose, each with what it can and where your data goes.', de: 'Eine Liste getesteter Modelle, die einspringen, wenn eines ausfällt, und Temperatur und Top-p für jede Rolle. Elf Hersteller von Modellen stehen zur Wahl bereit, jeder mit dem, was er kann und wohin Ihre Daten gehen.' },
     beside: ['settings'],
     leaves: TO_THE_MODELS({ en: 'The texts of a case can go to each model of the list, also at another vendor.', de: 'Die Texte eines Falls können an jedes Modell der Liste gehen, auch bei einem anderen Anbieter.' }),
-    tried: { with: 'made_up', on: '2026-12-29', how: { en: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.', de: 'Mit nachgebauten Anbietern, die auf jede Art ausfallen, die die echten beschreiben. Noch nicht mit zwei echten Konten.' } },
+    tried: { with: 'made_up', on: '2026-12-31', how: { en: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.', de: 'Mit nachgebauten Anbietern, die auf jede Art ausfallen, die die echten beschreiben. Noch nicht mit zwei echten Konten.' } },
     guide: 'models',
   },
   organization_rules: {

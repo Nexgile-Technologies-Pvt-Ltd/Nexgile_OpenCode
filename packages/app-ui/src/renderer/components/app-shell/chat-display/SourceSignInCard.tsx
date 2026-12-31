@@ -13,6 +13,9 @@ import { Spinner } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { sourceSignInsOfHost, useMemberId, useRoleAllows } from '@/host'
 
+/** As high as a thumb needs it, on a phone or where one presses with a finger. */
+const THUMB = 'max-sm:min-h-11 pointer-coarse:min-h-11'
+
 export function SourceSignInCard({ messageId, card, sessionId }: { messageId: string; card: Card; sessionId?: string }) {
   const { t } = useTranslation()
   const isMine = card.person.id === useMemberId()
@@ -49,7 +52,8 @@ export function SourceSignInCard({ messageId, card, sessionId }: { messageId: st
 
   const title = !isMine
     ? t('sourceSignInCard.waitsFor', { source, name })
-    : t(card.isAgain ? 'sourceSignInCard.titleAgain' : 'sourceSignInCard.title', { source, name })
+    : card.person.name ? t(card.isAgain ? 'sourceSignInCard.titleAgain' : 'sourceSignInCard.title', { source, name })
+      : t(card.isAgain ? 'sourceSignInCard.titleAgainYou' : 'sourceSignInCard.titleYou', { source })
   const text = !isMine ? t('sourceSignInCard.waitsForText') : t(card.isUnattended ? 'sourceSignInCard.textUnattended' : 'sourceSignInCard.text')
   return (
     <div role="group" aria-label={title} data-testid="source-sign-in-card" data-status="waiting" data-mine={isMine} className="my-1 rounded-lg border border-[color:var(--info-border)] bg-info-tint p-3">
@@ -59,7 +63,7 @@ export function SourceSignInCard({ messageId, card, sessionId }: { messageId: st
       </div>
       {isMine && mayAct && sessionId && (
         <SignIn card={card} onSignedIn={() => void answer('signed_in')}>
-          <Button size="sm" variant="secondary" disabled={isLeaving} aria-label={t('sourceSignInCard.goOnWithoutOf', { source })} onClick={() => void answer('without')} data-testid="source-sign-in-without">
+          <Button size="sm" variant="secondary" className={THUMB} disabled={isLeaving} aria-label={t('sourceSignInCard.goOnWithoutOf', { source })} onClick={() => void answer('without')} data-testid="source-sign-in-without">
             {isLeaving && <Spinner className="text-caption" />}
             {t('sourceSignInCard.goOnWithout')}
           </Button>
@@ -75,7 +79,7 @@ function SignInAtAccount({ card, children }: { card: Card; children: React.React
   const source = card.source.name
   return (
     <div className="mt-2.5 flex flex-wrap gap-2">
-      <Button size="sm" variant="primary" aria-label={t(card.isAgain ? 'sourceSignInCard.signInAgainAt' : 'sourceSignInCard.signInAt', { source })} onClick={() => void window.electronAPI.openUrl(card.url)} data-testid="source-sign-in-open">
+      <Button size="sm" variant="primary" className={THUMB} aria-label={t(card.isAgain ? 'sourceSignInCard.signInAgainAt' : 'sourceSignInCard.signInAt', { source })} onClick={() => void window.electronAPI.openUrl(card.url)} data-testid="source-sign-in-open">
         {t(card.isAgain ? 'sourceSignInCard.signInAgain' : 'sourceSignInCard.signIn')}
         <ExternalLink aria-hidden className="size-3.5" />
       </Button>

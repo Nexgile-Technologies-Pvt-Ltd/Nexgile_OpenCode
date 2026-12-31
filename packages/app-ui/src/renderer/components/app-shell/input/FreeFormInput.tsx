@@ -1144,7 +1144,9 @@ export function FreeFormInput({
 
     observer.observe(containerRef.current)
     return () => observer.disconnect()
-  }, [onHeightChange])
+    // Observed anew when it opens again: a message that fails at once closes and opens the box within one frame, and an observer that saw no other
+    // size says nothing. The box stayed 44px high then, and hid the text that it had given back
+  }, [onHeightChange, isCollapsedInCompact])
 
   // In compact mode, immediately report collapsed height when the input is
   // collapsed during processing. This ensures smooth animation timing.
@@ -2131,7 +2133,7 @@ export function FreeFormInput({
   dictationRef.current = dictation
 
   const sendButton = (
-    <div className="flex items-center gap-1">
+    <div className={cn('flex items-center gap-1', compactMode && 'pointer-coarse:gap-0', isCollapsedInCompact && 'pointer-coarse:[&>[data-voice=idle]]:hidden')}>
       {dictation.mic ?? <VoiceInputButton key={sessionId ?? 'none'} onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} sessionId={sessionId} />}
       <SendButton
         isProcessing={isProcessing}
@@ -2402,7 +2404,9 @@ export function FreeFormInput({
           {/* Toolbar (mockup `.cx-bar`): attach · sources · folder · spacer · mode · model · context · send */}
           {/* The first icon's glyph lines up with the draft text (card-pad, 14px): 28px desktop
               buttons pad 6px, 36px compact ones 10px, so the row insets 8px / 4px. */}
-          <div className={cn("@container/composer-toolbar", detachedToolbar ? COMPOSER_TOOLBAR_ROW : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
+          {/* A finger's buttons are 44px: seven of them fill the box of a phone 360px wide without gaps. While the agent
+              works and the text is folded away, the folder, the sources and the microphone wait with it (EVR-2). */}
+          <div className={cn("@container/composer-toolbar", detachedToolbar ? COMPOSER_TOOLBAR_ROW : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1 pointer-coarse:gap-0" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -2425,14 +2429,14 @@ export function FreeFormInput({
           <div className={cn(
             "flex items-center gap-1",
             compactMode
-              ? "shrink-0 [&_[data-badge-label]]:hidden"
+              ? cn("shrink-0 pointer-coarse:gap-0 [&_[data-badge-label]]:hidden", isCollapsedInCompact && "pointer-coarse:[&>[data-composer-folder],&>[data-composer-sources]]:hidden")
               : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink-[10] overflow-hidden @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 
           {/* Source selector chip - only show if onSourcesChange is provided */}
           {onSourcesChange && (
-            <ComposerSourcesChip
+            <span className="contents" data-composer-sources=""><ComposerSourcesChip
               compact={compactMode}
               sources={sources}
               selectedSlugs={optimisticSourceSlugs}
@@ -2442,7 +2446,7 @@ export function FreeFormInput({
               isEmptySession={isEmptySession}
               disabled={disabled}
               buttonRef={sourceButtonRef}
-            />
+            /></span>
           )}
 
           {/* Working directory chip */}
@@ -2519,7 +2523,7 @@ export function FreeFormInput({
               the model label truncates, and in narrow panels the mode chip folds to its icon. Context
               and Send sit outside this group and never shrink, so Send stays inside the card
               (craft-agents-oss#798). The 4px inset keeps focus rings visible inside the clipping group. */}
-          <div className="-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1">
+          <div className={cn("-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1", compactMode && "pointer-coarse:gap-0")}>
           {compactMode
             ? onPermissionModeChange && (
               <CompactPermissionModeSelector

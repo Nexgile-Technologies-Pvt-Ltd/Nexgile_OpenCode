@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, CircleCheck, FileText } from 'lucide-react'
 import type { PagesToTake, PageToTake } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { shortText } from '../../short-text'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { KindChip } from '../components/KindChip'
@@ -90,10 +91,15 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, sending, onTak
   )
 }
 
-function Panel({ id, title, count, children, className = '' }: { id: string; title: string; count: number; children: ReactNode; className?: string }) {
+/** `act`: a button beside the title. `note`: what it does. */
+function Panel({ id, title, count, act, note, children, className = '' }: { id: string; title: string; count: number; act?: ReactNode; note?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} @container flex min-w-0 flex-col px-4 pt-3 pb-1 sm:px-5 ${className}`} data-take-over-panel={id} data-count={count}>
-      <h3 id={id} className="border-b border-border pb-2 text-label font-semibold">{title}</h3>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-2">
+        <h3 id={id} className="text-label font-semibold">{title}</h3>
+        {act}
+      </div>
+      {note}
       {children}
     </section>
   )
@@ -172,7 +178,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
   )
   const isSent = 'sent' in of
   const from = isSent ? askPath(place.orgSlug, place.projectKey) : 'run' in of ? recoveryPath(place.orgSlug, place.projectKey, of.run) : askPath(place.orgSlug, place.projectKey, of.chat)
-  const back = <ShellLink href={from} className={`${SPECS_LINK} text-accent`}>{isSent ? t('specs.takeOver.toAgent') : 'run' in of ? t('specs.takeOver.fromRun') : list.title ? t('specs.takeOver.fromChat', { title: list.title }) : t('specs.takeOver.fromAnyChat')}</ShellLink>
+  const back = <ShellLink href={from} className={`${SPECS_LINK} text-accent`}>{isSent ? t('specs.takeOver.toAgent') : 'run' in of ? t('specs.takeOver.fromRun') : list.title ? t('specs.takeOver.fromChat', { title: shortText(list.title, 60) }) : t('specs.takeOver.fromAnyChat')}</ShellLink>
   if (all === 0)
     return (
       <ProjectEmpty icon={FileText} data-take-over-none="">
@@ -181,7 +187,9 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
       </ProjectEmpty>
     )
   const first = waiting[0]
-  const atOnce = list.mayTake ? clean.filter((p) => isForOnePress(p, wordsOf(owner, pageKey(p)) !== null)) : []
+  const isChanged = (p: PageToTake) => wordsOf(owner, pageKey(p)) !== null
+  const atOnce = list.mayTake ? clean.filter((p) => isForOnePress(p, isChanged(p))) : []
+  const together = list.mayTake ? flagged.filter((p) => isForOnePress(p, isChanged(p), { withFlags: true })) : []
   const isBusy = many.busy === 'begin' || isAtWork(many.take)
   const firstRead = waiting.find(mayReadPage)
   const toSend = list.mayTake ? list.items.filter(maySend) : []
@@ -191,7 +199,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
         <div className="flex min-w-0 flex-col gap-1">
           <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none" data-take-over-title="">{writtenWords(list.items, list.more, t)}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-sum="">
-            {first ? [t('specs.takeOver.withoutFlag', n(clean.length)), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
+            {first ? [...(clean.length > 0 ? [t('specs.takeOver.withoutFlag', n(clean.length))] : []), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -213,7 +221,15 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
       <div className="grid min-w-0 grid-cols-1 gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {flagged.length > 0 && (
-            <Panel id="take-over-flagged" title={t('specs.takeOver.waitForYou', n(flagged.length))} count={flagged.length}>
+            <Panel
+              id="take-over-flagged" title={t('specs.takeOver.waitForYou', n(flagged.length))} count={flagged.length}
+              act={together.length > 1 && !isAtWork(many.take) && (
+                <SecondaryButton className={ROW_BUTTON} disabled={isBusy} aria-describedby="take-over-flags-mean" onClick={() => void many.begin(together, { withFlags: true })} data-take-over-all-flagged={together.length}>
+                  {many.busy === 'begin' ? t('specs.takeOver.accepting') : t('specs.takeOver.all.acceptFlagged', n(together.length))}
+                </SecondaryButton>
+              )}
+              note={together.length > 1 && !isAtWork(many.take) && <p id="take-over-flags-mean" className="pt-2 text-label-sm wrap-anywhere text-foreground/70" data-take-over-flags-mean="">{t('specs.takeOver.all.flaggedMeans')}</p>}
+            >
               <ul className="divide-y divide-border">{flagged.slice(0, flaggedRows.shown).map(row)}{flaggedRows.more}</ul>
             </Panel>
           )}
@@ -236,9 +252,9 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
               {taken.slice(0, takenRows.shown).map((page) => {
                 const href = madePath(place.orgSlug, place.projectKey, page)
                 return (
-                  <li key={pageKey(page)} className="flex min-w-0 items-start gap-2 py-2.5 text-label-sm" data-page-taken={pageKey(page)}>
+                  <li key={pageKey(page)} className="flex min-w-0 items-start gap-2 py-2.5 text-label-sm pointer-coarse:py-3.5" data-page-taken={pageKey(page)}>
                     <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
-                    <span className="min-w-0 flex-1 wrap-anywhere" dir="auto">{href ? <ShellLink href={href} className="underline-offset-2 hover:underline">{page.title}</ShellLink> : page.title}</span>
+                    <span className="min-w-0 flex-1 wrap-anywhere" dir="auto">{href ? <ShellLink href={href} className="underline-offset-2 hover:underline pointer-coarse:py-3.5">{page.title}</ShellLink> : page.title}</span>
                     <span className="shrink-0 text-foreground/70"><PageFacts page={page} /></span>
                   </li>
                 )

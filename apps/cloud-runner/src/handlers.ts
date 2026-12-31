@@ -43,8 +43,10 @@ import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } fr
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
 import { registerMachineLoad, type MachineLoadReader } from './machine-load.ts'
+import { registerThreadLineHandlers, type ThreadLineOptions } from './thread-machine.ts'
 import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
 import { registerPreviewHandlers, type RunnerPreviews } from './previews.ts'
+import { registerChatMoveHandlers, type RunnerChatMoves } from './chat-moves.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
@@ -55,8 +57,8 @@ export function runnerChannelTable(testHandlers: boolean): ChannelTable {
   return testHandlers ? { ...CLOUD_CHANNELS, ...TEST_CHANNEL_ENTRIES } : CLOUD_CHANNELS
 }
 
-export function createRunnerGuard(testHandlers: boolean, waitsFor?: ChannelGuardOptions['waitsFor']): ChannelGuard {
-  return createChannelGuard(runnerChannelTable(testHandlers), waitsFor ? { waitsFor } : {})
+export function createRunnerGuard(testHandlers: boolean, options: Pick<ChannelGuardOptions, 'waitsFor' | 'route' | 'onPush'> = {}): ChannelGuard {
+  return createChannelGuard(runnerChannelTable(testHandlers), options)
 }
 
 type ServerHandlerContext = Parameters<typeof registerCoreRpcHandlers>[2]
@@ -103,6 +105,8 @@ export interface RunnerHandlerOptions {
   webReader?: SpecAgentWebReader | null
   /** MCH-1: lets the workspace stand still while its volume is copied for a thread; without one the copy is refused. */
   volumeHold?: VolumeHold | null
+  /** MCH-2: threads on machines of their own; without it this runner knows no such thread, and is not the machine of one. */
+  threadLine?: ThreadLineOptions | null
   /** MCH-3: the build of an environment, in a workspace that was made for one; any other answers `not_a_build`. */
   environmentBuilds?: EnvironmentBuilds | null
   /** What of the machine is in use (`machine-load.ts`). */
@@ -118,6 +122,8 @@ export interface RunnerHandlerOptions {
   recordSignIn?: ((body: SourceSignInRecordRequest) => Promise<void>) | null
   /** SHW-1: the apps behind preview addresses. */
   previews?: Pick<RunnerPreviews, 'describe' | 'running' | 'start' | 'comment' | 'link'> | null
+  /** CLI-5: takes the chats that people move here; without it (no platform) every call says so. */
+  chatMoves?: Pick<RunnerChatMoves, 'prepare' | 'take' | 'drop'> | null
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -193,8 +199,12 @@ export function registerRunnerHandlers(
   // MCH-1: machine:hold, machine:release and machine:load (platform-api's thread-machines service only)
   registerMachineHandlers(guarded, options.volumeHold ?? null)
   registerMachineLoad(guarded, options.machineLoad ?? null)
+  // MCH-2: machine:home and machine:thread (the same service)
+  registerThreadLineHandlers(guarded, options.threadLine ?? { home: null, guest: null })
   // SHW-1, SHW-2: previews:describe, apps, start, comment and link (platform-api's previews service only)
   registerPreviewHandlers(guarded, options.previews ?? null)
+  // CLI-5: chatMoves:prepare, take and drop (platform-api's chat-moves service only)
+  registerChatMoveHandlers(guarded, options.chatMoves ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

@@ -324,6 +324,9 @@ worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
 worker.hand_over POST /api/v1/worker/calls/{ticket}/files
 workers.list GET /api/v1/areas/{area}/workers
 door.mcp POST /api/v1/door/mcp
+ready_code.get GET /api/v1/areas/{area}/ready-code
+ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
 `
 
 /** Of `me.get`. */
@@ -1144,6 +1147,12 @@ export interface RunInfoRepeatedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoThroughKey {
+  id: string
+  name: string | null
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesStepsPlanMoney {
   amount: string
   currency: string
@@ -1171,9 +1180,29 @@ export interface RunInfoNamesSteps {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsBy {
+  field: string
+  title: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsOf {
+  title: string
+  note?: string
+  notes: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariants {
+  by: RunInfoNamesRulesVariantsBy
+  of: Record<string, RunInfoNamesRulesVariantsOf>
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesRules {
   title: string
   notes: Record<string, string>
+  variants?: RunInfoNamesRulesVariants
 }
 
 /** Of `runs.get`. */
@@ -1285,6 +1314,7 @@ export interface RunInfo {
   repeats: RunInfoRepeats | null
   repeatedBy: Array<RunInfoRepeatedBy>
   hasTries?: boolean
+  throughKey?: RunInfoThroughKey
   isSettled: boolean
   events: number
   lastEventAt: string | null

@@ -7,7 +7,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Trash2 } from 'lucide-react'
-import { DELETION_GRACE_DAYS } from '@nexgile/platform-client'
+import { DELETION_GRACE_DAYS, memberAllows } from '@nexgile/platform-client'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
 import { settingsPath } from '../settings/registry'
@@ -39,7 +39,7 @@ export default function OrgDataPage() {
     <SettingsColumn>
       <SettingsPageHeading title={t('web.privacy.org.title')}>{t('web.privacy.org.description')}</SettingsPageHeading>
       <ExportsSection key={orgId} store={store} startLabel={t('web.privacy.org.exportAction')} name="org" />
-      {org.role === 'owner' && (
+      {memberAllows(org, 'org.delete') && (
         <SettingsCard
           id="settings-data-delete"
           title={t('web.privacy.org.deleteTitle')}

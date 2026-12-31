@@ -1,7 +1,7 @@
 /** SCN-2: how a search is cut into questions, what comes first, and that a limit in dollars holds. */
 import { describe, expect, test } from 'bun:test'
 import type { Suspicion } from '@nexgile/spec-model/agent-jobs-search'
-import { costOf, costOfParts, guessedParts, inQuestions, joinClaims, mostFor, partsOf, PLAN, titleOf, UNKNOWN_PRICE, type PartFile } from '../plan.ts'
+import { costOf, costOfParts, guessedParts, inQuestions, joinClaims, mostFor, partsOf, PLAN, sampleOf, titleOf, UNKNOWN_PRICE, type PartFile } from '../plan.ts'
 
 const file = (path: string, more: Partial<PartFile> = {}): PartFile => ({ path, lines: 100, bytes: 3_400, ways: [], dangers: { other: [1] }, ...more })
 const way = (n = 1): PartFile['ways'] => Array.from({ length: n }, (_, i) => [i + 1, 'http', `GET /${i}`])
@@ -35,18 +35,73 @@ describe('parts', () => {
 
 describe('what it costs', () => {
   test('more code costs more, a dearer model too, nothing costs nothing', () => {
-    const small = costOf.follow(UNKNOWN_PRICE, { bytes: 1_000, places: 2 })
-    expect(costOf.follow(UNKNOWN_PRICE, { bytes: 40_000, places: 20 })).toBeGreaterThan(small)
+    const small = costOf.follow(UNKNOWN_PRICE, { bytes: 1_000 }, 1_000)
+    expect(costOf.follow(UNKNOWN_PRICE, { bytes: 40_000 }, 40_000)).toBeGreaterThan(small)
+    // an agent looks around in the code beside its part, but never at all of a large repository
+    const [some, much, huge] = [20_000, 200_000, 9_000_000].map((inAll) => costOf.follow(UNKNOWN_PRICE, { bytes: 1_000 }, inAll))
+    expect(some!).toBeGreaterThan(small)
+    expect(much!).toBeGreaterThan(some!)
+    expect(huge!).toBe(much!)
     expect(costOfParts({ input: 0.1, output: 0.4, cacheRead: 0.01 }, [{ bytes: 1_000, places: 2 }])).toBeLessThan(costOfParts(UNKNOWN_PRICE, [{ bytes: 1_000, places: 2 }]) / 10)
     expect([costOfParts(UNKNOWN_PRICE, []), costOfParts({ input: 0, output: 0, cacheRead: 0 }, [{ bytes: 9, places: 1 }])]).toEqual([0, 0])
   })
-  test('a guess from the sizes alone has parts of the same shape', () => {
-    const files = Array.from({ length: 300 }, (_, i) => ({ path: `src/m${i % 20}/f${i}.ts`, bytes: 6_000 }))
-    const guessed = guessedParts(files)
-    expect(guessed.length).toBeGreaterThan(20)
-    expect(guessed.length).toBeLessThan(100)
-    expect(Math.round(guessed.reduce((n, p) => n + p.bytes, 0))).toBe(300 * 6_000 * 0.6)
-    expect(guessedParts([])).toEqual([])
+  test('what was measured with a real model: small programs that are nearly all marked, and usual code', () => {
+    const price = { input: 0.3, output: 1.2, cacheRead: 0.006 }
+    // bytes and marked places of the parts, and what the search cost in US dollars
+    const measured: Array<[Array<[number, number]>, number]> = [
+      [[[9_869, 26], [7_101, 14]], 0.09], [[[4_713, 32], [6_514, 30], [2_204, 12]], 0.111], [[[11_514, 35], [6_471, 18]], 0.093],
+      [[[6_709, 32], [3_205, 19], [1_520, 1], [1_051, 2]], 0.108], [[[5_598, 15], [8_758, 24]], 0.062], [[[3_104, 25], [5_248, 40], [1_753, 8], [1_123, 1]], 0.135],
+    ]
+    for (const [parts, usd] of measured) {
+      const expected = costOfParts(price, parts.map(([bytes, places]) => ({ bytes, places })))
+      expect(Math.abs(expected - usd) / usd).toBeLessThan(0.3)
+    }
+    // files of a larger program: one part costs half or twice as much as another of its size, and all of them together what was expected
+    const usual = [[57_246, 0.094], [44_021, 0.078], [44_021, 0.125], [57_246, 0.135], [31_626, 0.054], [34_327, 0.081], [41_772, 0.096]] as const
+    const [expected, cost] = [usual.reduce((sum, [bytes]) => sum + costOf.follow(price, { bytes }, 281_000), 0), usual.reduce((sum, [, usd]) => sum + usd, 0)]
+    expect(Math.abs(expected - cost) / cost).toBeLessThan(0.2)
+  })
+})
+
+describe('before anybody read the repository', () => {
+  const none: ReadonlySet<string> = new Set()
+  const many = Array.from({ length: 900 }, (_, i) => ({ path: `src/m${i % 60}/f${i}.ts`, bytes: 500 + (i % 9) * 1_500 }))
+  const sizes = (files: ReadonlyArray<{ bytes: number }>) => files.reduce((sum, file) => sum + file.bytes, 0)
+
+  test('all of a small repository is read, of a large one 48 files of every size and from everywhere', () => {
+    expect(sampleOf(many.slice(0, 48))).toHaveLength(48)
+    const sample = sampleOf(many)
+    expect(sample.length).toBeGreaterThan(40)
+    expect(sample.length).toBeLessThanOrEqual(48)
+    expect(new Set(sample.map((file) => file.path)).size).toBe(sample.length)
+    expect(new Set(sample.map((file) => file.path.split('/')[1])).size).toBeGreaterThan(25)
+    expect(new Set(sample.map((file) => file.bytes)).size).toBeGreaterThan(6)
+    // one that is as large as all others together does not take their places
+    expect(sampleOf([...many, { path: 'large.ts', bytes: sizes(many) }]).length).toBeGreaterThan(20)
+    expect(sampleOf([])).toEqual([])
+  })
+  test('what was read counts as it is: a small repository has the parts that the search will have', () => {
+    const files = Array.from({ length: 30 }, (_, i) => file(`src/m${i % 4}/f${i}.ts`, { ways: way(i % 5) }))
+    const quiet = Array.from({ length: 10 }, (_, i) => ({ path: `src/q/f${i}.ts`, bytes: 9_000 }))
+    const all = [...files, ...quiet]
+    expect(guessedParts(all, new Set(all.map((f) => f.path)), new Map(files.map((f) => [f.path, f])))).toEqual(partsOf({ files, since: null }).parts)
+  })
+  test('the others are like those that were read', () => {
+    const sample = sampleOf(many)
+    const read = new Set(sample.map((f) => f.path))
+    const markedIn = (share: number) => new Map(sample.filter((_, i) => (i * share) % 1 < share).map((f) => [f.path, file(f.path, { bytes: f.bytes, lines: Math.ceil(f.bytes / 40) })]))
+    const [few, half, all] = [0.1, 0.5, 1].map((share) => sizes(guessedParts(many, read, markedIn(share))) / sizes(many))
+    expect(few!).toBeLessThan(0.25)
+    expect(half!).toBeGreaterThan(0.35)
+    expect(half!).toBeLessThan(0.65)
+    expect(all!).toBeGreaterThan(0.85)
+  })
+  test('without a file that was read, what is usual counts; nothing has no parts', () => {
+    const guessed = guessedParts(many, none, new Map())
+    expect(sizes(guessed) / sizes(many)).toBeGreaterThan(0.3)
+    expect(sizes(guessed) / sizes(many)).toBeLessThan(0.7)
+    for (const part of guessed) expect(part.files.length <= PLAN.files && part.places <= PLAN.places).toBe(true)
+    expect(guessedParts([], none, new Map())).toEqual([])
   })
 })
 
@@ -68,7 +123,7 @@ describe('the second look', () => {
 
 describe('the limit', () => {
   test('a question begins only when it fits, and never goes beyond the limit', () => {
-    expect(mostFor(0.1, { limit: 1, spent: 0.2, kept: 0.2 })).toBe(0.4)
+    expect(mostFor(0.1, { limit: 1, spent: 0.2, kept: 0.2 })).toBe(0.3)
     expect(mostFor(0.1, { limit: 1, spent: 0.6, kept: 0.2 })).toBe(0.2)
     expect(mostFor(0.1, { limit: 1, spent: 0.75, kept: 0.2 })).toBeNull()
     expect(mostFor(0.0001, { limit: 1, spent: 0, kept: 0 })).toBe(0.05)

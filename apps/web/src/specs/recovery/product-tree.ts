@@ -406,10 +406,10 @@ export function costRange({ lowUsd, highUsd }: Pick<ProductTreeEstimate, 'lowUsd
 export const middleOf = ({ lowUsd, highUsd }: Pick<ProductTreeEstimate, 'lowUsd' | 'highUsd'>): number => (lowUsd + highUsd) / 2
 export const money = (usd: number): string => formatDollars(usd, { short: true })
 
-/** "about 50 minutes", "about 3 hours". */
+/** "about 50 minutes", "about 1.5 hours", "about 6 hours". */
 export function timeRoughly(minutes: number): { key: string; values: { count: number; number: string } } {
   const isShort = minutes <= 90
-  const count = Math.max(1, isShort ? (minutes <= 10 ? minutes : Math.round(minutes / 5) * 5) : Math.round(minutes / 60))
+  const count = Math.max(1, isShort ? (minutes <= 10 ? minutes : Math.round(minutes / 5) * 5) : minutes < 240 ? Math.round(minutes / 30) / 2 : Math.round(minutes / 60))
   return { key: isShort ? 'specs.recovery.tree.will.minutes' : 'specs.recovery.tree.will.hours', values: { count, number: formatNumber(count) } }
 }
 
@@ -514,6 +514,7 @@ const WHY_KEYS = {
   failed: 'specs.recovery.tree.read.failed',
   no_text: 'specs.recovery.tree.read.noText',
   stopped: 'specs.recovery.tree.read.stopped',
+  left_out: 'specs.recovery.tree.read.leftOut',
 } as const satisfies Record<NonNullable<RecoveryTreeRead['why']>, string>
 
 /** WHL-7: of a product without code the newer of two documents holds, so its day is said as exactly as the document says it. */
@@ -536,7 +537,7 @@ export const TODO_KEYS = {
   read: 'specs.recovery.tree.todo.read',
   find: 'specs.recovery.tree.todo.find',
   agree: 'specs.recovery.tree.todo.agree',
-  overview: 'specs.recovery.tree.todo.overview',
+  overview: 'specs.recovery.tree.new.todo.overview',
   design: 'specs.recovery.tree.todo.design',
   features: 'specs.recovery.tree.todo.features',
   check: 'specs.recovery.tree.todo.check',
@@ -546,15 +547,14 @@ export type TodoStep = keyof typeof TODO_KEYS
 /** The same of a product without code, where the words are others. */
 const NEW_TODO_KEYS: Partial<Record<TodoStep, string>> = {
   find: 'specs.recovery.tree.new.todo.find',
-  overview: 'specs.recovery.tree.new.todo.overview',
   design: 'specs.recovery.tree.new.todo.design',
   check: 'specs.recovery.tree.new.todo.check',
 }
 export const todoKey = (step: TodoStep, isNew: boolean): string => (isNew ? NEW_TODO_KEYS[step] : undefined) ?? TODO_KEYS[step]
-/** While the tree waits for a person everything before it is done. Of a product without code the designs are proposals and come after the features, and its own pages are written only while nobody wrote them (`newOf`). */
+/** While the tree waits for a person everything before it is done. Of a product without code the designs are proposals and come after the features, and the pages about the whole product are written of it alone, while nobody wrote them (`newOf`). */
 export function todoOf(product?: { pages: number }): Array<{ step: TodoStep; state: TodoState }> {
   const all = Object.keys(TODO_KEYS) as TodoStep[]
-  const steps = product ? all.filter((step) => step !== 'design' && (step !== 'overview' || product.pages > 0)).flatMap((step): TodoStep[] => (step === 'features' ? [step, 'design'] : [step])) : all
+  const steps = product ? all.filter((step) => step !== 'design' && (step !== 'overview' || product.pages > 0)).flatMap((step): TodoStep[] => (step === 'features' ? [step, 'design'] : [step])) : all.filter((step) => step !== 'overview')
   const at = steps.indexOf('agree')
   return steps.map((step, i) => ({ step, state: i < at ? 'done' : i === at ? 'now' : 'open' }))
 }

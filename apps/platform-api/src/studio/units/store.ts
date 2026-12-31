@@ -6,6 +6,7 @@ import { forNobody, sqlState, type OrgTx, type SqlFragment } from '@nexgile/db'
 import {
   STUDIO_PROJECT_RIGHTS, STUDIO_UNIT_LIMITS as L, STUDIO_UNIT_RUNS, studioRightHolds, type StudioProjectRight, type StudioUnit, type StudioUnitHas, type StudioUnitOfThing, type StudioUnitRef, type StudioUnitRuns, type StudioUnitSight,
 } from '@nexgile/platform-client'
+import { runsStudio } from '../access/store.ts'
 import { uuidList } from '../lists.ts'
 
 /** Whose unit is at the top has the whole organisation above it. */
@@ -231,7 +232,7 @@ export async function sightOf(tx: OrgTx, from: Seen, to: Seen): Promise<StudioUn
     with people as (
       select coalesce(nullif(trim(u.display_name), ''), u.primary_email::text) as name, ${sees(from)} as before, ${sees(to)} as after
       from memberships m join users u on u.id = m.user_id
-      where m.org_id = ${tx.orgId} and m.role not in ('owner', 'admin') and (m.ends_at is null or m.ends_at > now()))
+      where m.org_id = ${tx.orgId} and not ${runsStudio(tx)} and (m.ends_at is null or m.ends_at > now()))
     select count(*) filter (where before)::int as before, count(*) filter (where after)::int as after,
       count(*) filter (where after and not before)::int as gain, count(*) filter (where before and not after)::int as lose,
       (select to_jsonb(array_agg(g.name order by lower(g.name))) from (select name from people where after and not before order by lower(name) limit ${L.names}) g) as "gainNames",
@@ -256,7 +257,7 @@ export const seenAt = (place: Place): Seen => place && { line: place.path, below
 export async function workplacesOf(tx: OrgTx, userId: string): Promise<StudioUnitRef[]> {
   const rows = await tx.named('studio.units.workplaces')<StudioUnitRef>`
     select u.id, u.name::text as name from org_unit_rights(${tx.orgId}, ${userId}) r join org_units u on u.org_id = ${tx.orgId} and u.id = r.unit_id
-    where r.may >= 2 and not exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and m.role in ('owner', 'admin'))
+    where r.may >= 2 and not exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${runsStudio(tx)})
       and (u.parent_id is null or u.parent_id not in (select a.unit_id from org_unit_rights(${tx.orgId}, ${userId}) a where a.may >= 2))
     order by lower(u.name::text), u.id limit ${L.page}`
   return rows

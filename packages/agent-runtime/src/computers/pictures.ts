@@ -4,7 +4,7 @@
  */
 import { createHmac } from 'node:crypto'
 import type { ComputerPicture, ComputerSight } from '../contracts/index.ts'
-import { takenOut } from '../people/case-pictures.ts'
+import { takenOut } from '../recognition/for-models.ts'
 import type { PageShower } from '../recognition/index.ts'
 import { CannotDecrypt, decrypt, encrypt } from '../record/index.ts'
 import { canonicalJson } from '../ledger/key.ts'

@@ -43,6 +43,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'rule_sample',
   'word_change',
   'value_change',
+  'outside_action_list',
   'question_set',
   'feedback_item',
   'feedback_theme',

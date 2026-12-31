@@ -387,6 +387,7 @@
   font-size: var(--fs-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  forced-color-adjust: none;
 }
 
 .map-feature-chip {

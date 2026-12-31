@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
 import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
+import { memberAllows, type Spec, SPEC_STARTER_TEMPLATES, type SpecProjectDetail } from '@nexgile/platform-client'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
@@ -38,6 +38,7 @@ import { EmptyWays, type OtherWays } from '../components/EmptyWays'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
+import { useProjectPlaces } from '../components/use-project-places'
 import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
@@ -348,9 +349,12 @@ function NewChange({ org, project, client }: OfProject) {
   const write = { label: t('specs.newChange.ways.write'), onPress: () => writeIt() }
   const mayReadCode = !noAgent && !project.guest
   const isReadingCode = way === 'code' && mayReadCode
+  // WHL-6: all of the code has a page of its own, so here a part of it is read
+  const { places } = useProjectPlaces(project)
+  const wholeHref = projectAllows(project, 'document.edit') ? (places.find((place) => place.id === 'wholeProduct')?.path(org.slug, project) ?? null) : null
   const others = [
     ...(noAgent ? [] : [write]),
-    ...(!mayReadCode ? [] : [{ label: t('specs.newChange.ways.code'), onPress: () => setWay('code') }]),
+    ...(!mayReadCode ? [] : [{ label: t(wholeHref ? 'specs.newChange.ways.codePart' : 'specs.newChange.ways.code'), onPress: () => setWay('code') }]),
     ...(noAgent || !hasFiles ? [] : [{ label: t('specs.newChange.ways.documents'), onPress: choose }]),
   ] as unknown as OtherWays
 
@@ -422,7 +426,7 @@ function NewChange({ org, project, client }: OfProject) {
         {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} onReady={() => focusSoon(() => (isFocusLost() ? box.current : null))} />}
         {isReadingCode && (
           <FromCode
-            client={client} org={org} project={project} isLocked={isBusy}
+            client={client} org={org} project={project} wholeHref={wholeHref} isLocked={isBusy}
             onClose={() => setWay(null)}
             onRead={(request, from) => askNow({ client, orgId: org.orgId, projectId: project.id }, { request, source: REVERSE_ENGINEERING, from })}
           />
@@ -576,7 +580,7 @@ function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject 
 /** For somebody who may not make a page: who can give them that role. */
 function NotYours({ org, project, client }: OfProject) {
   const { t } = useTranslation()
-  return org.role === 'viewer' && !org.guest
+  return !org.guest && !memberAllows(org, 'specs.work')
     ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.here')} /></div>
     : <AskManagers org={org} project={project} client={client} />
 }

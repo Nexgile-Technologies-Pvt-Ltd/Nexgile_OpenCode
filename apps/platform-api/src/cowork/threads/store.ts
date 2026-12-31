@@ -13,11 +13,13 @@ import {
   type CoworkThreadDoor,
   type CoworkThreadError,
   type CoworkThreadPermissionMode,
+  type CoworkThreadPlanStep,
   type CoworkThreadPullRequest,
   type CoworkThreadQuestion,
   type CoworkThreadState,
   type CoworkThreadWorkspaceChoice,
 } from '@nexgile/platform-client'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
 
 /** Starts the threads that wait for a place, as soon as there is one. */
 export const ROOM_JOB = 'cowork_threads.room'
@@ -55,6 +57,8 @@ export interface ThreadRow {
   pause: WorkItemWaitReason | null
   question: CoworkThreadQuestion | null
   report: string | null
+  /** The agent's plan; only of a thread whose door shows it (`PLAN_DOORS`). */
+  plan: CoworkThreadPlanStep[] | null
   errorCode: CoworkThreadError | null
   errorMessage: string | null
   runnerProjectId: string | null
@@ -68,6 +72,8 @@ export interface ThreadRow {
   workJob: string | null
   workJobAt: Date | null
   isFollowed: boolean
+  /** It ended without a change, or its runner has put it away: nothing of it is left to look at, so no pull request comes any more. */
+  isSettled: boolean
   version: number
   lastEventAt: Date | null
   heardAt: Date | null
@@ -88,11 +94,11 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   t.acts_for as "actsFor", u.display_name as "actsForName", t.door, t.door_key as "doorKey", t.is_service as "isService", t.token_id as "tokenId",
   t.from_name as "fromName", t.from_url as "fromUrl", t.title, t.workspace_choice as "workspaceChoice", t.permission_mode as "permissionMode",
   t.open_pull_request as "openPullRequest", t.base_branch as "baseBranch", t.sources, t.budget_usd::float8 as "budgetUsd", t.spent_usd::float8 as "spentUsd",
-  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.error_code as "errorCode", t.error_message as "errorMessage",
+  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.plan, t.error_code as "errorCode", t.error_message as "errorMessage",
   t.runner_project_id as "runnerProjectId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId", t.branch,
   case when t.pr_url is null then null else json_build_object('url', t.pr_url, 'number', t.pr_number, 'state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "pullRequest",
   t.stopped_by as "stoppedBy", su.display_name as "stoppedByName", t.stop_asked_at as "stopAskedAt", t.work_job as "workJob", t.work_job_at as "workJobAt",
-  t.is_followed as "isFollowed", t.version, t.last_event_at as "lastEventAt", t.heard_at as "heardAt", t.created_at as "createdAt", t.started_at as "startedAt", t.ended_at as "endedAt", t.updated_at as "updatedAt"`
+  t.is_followed as "isFollowed", t.is_settled as "isSettled", t.version, t.last_event_at as "lastEventAt", t.heard_at as "heardAt", t.created_at as "createdAt", t.started_at as "startedAt", t.ended_at as "endedAt", t.updated_at as "updatedAt"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   cowork_threads t
@@ -148,14 +154,21 @@ export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<T
 export type ThreadPatch = Partial<
   Pick<
     ThreadRow,
-    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'pullRequest'
-    | 'budgetUsd' | 'spentUsd' | 'stoppedBy' | 'stopAskedAt' | 'workJob' | 'workJobAt' | 'isFollowed' | 'lastEventAt' | 'heardAt' | 'startedAt'
+    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'pullRequest'
+    | 'budgetUsd' | 'spentUsd' | 'stoppedBy' | 'stopAskedAt' | 'workJob' | 'workJobAt' | 'isFollowed' | 'isSettled' | 'lastEventAt' | 'heardAt' | 'startedAt'
   >
 >
 
-/** What a caller sees of a row: two rows with the same words need no new version. */
+/**
+ * What a caller sees of a row: two rows with the same words need no new version. What it spent is no change of its own: while a thread works,
+ * that grows every few seconds, and nobody who waits for a change wants to hear of it. The question and the pull request are compared by their
+ * parts: the database gives the names in them back in another order.
+ */
 const seen = (r: ThreadRow): string =>
-  JSON.stringify([r.state, r.waitsFor, r.pause, r.question, r.report, r.errorCode, r.errorMessage, r.branch, r.pullRequest, r.budgetUsd, r.spentUsd, r.stoppedBy, r.runnerThreadId, r.startedAt])
+  JSON.stringify([
+    r.state, r.waitsFor, r.pause, r.question && [r.question.needs, r.question.text, r.question.choices], r.report, r.plan?.map(({ text, state }) => [text, state]), r.errorCode, r.errorMessage, r.branch,
+    r.pullRequest && [r.pullRequest.url, r.pullRequest.number, r.pullRequest.state, r.pullRequest.checks], r.budgetUsd, r.stoppedBy, r.runnerThreadId, r.startedAt,
+  ])
 
 /** The change of a locked row. `state` with the same value again keeps its time. */
 export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatch, at: Date): Promise<ThreadRow> {
@@ -166,11 +179,11 @@ export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatc
   await tx.named('cowork.threads.save')`
     update cowork_threads set
       state = ${next.state}, state_at = ${moved ? at : before.stateAt}, ended_at = ${ended ? (moved || !before.endedAt ? at : before.endedAt) : null},
-      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
+      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, plan = ${next.plan}::jsonb, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
       runner_project_id = ${next.runnerProjectId}, runner_project_slug = ${next.runnerProjectSlug}, runner_thread_id = ${next.runnerThreadId}, branch = ${next.branch},
       pr_url = ${next.pullRequest?.url ?? null}, pr_number = ${next.pullRequest?.number ?? null}, pr_state = ${next.pullRequest?.state ?? null}, pr_checks = ${next.pullRequest?.checks ?? null},
       budget_usd = ${next.budgetUsd}, spent_usd = ${next.spentUsd}, stopped_by = ${next.stoppedBy}, stop_asked_at = ${next.stopAskedAt}, work_job = ${next.workJob}, work_job_at = ${next.workJobAt},
-      is_followed = ${next.isFollowed}, last_event_at = ${next.lastEventAt}, heard_at = ${next.heardAt}, started_at = ${next.startedAt}, version = ${version}, updated_at = ${at}
+      is_followed = ${next.isFollowed}, is_settled = ${next.isSettled}, last_event_at = ${next.lastEventAt}, heard_at = ${next.heardAt}, started_at = ${next.startedAt}, version = ${version}, updated_at = ${at}
     where id = ${before.id} and org_id = ${tx.orgId}`
   if (moved) {
     await tx.named('cowork.threads.next_state')`
@@ -295,6 +308,8 @@ export interface ThreadFilter {
   tokenId?: string
   createdAfter?: Date
   createdBefore?: Date
+  /** Those that changed at this time or later. */
+  changedSince?: Date
   /** The last one of the page before. */
   after?: { createdAt: Date; id: string }
   limit: number
@@ -317,8 +332,16 @@ export async function listThreadRows(tx: OrgTx, userId: string, f: ThreadFilter,
       and (${f.tokenId ?? null}::uuid is null or t.token_id = ${f.tokenId ?? null}::uuid)
       and (${f.createdAfter ?? null}::timestamptz is null or t.created_at > ${f.createdAfter ?? null}::timestamptz)
       and (${f.createdBefore ?? null}::timestamptz is null or t.created_at < ${f.createdBefore ?? null}::timestamptz)
+      and (${f.changedSince ?? null}::timestamptz is null or t.updated_at >= ${f.changedSince ?? null}::timestamptz)
       and (${f.after?.createdAt ?? null}::timestamptz is null or (t.created_at, t.id) < (${f.after?.createdAt ?? null}::timestamptz, ${f.after?.id ?? null}::uuid))
     order by t.created_at desc, t.id desc limit ${f.limit}`
+}
+
+/** When a token started its threads in the time after `since`, the newest first. */
+export async function startsOfToken(tx: OrgTx, tokenId: string, since: Date, limit: number): Promise<Date[]> {
+  const rows = await tx.named('cowork.threads.starts_of_token')<{ at: Date }>`
+    select created_at as at from cowork_threads where org_id = ${tx.orgId} and token_id = ${tokenId} and created_at > ${since} order by created_at desc limit ${limit}`
+  return rows.map((r) => new Date(r.at))
 }
 
 /** The threads that wait for a place, the oldest first. */
@@ -339,6 +362,13 @@ export async function openThreadsOf(tx: OrgTx, userId: string, workspaceId: stri
     select id from cowork_threads where org_id = ${tx.orgId} and acts_for = ${userId} and workspace_id = ${workspaceId}
       and state in ('queued', 'starting', 'working', 'needs_you') order by id`
   return rows.map((r) => r.id)
+}
+
+/** The workspaces with threads of these people that go on, or whose news they still get. */
+export async function followedOf(tx: OrgTx, userIds: readonly string[]): Promise<Array<{ userId: string; workspaceId: string }>> {
+  return tx.named('cowork.threads.followed_of')<{ userId: string; workspaceId: string }>`
+    select distinct acts_for::text as "userId", workspace_id::text as "workspaceId" from cowork_threads
+    where org_id = ${tx.orgId} and acts_for = any(${uuidArray(userIds)}::uuid[]) and workspace_id is not null and (is_followed or state in ('queued', 'starting', 'working', 'needs_you')) order by 1, 2`
 }
 
 /** The threads in a workspace that have not ended. */

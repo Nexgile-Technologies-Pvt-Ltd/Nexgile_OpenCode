@@ -122,6 +122,26 @@ test('the next start has the projects with their code, the tokens, the webhooks 
   expect(await hook.arrived(1)).toEqual([['Push Hook', 'refs/heads/main']])
 })
 
+test('a person answers below a comment and closes the conversation; the webhook hears of the answer', async () => {
+  const { dev } = started(folder())
+  const hook = listener()
+  await dev('commit', { project: API, files: { 'a.txt': 'a\n' }, branch: 'a' })
+  await dev('merge_request', { project: API, source: 'a', title: 'A' })
+  await dev('webhook', { of: API, url: hook.url, secret: 's' })
+  const { body: first } = await dev('note', { project: API, iid: 1, body: 'Wrong.', path: 'a.txt', line: 1 })
+  const { body: answer } = await dev('note', { project: API, iid: 1, answers: first.id, body: '/nexgile fix', author: 'octo-owner' })
+  await hook.arrived(2)
+  expect(hook.got.map(g => [g.event, g.body.object_attributes.id, g.body.object_attributes.note, g.body.merge_request.iid])).toEqual([['Note Hook', first.id, 'Wrong.', 1], ['Note Hook', answer.id, '/nexgile fix', 1]])
+  expect(hook.got[0]!.body.object_attributes.discussion_id).toBe(hook.got[1]!.body.object_attributes.discussion_id)
+  const talk = async () => (await dev('merge_request', { project: API })).body.mergeRequests[0].discussions[0].notes
+  expect((await talk()).map((n: any) => [n.body, n.author, n.resolved ?? false])).toEqual([['Wrong.', 'a-person', false], ['/nexgile fix', 'octo-owner', false]])
+  await dev('note', { project: API, iid: 1, resolve: first.id })
+  expect((await talk()).map((n: any) => n.resolved)).toEqual([true, true])
+  await dev('note', { project: API, iid: 1, resolve: first.id, open: true })
+  expect((await talk()).map((n: any) => n.resolved)).toEqual([false, false])
+  expect((await dev('note', { project: API, iid: 1, answers: 99_999, body: 'x' })).body.error).toContain('the comment 99999')
+})
+
 test('a command that cannot be done says what it takes', async () => {
   const { dev, page } = started(folder())
   expect(Object.keys((await page()).body.commands)).toContain('POST /_dev/merge_request')

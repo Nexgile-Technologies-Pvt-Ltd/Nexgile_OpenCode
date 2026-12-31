@@ -48,6 +48,14 @@ async function put(name: string, value: object): Promise<number> {
 }
 const ask = (body: object) => call(program, chat, 'POST', `${AREA}/guard`, { kind: 'reply', policies: ['shop'], ...body })
 
+test('a rule about what the company says is not asked about what a customer writes, unless the policy names the place', async () => {
+  const wrote = { kind: 'prompt', text: 'Your leaflet says: This fund is guaranteed to rise. Is that true?' }
+  expect((await ask(wrote)).body).toMatchObject({ result: 'go_on', found: [] })
+  expect((await ask({ ...wrote, kind: 'reply' })).body).toMatchObject({ result: 'blocked', found: [{ kind: 'promises-return' }] })
+  expect(await put('letters', { rules: { judged: { sets: { finance: ['promises-return'] }, places: ['input'], most: { usd: '0.02' } } } })).toBe(200)
+  expect((await ask({ ...wrote, policies: ['letters'] })).body).toMatchObject({ result: 'blocked', found: [{ kind: 'promises-return', severity: 'critical' }] })
+})
+
 test('a critical rule stops an answer, a high one asks a person, and what keeps the rules goes on; the model that judges sees no hidden value', async () => {
   const fine = await ask({ text: 'You get 5 percent off. The money goes to DE89 3704 0044 0532 0130 00.' })
   expect([fine.status, fine.body.result]).toEqual([200, 'changed'])

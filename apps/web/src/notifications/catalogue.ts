@@ -61,6 +61,9 @@ const TITLES_OF_MANY: Readonly<Record<string, string>> = {
   'specs.work_item.taken_back': 'web.notifications.inbox.many.takenBack',
   'specs.work_item.reworded': 'web.notifications.inbox.many.reworded',
   'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
+  'machine.away': 'web.notifications.inbox.many.machinesAway',
+  'machine.disk_full': 'web.notifications.inbox.many.machinesDisk',
+  'machine.outdated': 'web.notifications.inbox.many.machinesOutdated',
 }
 
 /** The en.json key of a type's title, with its payload that of one about several things; a type the catalogue does not know gets the generic one. */
@@ -161,10 +164,13 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
   return label && host && !label.includes(host) ? `${label} · ${host}` : null
 }
 
-/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither. */
+/** Work that an agent goes on with while nobody looks (TIM-1, RPO-7): several of them end at about the same time, in the same words. */
+const endsByItself = (type: string) => type === 'specs.agent_work.ended' || type.startsWith('specs.recovery_run.')
+
+/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither, and with work of the agent. */
 export function linesOf(item: { type: string; payload: unknown; name?: string | undefined; comment?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words) ?? (item.comment ? { key: 'web.notifications.inbox.comment', values: { text: item.comment } } : null)
-  const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
+  const project = item.payload && typeof item.payload === 'object' && (!detail || (endsByItself(item.type) && !('projectKey' in detail.values))) ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
   const subject = gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document, item.name ?? null) ?? project
   const more = moreOf(item.payload)
   return { subject: subject && more > 0 ? words.andMore(subject, more) : subject, detail }
@@ -247,7 +253,7 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type !== 'specs.recovery_run.ended') return null
   // WHL-5: how many things of its report a person has to decide
   const { differs, nobody } = (payload.report ?? {}) as { differs?: unknown; nobody?: unknown }
-  if (typeof differs === 'number' && typeof nobody === 'number' && differs + nobody > 0) return { key: 'web.notifications.inbox.recoveryReport', values: { count: differs + nobody } }
+  if (typeof differs === 'number' && typeof nobody === 'number' && differs + nobody > 0) return { key: 'web.notifications.inbox.recoveryReport', values: { count: differs + nobody, projectKey: textOf(payload, 'projectKey') ?? '' } }
   if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
   // OLD-3: rules for which no agent found words that the code bears out
   const { person, toAccept } = (payload.rules ?? {}) as { person?: unknown; toAccept?: unknown }

@@ -10,8 +10,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { PersonSourceFor } from '@nexgile/platform-client/internal'
+import { mayThere } from '@nexgile/platform-client'
 import { COWORK_PRESENCE_HOURS, worksHere } from '../../cowork/access.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -19,8 +20,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function whoseSignIn(tx: OrgTx, workspaceId: string, asked: PersonSourceFor, now: Date): Promise<string | null> {
   const person = 'person' in asked ? asked.person.toLowerCase() : await ownerOfWork(tx, workspaceId, asked.work, now)
   if (!person) return null
-  const role = await workspaceRoleFor(tx, workspaceId, person)
-  if (role === null || role === 'viewer') return null
+  if (!mayThere(await placeFor(tx, workspaceId, person), 'cowork.sources.use')) return null
   return 'work' in asked || (await worksHere(tx, workspaceId, person, now)) ? person : null
 }
 

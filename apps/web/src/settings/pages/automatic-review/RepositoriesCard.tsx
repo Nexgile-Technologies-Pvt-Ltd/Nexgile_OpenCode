@@ -2,10 +2,12 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2 } from 'lucide-react'
-import type { ReviewOverviewRepository } from '@nexgile/platform-client'
+import type { ReviewOverviewRepository, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { formatDollars, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { apart } from '../../../shell/display'
+import { hostNameKey } from '../../../shell/git-host-name'
+import { ShellLink } from '../../../shell/ShellLink'
 import { ProblemNotice } from '../../components/ProblemNotice'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ListEmpty, ListSearch } from '../../components/SettingsList'
@@ -13,12 +15,14 @@ import { SettingsSwitch } from '../../components/SettingsSwitch'
 import { SettingsTable, type SettingsColumn } from '../../components/SettingsTable'
 import type { SettingsProblem } from '../../settings-errors'
 import { LINK, RepositoryName, useLongList } from './parts'
-import { STRICTNESS_KEYS, whenWords } from './review-model'
+import { missingKey, STRICTNESS_KEYS, whenWords } from './review-model'
 
 export interface RepositoriesCardProps {
   repositories: readonly ReviewOverviewRepository[]
   /** Owners and admins; everybody else reads. */
   canEdit: boolean
+  /** Settings, Git: where a connection gets its webhook and another token. */
+  gitPath: string
   /** Repositories whose change is on its way. */
   busy: ReadonlySet<string>
   problem: SettingsProblem | null
@@ -27,7 +31,7 @@ export interface RepositoriesCardProps {
   onRules(repository: ReviewOverviewRepository): void
 }
 
-export function RepositoriesCard({ repositories, canEdit, busy, problem, onPut, onChange, onRules }: RepositoriesCardProps) {
+export function RepositoriesCard({ repositories, canEdit, gitPath, busy, problem, onPut, onChange, onRules }: RepositoriesCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const list = useLongList(repositories)
@@ -55,6 +59,7 @@ export function RepositoriesCard({ repositories, canEdit, busy, problem, onPut, 
             <span className="flex min-w-0 flex-col gap-0.5" data-review-when="">
               <span className={r.settings.isOn ? '' : 'text-secondary'}>{main}</span>
               {more.map((words) => <span key={words} className="text-secondary wrap-anywhere">{words}</span>)}
+              {r.settings.isOn && <Begins repository={r} gitPath={canEdit ? gitPath : null} locale={locale} />}
               {/* what the columns say that have no room here */}
               {r.settings.isOn && <span className="text-secondary lg:hidden">{t(STRICTNESS_KEYS[r.settings.strictness].short)}</span>}
               {r.settings.isOn && r.settings.holdsMerge && <span className="text-secondary md:hidden">{t('web.settings.review.column.holds')}</span>}
@@ -91,7 +96,7 @@ export function RepositoriesCard({ repositories, canEdit, busy, problem, onPut, 
         },
       },
     ]
-  }, [busy, canEdit, locale, onChange, onPut, onRules, t])
+  }, [busy, canEdit, gitPath, locale, onChange, onPut, onRules, t])
   return (
     <SettingsCard
       id="review-repositories"
@@ -113,6 +118,29 @@ export function RepositoriesCard({ repositories, canEdit, busy, problem, onPut, 
         onRetry={list.more}
       />
     </SettingsCard>
+  )
+}
+
+/** Whether the code host tells of new commits or Nexgile looks for them, and what the connection may not do there. GitHub always tells, and its App has its rights. */
+function Begins({ repository: { provider, start, missingRight }, gitPath, locale }: { repository: ReviewOverviewRepository; /** Null for whoever cannot change anything there. */ gitPath: string | null; locale: string }) {
+  const { t } = useTranslation()
+  const host = t(hostNameKey(provider as SpecsRepositoryProvider))
+  const toGit = (words: string) => gitPath !== null && <> <ShellLink href={gitPath} className={`${LINK} max-sm:inline-flex max-sm:min-h-11 max-sm:items-center`}>{words}</ShellLink></>
+  return (
+    <>
+      {start.everyMinutes !== null && (
+        <span className="text-secondary wrap-anywhere" data-review-start={start.by}>
+          {start.by === 'webhook' ? t('web.settings.review.start.webhook', { host }) : t('web.settings.review.start.look', { host, count: start.everyMinutes, number: formatNumber(start.everyMinutes, { locale }) })}
+          {start.by === 'look' && toGit(t('web.settings.review.start.setUp'))}
+        </span>
+      )}
+      {missingRight && (
+        <span className="text-destructive wrap-anywhere" data-review-missing-right={missingRight.for}>
+          {t(missingKey(missingRight), { host, right: missingRight.right })}
+          {toGit(t('web.settings.review.missing.open'))}
+        </span>
+      )}
+    </>
   )
 }
 

@@ -95,6 +95,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.managedSettings.CHANGED]: [state: ManagedSettingsState]
   /** HND-03: a workspace's Nexgile Cloud status changed (null: the cloud account itself, so every workspace) */
   [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
+  /** CLI-5: a chat of this computer that goes to the cloud came further, stopped or is there */
+  [RPC_CHANNELS.chatToCloud.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview]
   /** CWK-1: what the chats know of Specs changed, for somebody or for all */
   [RPC_CHANNELS.coworkSpecs.CHANGED]: []
   /** HND-03: a work item changed (its key), or the workspace's list (null) */

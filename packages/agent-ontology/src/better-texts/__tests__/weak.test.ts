@@ -48,7 +48,7 @@ describe('promises more than the call does', () => {
   ] as const)('%s', (_, id, texts, does) => expect(promisesTooMuch(told(id, texts))).toMatchObject({ does }))
 
   test.each([
-    ['a refund is a thing', 'get-refund', {}], ['by email address', 'find-customers', {}], ['orders that somebody cancelled', 'get-ord-st', { when: 'Shows an order that somebody cancelled or deleted.' }], ['the last bank transfer', 'get-pmt', { when: 'Shows the last bank transfer.' }],
+    ['a refund is a thing', 'get-refund', {}], ['refunds that are read', 'get-refund', { title: 'Read refunds', when: 'Lists open refunds and shows changes of a day.' }], ['by email address', 'find-customers', {}], ['orders that somebody cancelled', 'get-ord-st', { when: 'Shows an order that somebody cancelled or deleted.' }], ['the last bank transfer', 'get-pmt', { when: 'Shows the last bank transfer.' }],
     ['it says what it does not do', 'get-ord-st', { when: 'Never changes or deletes an order.' }], ['the call that deletes', 'del-cart-itm', { title: 'Delete a line of a cart' }], ['the call that sends', 'send-invoice', {}], ['the call that refunds', 'refund-order', {}],
   ])('not: %s', (_, id, texts) => expect(promisesTooMuch(told(id, texts))).toBeNull())
 
@@ -61,6 +61,13 @@ describe('too close to each other', () => {
     expect(tooClose([told('get-ord-st', state), told('get-ord-st-v1', state), told('get-invoice', {})])).toEqual([{ keys: ['get-ord-st', 'get-ord-st-v1'], share: 1 }])
     expect(tooClose([told('get-ord-st', state), told('get-ord-st-v1', { title: 'Read the state of an old order', when: 'Orders of the shop before the move to version two, with four states.' })])).toEqual([])
     expect(tooClose(calls.map(({ content }) => told(content.id, {})))).toEqual([])
+  })
+
+  test('a thing that is called by an empty word is another thing: a return is no message', () => {
+    const about = (thing: string) => ({ title: `Read ${thing}`, when: `Take it when somebody asks about the ${thing}.` })
+    expect(tooClose([told('get-ret', about('return')), told('get-invoice', about('message')), told('get-stk', about('list'))])).toEqual([])
+    // "returns" and "gets" are still no difference
+    expect(tooClose([told('get-ord-st', { title: 'State', when: 'Returns the state of an order.' }), told('get-ord-st-v1', { title: 'State', when: 'Gets the state of an order.' })])).toHaveLength(1)
   })
 
   test('400 calls are compared at once', () => {

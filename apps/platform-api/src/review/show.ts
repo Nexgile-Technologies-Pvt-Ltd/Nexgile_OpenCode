@@ -43,7 +43,7 @@ export async function showReview(env: ReviewEnv, orgId: string, reviewId: string
         await tx.named('review.summary_written')`update pull_request_reviews set comment_id = ${commentId} where org_id = ${tx.orgId} and id = ${row.id}`
       }
       const url = pullRequestUrl(repository, row.prNumber, summaryId === null ? null : { comment: summaryId }) ?? env.publicUrl
-      const checkId = await host.showCheck(row.headSha, row.checkRunId, checkState({ ...row, counts: row.counts && counts }, text, repository.holdsMerge), { externalId: row.id, url })
+      const checkId = await host.showCheck({ number: row.prNumber, headSha: row.headSha }, row.checkRunId, checkState({ ...row, counts: row.counts && counts }, text, host.words, repository.holdsMerge), { externalId: row.id, url })
       if (checkId !== row.checkRunId) await tx.named('review.check_shown')`update pull_request_reviews set check_run_id = ${checkId} where org_id = ${tx.orgId} and id = ${row.id}`
     },
     { name: 'review.show', silentMs: SILENCE_MS },

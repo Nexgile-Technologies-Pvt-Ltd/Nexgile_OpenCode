@@ -349,6 +349,13 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test('NXT-1: the word that a message was answered opens the message, or the project without a usable key', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', itemKey: 'FB-7' }
+    expect(link('specs.feedback.answered', payload)).toBe('/o/acme-dev/specs/NEX/feedback/FB-7')
+    for (const itemKey of ['NEX-7', 'FB-7/../x', 7, undefined]) expect(link('specs.feedback.answered', { ...payload, itemKey })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.feedback.answered', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
     for (const type of ['specs.theme_case.returned', 'specs.theme_case.value_check']) {

@@ -95,6 +95,7 @@
  *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
  *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
+ *   '<KEY>/actions'                      what to do in other systems (NXT-1), `/<listId>` one of its lists, `?entry=…` with one entry open
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
@@ -118,6 +119,7 @@
  *   '<KEY>/recovery/report'              what a run left: the report of the newest one, or `?run=…` (WHL-5)
  *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1)
  *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
+ *   '<KEY>/old-system/verdicts/<sampleId>/<fileId>'   a table of verdicts that came back from an expert, `?show=problem` (EAS-6)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
@@ -286,6 +288,9 @@ export type SpecsRoute =
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
   | { page: 'oddities'; key: string }
+  /** NXT-1: the lists of what to do in other systems, and one of them. */
+  | { page: 'outsideActions'; key: string }
+  | { page: 'outsideList'; key: string; listId: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
   | { page: 'sourceQuestions'; key: string }
@@ -346,6 +351,7 @@ export type SpecsRoute =
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
   | { page: 'wordChanges'; key: string }
+  | { page: 'verdictFile'; key: string; sampleId: string; fileId: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
@@ -431,11 +437,12 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
   if (parts.length === 0) return { page: 'home' }
   const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
-  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1) and `<KEY>/items/<item>/runs/<id>` (CWK-2)
+  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1), `<KEY>/items/<item>/runs/<id>` (CWK-2) and `<KEY>/old-system/verdicts/<sample>/<file>` (EAS-6)
   const fifth = more.length === 1 ? more[0]! : undefined
   const contractId = second === 's' && fourth === CONTRACT_SEGMENT ? fifth : undefined
   const itemRunId = second === 'items' && fourth === ITEM_RUNS_SEGMENT ? fifth : undefined
-  if (more.length > 0 && contractId === undefined && itemRunId === undefined) return NOT_FOUND
+  const verdictFileId = second === 'old-system' && third === 'verdicts' ? fifth : undefined
+  if (more.length > 0 && contractId === undefined && itemRunId === undefined && verdictFileId === undefined) return NOT_FOUND
   if (first === 'start' && parts.length === 1) return { page: 'start' }
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'new-programme' && parts.length === 1) return { page: 'newProgramme' }
@@ -580,6 +587,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
+  if (second === 'actions') {
+    if (third === undefined) return { page: 'outsideActions', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'outsideList', key, listId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
@@ -593,7 +604,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : third === 'report' && fourth === undefined ? { page: 'runReport', key } : NOT_FOUND
   if (second === 'take-over') return third === undefined ? { page: 'takeOver', key } : NOT_FOUND
-  if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
+  if (second === 'old-system') {
+    if (third === 'verdicts') return fourth !== undefined && verdictFileId !== undefined && UUID.test(fourth) && UUID.test(verdictFileId) ? { page: 'verdictFile', key, sampleId: fourth.toLowerCase(), fileId: verdictFileId.toLowerCase() } : NOT_FOUND
+    return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
+  }
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
     const stage = PROJECT_STAGE_LISTS.find((s) => s === third)
@@ -1137,7 +1151,7 @@ export function knowledgePlaceOf(search: string): KnowledgePlace {
   const passage = (query.get('passage') ?? '').toLowerCase()
   return {
     version: /^[1-9]\d{0,8}$/.test(version) ? Number(version) : null,
-    passage: UUID.test(passage) || /^\d{1,18}$/.test(passage) ? passage : null,
+    passage: UUID.test(passage.replace(/\.\d{1,3}$/, '')) || /^\d{1,18}$/.test(passage) ? passage : null,
   }
 }
 
@@ -1195,6 +1209,10 @@ export function securityFindingPath(orgSlug: string, key: string, findingId: str
 export function openPointsPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
+
+/** NXT-1: the lists of what to do in other systems, and one of them, with an entry open. */
+export const outsideActionsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/actions`
+export const outsideListPath = (orgSlug: string, key: string, listId: string, entryId: string | null = null): string => `${outsideActionsPath(orgSlug, key)}/${listId}${entryId ? `?entry=${entryId}` : ''}`
 
 /** IMP-7: what looks wrong in the project's product and somebody relies on; `search` is the filters'. */
 export function odditiesPath(orgSlug: string, key: string, search = ''): string {
@@ -1373,6 +1391,10 @@ export function backToOldSystemPath(orgSlug: string, key: string, search: string
   const system = new URLSearchParams(search).get('system')
   return isForOldSystem(search) ? `${oldSystemPath(orgSlug, key)}${system ? `?${new URLSearchParams({ system })}` : ''}` : null
 }
+/** One of the samples of its rules, on the step where experts grade it (OLD-5). */
+export const samplePath = (orgSlug: string, key: string, systemId: string, sampleId: string): string => `${oldSystemStepPath(orgSlug, key, systemId, 'experts')}&sample=${enc(sampleId)}`
+/** A table of verdicts that came back from an expert (EAS-6). */
+export const verdictFilePath = (orgSlug: string, key: string, sampleId: string, fileId: string): string => `${oldSystemPath(orgSlug, key)}/verdicts/${enc(sampleId)}/${enc(fileId)}`
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {
   return `${oldSystemPath(orgSlug, key)}/words`

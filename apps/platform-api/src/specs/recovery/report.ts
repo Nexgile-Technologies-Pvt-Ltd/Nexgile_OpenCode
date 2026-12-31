@@ -15,11 +15,13 @@ import {
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
 import { guessedWeight, type LineToWeigh, type LineWeight } from '@nexgile/spec-model/run-report-order'
+import { isOnlyPlaces } from '@nexgile/spec-model/run-report-words'
 import { codeOwnerKey } from '@nexgile/shared/codebase-index/code-owners'
 import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
+import { unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
@@ -67,7 +69,7 @@ export { stateOf } from './report-same.ts'
 
 const WHO: Readonly<Record<RecoveryReportSide['who'], string>> = { file: 'Document', ticket: 'Ticket', code: 'Code', page: 'Page', agent: 'The agent' }
 /** What somebody says of a line, in one sentence: for the agent that weighs it, and for the note of an open point. */
-export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
+export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : isOnlyPlaces(s) ? 'Where to look' : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
 export const toWeigh = (line: RunLine): LineToWeigh => ({ kind: line.kind, title: line.title, sides: [...line.sides.map(sideText), ...(line.now ? [`Written for now: ${line.now}`] : [])], about: line.page?.title ?? line.about })
 
 /** The decision about a line: at its open point, in the report, where it was found, or in the report of an earlier run. */
@@ -132,10 +134,13 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
   })
   const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, { areas, only })
   const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only })).lines : []
-  const seen = found.map((line) => {
+  const all = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
     return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
   })
+  // the open point that another line became is that line: a page that was taken over with a decision rests on it, and nobody has to say it again
+  const became = new Set(all.flatMap(({ line, row }) => (row?.pointId && row.pointId !== line.point?.id ? [row.pointId] : [])))
+  const seen = all.filter(({ line }) => !(line.id.startsWith('point:') && line.point && became.has(line.point.id)))
   const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
   const each = seen.map(({ line, last, row }) => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }
@@ -200,7 +205,7 @@ export const oneLineJson = async (tx: OrgTx, line: ReportLine): Promise<Recovery
 /** Who may know the answer to a line: whoever keeps or brought the file that it is from, or whoever owns the code it was found in. */
 async function whoKnows(db: Db, tx: OrgTx, run: RunRow, lines: readonly ReportLine[], areas: readonly AreaRow[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  const open = lines.filter((l) => l.does === 'decide' && !l.decided)
+  const open = lines.filter((l) => (l.does === 'decide' || l.does === 'waiting') && !l.decided)
   if (open.length === 0) return out
   const byFile = await peopleOfFiles(tx, open.flatMap((l) => (l.id.startsWith('promise:') ? l.files : [])))
   const wanted = new Set(open.flatMap((l) => l.areaId ?? []))
@@ -248,21 +253,23 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   }
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   add('rules', [], rules ? rules.open + rules.skipped : 0)
+  add('cases', await unlookedOfRun(tx, run.id))
   add('sections', pages.filter((p) => p.counts.unwritten > 0).map((p) => p.title))
   return out
 }
 
 async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<RecoveryReportLeftOut[]> {
   const out: RecoveryReportLeftOut[] = []
-  for (const r of await readRepositories(tx, run.id)) {
-    for (const l of r.leftOut) {
-      const there = out.find((o) => o.why === l.reason)
-      if (there) Object.assign(there, { files: there.files + l.files, names: names([...there.names, ...l.folders]) })
-      else out.push({ why: l.reason, text: null, files: l.files, names: names(l.folders) })
-    }
+  // the same reason is said once
+  const add = (why: RecoveryReportLeftOut['why'], said: string | null, files: number, paths: readonly string[]): void => {
+    const text = said || null
+    const there = out.find((o) => o.why === why && o.text === text)
+    if (there) Object.assign(there, { files: there.files + files, names: names([...there.names, ...paths]) })
+    else out.push({ why, text, files, names: names(paths) })
   }
+  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, l.folders)
   if (run.treeVersion > 0) {
-    for (const l of (await readBeside(tx, run.id)).leftOut) out.push({ why: l.why, text: l.text, files: l.files, names: names(l.places.map((p) => p.path)) })
+    for (const l of (await readBeside(tx, run.id)).leftOut) add(l.why, l.text, l.files, l.places.map((p) => p.path))
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: 'person', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree

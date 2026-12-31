@@ -49,7 +49,7 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
 import { productPagesLeft } from './product-pages.ts'
-import { COSTS_WITHOUT_WORDS, ratesOfRun, treeRates } from './run-estimate.ts'
+import { costsWithoutWords, ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
 import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
@@ -81,7 +81,7 @@ async function askJson(tx: OrgTx, runId: string): Promise<RecoveryTreeAsk | null
 }
 
 /** The first names of the people who may do something on the project. */
-async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
+export async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   return [...(await projectPeople(tx, project)).values()]
@@ -138,7 +138,7 @@ async function withPageNames(tx: OrgTx, features: readonly RecoveryFeature[]): P
   })
 }
 
-export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date): Promise<RecoveryTree> {
+export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date, atOnce: { helpers: number; checks: number }): Promise<RecoveryTree> {
   if (run.treeVersion === 0) throw refused('tree_missing', 'The run has no tree (yet).', { state: run.state })
   const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
   const { features, beside, closed } = await asTold(tx, viewer.userId, run.projectId, all, await readBeside(tx, run.id))
@@ -165,7 +165,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     closed,
     count: treeCount(features, beside),
     // without words the default model does all of it, whatever somebody chooses
-    ...treeRates((await ratesOfRun(tx, run, at, viewer.hasWords ? undefined : COSTS_WITHOUT_WORDS)).rates),
+    ...treeRates((await ratesOfRun(tx, run, at, viewer.hasWords ? undefined : costsWithoutWords(run))).rates, atOnce),
     model: run.modelWord ?? 'recommended',
     mayBeWeaker: run.mayBeWeaker,
     budgetUsd: run.budgetUsd,

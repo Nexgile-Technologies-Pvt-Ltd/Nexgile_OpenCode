@@ -42,6 +42,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   reworded_item: 'a work item that they build, whose requirement says something else than when the work on it began',
   meeting: 'what a meeting decided, which is on no page yet',
   chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
+  written_page: 'pages that the agent wrote in a chat of theirs, which nobody took over yet',
   page_alert: 'something that is not finished on a page they look after',
   old_system: 'an old system whose reading does not go on without a person',
   suggestion: 'suggestions to change a document',
@@ -116,6 +117,7 @@ function facts(wait: ProjectWait): string[] {
     case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]
     case 'sent_page':
+    case 'written_page':
       return [many(wait.waiting, 'page', 'pages')]
     case 'rule_check':
       return [many(wait.waiting, 'rule', 'rules')]

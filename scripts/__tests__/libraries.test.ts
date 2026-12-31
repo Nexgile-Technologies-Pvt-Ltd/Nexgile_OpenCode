@@ -4,7 +4,7 @@
  * all six (`bun run test:libraries`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as yaml from 'js-yaml'
@@ -95,6 +95,16 @@ describe('the packages of npm, built', () => {
 
   test.each(['npm-runtime', 'npm-adk'])('%s holds what the list says, and nothing is wrong with it', (id) => {
     expect(after(id, () => {})).toEqual([])
+  })
+
+  // the packages of these need Maven and uv, so their list is held beside the sources here: a new file that it does not name would stop the release
+  test.each([
+    ['maven-runtime', 'src/main/java/com/nexgile/runtime', '-sources.jar', 'com/nexgile/runtime/'],
+    ['pypi-runtime', 'src/nexgile_runtime', '.whl', 'nexgile_runtime/'],
+  ])('%s: the list names every source file, and no other', (id, from, ending, at) => {
+    const library = libraryOf(id)
+    const named = library.holds[ending]!.filter((file) => file.startsWith(at) && file !== at).map((file) => file.slice(at.length))
+    expect(named.sort()).toEqual(readdirSync(join(folderOf(library), from)).filter((file) => /\.(java|py|typed)$/.test(file)).sort())
   })
 
   test('the library for programs is small: no other package, no tests, 200 KB at most', () => {

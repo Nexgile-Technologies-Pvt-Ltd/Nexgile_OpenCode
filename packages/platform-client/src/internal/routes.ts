@@ -41,6 +41,7 @@
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
  * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
+ * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -67,6 +68,7 @@ import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
+import { RunnerChatMoveContentQuery, RunnerChatMoveParams } from './chat-moves.ts'
 import { RUNNER_PREVIEWS_ROUTE, RunnerPreviewRequest, RunnerPreviewResponse } from './runner-previews.ts'
 import {
   RunnerTransferClaimedRequest,
@@ -105,6 +107,7 @@ import {
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
+import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -270,6 +273,17 @@ export const RUNNER_ROUTES = {
     idempotency: 'supported',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // CLI-5: the file of a chat that a person moves into the workspace, piece by piece (internal/chat-moves.ts).
+  'runner.chatMoves.content': defineRoute({
+    id: 'runner.chatMoves.content',
+    method: 'GET',
+    path: '/internal/v1/runner/chat-moves/:moveId/content',
+    params: RunnerChatMoveParams,
+    query: RunnerChatMoveContentQuery,
+    response: { kind: 'stream', contentTypes: [TRANSFER_CONTENT_TYPE] },
+    auth: 'runner',
+    scope: 'none',
+  }),
   // SHW-2: an address for the app of a thread whose pull request is open (internal/runner-previews.ts).
   'runner.previews.create': defineRoute({
     id: 'runner.previews.create',
@@ -337,6 +351,27 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${REPOSITORY_WIKI_ROUTE}`,
     body: RunnerWikiRequest,
     response: RunnerWiki,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // WIS-4: the organisation's databases, for the agents of a workspace (internal/data.ts).
+  'runner.data': defineRoute({
+    id: 'runner.data',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_ROUTE}`,
+    body: RunnerDataRequest,
+    response: RunnerData,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.dataAsk': defineRoute({
+    id: 'runner.dataAsk',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_ASK_ROUTE}`,
+    body: RunnerDataAsk,
+    response: { kind: 'stream', contentTypes: [DATA_LINES_TYPE] },
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

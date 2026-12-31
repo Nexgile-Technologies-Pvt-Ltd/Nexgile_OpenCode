@@ -127,7 +127,7 @@ test('Create in the chat makes the page with its text, and the card beside the l
   const { project, chat, list: address } = await shop(team)
   await page.goto(`${specsPaths.project(team.orgSlug, KEY)}/ask?chat=${chat.chatId}`)
   const card = (id: string) => page.locator(`[data-chat-proposal="${id}"]`)
-  await card('p1').locator('[data-proposal-text] summary').click()
+  await card('p1').locator('[data-proposal-text] > summary').click()
   await expect(card('p1').getByText(en('specs.agent.chat.proposal.pageTextNote'))).toBeVisible()
   await card('p1').locator('[data-proposal-apply]').click()
   await expect(card('p1').locator('[data-proposal-applied]')).toContainText(en('specs.agent.chat.proposal.pageCreated', { title: 'Ordering' }))
@@ -156,7 +156,7 @@ test('a page from before, whose text waits as suggestions, is taken over in the 
 
   // off: the card as before, the text waits, and there is no such page
   await page.goto(`${specsPaths.project(team.orgSlug, KEY)}/ask?chat=${old.chatId}`)
-  await page.locator('[data-proposal-text] summary').click()
+  await page.locator('[data-proposal-text] > summary').click()
   await expect(page.getByText(en('specs.agent.chat.proposal.documentTextNote'))).toBeVisible()
   await expect(page.locator('[data-proposal-read], [data-proposals-read-all]')).toHaveCount(0)
   await page.locator('[data-proposal-apply]').click()

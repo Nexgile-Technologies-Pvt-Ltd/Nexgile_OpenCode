@@ -1,5 +1,5 @@
 /** Two names that can mean the same thing (KBS-9): a person says it with one press, and can take it back at any time. */
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { Client } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -45,7 +45,9 @@ export function NextPair({ area, base, view, onPress, onDecided }: NextProps) {
   const [last, setLast] = useState<Decided | null>(null)
   const id = useId()
   const pair = known.data?.pairs[0]
-  if (!view.may.decide || (!pair && !last)) return null
+  // somebody else was faster, so what stands around it is old too
+  useEffect(() => void (act.refused && onDecided()), [act.refused])
+  if (!view.may.decide || (!pair && !last && !act.trouble)) return null
   const names = ({ one, two }: NamePair): string => quotedList(texts, [one.name, two.name])
   const decide = (which: NamePair, is: Decided['is']): void =>
     void act.run(() => send(client, params, which, 'open', is), {

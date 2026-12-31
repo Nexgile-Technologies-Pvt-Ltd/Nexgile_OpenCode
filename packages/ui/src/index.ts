@@ -102,6 +102,7 @@ export {
   // The ways on below the newest answer
   AnswerHandoffsContext,
   type AnswerHandoff,
+  formatFileSize,
 } from './components/chat'
 
 // Markdown

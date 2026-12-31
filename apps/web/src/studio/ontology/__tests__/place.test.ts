@@ -14,6 +14,9 @@ test('what is open and every filter come back from the address as they were', ()
     { ...NOTHING_OPEN, page: 'people' },
     { ...NOTHING_OPEN, page: 'number', view: 'questions' },
     { ...NOTHING_OPEN, page: 'database', work: '0190c6e2-7f1e-7abc-8def-0123456789ab' },
+    { ...NOTHING_OPEN, page: 'texts', texts: { source: null, show: null, call: null } },
+    { ...NOTHING_OPEN, page: 'texts', texts: { source: { kind: 'service', ref: 'shop & größe v2.yaml' }, show: 'open', call: 'read/ord-st-get' } },
+    { ...NOTHING_OPEN, page: 'texts', texts: { source: { kind: 'tool', ref: 'crm' }, show: null, call: 'action/close-case' } },
   ]
   for (const place of places) expect(placeOf(`?${search(queryOf(place))}`)).toEqual(place)
   // the list that waits is the usual one, so its address stays short
@@ -25,6 +28,10 @@ test('what no address of ours says is left out', () => {
     expect(placeOf(wrong), wrong).toEqual(NOTHING_OPEN)
   }
   expect(placeOf('?page=database&work=../../a')).toEqual({ ...NOTHING_OPEN, page: 'database' })
+  // the page of better texts opens with what fits, whatever else the address says
+  for (const wrong of ['&of=shop.yaml', '&of=document%20a.pdf', '&of=service%20', '&show=x', '&call=rule/a', '&call=read', '&call=read/../a', `&call=read/${'a'.repeat(65)}`]) {
+    expect(placeOf(`?page=texts${wrong}`), wrong).toEqual({ ...NOTHING_OPEN, page: 'texts', texts: { source: null, show: null, call: null } })
+  }
   // an entry is on top of a page
   expect(placeOf('?entry=rule/a&page=drafts')).toMatchObject({ entry: { kind: 'rule', id: 'a' }, page: null })
   const long = placeOf(`?search=${'a'.repeat(500)}&owner=${'b'.repeat(500)}&source=${'c'.repeat(2_000)}`).filters

@@ -882,6 +882,7 @@ app.whenReady().then(async () => {
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
             coworkSpecs: 'account',
+            chatsToCloud: 'account',
           }
         },
         registerAllRpcHandlers,

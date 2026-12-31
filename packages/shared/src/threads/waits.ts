@@ -170,8 +170,11 @@ export function threadWaitLine(
 }
 
 /** The i18n key of a thread's state label: a thread stopped at its budget says so (THR-10). */
-export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy' | 'checking'>>): string {
+export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy' | 'checking' | 'machine'>>): string {
   const state = threadState(thread)
+  // MCH-2: it has its place in the workstream, and waits for a machine of its own
+  if (state === 'queued' && thread.machine?.line) return 'threads.state.waitsForMachine'
+  if (state === 'queued' && thread.machine) return 'threads.state.machineStarts'
   // THR-06: its chat is idle while a check reads its work, which can take minutes.
   if (state === 'working' && thread.running && thread.checking) return 'threads.state.checking'
   if (state === 'stopped' && thread.stopped?.reason === 'cost_limit') return 'threads.state.stoppedAtBudget'
@@ -186,6 +189,11 @@ export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & 
   // Resolved by itself: it finished with nothing left to do, or sat idle for 7 days.
   if (state === 'resolved' && thread.resolvedBy === 'auto') return 'threads.state.resolvedAuto'
   return THREAD_STATE_LABEL_KEYS[state]
+}
+
+/** The values of that label. */
+export function threadStateLabelValues(thread: Partial<Pick<ThreadRecord, 'machine'>>): Record<string, number> {
+  return thread.machine?.line ? { place: thread.machine.line.place } : {}
 }
 
 /** The budget line of a card and a row: "$1.20 of $5.00". */

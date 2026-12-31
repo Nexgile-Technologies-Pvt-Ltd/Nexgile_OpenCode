@@ -69,7 +69,11 @@ export const memoryOldKindsRoutes = [
     feature: FEATURE,
     summary: 'How many entries of the memory have no kind and were looked at by nobody, what a model costs at the most to say it, and how far the work is.',
     answer: Answer,
-    handle: async ({ runtime, area }) => shown(runtime, area, await runtime.memoryKinds.now(area)),
+    async handle({ runtime, area }) {
+      // which model it is and what it costs says a setting, and it can have been changed at another copy
+      await runtime.areaSettings.look()
+      return shown(runtime, area, await runtime.memoryKinds.now(area))
+    },
   }),
   route({
     id: 'memory.give_old_kinds',

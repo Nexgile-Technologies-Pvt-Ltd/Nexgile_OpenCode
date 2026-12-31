@@ -19,7 +19,7 @@ import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -34,6 +34,7 @@ import {
   hostsOf,
   hostsText,
   BUILD_PRESETS,
+  CONTAINER_PRESETS,
   mergeHosts,
   NETWORK_PRESETS,
   networkControls,
@@ -47,7 +48,7 @@ import { PrivateNetworkCard } from './PrivateNetworkCard'
 export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const controls = networkControls(org.role)
+  const controls = networkControls(org)
   const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
@@ -103,6 +104,7 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
 const PRESET_GROUPS = [
   { id: 'presets-sources', labelKey: 'web.settings.network.presetsLabel', presets: NETWORK_PRESETS },
   { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: BUILD_PRESETS },
+  { id: 'presets-containers', labelKey: 'web.settings.network.presetsContainers', presets: CONTAINER_PRESETS },
 ] as const
 
 /** The editable list: one host per line, the presets, each wrong line's words, and Save. */
@@ -110,6 +112,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const hasContainers = useSetFlag('cloud.containers', org.orgId)
   const [text, setText] = useState(() => hostsText(saved))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -202,7 +205,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             data-network-hosts=""
           />
           <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">
-            {PRESET_GROUPS.map(group => (
+            {PRESET_GROUPS.filter(group => group.id !== 'presets-containers' || hasContainers).map(group => (
               <div key={group.id} className="flex flex-col gap-2 @min-[27rem]:flex-row @min-[27rem]:items-baseline @min-[27rem]:gap-3" role="group" aria-labelledby={`${id}-${group.id}`}>
                 <span className="text-label-sm font-medium @min-[27rem]:w-28 @min-[27rem]:shrink-0" id={`${id}-${group.id}`}>{t(group.labelKey)}</span>
                 <div className="flex flex-wrap gap-2 @max-[18rem]:flex-col">

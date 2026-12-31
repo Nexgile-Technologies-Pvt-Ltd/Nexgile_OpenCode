@@ -7,7 +7,7 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, plainPassage, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, memberAllows, plainPassage, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, type MemberStanding, type SpecsRole } from '@nexgile/platform-client'
 import { secretLabel } from '@nexgile/shared/artifacts/secret-patterns'
 import { activeLanguage, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
@@ -74,11 +74,10 @@ export function isImageFile(file: Pick<KnowledgeFile, 'contentType'>): boolean {
 }
 
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
-const ORG_MANAGERS: readonly OrgRole[] = ['owner', 'admin']
 
 /** Whether the page offers Upload, New note, Retry and Delete. */
-export function canManageKnowledge(scope: { projectRole: SpecsRole | null } | { orgRole: OrgRole }): boolean {
-  return 'projectRole' in scope ? scope.projectRole !== null && PROJECT_MANAGERS.includes(scope.projectRole) : ORG_MANAGERS.includes(scope.orgRole)
+export function canManageKnowledge(scope: { projectRole: SpecsRole | null } | { org: MemberStanding }): boolean {
+  return 'projectRole' in scope ? scope.projectRole !== null && PROJECT_MANAGERS.includes(scope.projectRole) : memberAllows(scope.org, 'knowledge.connect')
 }
 
 export type StatusTone = 'neutral' | 'busy' | 'good' | 'bad'

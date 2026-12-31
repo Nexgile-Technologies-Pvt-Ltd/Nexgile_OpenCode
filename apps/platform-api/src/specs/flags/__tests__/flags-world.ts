@@ -65,7 +65,7 @@ export class FlagsWorld {
     const fixtures = testFixtures()
     fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA ? { ...r, source: 'infra/dev/fixtures/specs-demo' } : r))
     const gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-    const w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+    const w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
     const c = await twoOrgs(w, 'flg')
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.full_depth', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
     await flags.start()

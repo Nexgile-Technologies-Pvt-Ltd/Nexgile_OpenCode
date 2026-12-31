@@ -43,10 +43,17 @@ class FakeSessions {
       this.created.push({ ...options!, id })
       return { id } as never
     },
-    // As the session manager's: the send resolves once the turn it starts has ended.
-    sendMessage: (sessionId: string, message: string) => {
+    // As the session manager's: the send resolves once the turn it starts has ended, and `onAck` says that the turn is there.
+    sendMessage: async (sessionId: string, message: string, ...rest: unknown[]) => {
       this.sent.set(sessionId, message)
-      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+      const ended = new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+      const onAck = rest[5] as (() => void) | undefined
+      if (this.takingIn) {
+        await this.takingIn
+        this.inTurn.add(sessionId)
+        onAck?.()
+      }
+      return ended
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
@@ -57,6 +64,8 @@ class FakeSessions {
       return () => { this.activity.delete(sessionId) }
     },
     cancelProcessing: async (sessionId: string) => {
+      // As the session manager's: with no turn there is nothing to end
+      if (this.takingIn && !this.inTurn.has(sessionId)) return
       this.cancelled.push(sessionId)
       this.end(sessionId, 'interrupted')
     },
@@ -65,6 +74,9 @@ class FakeSessions {
     setSessionGoal: (sessionId: string, condition: string) => { this.goals.set(sessionId, condition) },
   } as unknown as ThreadRunnerSessions
   readonly goals = new Map<string, string>()
+  /** Set: a message is taken in only when this resolves, and until then its session has no turn. */
+  takingIn?: Promise<void>
+  readonly inTurn = new Set<string>()
 
   end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
@@ -361,6 +373,40 @@ describe('ThreadRunner', () => {
     await Bun.sleep(200)
     await runner.schedule('ws', project.id)
     expect(states(project.slug)).toEqual({ Asks: 'needs_you', Next: 'working' })
+  })
+
+  it('stops a thread whose Stop was pressed before its first message was taken in (EVR-2)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Just started', 'Other'])
+    let takenIn!: () => void
+    sessions.takingIn = new Promise(resolve => { takenIn = resolve })
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ 'Just started': 'working', Other: 'working' })
+    await runner.stop('ws', project.id, thread(project.slug, 'Just started').id)
+    expect(sessions.cancelled).toEqual([])
+
+    takenIn()
+    await new Promise(r => setTimeout(r, 20))
+    expect(sessions.cancelled).toEqual(['s1'])
+    expect(states(project.slug)).toEqual({ 'Just started': 'stopped', Other: 'working' })
+    expect(thread(project.slug, 'Just started').stopped?.reason).toBe('person')
+  })
+
+  it('sends nothing to a thread whose Stop was pressed while its folder was made ready (EVR-2)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Just started'])
+    let takenIn!: () => void
+    sessions.takingIn = new Promise(resolve => { takenIn = resolve })
+    const starting = runner.schedule('ws', project.id)
+    while (states(project.slug)['Just started'] !== 'working') await new Promise(r => setTimeout(r, 1))
+    const isSentAlready = sessions.sent.has('s1')
+    await runner.stop('ws', project.id, thread(project.slug, 'Just started').id)
+    await starting
+    takenIn()
+    await new Promise(r => setTimeout(r, 20))
+    expect(isSentAlready).toBe(false)
+    expect(sessions.sent.has('s1')).toBe(false)
+    expect(states(project.slug)).toEqual({ 'Just started': 'stopped' })
   })
 
   it('takes a Queued thread out of the queue when stopped, and marks threads a closed app cut off', async () => {

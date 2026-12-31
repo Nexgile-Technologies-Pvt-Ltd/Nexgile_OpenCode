@@ -7,8 +7,8 @@ import type { PackageOffer } from '@nexgile/agent-spec/others'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
-import { POLICY } from '../../authz/policy.ts'
-import { textList, uuidList } from '../lists.ts'
+import { memberMay } from '../../authz/own-roles.ts'
+import {  uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import { approvesIn } from '../rights.ts'
 import { peopleOf } from '../units/people-store.ts'
@@ -354,7 +354,7 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
 }
 
 /** The rule of a unit that somebody of it approves (ORG-3): those with a place in it or below it. */
-const andRules = (tx: OrgTx, writesRules: boolean) => (writesRules ? tx.fragment`and m.role = any(${textList(tx, POLICY['studio.runtime.manage'] as readonly string[])})` : tx.fragment``)
+const andRules = (tx: OrgTx, writesRules: boolean) => (writesRules ? tx.fragment`and ${memberMay(tx, 'studio.runtime.manage')}` : tx.fragment``)
 const andOf = (tx: OrgTx, unitId: string | null) => (unitId === null ? tx.fragment`` : tx.fragment`and m.user_id in ${peopleOf(tx, unitId)}`)
 
 /** Who may approve a release of the project and is none of `without`. `of`: the unit of which it has to be somebody. */

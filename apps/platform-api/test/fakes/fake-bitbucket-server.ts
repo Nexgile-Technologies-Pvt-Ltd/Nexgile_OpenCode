@@ -17,6 +17,9 @@
  * access of 2 hours, taken as `Bearer`. An answer about users names no address to somebody whom it does not know. The
  * branching model is at `/rest/branch-utils/latest/projects/<key>/repos/<repository>/branchmodel`.
  *
+ * For the automatic review (PRQ-3, #2317): comments at an anchor, answers, tasks (`BLOCKER`), conversations that are resolved, comments that
+ * are taken away, and reactions at `/rest/comment-likes/latest`.
+ *
  * Shapes and behaviour are of Atlassian's description of the REST API of 8.19, 9.4 and 10.0 and of
  * https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html, read on 2026-12-23. Nothing of it was compared
  * with a real server: the steps are in #1104.
@@ -25,6 +28,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
+import { rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
 import { formParts, type FakeRefChange } from './fake-bitbucket-cloud.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
@@ -51,7 +55,15 @@ export interface FakeServerComment {
   updatedAt: number
   resolved: boolean
   /** On a line of a file. */
-  anchor: { path: string; line: number; lineType: 'ADDED' | 'REMOVED' | 'CONTEXT' } | null
+  anchor: { path: string; line: number | null; lineType?: 'ADDED' | 'REMOVED' | 'CONTEXT'; fileType?: 'FROM' | 'TO' } | null
+  /** PRQ-3: where it stood when it was written, with the text of the line. */
+  spot?: FakeSpot
+  /** PRQ-3: a task (`BLOCKER`) and whether it is done; who resolved it and its conversation; the reactions to it. */
+  severity?: 'NORMAL' | 'BLOCKER'
+  isDone?: boolean
+  resolver?: FakeServerUser
+  threadResolver?: FakeServerUser
+  reactions?: string[]
   answers: FakeServerComment[]
 }
 
@@ -245,8 +257,9 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     }
   }
   const commentJson = (c: FakeServerComment): object => ({
-    id: c.id, version: c.version, text: c.text, author: userJson(c.author), createdDate: c.createdAt, updatedDate: c.updatedAt, comments: c.answers.map(commentJson), threadResolved: c.resolved, severity: 'NORMAL', state: 'OPEN',
-    ...(c.anchor ? { anchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, fileType: 'TO', diffType: 'EFFECTIVE' } } : {}), properties: { repositoryId: 1 },
+    id: c.id, version: c.version, text: c.text, author: userJson(c.author), createdDate: c.createdAt, updatedDate: c.updatedAt, comments: c.answers.map(commentJson), threadResolved: c.resolved, severity: c.severity ?? 'NORMAL', state: c.isDone ? 'RESOLVED' : 'OPEN',
+    ...(c.resolver ? { resolver: userJson(c.resolver) } : {}), ...(c.threadResolver ? { threadResolver: userJson(c.threadResolver) } : {}),
+    ...(c.anchor ? { anchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, fileType: c.anchor.fileType ?? 'TO', diffType: 'EFFECTIVE' } } : {}), properties: { repositoryId: 1 },
   })
 
   function listOf(request: SourceRequest, items: readonly object[], standard = 25): SourceAnswer {
@@ -407,6 +420,19 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     pullsOf(r).push(pr)
     return pr
   }
+  /** PRQ-3: the place of a comment (https://developer.atlassian.com/server/bitbucket/rest/v1002/api-group-pull-requests/, read 2026-12-31). */
+  const placeOf = (r: FakeServerRepository, pr: FakeServerPullRequest, given: Record<string, any>): SourceAnswer | Pick<FakeServerComment, 'anchor' | 'spot'> => {
+    const [head, base] = [headOf(r, pr), r.git.mergeBase(baseOf(r, pr), headOf(r, pr)) ?? baseOf(r, pr)]
+    const file = r.git.changes(base, head).find((f) => f.path === given.path && (given.srcPath ?? f.path) === (f.previous ?? f.path))
+    if (!file) return error(400, `The path ${given.path} is not in the pull request.`, 'ArgumentValidationException')
+    const at = { path: file.path, commit: head, startLine: null }
+    if (given.line === undefined) return { anchor: { path: file.path, line: null }, spot: { ...at, side: 'new', line: null, text: null } }
+    const side = given.fileType === 'FROM' ? 'old' : 'new'
+    const row = rowAt(rowsOf(r.git.diff(base, head, [file.path, ...(file.previous ? [file.previous] : [])])), side, given.line)
+    const kind = row && ({ '+': 'ADDED', '-': 'REMOVED', ' ': 'CONTEXT' } as const)[row.sign]
+    if (!row || !kind || kind !== given.lineType) return error(400, 'The anchor is not a line of the difference.', 'ArgumentValidationException')
+    return { anchor: { path: file.path, line: given.line, lineType: kind, fileType: side === 'old' ? 'FROM' : 'TO' }, spot: { ...at, side, line: given.line, text: row.text } }
+  }
   const everyComment = (list: readonly FakeServerComment[]): FakeServerComment[] => list.flatMap((c) => [c, ...everyComment(c.answers)])
   const makeComment = (author: FakeServerUser, text: string, more: { anchor?: FakeServerComment['anchor']; resolved?: boolean } = {}): FakeServerComment => ({ id: ++ids, version: 0, author, text, createdAt: now(), updatedAt: now(), resolved: more.resolved ?? false, anchor: more.anchor ?? null, answers: [] })
   const conflictsIn = (r: FakeServerRepository, p: FakeServerPullRequest) => r.git.conflicts(r.git.head(p.target)!, headOf(r, p))
@@ -464,18 +490,42 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     }
     if (at.sub === 'comments') {
       if (!at.third && method === 'POST') {
-        const comment = makeComment(token.user, String(body().text ?? ''))
-        if (!comment.text.trim()) return error(400, 'Please provide a non-empty comment.', 'ArgumentValidationException')
-        pr.comments.push(comment)
+        const given = body()
+        const comment = makeComment(token.user, String(given.text ?? ''))
+        if (!comment.text.trim() || comment.text.length > 32_768) return error(400, 'Please provide a non-empty comment.', 'ArgumentValidationException')
+        if (given.severity !== undefined && !['NORMAL', 'BLOCKER'].includes(given.severity)) return error(400, 'The severity is invalid.', 'ArgumentValidationException')
+        const above = given.parent ? everyComment(pr.comments).find((c) => c.id === given.parent.id) : undefined
+        if (given.parent && !above) return none(`Comment ${given.parent.id} does not exist.`, 'comment.NoSuchCommentException')
+        const place: ReturnType<typeof placeOf> = given.anchor ? placeOf(r, pr, given.anchor) : { anchor: null }
+        if ('status' in place) return place
+        Object.assign(comment, { ...place, ...(given.severity ? { severity: given.severity } : {}) })
+        ;(above?.answers ?? pr.comments).push(comment)
         return { status: 201, body: commentJson(comment) }
       }
       const comment = everyComment(pr.comments).find((c) => String(c.id) === at.third)
       if (!comment) return none(`Comment ${at.third} does not exist.`, 'comment.NoSuchCommentException')
+      const outdated = (version: unknown) => (Number(version) === comment.version ? null : error(409, 'You are attempting to modify a comment based on out-of-date information.', 'comment.CommentOutOfDateException'))
       if (method === 'PUT') {
-        if (comment.author !== token.user) return notAllowed()
-        const { text, version } = body()
-        if (version !== comment.version) return error(409, 'You are attempting to modify a comment based on out-of-date information.', 'comment.CommentOutOfDateException')
-        Object.assign(comment, { text: String(text), version: comment.version + 1, updatedAt: now() })
+        const { text, version, severity, state, threadResolved } = body()
+        // only its author changes the text; who may write to the repository changes the rest
+        if (text !== undefined ? comment.author !== token.user : comment.author !== token.user && !writes(token, r)) return notAllowed()
+        if (version === undefined || outdated(version)) return outdated(version ?? -1)!
+        if (state === 'RESOLVED' && (severity ?? comment.severity) !== 'BLOCKER') return error(400, 'Only a task can be resolved.', 'ArgumentValidationException')
+        if (threadResolved !== undefined && !pr.comments.includes(comment)) return error(400, 'Only the first comment of a thread can be resolved.', 'ArgumentValidationException')
+        Object.assign(comment, {
+          ...(text === undefined ? {} : { text: String(text) }), ...(severity === undefined ? {} : { severity }),
+          ...(state === undefined ? {} : { isDone: state === 'RESOLVED', resolver: state === 'RESOLVED' ? token.user : undefined }),
+          ...(threadResolved === undefined ? {} : { resolved: threadResolved === true, threadResolver: threadResolved ? token.user : undefined }),
+          version: comment.version + 1, updatedAt: now(),
+        })
+      }
+      if (method === 'DELETE') {
+        if (comment.author !== token.user && !writes(token, r)) return notAllowed()
+        if (outdated(query.get('version'))) return outdated(query.get('version'))!
+        if (comment.answers.length > 0) return error(409, 'The comment has replies.', 'comment.CommentDeletionException')
+        pr.comments = pr.comments.filter((c) => c !== comment)
+        for (const c of everyComment(pr.comments)) c.answers = c.answers.filter((a) => a !== comment)
+        return { status: 204 }
       }
       return { status: 200, body: commentJson(comment) }
     }
@@ -497,6 +547,17 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       return { status: 200, body: pullRequestJson(r, pr) }
     }
     return none('null for uri')
+  }
+
+  /** PRQ-3: `/rest/comment-likes/latest/projects/<key>/repos/<repository>/pull-requests/<n>/comments/<id>/reactions/<emoji>`. */
+  function reaction(request: SourceRequest, token: Held | null, [, project, , slug, , number, , id, , emoji = '']: readonly string[]): SourceAnswer {
+    if (!token) return error(401, 'Authentication failed.', 'auth.IncorrectPasswordAuthenticationException')
+    const r = repositories.find((x) => sees(token, x) && x.project.toLowerCase() === project?.toLowerCase() && x.slug === slug)
+    const comment = r && everyComment(pullsOf(r).find((p) => String(p.id) === number)?.comments ?? []).find((c) => String(c.id) === id)
+    if (!comment) return none(`Comment ${id} does not exist.`, 'comment.NoSuchCommentException')
+    if (request.method !== 'PUT') return error(405, 'Method not allowed', 'MethodNotAllowedException')
+    if (!comment.reactions?.includes(emoji)) (comment.reactions ??= []).push(emoji)
+    return { status: 200, body: { user: userJson(token.user), emoticon: { shortcut: emoji } } }
   }
 
   /** `/rest/build-status/latest/commits/<sha>`: the builds of a commit, whatever repository it is in. */
@@ -527,6 +588,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       }
     }
     if (r.git.head(r.mainBranch)) r.git.pointHeadAt(r.mainBranch)
+    // the server keeps `refs/pull-requests/<id>/from` at each pull request's head
+    for (const p of r.pullRequests) {
+      const ref = `refs/pull-requests/${p.id}/from`
+      if (r.git.commit(headOf(r, p))) r.git.setRef(ref, headOf(r, p), r.git.commitOf(ref))
+    }
     const { dir } = r.git
     const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: token.user.name })
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
@@ -630,7 +696,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (at.startsWith('/rest/oauth2/latest/')) return signIn(request, at.slice('/rest/oauth2/latest/'.length))
       const [rest, api, version, ...parts] = at.split('/').filter(Boolean).map(decodeURIComponent)
       const known = rest === 'rest' && (version === 'latest' || version === '1.0')
-      const found = !known ? { status: 404, headers: { 'content-type': 'text/html' }, body: '<html>Not here</html>' } : api === 'api' ? answer(request, bearer, parts) : api === 'branch-utils' ? branchUtils(request, bearer, parts) : api === 'build-status' && parts[0] === 'commits' ? buildStatus(request, bearer, parts[1] ?? '') : none('null for uri')
+      const found = !known ? { status: 404, headers: { 'content-type': 'text/html' }, body: '<html>Not here</html>' } : api === 'api' ? answer(request, bearer, parts) : api === 'branch-utils' ? branchUtils(request, bearer, parts) : api === 'comment-likes' ? reaction(request, bearer, parts) : api === 'build-status' && parts[0] === 'commits' ? buildStatus(request, bearer, parts[1] ?? '') : none('null for uri')
       return { ...found, headers: { ...(bearer ? { 'x-ausername': encodeURIComponent(bearer.user.name), 'x-auserid': String(bearer.user.id) } : {}), ...found.headers } }
     },
     failure: (status) => error(status, status === 429 ? 'Rate limited' : status === 401 ? 'Authentication failed. Please check your credentials and try again.' : status >= 500 ? 'Something went wrong' : 'Refused', status === 401 ? 'auth.IncorrectPasswordAuthenticationException' : 'ServerException'),

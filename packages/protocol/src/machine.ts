@@ -52,7 +52,7 @@ export interface MachineLoad {
 /** What a workspace asks of the machine of one of its threads. */
 export interface MachineThreadCall {
   /** The person for whom it is done, with the role that they have in the workspace now, as platform-api read it. Null: nobody, the thread itself. */
-  as: { userId: string; name: string | null; role: 'owner' | 'editor' | 'viewer' } | null
+  as: { userId: string; name: string | null; role: 'owner' | 'editor' | 'viewer'; /** Only of somebody who does not have all that the role allows (`cloud-rights.ts`). */ rights?: readonly string[] } | null
   message: unknown
 }
 

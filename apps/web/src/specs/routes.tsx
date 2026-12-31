@@ -46,6 +46,8 @@ const LibrarySkillPage = lazyPage(() => import('./skills-library/LibrarySkillPag
 const SkillsLibraryPage = lazyPage(() => import('./skills-library/SkillsLibraryPage'))
 const StandardsPage = lazyPage(() => import('./standards/StandardsPage'))
 const OdditiesPage = lazyPage(() => import('./open-points/OdditiesPage'))
+const OutsideActionsPage = lazyPage(() => import('./outside-actions/OutsideActionsPage'))
+const OutsideListPage = lazyPage(() => import('./outside-actions/OutsideListPage'))
 const OpenPointPage = lazyPage(() => import('./open-points/OpenPointPage'))
 const SeveralAnswersPage = lazyPage(() => import('./agent/several/SeveralAnswersPage'))
 const DifferencePage = lazyPage(() => import('./differences/DifferencePage'))
@@ -127,6 +129,7 @@ const RecoveryPage = lazyPage(() => import('./recovery/RecoveryPage'))
 const RunReportPage = lazyPage(() => import('./recovery/RunReportPage'))
 const OldSystemPage = lazyPage(() => import('./old-system/OldSystemPage'))
 const WordChangesPage = lazyPage(() => import('./word-changes/WordChangesPage'))
+const VerdictFilePage = lazyPage(() => import('./rule-samples/verdicts/VerdictFilePage'))
 const PlacesPage = lazyPage(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazyPage(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazyPage(() => import('./compare-systems/ComparisonPage'))
@@ -382,6 +385,10 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'oddities':
       return <OdditiesPage key={`${route.key}/oddities`} projectKey={route.key} />
+    case 'outsideActions':
+      return <OutsideActionsPage key={`${route.key}/actions`} projectKey={route.key} />
+    case 'outsideList':
+      return <OutsideListPage key={`${route.key}/actions/${route.listId}`} projectKey={route.key} listId={route.listId} />
     case 'differences':
       return <DifferencesPage key={`${route.key}/differences`} projectKey={route.key} />
     case 'severalAnswers':
@@ -406,6 +413,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
       return <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} />
+    case 'verdictFile':
+      return <VerdictFilePage key={`${route.key}/old-system/verdicts/${route.fileId}`} projectKey={route.key} sampleId={route.sampleId} fileId={route.fileId} />
     case 'wordChanges':
       return <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} />
     case 'sharedRequirements':

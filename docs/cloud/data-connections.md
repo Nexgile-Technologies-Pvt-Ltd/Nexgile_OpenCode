@@ -23,7 +23,7 @@ database: it gets rows only.
 ## Connect one
 
 1. Make an account in the database for this purpose alone, with the right to read the tables that chats may ask, and no other right.
-2. Open **Settings**, **Data**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
+2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
 3. Choose the kind, and enter where it is and how the account signs in. The connection is encrypted, and the certificate of the server is checked. A
    server with a certificate of your own needs the certificate of its authority in **Certificate authority**.
 4. The connection is checked. It ends with **Only reading, proven**, or with the step that did not work.
@@ -33,6 +33,27 @@ The check goes the whole way: is the server there, is its certificate right, doe
 something? For the last one the platform looks at the rights of the account, and tries to make a table. Only a refusal is a proof. An account that can
 change one table is refused, and the check says which table it is. The check is done again every day, and before the first question on each new connection to
 the database the rights are looked at again.
+
+### A database inside your network
+
+A database that only your own network reaches is called by your relay, a small program there that only calls out. The guide
+[Let workspaces use systems in your own network](inner-systems.md) says how to run one and how to name a system in its file. Then choose under
+**How Nexgile reaches it** the way **Through a relay in your network**, and the database. The choice is there while systems in the network
+(`cloud.private_network`) are turned on, for whoever may change the network access as well.
+
+| In the relay's file | What it is | Who signs in |
+|---|---|---|
+| `postgres://` | a PostgreSQL | The relay, with the account in its file. The platform never gets the password. The account has to be one that can only read: that is checked as everywhere. |
+| `tcp://` | any of the kinds above | The platform, with the account that you enter. The connection is encrypted from the platform to the database, and the relay sees no word of it. |
+| `https://` | Snowflake, BigQuery or Databricks behind a web address of your own | The platform, with the account that you enter. The relay opens the requests, looks at the paths that its file lets through, and sends them on. |
+
+- Choosing a system here opens it for this one database. No workspace gets to it by that, and whom it is open for under **Network access** stays as it was.
+- When a system has several names in the relay's file, choose the one that the certificate of the server has.
+- When the address, the name or the port changes in the relay's file, the database is closed until somebody looks at it and saves the connection again. When the
+  file does not name it any more, nobody can ask it until it is back.
+- The page **Network access** says which databases go through which system, and its record has how often and how much, hour by hour. Who asked what stands in the
+  record of the connection.
+- An account that signs in at another address, such as an OAuth server, is called by the platform itself. That address has to be open for the platform.
 
 ## What may be seen
 
@@ -84,11 +105,23 @@ At first every Owner, Admin and Editor. A connection can be for some people only
 
 Personal and service tokens with the scope `data:read` read the connections and the names in them ([API tokens](api-tokens.md)). No token asks a database.
 
+## In a chat
+
+Ask in your own words. The agent has four tools for it: which databases there are, what is in a table, how much a question would read, and the question itself.
+It hears why a question was refused, and can ask in another way. A long answer comes as a file, and the agent sees the first rows of it. The file lies in the
+workspace of the chat and goes with it.
+
+With the first question the panel **Data** opens beside the chat: which database it is, what may be seen, what is hidden, what one person may take, and every
+question of this chat with what became of it. Open a question to read its statement. Whoever closes the panel is left alone, and finds it again behind the
+button with the globe above the chat, beside the browser.
+
 ## The record
 
 Every question stands in the record of its connection, also one that was refused: who asked, in which chat, the statement, the tables, how many rows it gave,
 how much it read, and what it cost. The rows themselves are never kept. Whoever looks after the connections sees all questions, everybody else their own. The
-record is kept for 180 days. In the [audit log](audit-log.md) stand the connections, their changes, and each question without its statement.
+record is kept for 180 days. In the [audit log](audit-log.md) stand the connections, their changes, and each question without its statement. So does a
+question that was lost because the platform was started anew while it ran: it ends as `stopped` after about a minute and a half, and it keeps nobody from
+asking the next one after 30 seconds.
 
 ## When something does not work
 
@@ -96,7 +129,9 @@ record is kept for 180 days. In the [audit log](audit-log.md) stand the connecti
 |---|---|
 | The account can change something | Take the right away that the check names, then **Check now**. |
 | The certificate is not trusted | Enter the certificate of the authority that signed it. |
-| The database cannot be reached | It has to be open for the addresses of the platform. A database inside your network that is open to nobody cannot be asked yet. |
+| The database cannot be reached | It has to be open for the addresses of the platform, or [a relay in your network](#a-database-inside-your-network) calls it. |
+| The relay does not name it any more, or has another address for it | Look at the relay's file with whoever looks after it. Then open **Change**, choose the database again and save. |
+| The relay may not call it | Its address is missing under `"hosts"` in the relay's file. |
 | The question would read more than the limit | Ask for fewer days or fewer columns, or raise the limit of the connection. |
 | Nobody has shown yet that the account can only read | The last check failed. Open the connection to see its step. |
 

@@ -34,7 +34,7 @@ import { createFakeFigma, moveBy, payFrame, wordsIn, type FakeFigma, type FakeFi
 import { createFakeGoogle, type DriveRole, type FakeGoogle, type FakeGoogleGroup, type FakeServiceAccount, type FakeSharedDrive, type GoogleGrantee, type GoogleMember } from '../../apps/platform-api/test/fakes/fake-google-drive.ts'
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
-import { createFakeJira, jiraText, type FakeJira, type JiraProject } from '../../apps/platform-api/test/fakes/fake-jira.ts'
+import { createFakeJira, jiraMention, jiraText, type FakeJira, type JiraProject } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { createFakeMcp, type FakeMcp } from '../../apps/platform-api/test/fakes/fake-mcp.ts'
 import { createFakeMeetings, type FakeMeetings } from '../../apps/platform-api/test/fakes/fake-meetings.ts'
 import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type FakeNotionDatabase, type FakeNotionPage, type NotionCapability, type NotionColumn } from '../../apps/platform-api/test/fakes/fake-notion.ts'
@@ -493,7 +493,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const wikiOf = (i: Input) => (i.product === 'datacenter' ? docs.dataCenter : docs.cloud)
   const wikiPerson = (i: Input, email: string) => wikiOf(i).person(email.split('@')[0]!, email)
   const jiraOf = (i: Input) => (i.product === 'datacenter' ? docs.jiraDataCenter : docs.jira)
-  const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
+  const jiraPerson = (i: Input, email: string, name = email.split('@')[0]!) => jiraOf(i).person(name, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
   const readersOf = (i: Input, readers: unknown[]): Array<Exclude<Reader, { anonymous: true }>> => (readers as string[]).map(email => ({ person: wikiPerson(i, email) }))
   const spaceReadersOf = (i: Input, readers: unknown[]): Reader[] => (readers as Array<string | Reader>).map(r => (typeof r === 'string' ? { person: wikiPerson(i, r) } : r))
   const accountOf = (name: string): FakeServiceAccount => {
@@ -714,20 +714,22 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     ticket: {
-      takes: '{ product, project, title, type?, status?, text?, parent?, labels?, components?, priority?, due?, assignee?: { name, email } | null, sprint? } adds a ticket; { product, key, moveTo?, remove?, silent?, ...the same } changes one; { product, key, comment, id?, removeComment?, group?, internal? } says something about it, or changes or takes away the comment with this id. Webhooks of this machine are told. { product, key } alone answers what the ticket says',
+      takes: '{ product, project, title, type?, status?, text?, parent?, labels?, components?, priority?, due?, assignee?: { name, email } | null, sprint? } adds a ticket; { product, key, moveTo?, remove?, silent?, ...the same } changes one; { product, key, comment, id?, mentions?: email, answers?: <comment>, removeComment?, group?, internal? } says something about it, first to the account with this email, or changes or takes away the comment with this id. `by: { name, email }` is whoever does it. Webhooks of this machine are told. { product, key } alone answers what the ticket says, and what its comments look like (`written`)',
       run(i) {
         const jira = jiraOf(i)
         const more = { ...(i.type ? { type: i.type } : {}), ...(i.status ? { status: i.status } : {}), ...(i.text === undefined ? {} : { text: jiraText(...String(i.text).split('\n\n')) }), ...(i.labels ? { labels: i.labels } : {}), ...(i.components ? { components: i.components } : {}), ...(i.priority ? { priority: i.priority } : {}), ...(i.due === undefined ? {} : { due: i.due }), ...(i.assignee === undefined ? {} : { assignee: i.assignee === null ? null : jira.person(need(i.assignee.name, 'assignee.name'), need(i.assignee.email, 'assignee.email')) }), ...(i.sprint ? { sprints: [{ name: i.sprint }] } : {}) }
-        if (!i.key) return { key: jira.project(need(i.project, 'project'), i.project).addTicket({ title: need(i.title, 'title'), ...(i.parent ? { parent: i.parent } : {}), ...more }) }
+        const by = i.by === undefined ? null : jira.person(need(i.by.name, 'by.name'), need(i.by.email, 'by.email'))
+        if (!i.key) return { key: jira.project(need(i.project, 'project'), i.project).addTicket({ title: need(i.title, 'title'), ...(i.parent ? { parent: i.parent } : {}), ...(by ? { by } : {}), ...more }) }
         if (i.remove) return jira.remove(i.key)
         if (i.removeComment) return jira.removeComment(i.key, i.removeComment)
         if (i.comment !== undefined) {
-          if (i.id) jira.changeComment(i.key, i.id, i.comment)
-          return { id: i.id ?? jira.comment(i.key, { text: i.comment, ...(i.group ? { group: i.group } : {}), ...(i.internal ? { internal: true } : {}) }) }
+          const text = i.mentions === undefined ? i.comment : jiraMention(jiraPerson(i, need(i.mentions, 'mentions')), ` ${i.comment}`)
+          if (i.id) jira.changeComment(i.key, i.id, text)
+          return { id: i.id ?? jira.comment(i.key, { text, ...(by ? { by } : {}), ...(i.answers ? { answers: i.answers } : {}), ...(i.group ? { group: i.group } : {}), ...(i.internal ? { internal: true } : {}) }) }
         }
         const changes = i.title !== undefined || Object.keys(more).length > 0
-        if (!changes && !i.moveTo) return { ...jira.see(i.key), parent: jira.parentOf(i.key), fields: jira.fieldsOf(i.key) }
-        if (changes) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...more, silent: i.silent === true })
+        if (!changes && !i.moveTo) return { ...jira.see(i.key), written: jira.commentsOf(i.key).map((c) => ({ id: c.id, by: c.by, adf: c.text.adf })), parent: jira.parentOf(i.key), fields: jira.fieldsOf(i.key) }
+        if (changes) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...(by ? { by } : {}), ...more, silent: i.silent === true })
         return { key: i.moveTo ? jira.move(i.key, i.moveTo) : i.key }
       },
     },
@@ -1035,16 +1037,16 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     token: {
-      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
+      takes: '{ product, of?: "confluence" | "jira", token, person: email, name?, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
         if (i.of === 'figma') return docs.figma.token(need(i.token, 'token'), { account: i.revoke ? '' : need(i.person, 'person'), ...(i.scopes ? { scopes: i.scopes } : {}), expired: i.revoke === true })
         if (i.of === 'jira') {
           if (i.revoke) return jiraOf(i).revoke(need(i.token, 'token'))
-          return jiraOf(i).token(need(i.token, 'token'), { account: jiraPerson(i, need(i.person, 'person')), scopes: i.scopes, expiresAt: i.expiresAt })
+          return jiraOf(i).token(need(i.token, 'token'), { account: jiraPerson(i, need(i.person, 'person'), i.name), scopes: i.scopes, expiresAt: i.expiresAt })
         }
         if (i.revoke) return wikiOf(i).revoke(need(i.token, 'token'))
         const email = need(i.person, 'person') as string
-        wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.writes ? { writes: i.writes } : {}) }), scopes: i.scopes, expiresAt: i.expiresAt })
+        wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(i.name ?? email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.writes ? { writes: i.writes } : {}) }), scopes: i.scopes, expiresAt: i.expiresAt })
       },
     },
     ...issueCommands(docs.issues, need),

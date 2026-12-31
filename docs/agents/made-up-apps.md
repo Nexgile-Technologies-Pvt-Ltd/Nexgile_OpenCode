@@ -1086,8 +1086,17 @@ It follows these documents, read on 2026-12-29: [userapps.support.sap.com/sap/su
 | More than 20 changes of one issue in two seconds | 429 with Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/) |
 | A file without "X-Atlassian-Token: no-check" | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/#api-rest-api-3-issue-issueidorkey-attachments-post) |
 | An issue that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get) |
+| Sprints of a board that has none | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get) |
+| A sprint that starts without both days, or ends before it began | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post) |
+| More than 50 issues for a sprint at once, or one for a sprint that is over | 400, and none has moved | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-issue-post) |
+| The issues of a board or a sprint at /rest/agile/1.0, which ends on 30 January 2027 | 410. They stand at /rest/software/1.0 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-other-operations/) |
+| More than 50 new issues with one call | 400. Of 50, those that cannot be made stand in "errors" with their place | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-bulk-post) |
+| The work log of somebody else | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-id-put) |
+| A version by somebody who does not administer the project | 404 for a new one, 400 for a change | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-post) |
+| A project by somebody who does not administer Jira | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-post) |
+| A notice to nobody but the sender | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-notify-post) |
 
-It does not play: boards and sprints as such, versions, worklogs, votes and watchers; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; the other scopes, one for each kind of thing; a list of the sites of an app (accessible-resources).
+It does not play: quick filters, swimlanes and reports of a board, its settings, and epics as such; a custom estimate with a work log; parts of a project (components), roles, schemes, and deleting a project; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; the other scopes, one for each kind of thing; a list of the sites of an app (accessible-resources).
 
 It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/jira/platform/rest/v3/intro](https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/), [developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/), [developer.atlassian.com/cloud/jira/platform/webhooks](https://developer.atlassian.com/cloud/jira/platform/webhooks/), [developer.atlassian.com/cloud/jira/platform/rate-limiting](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/), [developer.atlassian.com/cloud/jira/platform/apis/document/structure](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/), [support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/), [support.atlassian.com/jira-software-cloud/docs/use-advanced-search-with-jira-query-language-jql](https://support.atlassian.com/jira-software-cloud/docs/use-advanced-search-with-jira-query-language-jql/).
 
@@ -1101,8 +1110,13 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/j
 | `POST /_dev/jira/workflow` | `{ "ways": [{ "from"?: "To Do", "to": "In Progress", "resolution"?: "may" or "must", "needs"?: [{ "id", "name" }], "refuses"?: "…" }] }` are the only ways between the states from now on |
 | `POST /_dev/jira/refuse` | { "field": "summary" or "status", "words": "…", "project"?: "PAY" }: a rule of the company refuses each change of this field with these words. No words: it is gone |
 | `POST /_dev/jira/readers` | { "project": "PAY", "people": ["mia"] }: only they see the project from now on. "people": null for everybody |
-| `POST /_dev/jira/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
+| `POST /_dev/jira/role` | { "person": "eddie", "only_reads"?: true, "administers"?: true, "without"?: ["ADMINISTER_PROJECTS"] }: this person can only read from now on, administers Jira, or has everything but these permissions |
 | `POST /_dev/jira/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "project"?: "PAY" }: an administrator enters a webhook. An empty address: there is none any more |
+| `POST /_dev/jira/board` | `{ "name": "…", "kind"?: "scrum", "kanban" or "simple", "projects": ["PAY"] }` makes a board |
+| `POST /_dev/jira/sprint` | { "sprint": "Sprint 14", "state"?: "active" or "closed", "name"?, "issues"?: ["PAY-3"], "to"?: "Sprint 15" or "" for the backlog, "person"? }: a person begins or ends a sprint, names it anew, or puts issues into it. When it ends, what is open goes to "to". With "board" in place of "sprint" they make one: { "board": "Payments board", "name": "Sprint 16", "starts"?, "ends"? } |
+| `POST /_dev/jira/version` | { "project": "PAY", "name": "2.0", "released"?: true, "archived"?: true, "day"?: "2027-04-30", "issues"?: ["PAY-3"] }: a person makes this version or changes it, and names it at these issues |
+| `POST /_dev/jira/log_work` | { "issue": "PAY-2", "minutes": 90, "text"?: "…", "person"?: "eddie" }: a person logs work, now |
+| `POST /_dev/jira/turned_off` | { "what": ["links", "work", "watching", "voting", "mail"] }: an administrator has turned these off for the whole Jira. An empty list: all is on again |
 | `POST /_dev/jira/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/jira/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/jira/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
@@ -1120,8 +1134,16 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/j
 | More than 20 changes of one issue in two seconds | 429 with Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/) |
 | A file without "X-Atlassian-Token: no-check" | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/#api-rest-api-3-issue-issueidorkey-attachments-post) |
 | An issue that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get) |
+| Sprints of a board that has none | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get) |
+| A sprint that starts without both days, or ends before it began | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post) |
+| More than 50 issues for a sprint at once, or one for a sprint that is over | 400, and none has moved | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-issue-post) |
+| More than 50 new issues with one call | 400. Of 50, those that cannot be made stand in "errors" with their place | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-bulk-post) |
+| The work log of somebody else | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-id-put) |
+| A version by somebody who does not administer the project | 404 for a new one, 403 for a change | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-post) |
+| A project by somebody who does not administer Jira | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-post) |
+| A notice to nobody but the sender | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-notify-post) |
 
-It does not play: boards and sprints as such, versions, worklogs, votes and watchers; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; a sign-in with OAuth 2.0 of the data center.
+It does not play: quick filters, swimlanes and reports of a board, its settings, and epics as such; a custom estimate with a work log; parts of a project (components), roles, schemes, and deleting a project; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; a sign-in with OAuth 2.0 of the data center.
 
 It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jira/docs/api/REST/latest](https://docs.atlassian.com/software/jira/docs/api/REST/latest/), [confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html), [developer.atlassian.com/server/jira/platform/webhooks](https://developer.atlassian.com/server/jira/platform/webhooks/), [jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all](https://jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all).
 
@@ -1135,8 +1157,13 @@ It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jir
 | `POST /_dev/jira_data_center/workflow` | `{ "ways": [{ "from"?: "To Do", "to": "In Progress", "resolution"?: "may" or "must", "needs"?: [{ "id", "name" }], "refuses"?: "…" }] }` are the only ways between the states from now on |
 | `POST /_dev/jira_data_center/refuse` | { "field": "summary" or "status", "words": "…", "project"?: "PAY" }: a rule of the company refuses each change of this field with these words. No words: it is gone |
 | `POST /_dev/jira_data_center/readers` | { "project": "PAY", "people": ["mia"] }: only they see the project from now on. "people": null for everybody |
-| `POST /_dev/jira_data_center/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
+| `POST /_dev/jira_data_center/role` | { "person": "eddie", "only_reads"?: true, "administers"?: true, "without"?: ["ADMINISTER_PROJECTS"] }: this person can only read from now on, administers Jira, or has everything but these permissions |
 | `POST /_dev/jira_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "project"?: "PAY" }: an administrator enters a webhook. An empty address: there is none any more |
+| `POST /_dev/jira_data_center/board` | `{ "name": "…", "kind"?: "scrum", "kanban" or "simple", "projects": ["PAY"] }` makes a board |
+| `POST /_dev/jira_data_center/sprint` | { "sprint": "Sprint 14", "state"?: "active" or "closed", "name"?, "issues"?: ["PAY-3"], "to"?: "Sprint 15" or "" for the backlog, "person"? }: a person begins or ends a sprint, names it anew, or puts issues into it. When it ends, what is open goes to "to". With "board" in place of "sprint" they make one: { "board": "Payments board", "name": "Sprint 16", "starts"?, "ends"? } |
+| `POST /_dev/jira_data_center/version` | { "project": "PAY", "name": "2.0", "released"?: true, "archived"?: true, "day"?: "2027-04-30", "issues"?: ["PAY-3"] }: a person makes this version or changes it, and names it at these issues |
+| `POST /_dev/jira_data_center/log_work` | { "issue": "PAY-2", "minutes": 90, "text"?: "…", "person"?: "eddie" }: a person logs work, now |
+| `POST /_dev/jira_data_center/turned_off` | { "what": ["links", "work", "watching", "voting", "mail"] }: an administrator has turned these off for the whole Jira. An empty list: all is on again |
 
 ### Confluence (cloud)
 
@@ -1463,6 +1490,7 @@ It follows these documents, read on 2026-12-31: [developers.asana.com/reference/
 | `POST /_dev/asana/jobs` | { "seconds"?: 60, "break"?: 1 }: so long a copy of a project or of a task takes, and so many of the next ones break in the middle |
 | `POST /_dev/asana/organization` | { "is": false }: the workspace is one without teams |
 | `POST /_dev/asana/team` | `{ "name": "…" }` makes a team in which nobody is yet |
+| `POST /_dev/asana/portfolios` | `{ "count": 120 }` makes so many more portfolios of Olivia |
 | `POST /_dev/asana/template` | `{ "name": "Fair", "tasks": 40, "sections": ["Before", "After"], "date"?: "Day of the fair" }` makes a template whose tasks follow each other day by day, or { "name": "…", "gone": true } takes one away |
 | `POST /_dev/asana/state` | `{ "project"?: "Website", "state": "at_risk", "title": "…", "text"?: "…", "person"?: "adam" }` writes as a person how a project stands |
 | `POST /_dev/asana/project` | `{ "name": "…", "person"?: "mia", "sections"?: ["To do"], "private"?: true }` makes a project as a person |

@@ -89,7 +89,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Limit | Default (platform-api setting) | What you see |
 |---|---|---|
-| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." |
+| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." In a [long run](recovery-runs.md) the look whether its pages are complete has the budget of the run as its limit |
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running, with the agent's answers, runs of test cases and walks through old programs) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agents reached today's cost limit. An Owner or Admin can raise it under Settings, AI. A new day begins at midnight UTC." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)). While only what the agent works on now holds the rest of the day, it says to try again in a few minutes |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`), or what an owner or admin set | Others stay **Queued** and start in order as one ends. |
@@ -501,6 +501,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   rules that a meeting decided anew it gets at most 120 sentences about the same things, and names those that still tell an old rule, with their new words. It has no
   tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars, and
   about rules 0.10.
+- Nor is `outside_actions` (NXT-1): **What follows in other systems?** beside a meeting, on a finished run or a decided point starts it, and so does a
+  question on the page of the actions, or an agent that a person asks ([outside-actions.md](outside-actions.md)). It gets the words that the list is made
+  from and the tickets, pages and messages that may be about them, as far as this person may open them, and answers entries of a list. It has no
+  tools and no repository, and writes nothing anywhere: a person reads each entry and says yes to it, in a browser. It costs at most 0.10 US dollars.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

@@ -232,6 +232,7 @@ describe('whoever reads the rules of the area', () => {
       data: [{ kinds: ['iban'], places: ['from_outside', 'to_model', 'to_system'], then: 'refuse' }, { kinds: ['email'], places: ['input', 'from_outside', 'to_model', 'to_system'], then: 'refuse' }],
       own: [{ name: 'Project names', places: ['to_system'], then: 'ask' }],
       topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null, waits: null,
+      judged: { questions: [], own: [] }, severity: { of: [], then: [] },
     })
     // the words that it looks for are for whoever writes the package
     expect(JSON.stringify(await packages())).not.toContain('Falkenhorst')

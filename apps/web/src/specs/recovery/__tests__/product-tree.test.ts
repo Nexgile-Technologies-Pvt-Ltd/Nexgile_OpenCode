@@ -183,19 +183,19 @@ describe('what it will be', () => {
   })
   test('the field for the most it may cost begins with what somebody said, else with enough for all of it', () => {
     const { estimate } = planOf(shop, features, null, 'strong', null)
-    expect(estimate.highUsd).toBe(39.01)
+    expect(estimate.highUsd).toBe(41.01)
     expect(budgetFirst({ budgetUsd: 25, spentUsd: 0 }, estimate)).toBe(25)
     expect(budgetFirst({ budgetUsd: 5, spentUsd: 0 }, estimate)).toBe(5)
-    expect(budgetFirst({ budgetUsd: null, spentUsd: 0 }, estimate)).toBe(40)
-    expect(budgetFirst({ budgetUsd: 5, spentUsd: 5 }, estimate)).toBe(45)
-    expect(budgetEnough(3, estimate)).toBe(43)
+    expect(budgetFirst({ budgetUsd: null, spentUsd: 0 }, estimate)).toBe(42)
+    expect(budgetFirst({ budgetUsd: 5, spentUsd: 5 }, estimate)).toBe(47)
+    expect(budgetEnough(3, estimate)).toBe(45)
   })
   test('in words that do not say more than anybody knows', () => {
     expect([3, 17, 23, 153, 1224, 15871].map(roughly)).toEqual([3, 17, 20, 150, 1200, 16000])
     expect(costRange({ lowUsd: 5.35, highUsd: 10.71 })).toEqual({ low: '$5', high: '$11' })
     expect(costRange({ lowUsd: 0.4, highUsd: 0.81 })).toEqual({ low: '$0.40', high: '$0.81' })
     const time = (minutes: number) => { const { key, values } = timeRoughly(minutes); return t(key, values) }
-    expect([1, 7, 52, 91, 400].map(time)).toEqual(['about 1 minute', 'about 7 minutes', 'about 50 minutes', 'about 2 hours', 'about 7 hours'])
+    expect([1, 7, 52, 91, 160, 230, 400].map(time)).toEqual(['about 1 minute', 'about 7 minutes', 'about 50 minutes', 'about 1.5 hours', 'about 2.5 hours', 'about 4 hours', 'about 7 hours'])
   })
 })
 
@@ -310,7 +310,7 @@ describe('words', () => {
     expect(markOf({ changed: ['name', 'moved'], changedBy: 'person' }, t, list)).toEqual({ word: 'Changed', said: 'Changed by a person: Renamed and Moved' })
   })
   test('of the list of what is done and comes', () => {
-    expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open', 'open'])
+    expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open'])
     // WHL-7: of what nobody built a design is a proposal and comes after its feature (DGN-3), and the pages of the product come only while nobody wrote them
     expect(todoOf(newOf({ isNew: true, productPages: 4 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'overview', 'features', 'design', 'check', 'report'])
     expect(todoOf(newOf({ isNew: true, productPages: 0 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'features', 'design', 'check', 'report'])

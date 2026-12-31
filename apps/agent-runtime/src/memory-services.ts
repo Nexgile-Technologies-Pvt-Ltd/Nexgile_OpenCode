@@ -4,17 +4,17 @@
  * docs/agents/memory.md, "A memory service of another company", is the page.
  */
 import {
-  awsKeyParts, dropServiceKey, hasOurEntries, isMachineSignIn, MEMORY_SERVICES, MemoryCarrier, MemoryServiceDesk, type MemoryServiceKind, memoryServiceKind, memoryServiceSchema, MemoryServices, type MemoryServiceSettings, type OpenService, putServiceKey,
-  readServiceKey, ServiceIdentities, ServiceProblem, type ServiceStands, settingOfService, type SignInWay, takeServiceSettingAway, type Trial, tryService, tryTalks,
+  awsKeyParts, dropServiceKey, hasOurEntries, isMachineSignIn, isSamePlace, MEMORY_SERVICES, MemoryCarrier, MemoryServiceDesk, type MemoryServiceKind, memoryServiceKind, memoryServiceSchema, MemoryServices, type MemoryServiceSettings, type OpenService, putServiceKey,
+  readServiceKey, ServiceIdentities, ServiceProblem, type ServiceStands, settingOfService, type SignInWay, takeServiceSettingAway, type Trial, titleOf, tryService, tryTalks,
 } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingAnswer, SettingsDesk, StoredSetting } from '@nexgile/agent-runtime/area-settings'
 import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
-import type { Clock, JsonObject, Stops } from '@nexgile/agent-runtime/contracts'
+import type { Clock, Json, JsonObject, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { OutsideTalks, TalkTexts, type TalksElsewhere, talksElsewhere } from '@nexgile/agent-runtime/conversations'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import { type AreaSecrets, nameIn, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { getMemoryServices, getSettingProposal, knownMemoryOutside, type Store } from '@nexgile/agent-runtime/store'
+import { getMemoryServices, getSetting, getSettingProposal, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type Forbidden, type OrganizationAbove, whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
 import { hasFeature } from './features.ts'
@@ -127,9 +127,9 @@ const TRIAL_MS = 90_000
 
 /** Where the key is: what somebody has typed, or its place in the key service of the company. */
 export type KeyGiven = { value: string } | Exclude<NonNullable<MemoryServiceSettings['key']>, 'stored'>
-export interface ServiceToConnect extends Pick<MemoryServiceSettings, 'address' | 'place' | 'signIn' | 'signInAddress'> {
+export interface ServiceToConnect extends Pick<MemoryServiceSettings, 'address' | 'place' | 'signIn' | 'signInAddress' | 'without'> {
   service: string
-  /** Null: the Runtime signs in as what it is in the cloud. */
+  /** Null: the one that the service has already, or the Runtime signs in as what it is in the cloud. */
   key: KeyGiven | null
   /** The conversations of the area go there too. Left out: as it was, and nowhere else at the first time. */
   talks?: boolean
@@ -137,17 +137,18 @@ export interface ServiceToConnect extends Pick<MemoryServiceSettings, 'address' 
   reason: string
   by: string
 }
-type NotGood = { kind: 'not_good'; field: 'key' | 'address' | 'signIn' | 'talks'; problem: Exclude<Trial, { ok: true }>['problem'] | 'unusable'; message: string }
+type NotGood = { kind: 'not_good'; field: 'key' | 'address' | 'signIn' | 'talks'; problem: Exclude<Trial, { ok: true }>['problem'] | 'unusable'; message: string; /** What was looked at one by one, where the kind has that. */ lines?: MemoryServiceTried['lines'] }
 export type ServiceConnected = { kind: 'connected'; /** So long it took until the trial entry was found by a question. Null: longer than the trial. */ foundAfterMs: number | null } | { kind: 'waits'; proposal: string } | NotGood | (SettingAnswer & { kind: 'refused' })
 
-type Promised = Pick<MemoryServiceKind, 'promises'>
-/** One service, and how the area uses it. */
 /** Of a key that somebody gives. `waits`: another administrator agrees first, and the key is given then. */
 export type KeyAnswer = { kind: 'given' | 'waits' } | { kind: 'no_service' | 'elsewhere' } | { kind: 'named'; secret: string } | NotGood | (SettingAnswer & { kind: 'refused' })
+/** One service, and how the area uses it. */
 export interface PlaceNow extends ServiceStands {
   service: string
   title: string
-  promises: Promised['promises'] | null
+  promises: MemoryServiceKind['promises'] | null
+  /** The calls that it does not have, and an administrator has said that this is fine. */
+  without: NonNullable<MemoryServiceSettings['without']>
   address: string | null
   place: NonNullable<MemoryServiceSettings['place']>
   signIn: SignInWay | null
@@ -160,7 +161,7 @@ export interface PlaceNow extends ServiceStands {
   isBroken: boolean
 }
 
-export interface ServiceOffer extends Pick<MemoryServiceKind, 'title' | 'vendor' | 'address' | 'addressExample' | 'needsAddress' | 'fields' | 'signIn' | 'keyAt' | 'keyForm' | 'promises'> {
+export interface ServiceOffer extends Pick<MemoryServiceKind, 'title' | 'vendor' | 'address' | 'addressExample' | 'needsAddress' | 'fields' | 'signIn' | 'keyAt' | 'keyForm' | 'promises' | 'mayLack'> {
   service: string
   /** The number of the newest change of its setting, which the next one names. */
   change: number | null
@@ -206,32 +207,33 @@ export class MemoryServicePages {
     await areaSettings.look()
     const area = settings.areas.find(({ id }) => id === areaId)!
     const changeOf = (service: string) => settingsDesk.one(areaId, settingOfService(service)).change?.row ?? null
-    const offers = Object.entries<MemoryServiceKind>(MEMORY_SERVICES).map(([service, { open: _open, addressOf: _addressOf, talks, ...kind }]) => ({ ...kind, talks: talks && hasFeature(settings, areaId, 'chat') ? { title: talks.title } : null, service, change: changeOf(service)?.number ?? null, forbidden: whyNotHere(area, service, above) }))
+    const offers = Object.entries<MemoryServiceKind>(MEMORY_SERVICES).map(([service, { open: _open, trial: _trial, isNamedByHost: _isNamedByHost, addressOf: _addressOf, talks, ...kind }]) => ({ ...kind, talks: talks && hasFeature(settings, areaId, 'chat') ? { title: talks.title } : null, service, change: changeOf(service)?.number ?? null, forbidden: whyNotHere(area, service, above) }))
     const look = async () => {
       const stands = await desk.state(areaId)
-      const [open, waits, rows] = await store.inArea(areaId, async (tx) => {
+      const [open, waits, rows, before] = await store.inArea(areaId, async (tx) => {
         const found = await Promise.all(offers.map(async ({ service }) => ({ service, proposal: await getSettingProposal(tx, { waitsFor: settingOfService(service) }) })))
-        return [new Map((await services.all(tx, areaId)).map((one) => [one.row.id, one])), found.find(({ proposal }) => proposal !== null) ?? null, await getMemoryServices(tx)] as const
+        const over = stands.row?.state === 'over' ? await getSetting(tx, stands.row.setting) : null
+        return [new Map((await services.all(tx, areaId)).map((one) => [one.row.id, one])), found.find(({ proposal }) => proposal !== null) ?? null, await getMemoryServices(tx), over?.value ?? null] as const
       }, 'memory_service.get')
       const seen = [stands.now, ...stands.others].flatMap((one) => (one ? [`${one.row.id} ${one.row.state} ${one.row.setting}`] : []))
-      return { ...stands, open, waits, isOneMoment: seen.join() === rows.map(({ id, state, setting }) => `${id} ${state} ${setting}`).join() }
+      return { ...stands, open, waits, before, isOneMoment: seen.join() === rows.map(({ id, state, setting }) => `${id} ${state} ${setting}`).join() }
     }
     // a service that ends between the two looks would stand there as one whose setting does not hold
     let found = await look()
     for (let more = 3; more > 0 && !found.isOneMoment; more--) found = await look()
-    const { row, here, now, others, open, waits } = found
+    const { row, here, now, others, open, waits, before } = found
     const placeOf = (one: ServiceStands): PlaceNow => shownPlace(one, open.get(one.row.id), { isOn: services.isOn(areaId), change: changeOf(one.row.kind) })
     return {
       here, offers,
       now: now && placeOf(now),
       others: others.map(placeOf),
-      last: row?.state === 'over' ? { title: memoryServiceKind(row.kind)?.title ?? row.kind, overAt: row.overAt!, deleted: row.deleted, left: row.givenUp } : null,
+      last: row?.state === 'over' ? { title: titleBefore(row.kind, before), overAt: row.overAt!, deleted: row.deleted, left: row.givenUp } : null,
       waits: waits && { id: waits.proposal!.id, by: waits.proposal!.by, service: waits.service },
     }
   }
 
   /** Tries the service, and then the entries go there. Null: this version of the program knows no such service. */
-  async connect(areaId: string, { service, address, place, signIn, signInAddress, key, talks: hasSaidTalks, replaces: seen, reason, by }: ServiceToConnect): Promise<ServiceConnected | null> {
+  async connect(areaId: string, { service, address, place, signIn, signInAddress, without, key: givenKey, talks: hasSaidTalks, replaces: seen, reason, by }: ServiceToConnect): Promise<ServiceConnected | null> {
     const { areaSettings, clock, ring, secrets, settings, settingsDesk } = this.options
     const kind = memoryServiceKind(service)
     if (!kind) return null
@@ -240,28 +242,34 @@ export class MemoryServicePages {
     const name = settingOfService(service)
     const { value: before, change: last } = settingsDesk.one(areaId, name)
     const talks = hasSaidTalks ?? (before as { talks?: true } | null)?.talks
-    const given = { address, place, signIn, signInAddress, key: key === null ? undefined : 'value' in key ? ('stored' as const) : key, talks: talks ? (true as const) : undefined }
+    // whoever changes something else of a service that is there does not give its key again. It goes to no other place
+    const old = before === null ? null : memoryServiceSchema(kind).parse(before)
+    const isSame = old !== null && isSamePlace(kind, old, { address, place, textsLeaveTheNetwork: true }) && old.signInAddress === signInAddress
+    const now = givenKey === null && isSame ? old.key : undefined
+    const key = now === undefined || now === 'stored' ? givenKey : now
+    const given = { address, place, signIn, signInAddress, without: without?.length ? without : undefined, key: key === null ? now : 'value' in key ? ('stored' as const) : key, talks: talks ? (true as const) : undefined }
     const value = { ...(Object.fromEntries(Object.entries(given).filter(([, one]) => one !== undefined)) as JsonObject), textsLeaveTheNetwork: true }
     // somebody has brought the entries back from the one that was here. A new one writes over nobody
     const change = { name, value, replaces: seen ?? (before === null ? last?.row.number ?? null : null), reason, by }
     const would = await settingsDesk.wouldBe(areaId, change)
     if (would.kind === 'refused') return would
     const wanted = memoryServiceSchema(kind).parse(value)
-    if (wanted.key !== undefined && key === null) return { kind: 'not_good', field: 'key', problem: 'unusable', message: 'It is missing.' }
+    if (wanted.key !== undefined && key === null && now === undefined) return { kind: 'not_good', field: 'key', problem: 'unusable', message: 'It is missing.' }
     const usable = key && 'value' in key ? usableKey(kind, key.value) : null
     if (usable && 'kind' in usable) return usable
 
     // a secret of the area goes to this service when a second administrator has agreed, and nobody asks it before
     const isLater = would.kind === 'waits' && nameIn(wanted.key) !== null
-    const trial = isLater ? { foundAfterMs: null } : await this.tried(areaId, service, wanted, () => (usable ? Promise.resolve(usable.key) : readServiceKey(secrets, areaId, service, wanted)))
+    const trial = isLater ? { tried: null } : await this.tried(areaId, service, wanted, () => (usable ? Promise.resolve(usable.key) : readServiceKey(secrets, areaId, service, wanted)), true)
     if ('kind' in trial) return trial
     const answer = await settingsDesk.change(areaId, change, async (tx) => {
       if (usable) await putServiceKey(tx, { keys: settings.encryptionKeys, clock }, { kind: service, value: usable.key, actor: { kind: 'person', id: by } })
+      if (trial.tried) await noteMemoryServiceTried(tx, service, { ...trial.tried, at: clock.now() })
     })
     if (answer.kind === 'refused') return answer
     if (answer.kind === 'waits') return { kind: 'waits', proposal: answer.proposal }
     ring(areaId, true)
-    return { kind: 'connected', ...trial }
+    return { kind: 'connected', foundAfterMs: trial.tried?.foundAfterMs ?? null }
   }
 
   /** Whether the conversations of the area are kept in this service too. Null: the area does not use it. */
@@ -346,24 +354,73 @@ export class MemoryServicePages {
     return 'kind' in found ? { ok: false, isKey: found.field === 'key', message: found.message } : { ok: true }
   }
 
-  /** What is wrong, or how long it took until an entry was found. Where entries of the area stand already, the key has to open the same account. */
-  private async tried(areaId: string, service: string, settings: MemoryServiceSettings, key: () => Promise<string>): Promise<NotGood | { foundAfterMs: number | null }> {
-    const { identities, machineClock, network, store } = this.options
+  /** Trials that run at this moment, by area and service: whoever presses twice waits for the same one. */
+  private readonly trying = new Map<string, Promise<ServiceTried | null>>()
+
+  /**
+   * Tries a service that the area has once more, with made-up entries alone, and keeps what came out for the page. Null: the area has no such service, or
+   * its setting does not hold.
+   */
+  tryAgain(areaId: string, service: string): Promise<ServiceTried | null> {
+    const name = `${service} ${areaId}`
+    const running = this.trying.get(name)
+    if (running) return running
+    const work = (async () => {
+      const { clock, secrets, services, store } = this.options
+      const open = (await store.inArea(areaId, (tx) => services.all(tx, areaId), 'memory_service.open')).find(({ row }) => row.kind === service && row.state !== 'leaving')
+      if (!open) return null
+      const trial = await this.trial(areaId, open.kind, open.settings, () => readServiceKey(secrets, areaId, service, open.settings))
+      const tried = { ...triedOf(trial), at: clock.now() }
+      await store.inArea(areaId, (tx) => noteMemoryServiceTried(tx, service, tried), 'memory_service.tried')
+      return tried
+    })()
+    this.trying.set(name, work)
+    return work.finally(() => this.trying.delete(name))
+  }
+
+  private trial(areaId: string, kind: MemoryServiceKind, settings: MemoryServiceSettings, key: () => Promise<string>, signal = AbortSignal.timeout(TRIAL_MS)): Promise<Trial> {
+    const { identities, machineClock, network } = this.options
+    const options = { settings, key, identities, fetch: network.fetch }
+    const waitMs = this.options.settings.areas.find(({ id }) => id === areaId)!.memory.waitSeconds * 1000
+    return kind.trial ? kind.trial(options, { waitMs, clock: machineClock, signal }) : tryService(kind.open(options), machineClock, signal, kind.promises)
+  }
+
+  /**
+   * What is wrong, or what came out. Where entries of the area stand already, the key has to open the same account; `tried` is null then, unless it is to be
+   * tried all the same (`isWhole`).
+   */
+  private async tried(areaId: string, service: string, settings: MemoryServiceSettings, key: () => Promise<string>, isWhole = false): Promise<NotGood | { tried: MemoryServiceTried | null }> {
+    const { identities, network, store } = this.options
     const kind = memoryServiceKind(service)!
-    const opened = kind.open({ settings, key, identities, fetch: network.fetch })
     const [row, known] = await store.inArea(areaId, async (tx) => {
       const now = (await getMemoryServices(tx)).find((one) => one.kind === service)
       return [now, now ? await knownMemoryOutside(tx, now.id) : null] as const
     }, 'memory_service.known')
     const signal = AbortSignal.timeout(TRIAL_MS)
-    const trial = row ? await hasOurEntries(opened, row.space, known, signal) : await tryService(opened, machineClock, signal, kind.promises)
-    if (trial.ok) return (settings.talks && (await this.triedTalks(kind, settings, key))) || { foundAfterMs: trial.foundAfterMs ?? null }
-    const { problem, message } = trial
-    return { kind: 'not_good', field: problem !== 'key' && problem !== 'other_account' ? 'address' : isMachineSignIn(settings) ? 'signIn' : 'key', problem, message }
+    const same = row ? await hasOurEntries(kind.open({ settings, key, identities, fetch: network.fetch }), row.space, known, signal) : null
+    const trial = same?.ok === false ? same : row && !(isWhole && kind.trial) ? null : await this.trial(areaId, kind, settings, key, signal)
+    if (trial === null || trial.ok) return (settings.talks && (await this.triedTalks(kind, settings, key))) || { tried: trial && triedOf(trial) }
+    const { problem, message, checked } = trial
+    return { kind: 'not_good', field: problem !== 'key' && problem !== 'other_account' ? 'address' : isMachineSignIn(settings) ? 'signIn' : 'key', problem, message, ...(checked && { lines: checked }) }
   }
 }
 
+/** What came out when somebody has tried a service that the area has. */
+export type ServiceTried = MemoryServiceTried & { at: Date }
+
+const triedOf = (trial: Trial): MemoryServiceTried =>
+  trial.ok
+    ? { problem: null, message: null, lines: trial.checked ?? null, slowestMs: trial.slowestMs ?? null, foundAfterMs: trial.foundAfterMs ?? null }
+    : { problem: trial.problem, message: trial.message, lines: trial.checked ?? null, slowestMs: null, foundAfterMs: null }
+
 const NO_TALKS: NotGood = { kind: 'not_good', field: 'talks', problem: 'unusable', message: 'It keeps no conversations, or nobody talks with an agent in this area.' }
+
+/** What a service was called that the area had. */
+function titleBefore(service: string, value: Json): string {
+  const kind = memoryServiceKind(service)
+  const read = kind && memoryServiceSchema(kind).safeParse(value)
+  return read?.success ? titleOf(kind!, read.data) : kind?.title ?? service
+}
 
 function shownPlace(stands: ServiceStands, open: OpenService | undefined, { isOn, change }: { isOn: boolean; change: StoredSetting['row'] | null }): PlaceNow {
   const { kind: service } = stands.row
@@ -372,8 +429,9 @@ function shownPlace(stands: ServiceStands, open: OpenService | undefined, { isOn
   const secret = nameIn(open?.settings.key)
   return {
     ...stands, service, change, signIn,
-    title: kind?.title ?? service,
-    promises: kind?.promises ?? null,
+    title: open?.title ?? kind?.title ?? service,
+    promises: open?.promises ?? kind?.promises ?? null,
+    without: open?.settings.without ?? [],
     address: open ? kind!.addressOf(open.settings) : null,
     place: open?.settings.place ?? {},
     secret,

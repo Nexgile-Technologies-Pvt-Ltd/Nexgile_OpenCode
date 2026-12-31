@@ -80,6 +80,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once step.good_from step.max', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
+  ...all('data.reading form_field.reading', { as: v.word('reading') }),
   ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
@@ -239,6 +240,20 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['object_field', { as: v.dataType }],
   ['read', { facts: { connection: inside('connection', v.plain) } }],
   ['row', { as: v.row }],
+  ['row.before', PLAIN],
+  // the variants of a table (STP-2)
+  ['table.variants', { as: v.variants }],
+  ['test.variants', { as: v.variantsInTest }],
+  ['variant', { as: v.variant }],
+  ['variant.note', TEXT],
+  ['variant.otherwise', { as: inside('then', v.any) }],
+  ['variant.values', { as: v.any }],
+  ...all('variant.without variants.by', PLAIN),
+  ...all('variant_row variant_row.basis', { as: v.variantRow }),
+  ['variant_row.note', TEXT],
+  ['variant_row.then', { as: v.any }],
+  ['variant_row.when', { as: v.variantCell }],
+  ['variants.when_none', { as: v.word('whenNone') }],
   ['rule', { facts: { kind: v.ruleKind } }],
   ['rule.kind', { as: v.ruleKind }],
   // workflows
@@ -344,6 +359,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // a table from the library
   ['rule.version', PLAIN],
   ...all('judge.good_from judge.judges', { as: v.number }),
+  ['judge.code', { as: v.languageOfJudge }], ['judge.code.language', { as: v.languageOf }], ['judge.code.script', PLAIN], ['judge.code.values', { as: v.any }],
+  ['judge.code.limits', { as: v.scriptLimits }], ['judge.limits.memory_mb', { as: v.megabytes }], ['judge.limits.seconds', { as: v.seconds }],
   // skills
   ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),
   ['skill.metadata', { as: v.any }],

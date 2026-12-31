@@ -102,12 +102,13 @@ export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.
 export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => CONTENT_MEANINGS.some((kind) => places[place][kind] !== 'let_through'))
 
 /**
- * Whether the area keeps something from its models. Then a picture that nobody can read is kept from them too: a number of an account could stand
- * in it.
+ * Whether the area keeps something from its models, or from the systems outside. Then a picture that nobody can read is kept from them too: a number of an
+ * account could stand in it.
  */
-export const keepsFromModels = ({ places, own, topics, harm, judged }: ContentPolicy): boolean =>
-  CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) || judgedIn('to_model', judged) ||
-  (harm !== null && Object.values(harm.places.to_model).some((levels) => Object.values(levels).some(changes)))
+export const keepsFrom = ({ places, own, topics, harm, judged }: ContentPolicy, place: 'to_model' | 'to_system'): boolean =>
+  CONTENT_SHAPES.some((kind) => changes(places[place][kind])) || own.some((rule) => changes(rule.places[place])) || topics.some((topic) => topic.places.includes(place)) || judgedIn(place, judged) ||
+  (harm !== null && Object.values(harm.places[place]).some((levels) => Object.values(levels).some(changes)))
+export const keepsFromModels = (policy: ContentPolicy): boolean => keepsFrom(policy, 'to_model')
 /**
  * What the rules of an area do to a file that goes to a system. `holds_back`: one refuses something there, or lets a person decide about it, so a file
  * that nobody can read needs a person too. `hides`: a value in the input of a call goes as it is and stands as a sign in the record. In a file no sign

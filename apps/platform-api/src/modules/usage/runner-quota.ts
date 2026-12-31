@@ -6,6 +6,7 @@
  * - another resource class: `runner.resource_classes`.
  */
 import type { OrgTx } from '@nexgile/db'
+import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client'
 import type { RunnerQuota } from '../runners/quota.ts'
 import type { QuotaService } from './quotas.ts'
 
@@ -39,6 +40,10 @@ export function planRunnerQuota(quotas: QuotaService): RunnerQuota {
     },
     async beforeResize(tx, resourceClass) {
       await quotas.enforce(tx, 'runner.resource_classes', { resourceClass })
+    },
+    async classes(tx) {
+      const has = (await quotas.planOf(tx, { lock: false })).limits['runner.resource_classes']
+      return RESOURCE_CLASS_NAMES.filter((name) => has?.includes(name) ?? true)
     },
   }
 }

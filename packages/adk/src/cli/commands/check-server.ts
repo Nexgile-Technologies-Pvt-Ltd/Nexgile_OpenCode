@@ -34,7 +34,7 @@ function jsonOf(file: string, around: Surroundings): unknown {
   }
 }
 
-function headersOf(given: readonly string[] | undefined): Record<string, string> {
+export function headersOf(given: readonly string[] | undefined): Record<string, string> {
   return Object.fromEntries(
     (given ?? []).map((one) => {
       const match = /^([A-Za-z0-9-]+):\s*(\S.*)$/.exec(one)

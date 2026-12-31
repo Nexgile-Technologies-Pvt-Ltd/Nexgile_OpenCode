@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { addAreaEvent, StoredRunRecord } from '../../record/index.ts'
-import { type Costs, deactivatePerson, sumCosts, sumUsage, USAGE_BY, type UsageBy, type UsageLine, type UsageReport, usageMonths } from '../../store/index.ts'
+import { type Costs, deactivatePerson, sumCosts, sumCostsOfRecord, sumUsage, USAGE_BY, type UsageBy, type UsageLine, type UsageReport, usageMonths } from '../../store/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
 import { KEYS, StartsWorld, type TestArea } from '../../triggers/__tests__/world.ts'
 import { spending } from '../../budgets/testing/index.ts'
@@ -56,7 +56,13 @@ const useTool = (runId: string, agent: string | null = 'clerk'): Promise<void> =
   append(runId, agent, { type: 'action.asked', v: 1, requestKey: `ask-1/${events}`, step: 'ask-1', tool: { kind: 'read', id: 'look' }, agentId: agent, forPerson: null, input: {}, undoes: null })
 
 const report = (by: UsageBy, month = '2026-12'): Promise<UsageReport> => area.inArea((tx) => sumUsage(tx, { month, by }))
-const costs = (from: string, to: string): Promise<Costs> => area.inArea((tx) => sumCosts(tx, { from, to, timeZone: 'Europe/Berlin' }))
+/** Out of each single call in the record. The page of the Console says the same, also where it reads it in the days. */
+async function costs(from: string, to: string): Promise<Costs> {
+  const question = { from, to, timeZone: 'Europe/Berlin' }
+  const [page, record] = await area.inArea(async (tx) => [await sumCosts(tx, question), await sumCostsOfRecord(tx, question)] as const)
+  expect(page).toEqual(record)
+  return record
+}
 const shown = (lines: UsageLine[], name: (line: UsageLine) => string): Record<string, [usd: string, runs: number]> => Object.fromEntries(lines.map((line) => [name(line), [line.costUsd, line.runs]]))
 const payerOf = ({ payer }: UsageLine): string => `${payer!.kind} ${payer!.name ?? payer!.id}`.trim()
 /** To the last digit, and not as a number of JavaScript. */
@@ -129,6 +135,38 @@ describe('the sums of a month', () => {
     expect(total.tokensCached).toBeGreaterThan(0)
   }, 60_000)
 
+  test('some days of it count each run once, however many midnights it saw', async () => {
+    await area.addKey('mailbox', 'olga')
+    await area.activate(twoWorkflows())
+    await desk.ready(area.id)
+    // from the 14th of December into February, in runs of some minutes to some days
+    await work(260, 23, 9 * HOUR)
+    // two of three are over: some took less than an hour, and some of those did so at a midnight
+    await world.sql`
+      update runs r set state = 'done', output = '{}', output_digest = 'd', output_size = 2, started_at = created_at, ended_at = l.at + interval '1 minute' from (select run_id, max(at) as at from run_events where area_id = ${area.id} group by run_id) l
+      where r.area_id = ${area.id} and r.id = l.run_id and hashtext(r.id) % 3 <> 0`
+    const midnight = await area.started({ order: 'at-midnight' }, { workflow: 'returns' })
+    await area.clock.advance(Date.parse('2027-03-09T22:50:00Z') - area.clock.now().getTime())
+    await spend(midnight)
+    await area.clock.advance(20 * 60_000)
+    await spend(midnight, { agent: 'writer' })
+    await world.sql`update runs set state = 'done', output = '{}', output_digest = 'd', output_size = 2, started_at = '2027-03-09T22:49:00Z', created_at = '2027-03-09T22:49:00Z', ended_at = '2027-03-09T23:11:00Z' where id = ${midnight}`
+    expect([(await costs('2027-03-09', '2027-03-10')).total.runs, (await costs('2027-03-10', '2027-03-10')).total.runs, (await costs('2027-03-09', '2027-03-09')).agents.length]).toEqual([1, 1, 1])
+
+    const day = (number: number) => new Date(Date.UTC(2026, 11, 12 + number)).toISOString().slice(0, 10)
+    const next = dice(5)
+    let several = 0
+    for (let i = 0; i < 60; i++) {
+      const from = next(75)
+      const page = await costs(day(from), day(from + (i < 25 ? 0 : next(80 - from))))
+      if (page.days.reduce((sum, { runs }) => sum + runs, 0) > page.total.runs) several++
+    }
+    expect(several).toBeGreaterThan(20)
+    // in another time zone a day is another one, so the record is read
+    const elsewhere = { from: day(20), to: day(30), timeZone: 'Asia/Tokyo' }
+    expect(await area.inArea((tx) => sumCosts(tx, elsewhere))).toEqual(await area.inArea((tx) => sumCostsOfRecord(tx, elsewhere)))
+  }, 60_000)
+
   test('count a run over midnight and over the end of a month in each of them, and once in each', async () => {
     await open('2026-12-31T22:50:00.000Z')
     await area.activate(spending())
@@ -192,7 +230,9 @@ describe('the sums of a month', () => {
     const before = await report('all')
     await world.sql`delete from run_events where area_id = ${area.id}`
     expect(await report('all')).toEqual(before)
-    expect((await costs('2026-12-01', '2026-12-31')).total.calls).toBe(0)
+    // the page of the costs says it too: what a day has cost does not go away with the runs
+    const question = { from: '2026-12-01', to: '2026-12-31', timeZone: 'Europe/Berlin' }
+    expect(await area.inArea(async (tx) => [(await sumCostsOfRecord(tx, question)).total.calls, (await sumCosts(tx, question)).total])).toEqual([0, { costUsd: '0.1', calls: 1, callsWithoutPrice: 0, runs: 1, tokensIn: 1_000, tokensOut: 100 }])
   })
 
   test('are empty where nothing was used, and null where nothing is counted', async () => {

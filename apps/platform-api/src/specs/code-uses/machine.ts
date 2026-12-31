@@ -110,8 +110,7 @@ export async function startAgent(deps: Pick<AppDeps, 'db' | 'flags' | 'runners' 
   )
   if (facts.repositoryIds.length === 0) throw new ApiError('conflict', 'The project has no connected repository.', { details: { reason: 'no_repository' } })
   try {
-    if (facts.workspaceId && state) {
-      await followProjectRepositories(deps.runners, deps.logger, orgId, facts.workspaceId, facts, { project_id: projectId })
+    if (facts.workspaceId && state && (facts.accessKey || (await followProjectRepositories(deps.runners, deps.logger, orgId, facts.workspaceId, facts, { project_id: projectId })))) {
       await deps.runners.wake(orgId, facts.workspaceId, 'platform_call', { actor: { type: 'user', id: userId } })
       return { state: state.state === 'running' && state.desiredState === 'running' ? 'running' : 'starting', workspaceId: facts.workspaceId }
     }

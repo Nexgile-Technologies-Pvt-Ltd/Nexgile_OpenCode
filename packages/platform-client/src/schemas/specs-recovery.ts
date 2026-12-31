@@ -54,6 +54,9 @@ export const RECOVERY_LIMITS = {
   readingMostUsd: 25,
   /** Runs of one project that the list has, the newest first. */
   runsListed: 50,
+  /** WHL-6: documents that whoever starts a run leaves out one by one, and whole sources of them. */
+  leftOutFiles: 500,
+  leftOutSources: 100,
   nameChars: 200,
   reasonChars: 500,
   /** Folders that one reason names, those with the most files first; one with a longer name (in bytes) is not named. */
@@ -610,7 +613,11 @@ export type RecoverySources = z.infer<typeof RecoverySources>
 
 const Budget = z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01)
 
-const CREATE_PLAN = ['filesPerArea', 'withCovered', 'withTests', 'withUnused', 'repositoryIds'] as const
+/** WHL-6: documents of Knowledge that the run does not read: files, each with its newer versions, and sources with every file that comes from them. */
+export const RecoveryLeaveOut = z.strictObject({ files: z.array(Id).max(RECOVERY_LIMITS.leftOutFiles), sources: z.array(Id).max(RECOVERY_LIMITS.leftOutSources) })
+export type RecoveryLeaveOut = z.infer<typeof RecoveryLeaveOut>
+
+const CREATE_PLAN = ['filesPerArea', 'withCovered', 'withTests', 'withUnused', 'repositoryIds', 'leaveOut'] as const
 export const CreateRecoveryRunBody = z.strictObject({
   /** `check`: reads the rules that no agent read as they are, with their code of now, and plans no areas. `write` when absent. */
   kind: z.enum(RECOVERY_RUN_KINDS).optional(),
@@ -620,6 +627,7 @@ export const CreateRecoveryRunBody = z.strictObject({
   withUnused: z.boolean().optional(),
   /** Only these connected repositories; all of them when absent. */
   repositoryIds: z.array(Id).min(1).max(200).optional(),
+  leaveOut: RecoveryLeaveOut.optional(),
   /** Only an admin of the project may give it (403 `forbidden`). */
   budgetUsd: Budget.optional(),
   /** TIM-3: how hard the work is; Recommended when absent. Both mean nothing while the words are switched off. */

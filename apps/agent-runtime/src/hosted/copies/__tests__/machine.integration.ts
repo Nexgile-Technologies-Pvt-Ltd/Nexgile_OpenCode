@@ -136,7 +136,7 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
       await sql`set session_replication_role = replica`
       for (const [n, state, sent, ended] of all)
         await sql`insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_canonical, input_digest, state, claimed_at, sent_at, ended_at)
-          select 'service', ${n}, id, case_id, 'x', ${n}, 'book', ${`claim-${n}`}, '[]', '{}', '{}', 'x', ${state}, ${before}, ${sent}, ${ended} from runs where area_id = 'service'`
+          select 'service', ${n}, id, case_id, 'x', ${n}, 'book', ${`claim-${n}`}, ${JSON.stringify([`claim-${n}`])}::text::jsonb, '{}', '{}', 'x', ${state}, ${before}, ${sent}, ${ended} from runs where area_id = 'service'`
     })
   /** They read, measure, and make indexes in their own database. */
   const ALWAYS = ['sign-in', 'whole', 'search_indexes']
@@ -236,7 +236,7 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     expect((await go(looking.port, '/api/v1/me', { cookie: ada })).status).toBe(401)
     const again = await signIn(looking.port, 'ada@acme.test')
     const recovery = await (await go(looking.port, '/api/v1/areas/service/recovery', { cookie: again })).json()
-    expect(recovery).toMatchObject({ isLook: false, since: { count: 3, actions: [{ action: 'book', key: 'claim-1', isSure: true }, { action: 'book', key: 'claim-2', isSure: false }, { action: 'book', key: 'claim-3', isSure: false }] } })
+    expect(recovery).toMatchObject({ isLook: false, since: { count: 3, actions: [{ action: 'book', about: ['claim-1'], isSure: true }, { action: 'book', about: ['claim-2'], isSure: false }, { action: 'book', about: ['claim-3'], isSure: false }] } })
     // it has copies of its own, and they come back too
     await note('two', 'two')
     const next = await copy(looking)

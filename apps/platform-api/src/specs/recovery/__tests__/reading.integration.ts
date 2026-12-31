@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
-import { RecoveryNewProductAnswer, RecoveryRun, RecoveryTree } from '@nexgile/platform-client'
+import { RecoveryRun, RecoveryStartAnswer, RecoveryTree } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { builtOf, treeCount } from '@nexgile/spec-model/product-tree'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
@@ -110,13 +110,13 @@ async function api<T>(repo: string, method: string, path: string, body?: unknown
 /** What stands on main now, without what the repository began with. */
 const files: Record<string, Record<string, string>> = {}
 /** Main holds these files and nothing else. */
-async function fill(repo: string, content: Record<string, string>): Promise<string> {
+async function fill(repo: string, content: Record<string, string>, { heads = 'forgotten' }: { heads?: 'forgotten' | 'kept' } = {}): Promise<string> {
   const before = (await api<{ commit: { sha: string } }>(repo, 'GET', '/branches/main')).commit.sha
   const tree = await api<{ sha: string }>(repo, 'POST', '/git/trees', { tree: Object.entries(content).map(([path, text]) => ({ path, mode: '100644', type: 'blob', content: text })) })
   const after = (await api<{ sha: string }>(repo, 'POST', '/git/commits', { message: 'code', tree: tree.sha, parents: [before] })).sha
   await api(repo, 'PATCH', '/git/refs/heads/main', { sha: after })
   files[repo] = { ...content }
-  sharedTrees.clear()
+  if (heads === 'forgotten') sharedTrees.clear()
   return after
 }
 const push = (repo: string, change: Record<string, string>): Promise<string> => fill(repo, { ...files[repo], ...change })
@@ -572,6 +572,71 @@ describe('a project that is there already', () => {
     expect((await treeOf(id)).features.flatMap((f) => f.sources)).toEqual([])
   })
 
+  describe('what the page of the start knows, and what a person leaves out (WHL-6)', () => {
+    const startOf = async (s: Scene, who = P.editor) => ok(await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-start`), RecoveryStartAnswer)
+    const paper = (s: Scene, name: string, text: string, projectId: string | null = s.projectId) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name, createdBy: P.owner.userId, chunks: [{ path: [], text }] })
+
+    test('several repositories, the one of an old system with its name, and where the last run ended; who may start none learns who may', async () => {
+      const s = await scene(APP, WEB)
+      const first = await startOf(s)
+      expect(first.start).toMatchObject({ read: [], hasSource: true, agent: null, hasMachines: true, last: null })
+      expect(first.start!.repositories.map((r) => [r.fullName, r.oldSystem])).toEqual([[APP, null], [WEB, null]])
+      const system = Bun.randomUUIDv7()
+      await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${s.projectId}, 'Order desk', ${P.owner.userId})`
+      await w.t.admin`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${system}, ${first.start!.repositories[1]!.id})`
+      expect((await startOf(s)).start!.repositories.map((r) => r.oldSystem)).toEqual([null, { id: system, name: 'Order desk' }])
+
+      const id = await readAll(s, { repositoryIds: [first.start!.repositories[0]!.id] })
+      ok(await act(s, id, 'stop'), RecoveryRun)
+      // nothing was approved, so nothing was written: there is nothing to go on with
+      expect((await startOf(s)).start!.last).toBeNull()
+      await w.t.admin`update recovery_runs set started_at = planned_at where id = ${id}`
+      expect((await startOf(s)).start!.last).toMatchObject({ runId: id, state: 'stopped' })
+
+      const reader = await startOf(s, P.viewer)
+      expect(reader.start).toBeNull()
+      expect(reader.starters.length).toBeGreaterThan(0)
+      expect((await app.call(P.outsider, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-start`)).status).toBe(404)
+    })
+
+    test('a document and a source that are left out: no agent is given a word of them, the tree says why, and a newer version is left out too', async () => {
+      const s = await scene(APP)
+      const [stays, out] = [await paper(s, 'Handbook.md', 'Customers send an order back within 14 days.'), await paper(s, 'Old plan.md', `An old plan about ${SECRET}.`)]
+      const board = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name) values (${board}, ${A}, ${s.projectId}, 'jira_cloud', 'Shop board')`
+      const ticket = async (key: string) => {
+        const id = await paper(s, key, `${key}: ${SECRET} in a ticket.`)
+        await w.t.admin`update knowledge_files set source_id = ${board}, external_id = ${key}, source_state = 'current' where id = ${id}`
+      }
+      await ticket('SHOP-1')
+      expect((await startOf(s)).start!.read.map((r) => [r.name, r.leave])).toEqual([['Handbook.md', { kind: 'file', id: stays }], ['Old plan.md', { kind: 'file', id: out }], ['Shop board', { kind: 'source', id: board }]])
+
+      const id = await created(s, { leaveOut: { files: [out], sources: [board] } })
+      // what comes while the run works: another ticket, and a file that takes the place of the one that was left out
+      await ticket('SHOP-2')
+      const newer = await paper(s, 'Old plan, second edition.md', `The plan again, with ${SECRET}.`)
+      await w.t.admin`update knowledge_files set superseded_by = ${newer} where id = ${out}`
+      await settleLater()
+      expect(requests.length).toBeGreaterThan(0)
+      expect(requests.some((r) => r.prompt.includes(SECRET))).toBe(false)
+      expect(requests.some((r) => r.prompt.includes('within 14 days'))).toBe(true)
+      const { read } = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree)
+      expect(read.filter((r) => r.kind !== 'repository').map((r) => [r.name, r.read, r.why])).toEqual(expect.arrayContaining([['Handbook.md', 1, null], ['Shop board', 0, 'left_out']]))
+      expect(read.filter((r) => /Old plan/.test(r.name)).every((r) => r.read === 0 && r.why === 'left_out')).toBe(true)
+      expect((await rowOf(id)).leftOut).toEqual({ files: [out], sources: [board] })
+    })
+
+    test('what is not there for the person is left out silently, and nothing of it is said; too much is refused', async () => {
+      const [s, other] = [await scene(APP), await scene(WEB)]
+      const elsewhere = await paper(other, 'Of another project.md', 'Nothing.')
+      const closed = await paper(s, 'Board minutes.md', 'The takeover.')
+      await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: closed, people: [P.owner.userId] })
+      const id = await created(s, { leaveOut: { files: [elsewhere, closed, Bun.randomUUIDv7()], sources: [Bun.randomUUIDv7()] } })
+      expect((await rowOf(id)).leftOut).toBeNull()
+      expect(answered(await create(await scene(OWN), { leaveOut: { files: Array.from({ length: 501 }, () => Bun.randomUUIDv7()), sources: [] } }))[0]).toBe(400)
+    })
+  })
+
   test('with Knowledge switched off the code is read alone', async () => {
     const s = await scene(APP)
     await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Handbook.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'Back within 14 days.' }] })
@@ -758,6 +823,21 @@ describe('other products', () => {
     // together with a repository that has some it is one product
     const both = await scene(OWN, APP)
     expect((await get(both, await readAll(both))).state).toBe('planned')
+  })
+
+  test('a run that begins right after a push reads the code of the push, although the head from before it is still kept (WLK-3)', async () => {
+    await fill(OWN, SHOP[WEB])
+    const s = await scene(OWN)
+    const first = await readAll(s)
+    expect((await get(s, first)).state).toBe('planned')
+    expect((await act(s, first, 'stop')).status).toBe(200)
+    // no message of the push has come, and the list of before it is a few seconds old
+    await fill(OWN, { ...SHOP[WEB], 'src/pages/ReviewPage.tsx': 'export const ReviewPage = 1\n' }, { heads: 'kept' })
+    const before = requests.length
+    const id = await readAll(s)
+    expect((await get(s, id)).state).toBe('planned')
+    expect(requests.slice(before).flatMap(paths)).toContain('src/pages/ReviewPage.tsx')
+    expect((await treeOf(id)).count.files).toBe(Object.keys(SHOP[WEB]).length + 1)
   })
 
   test('a push while the readers work changes nothing of what they see', async () => {
@@ -1213,7 +1293,8 @@ describe('a product without code', () => {
   test('without a repository the tree is made of what people wrote: who asks for each feature, what is an idea, and what comes later', async () => {
     const s = await written({ description: 'A list of suppliers, and invoices that need an approval.', papers: BOTH })
     const first = ok(await create(s), RecoveryRun, 201)
-    expect(first).toMatchObject({ state: 'planning', way: 'tree' })
+    // its page says at once that this is a new product, not an old system to read
+    expect(first).toMatchObject({ state: 'planning', way: 'tree', isNew: true })
     await settleLater()
     const done = await get(s, first.id)
     expect([done.state, done.isNew, done.repositories, planned()]).toEqual(['planned', true, [], ['read', 'tree', 'compare']])
@@ -1292,14 +1373,15 @@ describe('a product without code', () => {
 
   test('before anything costs, the page says what a run would read: the same that its tree says afterwards', async () => {
     const s = await written({ description: 'A list of suppliers, and invoices that need an approval.', papers: { ...BOTH, 'Empty.pdf': '' } })
-    const address = `${org()}/spec-projects/${s.projectId}/recovery-new-product`
-    const asked = async (who = P.editor) => ok(await app.call(who, 'GET', address), RecoveryNewProductAnswer).product
+    const address = `${org()}/spec-projects/${s.projectId}/recovery-start`
+    const asked = async (who = P.editor) => ok(await app.call(who, 'GET', address), RecoveryStartAnswer).start
     const before = await asked()
-    expect(before).toMatchObject({ hasText: true })
-    expect(before!.read.map((r) => [r.kind, r.name, r.read, r.why])).toEqual([['description', 'Description of the project', 1, null], ['knowledge', 'Brief.md', 1, null], ['knowledge', 'Empty.pdf', 0, 'no_text'], ['knowledge', 'Minutes.md', 1, null]])
+    expect(before).toMatchObject({ repositories: [], hasSource: true, last: null, language: 'en' })
+    // a file that has no words cannot be left out, and what the project says of itself is always read
+    expect(before!.read.map((r) => [r.kind, r.name, r.read, r.why, r.leave?.kind ?? null])).toEqual([['description', 'Description of the project', 1, null, null], ['knowledge', 'Brief.md', 1, null, 'file'], ['knowledge', 'Empty.pdf', 0, 'no_text', null], ['knowledge', 'Minutes.md', 1, null, 'file']])
     expect(requests).toHaveLength(0)
     const id = await readAll(s)
-    expect((await treeIn(s, id)).read).toEqual(before!.read)
+    expect((await treeIn(s, id)).read).toEqual(before!.read.map(({ leave: _, ...r }) => r))
 
     expect((await app.call(P.outsider, 'GET', address)).status).toBe(404)
     on['specs.full_depth'] = false
@@ -1310,8 +1392,10 @@ describe('a product without code', () => {
   })
   test('before: nothing written, and a product with a repository', async () => {
     const [s, coded] = [await written(), await written({ repos: [OWN], description: 'There is a list of suppliers.' })]
-    const of = async (x: Scene) => ok(await app.call(P.editor, 'GET', `${org()}/spec-projects/${x.projectId}/recovery-new-product`), RecoveryNewProductAnswer).product
-    expect([await of(s), await of(coded)]).toEqual([{ read: [], hasText: false }, null])
+    const of = async (x: Scene) => ok(await app.call(P.editor, 'GET', `${org()}/spec-projects/${x.projectId}/recovery-start`), RecoveryStartAnswer).start
+    expect(await of(s)).toMatchObject({ repositories: [], read: [], hasSource: false })
+    // of a product that has code its own pages and its description are no source: they are what the run writes
+    expect(await of(coded)).toMatchObject({ repositories: [{ fullName: OWN, oldSystem: null }], read: [], hasSource: true })
   })
 
   test('nothing to read: the run says so, and nobody was asked', async () => {
@@ -1443,7 +1527,11 @@ describe('a product without code', () => {
   test('a worker that is killed anywhere, and a database that is away, lose nothing and ask nobody twice', async () => {
     const s = await written({ papers: BOTH })
     const id = await created(s)
-    await whileKilled((name, i) => (name.startsWith('specs.recovery') && i % 5 === 4 && i < 60 ? (i % 2 === 0 ? 'before' : 'after') : null), () => settleLater(3))
+    // the run's own steps are counted, so that a step more somewhere else moves no kill. Not `keep_reading`: whoever is killed there
+    // writes nothing after it, and here it would go on (a database that is away at it: "PostgreSQL is away for a moment")
+    let at = 0
+    const kills = await whileKilled((name) => (/^specs\.recovery\.(?!keep_reading)/.test(name) && ++at % 3 === 0 && at < 30 ? (at % 2 === 0 ? 'before' : 'after') : null), () => settleLater(3))
+    expect(kills).toBe(9)
     await settleLater()
     expect((await get(s, id)).state).toBe('planned')
     expect(planned().toSorted()).toEqual(['compare', 'read', 'tree'])

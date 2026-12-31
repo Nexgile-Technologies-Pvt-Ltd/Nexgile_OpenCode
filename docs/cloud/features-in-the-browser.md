@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (704 of the app's 934 client methods go to it). Another 79 are answered by the browser tab itself:
+run on the cloud runner (707 of the app's 944 client methods go to it). Another 79 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -40,6 +40,8 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   chat there goes back to the workspace in that tab.
 - **Settings files open in the app's editor.** Edit mcp.json, Create hooks and a mode's config or rules file open the
   workspace's or a folder's file in the app; the user and global files belong to the runner in the cloud and do not open.
+- **On a phone the terminal and the editor are there to read.** The terminal shows what was printed and takes no keys; a file
+  opens in a preview, where only Markdown can be changed. Both say so (see `docs/cloud/on-the-phone.md`).
 - **Keyboard shortcuts are read-only.** Settings > Keyboard shortcuts lists them; change them in the desktop app.
 - **Notifications need your browser's permission.** Turning them on in Settings > App asks once. They show while the tab is
   in the background. Some browsers (Chrome on Android, Safari on iPhone and iPad outside a home-screen app) show none for the
@@ -62,7 +64,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (151 methods)
+## What is not in the browser (158 methods)
 
 The controls for these are not shown in the web app.
 
@@ -83,6 +85,13 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | badge | `onBadgeDrawWindows` | The desktop app's dock or taskbar badge. |  |
 | browser-cookies | `browserCookies.import` | Browser profiles and the Chrome of the person's computer. |  |
 | browser-cookies | `browserCookies.listSources` | Browser profiles and the Chrome of the person's computer. |  |
+| chatToCloud | `getChatsToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToCloud | `getChatToCloudTargets` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToCloud | `goOnWithChatToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToCloud | `lookAtChatToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToCloud | `onChatsToCloudChanged` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToCloud | `sendChatToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToCloud | `stopChatToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
 | chrome-browser | `chromeBrowser.getStatus` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.resetConnectionCode` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.setAgentBrowser` | Browser profiles and the Chrome of the person's computer. |  |
@@ -154,8 +163,8 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | plugins | `openPluginFolder` | Opens something on the computer the app runs on. |  |
 | power | `getKeepAwakeWhileRunning` | Keeps the computer awake; the runner's idle stop is RUN-08's. |  |
 | power | `setKeepAwakeWhileRunning` | Keeps the computer awake; the runner's idle stop is RUN-08's. |  |
-| sessions | `exportRemoteSessionTransfer` | Sending a desktop session into a cloud workspace is HND-05's; the web app hides "Send to workspace". |  |
-| sessions | `importRemoteSessionTransfer` | Sending a desktop session into a cloud workspace is HND-05's; the web app hides "Send to workspace". |  |
+| sessions | `exportRemoteSessionTransfer` | Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |  |
+| sessions | `importRemoteSessionTransfer` | Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |  |
 | settings | `getNetworkProxySettings` | The runner's way out is RUN-09's egress gateway. |  |
 | settings | `setNetworkProxySettings` | The runner's way out is RUN-09's egress gateway. |  |
 | skills | `openSkillInEditor` | Opens something on the computer the app runs on. |  |

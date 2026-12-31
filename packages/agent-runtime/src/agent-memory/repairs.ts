@@ -5,7 +5,7 @@
  */
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type AreaActor, type AreaTx, countMemoryFindings, countPairsToAsk, deleteMemoryEntry, getMemory, getMemoryFinding, getMemoryLook, joinMemoryEntry, keepMemoryFinding, listMemoryFindings, type MemoryEntryKey, type MemoryEntryListed, type MemoryFinding, type MemoryFindingKind,
+  type AreaActor, type AreaTx, countMemoryFindings, countNotRead, countPairsToAsk, deleteMemoryEntry, getMemory, getMemoryFinding, getMemoryLook, joinMemoryEntry, keepMemoryFinding, listMemoryFindings, type MemoryEntryKey, type MemoryEntryListed, type MemoryFinding, type MemoryFindingKind,
   type NotAskedAll, askForMemoryLook, readMemoryEntries, type SingleFinding,
 } from '../store/index.ts'
 import { callerOf, noteCalls } from './calls.ts'
@@ -20,6 +20,8 @@ export interface MemoryHealthNow {
   open: Record<MemoryFindingKind, number>
   /** So many pairs of entries are alike, and nobody has said yet whether they say the same. */
   undecided: number
+  /** So many entries were not compared yet, because the model that compares meanings has not read them. The next look goes on with them. */
+  notRead: number
   /** When the last look came to its end. Null: there was none. */
   lookedAt: Date | null
   /** Why the last one did not ask the model about all pairs. */
@@ -60,21 +62,22 @@ export function whichStays(one: MemoryEntryListed, other: MemoryEntryListed): Me
 
 export class MemoryRepairs {
   /** `ring`: somebody wants a look now. */
-  constructor(private readonly options: Pick<AgentMemoryOptions, 'store' | 'clock' | 'rulesOf'> & { healthOf(areaId: string): HealthRules | null; timeZoneOf(areaId: string): string; isStopped(areaId: string): Promise<boolean>; ring(areaId: string): void }) {}
+  constructor(private readonly options: Pick<AgentMemoryOptions, 'store' | 'clock' | 'rulesOf'> & { healthOf(areaId: string): HealthRules | null; timeZoneOf(areaId: string): string; modelOf(areaId: string): { name: string } | null; isStopped(areaId: string): Promise<boolean>; ring(areaId: string): void }) {}
 
   private hiddenFrom(areaId: string, viewer: Viewer): string[] {
     return kindsHiddenFrom(this.options.rulesOf?.(areaId) ?? null, viewer)
   }
 
   async now(areaId: string, viewer: Viewer = NOBODY): Promise<MemoryHealthNow> {
-    const { store, clock, healthOf } = this.options
-    const health = healthOf(areaId)
+    const { store, clock, healthOf, modelOf } = this.options
+    const [health, model] = [healthOf(areaId), modelOf(areaId)]
     const isStopped = await this.options.isStopped(areaId)
     return store.inArea(areaId, async (tx) => {
       const now = clock.now()
       const look = await getMemoryLook(tx)
       return {
         open: await countMemoryFindings(tx, { without: this.hiddenFrom(areaId, viewer), now }), undecided: await countPairsToAsk(tx, now),
+        notRead: model === null ? 0 : await countNotRead(tx, model.name, now),
         lookedAt: look?.lastEndedAt ?? null, why: look?.lastWhy ?? null, isLooking: look?.beganAt != null, restsUntil: look?.restsUntil ?? null, isStopped, nextAt: health === null ? null : (look?.nextAt ?? null), rules: health,
       }
     }, 'memory.health')

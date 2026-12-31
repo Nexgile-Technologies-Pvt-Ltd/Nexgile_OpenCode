@@ -1281,7 +1281,7 @@ export interface ApiRoutes {
         usedAt: string | null
         uses: Array<{
           id: string
-          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report"
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
           title: string
           page: string | null
           part: string | null
@@ -1447,7 +1447,7 @@ export interface ApiRoutes {
       usedAt: string | null
       uses: Array<{
         id: string
-        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report"
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
         title: string
         page: string | null
         part: string | null
@@ -3595,7 +3595,7 @@ export interface ApiRoutes {
     query: {
       search?: string
       only?: "working"
-      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
       before?: string
       limit?: number
     }
@@ -3605,7 +3605,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
         worker: {
           connection: string
           functions: Array<string>
@@ -3624,6 +3624,12 @@ export interface ApiRoutes {
           policies: Array<string> | null
           perMinute: number | null
         } | null
+        program: {
+          package: string
+          kind: "workflow" | "agent"
+          name: string
+          may: Array<"start" | "files" | "ask" | "answer" | "talk" | "tool">
+        } | null
         clientId: string | null
         createdBy: string
         createdByName: string | null
@@ -3636,7 +3642,7 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. A key of the role `program` does what one example needs, with one workflow or one agent, and does nothing else (docs/agents/ready-code.md); its rights `answer` and `talk`, and `tool` with an agent, are used in the name of the person who makes it. */
   'access_keys.create': {
     params: {
       area: string
@@ -3644,7 +3650,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
       worker?: {
         connection: string
         functions: Array<string>
@@ -3661,6 +3667,12 @@ export interface ApiRoutes {
       guard?: {
         policies: Array<string> | null
         perMinute: number | null
+      }
+      program?: {
+        package: string
+        kind: "workflow" | "agent"
+        name: string
+        may: Array<"start" | "files" | "ask" | "answer" | "talk" | "tool">
       }
       client?: {
         id: string
@@ -5178,6 +5190,11 @@ export interface ApiRoutes {
               most: number
               goodFrom: number
             } | null
+            values: Record<string, string | number | boolean | Array<string>> | null
+            program: {
+              language: "python" | "javascript"
+              values: Record<string, string | number | boolean | Array<string>>
+            } | null
           }>
           percent: number
           atLeast: number
@@ -5215,6 +5232,11 @@ export interface ApiRoutes {
               least: number
               most: number
               goodFrom: number
+            } | null
+            values: Record<string, string | number | boolean | Array<string>> | null
+            program: {
+              language: "python" | "javascript"
+              values: Record<string, string | number | boolean | Array<string>>
             } | null
           }>
         }>
@@ -5478,6 +5500,11 @@ export interface ApiRoutes {
           about: string | null
           role: string | null
           isMissing: boolean
+          program: {
+            language: "python" | "javascript"
+            values: Record<string, string | number | boolean | Array<string>>
+          } | null
+          hasNoBox: boolean
           costUsd: number | null
           costOf: {
             talk: number | null
@@ -5892,6 +5919,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         id: string
         title: string
@@ -5900,7 +5928,11 @@ export interface ApiRoutes {
         fits: string | null
         role: string | null
         model: string | null
-        problem: "no_judge" | "no_price" | null
+        problem: "no_judge" | "no_price" | "no_box" | null
+        program: {
+          language: "python" | "javascript"
+          values: Record<string, string | number | boolean | Array<string>>
+        } | null
         scale: {
           least: number
           most: number
@@ -5951,6 +5983,7 @@ export interface ApiRoutes {
           medium?: number
           low?: number
         }
+        values?: Record<string, string | number | boolean | Array<string>>
       }>
     }
     answer: {
@@ -6019,6 +6052,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         least: number
         most: number
@@ -6117,6 +6151,7 @@ export interface ApiRoutes {
               medium?: number
               low?: number
             }
+            values?: Record<string, string | number | boolean | Array<string>>
           }
           least: number
           most: number
@@ -6214,6 +6249,7 @@ export interface ApiRoutes {
               medium?: number
               low?: number
             }
+            values?: Record<string, string | number | boolean | Array<string>>
           }
           least: number
           most: number
@@ -6356,6 +6392,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         least: number
         most: number
@@ -6555,6 +6592,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         least: number
         most: number
@@ -9541,7 +9579,8 @@ export interface ApiRoutes {
         actions: Array<{
           at: string
           action: string
-          key: string
+          about: Array<string>
+          key: string | null
           runId: string
           isSure: boolean
         }>
@@ -15253,7 +15292,10 @@ export interface ApiRoutes {
       }
       isCrowded: boolean
       isPart: boolean
-      at: string | null
+      at: Array<{
+        thing: string
+        place: string
+      }>
     }
   }
   /** The things of the picture as a list, or those of one place in it, each with how many of these facts name it. */
@@ -15424,6 +15466,7 @@ export interface ApiRoutes {
             }
             contradicts: boolean
           }
+          document: string
         }>
       }
       single: Array<{
@@ -17465,6 +17508,7 @@ export interface ApiRoutes {
         left: number
       }
       undecided: number
+      notRead: number
       lookedAt: string | null
       why: "no_money" | "no_price" | "no_model" | "away" | null
       isLooking: boolean
@@ -17954,7 +17998,20 @@ export interface ApiRoutes {
           ends: "there" | "here"
           area: "there" | "here"
           foundAfter: number | null
-          ownFacts: string
+          ownFacts: string | null
+        } | null
+        without: Array<"find" | "list" | "forget">
+        tried: {
+          at: string
+          problem: string | null
+          message: string | null
+          lines: Array<{
+            id: string
+            is: "ok" | "wrong" | "missing" | "not_looked"
+            problem: string | null
+          }> | null
+          slowestMs: number | null
+          foundAfterMs: number | null
         } | null
         state: "moving" | "used" | "leaving"
         since: string
@@ -18019,7 +18076,20 @@ export interface ApiRoutes {
           ends: "there" | "here"
           area: "there" | "here"
           foundAfter: number | null
-          ownFacts: string
+          ownFacts: string | null
+        } | null
+        without: Array<"find" | "list" | "forget">
+        tried: {
+          at: string
+          problem: string | null
+          message: string | null
+          lines: Array<{
+            id: string
+            is: "ok" | "wrong" | "missing" | "not_looked"
+            problem: string | null
+          }> | null
+          slowestMs: number | null
+          foundAfterMs: number | null
         } | null
         state: "moving" | "used" | "leaving"
         since: string
@@ -18074,7 +18144,7 @@ export interface ApiRoutes {
       offers: Array<{
         id: string
         title: string
-        vendor: string
+        vendor: string | null
         address: string | null
         addressExample: string
         needsAddress: boolean
@@ -18086,15 +18156,16 @@ export interface ApiRoutes {
           optionalWith: Array<"machine" | "workload" | "key">
         }>
         signIn: Array<"machine" | "workload" | "key">
-        keyAt: string
+        keyAt: string | null
         keyForm: "aws" | "service_account" | null
         promises: {
           owner: "there" | "here"
           ends: "there" | "here"
           area: "there" | "here"
           foundAfter: number | null
-          ownFacts: string
+          ownFacts: string | null
         }
+        mayLack: boolean
         talks: {
           title: string
         } | null
@@ -18113,7 +18184,7 @@ export interface ApiRoutes {
       timeZone: string
     }
   }
-  /** Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away` or `changes`, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record. */
+  /** Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away`, `changes`, or `wrong` and `lacks` for a service of your own company, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record. */
   'memory.connect_service': {
     params: {
       area: string
@@ -18138,6 +18209,7 @@ export interface ApiRoutes {
       } | {
         named: string
       }
+      without?: Array<"find" | "list" | "forget">
       textsLeaveTheNetwork: true
       replaces: number | null
       talks?: boolean
@@ -18145,6 +18217,27 @@ export interface ApiRoutes {
     }
     answer: {
       state: "connected" | "waits"
+      foundAfterMs: number | null
+    }
+  }
+  /** Tries the memory service of the area once more, with made-up entries alone, and says what came out. The page keeps it. Nothing of the area is changed, and entries go on as before. */
+  'memory.try_service': {
+    params: {
+      area: string
+      service: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      at: string
+      problem: string | null
+      message: string | null
+      lines: Array<{
+        id: string
+        is: "ok" | "wrong" | "missing" | "not_looked"
+        problem: string | null
+      }> | null
+      slowestMs: number | null
       foundAfterMs: number | null
     }
   }
@@ -25268,6 +25361,10 @@ export interface ApiRoutes {
         by: string | null
       }>
       hasTries?: boolean
+      throughKey?: {
+        id: string
+        name: string | null
+      }
       isSettled: boolean
       events: number
       lastEventAt: string | null
@@ -25301,6 +25398,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -26590,6 +26698,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -26712,6 +26831,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -27239,6 +27369,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -27794,6 +27935,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -28257,6 +28409,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -28718,6 +28881,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -29377,6 +29551,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -29494,6 +29679,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -29608,6 +29804,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -30936,6 +31143,88 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** What an example has to know that calls one workflow or one agent: its fields, its starts, the first question that it asks, where it is over A2A and over MCP, and what the caller may do with it. As the active release has it now, and never a value of a case. */
+  'ready_code.get': {
+    params: {
+      area: string
+    }
+    query: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+    }
+    body: undefined
+    answer: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+      title: string
+      description: string | null
+      packageTitle: string
+      version: string
+      address: string
+      input: Record<string, unknown> | null
+      output: Record<string, unknown> | null
+      isNameTwice: boolean
+      starts: {
+        api: Array<string>
+        manual: Array<string>
+      }
+      needsPerson: boolean
+      question: {
+        title: string
+        to: string
+        form: Record<string, unknown>
+      } | null
+      workflows: Array<{
+        name: string
+        title: string
+      }>
+      a2a: {
+        isPartOn: boolean
+        isOpen: boolean
+        address: string | null
+        card: string | null
+        version: number
+        areaVersion: number
+        isAreaOpen: boolean
+        callers: Array<string>
+      }
+      tool: string
+      webhookHosts: Array<string> | null
+      hasFiles: boolean
+      hasChat: boolean
+      examples: Array<string>
+      may: {
+        start: boolean
+        talk: boolean
+        makeKey: boolean
+      }
+      administrators: Array<string>
+    }
+  }
+  /** The workflow as a tool, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. A call begins a run by the rules of `runs.start` and gives its result, or says after 20 seconds how it stands; a second tool says it later. */
+  'ready_tool.workflow': {
+    params: {
+      area: string
+      package: string
+      name: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
+  /** The agent as a tool, in the same way: a call says something to it in the name of the person who asks, or who has made the access key for it, and gives its answer. The conversation is one of this person in the Console too. */
+  'ready_tool.agent': {
+    params: {
+      area: string
+      package: string
+      name: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
 }
 
 export type RouteId = keyof ApiRoutes
@@ -31333,6 +31622,7 @@ memory.proposals ~/memory-proposals ou
 my_memory.refuse_proposal +~/my-memory/proposals/{proposal}/refuse -
 memory.service ~/memory-service oua
 .connect_service =~/memory-service/{service} a
+.try_service +~/memory-service/{service}/try a
 .service_talks =~/memory-service/{service}/talks a
 .give_service_key =~/memory-service-key a
 .service_differences ~/memory-service-differences ou
@@ -31562,4 +31852,7 @@ worker.next +/api/v1/worker/next -
 .hand_over +/api/v1/worker/calls/{ticket}/files - application/octet-stream
 workers.list ~/workers oaub
 door.mcp +/api/v1/door/mcp -
+ready_code.get ~/ready-code
+ready_tool.workflow +~/workflows/{package}/{name}/mcp * application/json
+.agent +~/agents/{package}/{name}/mcp * application/json
 `)

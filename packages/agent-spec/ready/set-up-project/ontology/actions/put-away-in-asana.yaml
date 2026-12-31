@@ -1,0 +1,29 @@
+id: put-away-in-asana
+title: Put a project away in Asana
+description: It leaves the lists of everybody. Its work stays, and it can be opened again.
+object: project
+connection: asana
+call: { action: archive-project, version: "1" }
+input:
+  type: object
+  properties:
+    project: { type: string, title: Its number, minLength: 1, maxLength: 300 }
+  required: [project]
+output:
+  type: object
+  properties:
+    project: { type: string, title: Its number }
+    link: { type: string, title: Its address, format: uri }
+  required: [project, link]
+effect: reversible
+undo: open-again-in-asana
+key_sent_as: connection
+key: ["${run.caseId}", "${input.project}"]
+# Without words, Asana lists only the projects that are not put away
+check: { read: projects-in-asana, with: {}, expect: 'len(where(${output}, "project", "==", ${input.project})) == 0' }
+limit: { count_of: actions, max: 50, per: day, for: workflow }
+approval: { when: never, reason: "The workflow asks the project lead when something is still open, and it can be opened again." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: When it is over, quote: "a project that was put away can be opened again" }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

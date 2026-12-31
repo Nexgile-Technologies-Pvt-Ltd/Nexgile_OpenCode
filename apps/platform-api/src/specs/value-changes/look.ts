@@ -79,6 +79,9 @@ export async function lookAtPage(env: LookEnv, orgId: string, documentId: string
   if (!read) return null
   if (read.until) return read.until
   return whole(env, orgId, 'specs.value_changes.keep', async (tx) => {
+    // whoever stores the text of a page holds the page and then writes its look: all pages first, always in the same order
+    const pages = uuidArray([...new Set([documentId, ...read.swaps.flatMap((s) => s.found?.places.flatMap((p) => p.documentId ?? []) ?? [])])])
+    await tx.named('specs.value_changes.keep_pages')`select id from spec_documents where org_id = ${tx.orgId} and id = any(${pages}::uuid[]) order by id for key share`
     const look = await readLook(tx, documentId)
     // another look was faster
     if (!look) return null
@@ -111,7 +114,7 @@ const pageOf = async (tx: OrgTx, look: LookRow): Promise<PageRow | null> => (awa
 /** Where the old one still stands; null when there is no question: a rule that only moved to another page. */
 async function placesOf(tx: OrgTx, look: LookRow, change: WhatChanged): Promise<FoundPlaces | null> {
   const { facts } = change
-  const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId })
+  const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId }, { decidedIn: (await decidedBy(tx, look, change)).fileId })
   // what a meeting took out did not move
   if (facts.kind !== 'rule' || facts.near) return found
   const words = stemsIn(facts.text)
@@ -162,7 +165,7 @@ async function keep(env: LookEnv, tx: OrgTx, look: LookRow, page: PageRow, swaps
       await said(tx, env.events, null, before, 'over')
     } else if (before && !(await placesOfChange(before)).some((p) => p.state === 'changed' || p.state === 'suggested')) {
       const facts = { ...before.facts, now: (swap.facts as { now: unknown }).now } as ChangeRow['facts']
-      const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId })
+      const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId }, { decidedIn: (await decidedBy(tx, look, swap)).fileId })
       const key = changeKeyOf(facts)
       const other = held.find((c) => isUnderWay(c) && c !== before && c.changeKey === key)
       if (wasKeyOf(facts) !== nowKeyOf(facts) && !other) {

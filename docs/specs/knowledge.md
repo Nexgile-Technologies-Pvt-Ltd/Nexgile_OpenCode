@@ -797,7 +797,7 @@ agent are shown where they stand, marked with the reason ([below](#words-the-age
 - A file from a connected source offers **Open the original**.
 
 **Every passage has an address**: `/o/<org>/specs/<KEY>/knowledge/<fileId>?version=3&passage=<id>`. The chips of the agent's
-answers, the sources of requirements, **Sources to check** and the results of the search lead there. The page opens
+answers, the sources of requirements, the other place of a [flag](comments.md#flags), **Sources to check** and the results of the search lead there. The page opens
 with the passage marked: in a PDF on its page, for all other files in the text. The mark is underlined, not only coloured. A
 line above says where it is and quotes it, and a screen reader hears it. **Go to the marked passage** takes the keyboard
 there; in the text, the start and the end of the mark are said too.
@@ -1174,6 +1174,8 @@ line stands below its text. For every other file the button is in its menu.
 - **Talked about, not decided** is a list of its own. **Keep as an open point** makes an [assumption](open-points.md#assumptions) of a line, so that
   it stays in sight until somebody decides it: the question, with nothing assumed yet, and who said what at which minute. When it is one already,
   the button leads to it. Of a file that not everybody in the project can open the question alone goes on. What the meeting took back has no button.
+- **What follows in other systems?** has an agent look which tickets, wiki pages and people outside your documents the meeting concerns, and makes one list of
+  it. Nothing is written there before you say yes to its words ([outside-actions.md](outside-actions.md)). Your organisation has to have it switched on.
 - **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
 - **When a page changed since**, or says it already, the card says so, and the others go in.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able

@@ -12,7 +12,7 @@ import { walkConnections } from '../connections/reader.ts'
 import { rulesTouched } from '../impact/nexgile.ts'
 import { evidenceOf as impactEvidence } from '../impact/starts.ts'
 import { evidenceOf as pointEvidence } from '../open-points/behaviour-rows.ts'
-import { checkableRules, projectRuleCounts, rulesOfFeature, rulesOfNow } from '../rule-certainty.ts'
+import { checkableRules, ruleTextsNow, projectRuleCounts, rulesOfFeature, rulesOfNow } from '../rule-certainty.ts'
 import { codeOf } from '../rule-evidence/rows.ts'
 import { countReworded } from '../rule-samples/store.ts'
 import { linesOfRules } from '../second-look/places.ts'
@@ -76,6 +76,7 @@ const touched = () => new Map([[git, new Map(paths.map((path) => [path, []]))]])
 const READS: Record<string, [(tx: OrgTx) => Promise<number>, number, number?]> = {
   'the rules of a feature': [async (tx) => (await rulesOfFeature(tx, documents[0]!)).length, 100],
   'the rules of a project that can be checked': [async (tx) => (await checkableRules(tx, project)).length, 2000],
+  'the words of 200 rules that a table names': [async (tx) => (await ruleTextsNow(tx, project, ruleIds)).length, 200, 1_000],
   'how sure the rules of a project are': [async (tx) => (await projectRuleCounts(tx, project)).counts.read, 2000],
   'the code of two features that are compared': [async (tx) => (await comparedEvidence(tx, documents.slice(0, 2))).size, 200],
   'the code that a spec with twenty features rests on': [async (tx) => (await impactEvidence(tx, documents)).length, 2000],
@@ -136,4 +137,12 @@ test('WLK-4: the counts of a project say of each rule what the page of its featu
   expect(features).toBe(18)
   expect(counts).toEqual({ confirmed: count('confirmed'), read: count('read'), observed: count('observed'), concluded: count('concluded'), withoutEvidence: count('without_evidence') })
   expect(counts).toEqual({ confirmed: 3, concluded: 5, observed: 4, withoutEvidence: 2 + 3 + 2 + 3 + 1 + 1, read: 1800 - 1 - 3 - 5 - 4 - 12 })
+
+  // EAS-6: the light read of single rules leaves out the same ones: with criteria of their own, on a page that is deleted or retired
+  const ids = ((await admin`select id from feature_rules`) as Array<{ id: string }>).map((r) => r.id)
+  const [light, whole] = await t.db.withOrg(org, async (tx) => [await ruleTextsNow(tx, project, ids), await checkableRules(tx, project)] as const, { userId: user })
+  const said = (rules: ReadonlyArray<{ id: string; text: string; textKey: string }>) => rules.map((r) => `${r.id} ${r.textKey} ${r.text}`).toSorted()
+  expect(ids.length).toBeGreaterThan(light.length)
+  expect(said(light)).toEqual(said(whole))
+  expect(light.filter((r) => r.confirmedKey === r.textKey)).toHaveLength(3)
 })

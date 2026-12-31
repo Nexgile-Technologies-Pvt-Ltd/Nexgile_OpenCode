@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test'
 import { NetworkSystem, NETWORK_RELAY_STATES, PlatformApiError, SetSystemAccessBody, type NetworkRelay } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
-import { accessProblem, bodyOf, choiceOf, found, isOpen, isSame, isUnfinished, namesOf, otherNames, problemKey, relaysByNeed, relayWords, toggled, usedOf } from '../pages/private-network-model'
+import { accessProblem, bodyOf, choiceOf, found, isOpen, isSame, isUnfinished, namesOf, otherNames, problemKey, relaysByNeed, relayWords, usedOf } from '../pages/private-network-model'
+import { toggled } from '../components/picked'
 import { NoSystems, OpenFor, RelayStates, useUsedText } from '../pages/PrivateNetworkCard'
 import { whenOf } from '../pages/SystemUsesDialog'
 
@@ -29,6 +30,7 @@ const system = (over: Partial<NetworkSystem> = {}, access: Partial<NetworkSystem
     limited: false,
     signsIn: true,
     problem: null,
+    databases: [],
     used: { connections: 0, requests: 0, bytes: 0 },
     version: 3,
     ...over,
@@ -80,6 +82,14 @@ describe('for whom it is open', () => {
     expect(said(changed)).toContain('Its address changed. Open it again.')
     expect(said(changed)).not.toContain('All workspaces')
   })
+})
+
+test('databases that chats ask through it are named beside whom it is open for, and many are counted', () => {
+  const said = (count: number) => textOf(render(<OpenFor system={system({ databases: Array.from({ length: count }, (_, at) => ({ id: id(100 + at), name: `shop ${at + 1}` })) })} />)).replaceAll(/\s+/g, ' ').trim()
+  expect(said(0)).toBe('Closed')
+  expect(said(2)).toContain('Asked by chats as shop 1 and shop 2')
+  expect(said(9)).toContain('shop 5, and 4 more')
+  expect(said(9)).not.toContain('shop 6')
 })
 
 describe('the use of the last days', () => {

@@ -5,7 +5,7 @@
  */
 import { STUDIO_RELEASE_LIMITS as L, type STUDIO_RELEASE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -98,7 +98,7 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
         return allow(env, orgScope(ctx).tx, who(ctx), params.projectId, params.reportId, body)
       },
     },
-    'studio.signing.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx) => signingOf(orgScope(ctx).tx, roleAllows(orgScope(ctx).role, 'studio.runtime.manage')) },
+    'studio.signing.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx) => signingOf(orgScope(ctx).tx, memberAllows(orgScope(ctx).standing, 'studio.runtime.manage')) },
     'studio.signing.setKey': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { body }) {

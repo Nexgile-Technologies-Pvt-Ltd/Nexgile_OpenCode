@@ -102,7 +102,7 @@ import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { changedRuleId } from '@nexgile/spec-model/feature-rule-ids'
-import { fitToFeatureTemplate, fittedNote } from '@nexgile/spec-model/feature-template'
+import { fitToFeatureTemplate, fittedNote, withoutUnusedSections } from '@nexgile/spec-model/feature-template'
 import { isSpecFlow } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/project-docs'
@@ -149,7 +149,7 @@ import { checkMove } from '../../knowledge/tree/place.ts'
 import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { raiseFlags } from '../../specs/flags/raise.ts'
-import { flagsOfProposal, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
+import { allFlagsOf, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
 import { rulesWithoutSource } from '../../specs/requirement-sources.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
@@ -476,19 +476,28 @@ async function askedDocument(
     if (kind === 'note') return {}
     // TIM-1: those of the pieces before stay, where their line does
     const places = sourceAnchorsOf(markdown, kind)
-    const before = so.joined && so.page ? flagsOfProposal(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
-    if (!flagged) return before.length > 0 ? { flags: before } : {}
-    if (before.length + flags.length > FLAG_LIMITS.perPage) throw new McpToolFailure('invalid_input', `flags: the page has ${before.length} already and may have ${FLAG_LIMITS.perPage}. Give the ones that matter most.`)
+    const there = so.joined && so.page ? allFlagsOf(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
+    if (!flagged) return there.length > 0 ? { flags: there } : {}
     const checked = await flagged.check(tx, { projectId: place.projectId, markdown, kind, renumbered: ruleIds.renumbered })
+    // an agent that hands in a whole requirement again asks its questions again: each stands there once, in its new words, or as somebody decided it
+    const asks = (f: { anchor: string; question: string }) => `${f.anchor}\n${titleKey(f.question)}`
+    const decided = new Set(there.filter((f) => f.settled).map(asks))
+    const asked = checked.flags.filter((f) => !decided.has(asks(f)))
+    const again = new Set(asked.map(asks))
+    const before = there.filter((f) => !again.has(asks(f)))
+    if (before.length + asked.length > FLAG_LIMITS.perPage) throw new McpToolFailure('invalid_input', `flags: the page has ${before.length} already and may have ${FLAG_LIMITS.perPage}. Give the ones that matter most.`)
     if (place.turn.recovery?.withSources) await sourcesNamedInRun(tx, ctx, place.projectId, checked.read.map((r) => ({ ...r, withCode: false })), new Date(deps.app.now()))
     const at = new Map(places.map((place, index) => [place.id, index]))
-    return { flags: [...before, ...checked.flags].sort((a, b) => (at.get(a.anchor) ?? 0) - (at.get(b.anchor) ?? 0)) }
+    return { flags: [...before, ...asked].sort((a, b) => (at.get(a.anchor) ?? 0) - (at.get(b.anchor) ?? 0)) }
   }
 
   /** DPH-2: the page under the headings of the project's template and in their order, with the sections that the agent left out. */
   async function inFormOfTemplate(tx: OrgTx, title: string): Promise<string> {
     const template = await featureTemplateOf(tx, place.projectId)
-    const page = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
+    const fitted = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
+    // WHL-7: what holds for a whole page of a new product stands in its criteria, so a heading Rules with nothing under it would only ask people to look
+    const { recovery } = place.turn
+    const page = recovery?.isNew && recovery.area?.branch ? withoutUnusedSections(fitted) : fitted
     const tooMany = agentChatDocumentSections(page.markdown).length
     if (tooMany > SPECS_MCP_LIMITS.proposalSections) {
       throw new McpToolFailure('invalid_input', `markdown: the document has ${tooMany} top-level sections with those of the project's template for a feature; at most ${SPECS_MCP_LIMITS.proposalSections}. Put sections of your own together, or under the template's headings.`)
@@ -534,7 +543,8 @@ async function askedDocument(
       }
       return {}
     }
-    const words = await checkedNamedSources(tx, ctx, place.projectId, named)
+    // WHL-4: a run is told what people decided at an open point, also where that corrects what was assumed there
+    const words = await checkedNamedSources(tx, ctx, place.projectId, place.turn.recovery ? named.map((s) => (s.point === undefined ? s : { ...s, decided: true })) : named)
     const now = (id: string) => changedRuleId(id, ruleIds.renumbered)
     const anchors = [...named.map((s) => now(s.anchor)), ...pieces.map((e) => now(e.rule)), ...concluded.map((c) => now(c.rule))]
     const found = anchors.map((anchor) => resolveSourceAnchor(anchor, places))
@@ -553,7 +563,7 @@ async function askedDocument(
       await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
     }
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.taken !== undefined ? { taken: { chatId: place.turn.chatId, line: s.taken } } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point, ...(words[i]!.kind === 'statement' ? { decided: true as const } : {}) } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.taken !== undefined ? { taken: { chatId: place.turn.chatId, line: s.taken } } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]

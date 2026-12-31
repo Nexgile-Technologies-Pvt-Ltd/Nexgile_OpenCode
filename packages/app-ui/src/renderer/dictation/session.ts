@@ -47,8 +47,6 @@ export interface DictationState {
   phase: 'starting' | 'listening' | 'finishing' | 'stopped'
   /** Since the microphone is on. */
   seconds: number
-  /** How loud it was, 0 to 1, the newest last. */
-  wave: readonly number[]
   /** Words that may still change. */
   pending: string
   /** Something of it is written. */
@@ -58,6 +56,8 @@ export interface DictationState {
   problem: DictationProblem | null
   /** Pieces that nobody has turned into text yet. */
   waiting: number
+  /** Something that was said is being turned into text right now. */
+  isWorking: boolean
 }
 
 /** What to write next: `end` closes the sentence before, when its last word still stands there; `text` goes on after it. */
@@ -73,6 +73,8 @@ export interface SessionDeps {
   /** Writes names of the project right. */
   repair: (text: string, language: DictationLanguage | null) => string
   onWords: (words: Words) => void
+  /** `loudness` changed. */
+  onLoudness?: () => void
   wait?: (ms: number) => Promise<void>
   now?: () => number
 }
@@ -118,9 +120,9 @@ export class DictationSession {
   private written = ''
   private end = ''
   private samples = 0
-  private wave: number[] = []
+  private wave: readonly number[] = []
   private finished: (() => void) | null = null
-  private state: DictationState = { phase: 'starting', seconds: 0, wave: [], pending: '', isWritten: false, heardLanguage: null, problem: null, waiting: 0 }
+  private state: DictationState = { phase: 'starting', seconds: 0, pending: '', isWritten: false, heardLanguage: null, problem: null, waiting: 0, isWorking: false }
 
   constructor(private readonly deps: SessionDeps) {
     this.engine = deps.engine
@@ -134,6 +136,8 @@ export class DictationSession {
     return () => this.listeners.delete(listener)
   }
   readonly snapshot = (): DictationState => this.state
+  /** How loud it was, 0 to 1, the newest last. It changes ten times a second, so whoever draws it asks for it alone, and the page around it rests. */
+  readonly loudness = (): readonly number[] => this.wave
 
   async start(): Promise<void> {
     try {
@@ -201,7 +205,8 @@ export class DictationSession {
     this.wave = [...this.wave, Math.min(1, Math.sqrt(loudnessOf(samples)) * 2.2)].slice(-WAVE_LENGTH)
     for (const piece of this.cutter.push(samples)) this.add(piece)
     this.askInBetween()
-    this.set({ phase: 'listening', seconds: Math.floor(seconds), wave: this.wave })
+    this.set({ phase: 'listening', seconds: Math.floor(seconds) })
+    this.deps.onLoudness?.()
     if (this.cutter.quietSeconds >= QUIET_STOP_SECONDS || seconds >= LONGEST_SECONDS) this.off({ kind: 'quiet' })
   }
 
@@ -241,6 +246,7 @@ export class DictationSession {
 
   private async ask(samples: Float32Array): Promise<Heard> {
     this.running += 1
+    this.set({ isWorking: true })
     const from = this.now()
     try {
       return await this.engine.hear({ samples, language: this.deps.language, before: this.written.slice(-200), signal: this.aborted.signal })
@@ -249,6 +255,7 @@ export class DictationSession {
     } finally {
       this.running -= 1
       this.lastMs = this.now() - from
+      this.set({ isWorking: this.running > 0 && this.state.phase !== 'stopped' })
     }
   }
 
@@ -331,7 +338,7 @@ export class DictationSession {
   private stopped(): void {
     if (this.end) this.deps.onWords({ end: this.end, text: '' })
     this.end = ''
-    this.set({ phase: 'stopped', pending: '', waiting: 0 })
+    this.set({ phase: 'stopped', pending: '', waiting: 0, isWorking: false })
     this.finished?.()
     this.finished = null
   }

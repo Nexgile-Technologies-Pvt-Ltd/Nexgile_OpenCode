@@ -22,6 +22,7 @@ import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 import { attemptsCardChatLine } from './attempts.ts'
+import type { ThreadMachineSize, ThreadWorksOn } from './machines.ts'
 import type { ThreadLanding } from './project-settings.ts'
 import { usd } from './waits.ts'
 import { threadLineMet } from './verify.ts'
@@ -62,6 +63,8 @@ export interface CoordinatorWakeProject {
   maxAtOnce: number
   /** THR-08: Start threads (Project settings): without asking, or propose first. */
   startPolicy?: 'start' | 'propose'
+  /** MCH-2: **Threads work on**, and the sizes that a thread's own machine may have; absent: there are none here. */
+  machines?: ThreadWorksOn & { sizes: readonly ThreadMachineSize[] }
   /** ART-47: the project's status board, when it has one (and its setting is on). */
   statusBoard?: { id: string; name: string }
 }
@@ -168,9 +171,17 @@ function projectSection(p: CoordinatorWakeProject): string {
   }
   lines.push(p.startPolicy === 'start' ? 'Start policy: start without asking' : 'Start policy: propose first (propose_threads; plan_threads when one of them waits for another)')
   lines.push(`Threads at once: ${p.maxAtOnce}`)
+  if (p.machines) lines.push(machinesLine(p.machines))
   lines.push(landingLine(p.landing ?? (p.openPullRequests ? 'pr' : 'pr_when_asked')))
   if (p.statusBoard) lines.push(escapeWakeTags(statusBoardWakeLine(p.statusBoard)))
   return section(T.project, lines.join('\n'))
+}
+
+/** MCH-2: where the project's threads work, and what the person may ask for one of them (`machine` of the tools that start threads). */
+function machinesLine({ own, size, sizes }: NonNullable<CoordinatorWakeProject['machines']>): string {
+  return own
+    ? `Threads work on: machines of their own${size ? ` (${size})` : ''}, each a copy of this workspace's machine with its own ports. When the person says it for one thread, \`machine\` is workspace, ${sizes.join(', ')}.`
+    : `Threads work on: this workspace's machine, all together. When the person asks for a machine of its own for a thread, \`machine\` is its size: ${sizes.join(', ')}.`
 }
 
 /** THR-15: how the project's threads land their work, as the coordinator reads it. */

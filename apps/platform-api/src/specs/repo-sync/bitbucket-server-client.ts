@@ -114,19 +114,19 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     return this.changesAt('compare.changes', `/compare/changes?from=${head}&to=${from}&limit=1000`, max, diffs)
   }
 
-  async listPullRequestFiles(number: number, max: number, diffs = true): Promise<{ files: ComparedFileChanges[]; truncated: boolean }> {
-    const files = await this.changesAt('pull_requests.changes', `/pull-requests/${number}/changes?withComments=false&limit=1000`, max, diffs ? max : 0)
+  async listPullRequestFiles(number: number, max: number, diffs = true, only?: ReadonlySet<string>): Promise<{ files: ComparedFileChanges[]; truncated: boolean }> {
+    const files = await this.changesAt('pull_requests.changes', `/pull-requests/${number}/changes?withComments=false&limit=1000`, max, diffs ? max : 0, only)
     if (!files) throw new BitbucketHostRequestError('pull_requests.changes', 404, 'The pull request is gone.', false)
     return files
   }
 
   /** The files of a list of changes, with the diffs of the first `diffs`. */
-  private async changesAt(op: string, address: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
+  private async changesAt(op: string, address: string, max: number, diffs: number, only?: ReadonlySet<string>): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
     const list = await this.pages(op, address, max, { scope: READ, timeoutMs: LONG_TIMEOUT_MS })
     if (!list) return null
     const changes = list.items.flatMap(changeOfAnswer)
     const files: ComparedFileChanges[] = changes.map(({ before, after, ...f }) => ({ ...f, additions: 0, deletions: 0, patch: null, ...(f.status === 'renamed' && before !== after ? { edited: true as const } : {}) }))
-    const asked = changes.slice(0, diffs).flatMap((c, i) => (c.before === undefined || c.after === undefined || c.before === c.after ? [] : [{ file: files[i]!, before: c.before, after: c.after }]))
+    const asked = changes.slice(0, diffs).flatMap((c, i) => (c.before === undefined || c.after === undefined || c.before === c.after || (only && !only.has(c.path)) ? [] : [{ file: files[i]!, before: c.before, after: c.after }]))
     for (let i = 0; i < asked.length; i += DIFFS_AT_ONCE) await this.withDiffs(asked.slice(i, i + DIFFS_AT_ONCE))
     return { files, truncated: list.more }
   }
@@ -417,15 +417,8 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     return kind === 'merge_request' ? this.changeOf(number, false) : null
   }
 
-  /** The comments of a pull request that answer no other one, the oldest first. */
-  private async comments(number: number): Promise<Array<Record<string, unknown>>> {
-    const list = await this.pages('pull_requests.activities', `/pull-requests/${number}/activities?limit=500`, ACTIVITIES_MAX, { scope: READ })
-    const byId = new Map<number, Record<string, unknown>>()
-    for (const a of list?.items ?? []) {
-      const comment = obj(a.comment)
-      if (a.action === 'COMMENTED' && a.commentAction !== 'DELETED' && typeof comment.id === 'number' && !byId.has(comment.id)) byId.set(comment.id, comment)
-    }
-    return [...byId.values()].sort((a, b) => (a.id as number) - (b.id as number))
+  private comments(number: number): Promise<Array<Record<string, unknown>>> {
+    return serverCommentsOf(this, number)
   }
 
   /** What people wrote on a pull request, the oldest comment first; null when there is none with this number. */
@@ -481,6 +474,17 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
       return 'updated'
     }
   }
+}
+
+/** The comments of a pull request that answer no other one, the oldest first; each has its answers in `comments`. The server lists them only with all else that happened there. */
+export async function serverCommentsOf(client: Pick<BitbucketHostClient, 'pages'>, number: number): Promise<Array<Record<string, unknown>>> {
+  const list = await client.pages('pull_requests.activities', `/pull-requests/${number}/activities?limit=500`, ACTIVITIES_MAX, { scope: READ })
+  const byId = new Map<number, Record<string, unknown>>()
+  for (const a of list?.items ?? []) {
+    const comment = obj(a.comment)
+    if (a.action === 'COMMENTED' && a.commentAction !== 'DELETED' && typeof comment.id === 'number' && !byId.has(comment.id)) byId.set(comment.id, comment)
+  }
+  return [...byId.values()].sort((a, b) => (a.id as number) - (b.id as number))
 }
 
 /** Files that are counted for the size of a pull request in a list. */

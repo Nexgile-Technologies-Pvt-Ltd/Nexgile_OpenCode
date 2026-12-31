@@ -8,25 +8,13 @@ import { STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type
 import { packageReading } from '../reading/index.ts'
 import { listRuntimes, type RuntimeRow } from '../runtimes/store.ts'
 import type { AgentSays } from './says.ts'
+import { Remembered } from './remembered.ts'
 import * as db from './store.ts'
 
 /** More than one answer looks at, so that an organisation with that many does not read its own files again and again. */
 const REMEMBERED = 4 * L.looked
-/** By the SHA-256 of the file: whoever has a file with it has its words. The one used last is at the end. */
-const known = new Map<string, AgentSays | null>()
-
-function recall(sha256: string): AgentSays | null | undefined {
-  const says = known.get(sha256)
-  if (says !== undefined) {
-    known.delete(sha256)
-    known.set(sha256, says)
-  }
-  return says
-}
-function remember(sha256: string, says: AgentSays | null): void {
-  known.set(sha256, says)
-  if (known.size > REMEMBERED) known.delete(known.keys().next().value!)
-}
+/** By the SHA-256 of the file: whoever has a file with it has its words. */
+const known = new Remembered<AgentSays | null>(REMEMBERED)
 /** For tests: as in a process that has just begun. */
 export const forgetAgents = (): void => known.clear()
 
@@ -35,8 +23,8 @@ const LOT_BYTES = 256 * 1024
 /** Lots that are read side by side. The service has two threads for it. */
 const SIDE_BY_SIDE = 2
 
-function* lotsOf(files: Iterable<db.AgentFile>): Generator<db.AgentFile[]> {
-  let lot: db.AgentFile[] = []
+function* lotsOf(files: Iterable<db.OneFile>): Generator<db.OneFile[]> {
+  let lot: db.OneFile[] = []
   let bytes = 0
   for (const file of files) {
     if (lot.length > 0 && bytes + file.sizeBytes > LOT_BYTES) {
@@ -51,36 +39,44 @@ function* lotsOf(files: Iterable<db.AgentFile>): Generator<db.AgentFile[]> {
 }
 
 /**
- * What each file says, by its SHA-256: null for one that nobody can read. After `L.readingMs` it ends with the lot that it has begun, so that a
- * person sees something soon. Those that are missing then are read for the next answer.
+ * Reads these files, a lot after the other, and tells what each of them says: null for one that nobody can read, `isKnown: false` for one that took
+ * too long this time. After `until` it ends with the lots that it has begun, so that a person sees something soon.
  */
-async function readAll(tx: OrgTx, files: readonly db.AgentFile[]): Promise<Map<string, AgentSays | null>> {
-  const said = new Map<string, AgentSays | null>()
-  const unread = new Map<string, db.AgentFile>()
-  for (const file of files) {
-    if (said.has(file.sha256) || unread.has(file.sha256)) continue
-    const says = recall(file.sha256)
-    if (says !== undefined) said.set(file.sha256, says)
-    else unread.set(file.sha256, file)
-  }
-  const until = performance.now() + L.readingMs
-  const lots = [...lotsOf(unread.values())]
+export async function readInLots<T>(
+  tx: OrgTx, files: Iterable<db.OneFile>, until: number, read: (texts: Array<{ path: string; content: string }>) => Promise<Array<T | null | undefined>>, tell: (sha256: string, says: T | null, isKnown: boolean) => void,
+): Promise<void> {
+  const lots = [...lotsOf(files)]
   while (lots.length > 0) {
     const now = lots.splice(0, SIDE_BY_SIDE)
     const contents = await db.contentsOf(tx, now.flat())
     const bySha = new Map(contents.map((one) => [one.sha256, one]))
     await Promise.all(now.map(async (lot) => {
       const texts = lot.flatMap(({ sha256 }) => bySha.get(sha256) ?? [])
-      const says = await packageReading().agents(texts)
-      texts.forEach(({ sha256 }, index) => {
-        const one = says[index]
-        said.set(sha256, one ?? null)
-        // one that took too long this time can be read the next time
-        if (one !== undefined) remember(sha256, one)
-      })
+      const says = await read(texts)
+      texts.forEach(({ sha256 }, index) => tell(sha256, says[index] ?? null, says[index] !== undefined))
     }))
     if (performance.now() > until) break
   }
+}
+
+/** When an answer that begins to read now has read enough. */
+export const readingUntil = (): number => performance.now() + L.readingMs
+
+/** What each file of an agent says, by its SHA-256: null for one that nobody can read. Those that are missing are read for the next answer. */
+export async function readAll(tx: OrgTx, files: readonly db.OneFile[], until = readingUntil()): Promise<Map<string, AgentSays | null>> {
+  const said = new Map<string, AgentSays | null>()
+  const unread = new Map<string, db.OneFile>()
+  for (const file of files) {
+    if (said.has(file.sha256) || unread.has(file.sha256)) continue
+    const says = known.get(file.sha256)
+    if (says !== undefined) said.set(file.sha256, says)
+    else unread.set(file.sha256, file)
+  }
+  await readInLots<AgentSays>(tx, unread.values(), until, (texts) => packageReading().agents(texts), (sha256, says, isKnown) => {
+    said.set(sha256, says)
+    // one that took too long this time can be read the next time
+    if (isKnown) known.set(sha256, says)
+  })
   return said
 }
 
@@ -113,6 +109,8 @@ interface Found {
   file: db.AgentFile
   project: db.ProjectOfAgents
   inNewest: boolean
+  /** The version of its project in which it was found. */
+  version: number
 }
 
 export interface AgentFound {
@@ -122,6 +120,11 @@ export interface AgentFound {
   all: string
   /** Every place, also those that `item.places` has no room for. Real work comes first. */
   at: ActivePlace[]
+  /** Where its file stands, with everything beside it. */
+  from: { projectId: string; mainId: string; version: number }
+  /** The versions that are active where it does real work, or else in tests, or else the last release; and that one, when one of these is older (BLD-3). */
+  versions: string[]
+  newer: string | null
   hasQuestion: boolean
   knows: AgentSays['knows']
 }
@@ -137,10 +140,10 @@ export async function findAgents(tx: OrgTx, runtimes?: readonly RuntimeRow[]): P
 
   const keyOf = (projectId: string, path: string): string => `${projectId} ${path}`
   const found = new Map<string, Found>()
-  const put = (file: db.AgentFile, inNewest: boolean): void => {
+  const put = (file: db.AgentFile, inNewest: boolean, version?: number): void => {
     // somebody can make a project between two looks into the database: it stands in the next answer
     const project = projects.get(file.mainId)
-    if (project) found.set(keyOf(file.mainId, file.path), { file, project, inNewest })
+    if (project) found.set(keyOf(file.mainId, file.path), { file, project, inNewest, version: version ?? project.version })
   }
   for (const file of newest.slice(0, L.looked)) put(file, true)
   /** The versions with a release in which an agent stands. */
@@ -149,12 +152,12 @@ export async function findAgents(tx: OrgTx, runtimes?: readonly RuntimeRow[]): P
   for (const file of released.toSorted((a, b) => b.version - a.version)) {
     const key = keyOf(file.mainId, file.path)
     // somebody took it out of the project, and it works all the same
-    if (!found.has(key) && found.size < L.looked && activeVersions.has(`${file.projectId} ${file.version}`)) put(file, false)
+    if (!found.has(key) && found.size < L.looked && activeVersions.has(`${file.projectId} ${file.version}`)) put(file, false, file.version)
   }
   const releasesBy = Map.groupBy(releases, ({ mainId }) => mainId)
   const said = await readAll(tx, [...found.values()].map(({ file }) => file))
 
-  const agents = [...found.entries()].flatMap(([key, { file, project, inNewest }]): AgentFound[] => {
+  const agents = [...found.entries()].flatMap(([key, { file, project, inNewest, version }]): AgentFound[] => {
     if (!said.has(file.sha256)) return []
     const says = said.get(file.sha256)!
     const having = (releasesBy.get(project.id) ?? []).filter(({ projectId, projectVersion }) => standsIn.has(`${key} ${projectId} ${projectVersion}`))
@@ -169,7 +172,14 @@ export async function findAgents(tx: OrgTx, runtimes?: readonly RuntimeRow[]): P
       release: last ? { version: last.version, at: last.publishedAt.toISOString() } : null, places: at.slice(0, L.places).map(placeOf),
     }
     const title = folded(`${item.title ?? ''} ${id}`)
-    return [{ item, title, at, hasQuestion: says?.hasQuestion ?? false, knows: says?.knows ?? [], all: folded([title, item.description, project.title, project.description, ...item.tools.map(({ id }) => `${id} ${id.replaceAll('-', ' ')}`)].join('\n')) }]
+    const isMeant = item.stage === 'works' ? ({ isTest }: ActivePlace) => !isTest : () => true
+    const atWork = having.filter(({ digest }) => places.get(digest)?.some(isMeant))
+    const isOlder = last !== undefined && atWork.some(({ publishedAt, digest }) => digest !== last.digest && publishedAt < last.publishedAt)
+    return [{
+      item, title, at, from: { projectId: file.projectId, mainId: file.mainId, version },
+      versions: [...new Set(atWork.length > 0 ? atWork.map((release) => release.version) : last ? [last.version] : [])].sort(ORDER.compare).slice(0, L.places), newer: isOlder ? last.version : null,
+      hasQuestion: says?.hasQuestion ?? false, knows: says?.knows ?? [], all: folded([title, item.description, project.title, project.description, ...item.tools.map(({ id }) => `${id} ${id.replaceAll('-', ' ')}`)].join('\n')),
+    }]
   })
   return { agents, waiting: found.size - agents.length, isCut: newest.length > L.looked }
 }

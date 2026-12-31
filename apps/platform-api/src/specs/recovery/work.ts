@@ -60,16 +60,17 @@ import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verd
 import { checksOfRun, takeCostOfRun } from '../depth/check-store.ts'
 import { designsChatTitle, DESIGNS_GO_ON_TEXT, DESIGNS_TEXT } from './designs-prompt.ts'
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
-import { leftToDesign, makeDesignRows } from './feature-designs.ts'
+import { areAllProposed, leftToDesign, makeDesignRows } from './feature-designs.ts'
 import { headingsOfPage, isOfSystem, leftOfPage, suggestedBy } from './page-docs.ts'
 import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
 import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, BRANCH_GOES_ON_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
-import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
+import { branchesNow, mayBegin, moneyOf, mostOf, neededBy, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
 import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
+import { leaveOutInChat } from './left-out.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
@@ -318,11 +319,12 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     let cap: number
     if (isTree) {
       const day = await dayLimitOf(env, tx, run, at)
-      const money = moneyOf(run, reserved, day, page)
+      const needed = neededBy(area, pages, jobs, page)
+      const money = moneyOf(run, reserved, day, needed)
       const most = Math.min(work === 'map' ? MAP_MAX_USD : Infinity, mostOf(area, day.areaUsd))
       const share = shareOf(money, Math.min(atOnce - atWork, next.length - i), most)
       // what works now, and a check of what is written, may leave some of its money: it is looked at again when that ended, or in a minute
-      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
+      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(needed, most) ? 'budget' : 'daily_limit')
       cap = share
     } else {
       const day = await dayHasRoom(env, tx, run, at)
@@ -352,6 +354,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     })
     // the person asks something in the chat of this area right now
     if (!turn) continue
+    await leaveOutInChat(tx, run, turn.chatId, at)
     await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: typeof work === 'string' ? work : 'area', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap, model: model.model }, at)
     const begun = withStarted(run, model, at)
     if (begun !== run) await writeRun(tx, (run = begun), at)
@@ -471,6 +474,10 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
+    } else if (page && (error === 'timeout' || error === 'lost') && own.some((d) => d.messageId === job.messageId) && (await isWhole(tx, run, { ...area, page }))) {
+      // it was cut off after its last page and before its end was stored: the next answer would find nothing to write, and be paid for it
+      Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
+      next.failures = 0
     } else if ((error === 'timeout' || error === 'lost' || error === 'page_not_whole') && (suggested > 0 || own.some((d) => d.messageId === job.messageId)) && (await tryHasRoom(tx, run, area, job, costUsd))) {
       goesOn = true
       // it wrote something and only ran out of time, or ended before the page was whole: that is no failure, and it goes on from there
@@ -496,6 +503,12 @@ async function unsaidOf(tx: OrgTx, run: RunRow, area: AreaRow & { page: NonNulla
   if (isOfSystem(page)) return leftOfPage(tx, run, area, () => headingsOfPage(tx, run.projectId, page))
   const left = await leftToDesign(tx, { runId: run.id, projectId: run.projectId, userId: run.startedBy!, isNew: run.isNew }, { id: area.id, key: page.key })
   return left.length > 0 && !wrote ? null : left
+}
+
+/** Whether all that a row had to write is proposed, whatever became of the answer that wrote the last of it. */
+async function isWhole(tx: OrgTx, run: RunRow, area: AreaRow & { page: NonNullable<AreaRow['page']> }): Promise<boolean> {
+  if (isOfSystem(area.page)) return (await unsaidOf(tx, run, area, true))?.length === 0
+  return areAllProposed(tx, { runId: run.id, projectId: run.projectId, userId: run.startedBy!, isNew: run.isNew }, { id: area.id, key: area.page.key })
 }
 
 async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, costUsd: number): Promise<boolean> {

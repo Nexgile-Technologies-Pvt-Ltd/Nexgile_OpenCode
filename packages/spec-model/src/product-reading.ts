@@ -52,9 +52,13 @@ export type AgentLeftOut = (typeof AGENT_LEFT_OUT)[number] | (typeof NEW_LEFT_OU
 export const TREE_DIFFERS = ['differs', 'contradicts', 'missing'] as const;
 export type TreeDiffersKind = (typeof TREE_DIFFERS)[number];
 
+/** At most `max` characters, and no half word at the end where a whole one is near. */
 const cut = (s: string, max: number): string => {
   const chars = [...s];
-  return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  if (chars.length <= max) return s;
+  const kept = chars.slice(0, max - 1);
+  const space = chars[max - 1] === ' ' ? -1 : kept.lastIndexOf(' ');
+  return `${(space > max * 0.7 ? kept.slice(0, space) : kept).join('').replace(/[\s,;:]+$/, '')}…`;
 };
 const oneLine = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 export const said = (value: unknown, max: number): string => (typeof value === 'string' ? cut(oneLine(value), max) : '');
@@ -385,14 +389,19 @@ export interface TreeQuestion {
 /** With more findings than this their rules are not shown, so that all of them fit. */
 const SAYS_UP_TO = 500;
 
+/** What stands before a question that a document itself leaves open, in every language. */
+export const LEFT_OPEN = 'Open:';
+
 /** `plan`: what is said of a finding that a document speaks of as not there yet, or of a new product as for later. */
 export function findingLines(findings: readonly TreeFinding[], plan = 'planned only'): string[] {
+  // of many findings only what a document itself leaves open is said: it stands nowhere else
   const withSays = findings.length <= SAYS_UP_TO;
   const KIND = { feature: 'feature', shared: 'shared', left_out: 'left out', unsorted: 'not sorted yet' } as const;
   return findings.flatMap((f) => {
+    const says = withSays ? f.says : f.says.filter((s) => s.startsWith(LEFT_OPEN));
     const where = f.code ? `${f.code.files} ${f.code.files === 1 ? 'file' : 'files'}${f.code.repository ? ` of ${data(f.code.repository)}` : ''}: ${f.code.places.map(data).join(', ')}` : `document "${data(f.document ?? '')}"`;
     const kind = `${KIND[f.kind]}${f.why ? ` (${f.why})` : ''}${f.isPlan ? `, ${plan}` : ''}`;
-    return [`- ${f.id} [${kind}] ${data(f.name)}${f.under ? ` (under: ${data(f.under)})` : ''}${f.does ? `: ${data(f.does)}` : ''}`, `  ${where}`, ...(withSays && f.says.length > 0 ? [`  says: ${f.says.map(data).join(' | ')}`] : [])];
+    return [`- ${f.id} [${kind}] ${data(f.name)}${f.under ? ` (under: ${data(f.under)})` : ''}${f.does ? `: ${data(f.does)}` : ''}`, `  ${where}`, ...(says.length > 0 ? [`  says: ${says.map(data).join(' | ')}`] : [])];
   });
 }
 

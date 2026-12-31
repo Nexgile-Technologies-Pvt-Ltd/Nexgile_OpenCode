@@ -139,7 +139,7 @@ describe('the same rule elsewhere', () => {
 
 describe('deleting for legal reasons', () => {
   test("is for the organisation's Owners and Admins, and not for a note that was written in the editor", () => {
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map(canEraseKnowledge)).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((role) => canEraseKnowledge({ role }))).toEqual([true, true, false, false])
     expect(erasable({ documentId: null })).toBe(true)
     expect(erasable({ documentId: '00000000-0000-4000-8000-00000000d0c1' })).toBe(false)
   })

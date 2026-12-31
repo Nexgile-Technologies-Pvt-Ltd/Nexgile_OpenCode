@@ -35,6 +35,7 @@ import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
@@ -519,11 +520,7 @@ async function turnToken(projectId: string): Promise<string> {
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${P.editor.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
   // SSK-2.2: the writing rules count as read
-  await w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (
-      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
-    where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
   const issued = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   return issued.accessToken
 }

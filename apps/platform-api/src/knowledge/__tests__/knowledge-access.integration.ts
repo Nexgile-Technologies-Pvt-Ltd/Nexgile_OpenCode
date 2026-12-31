@@ -278,6 +278,8 @@ const requestId = () => `access-${++requests}-${'x'.repeat(8)}`
 /** `needs_person`: TRC-9, the call waits for the person of the chat, because not everybody of the project may read the file. */
 const TOOLS: Record<string, Entry<Args>> = {
   search_knowledge: { shows: () => ({ organisation: place.slug, project: 'SYN', query: 'depot', limit: 20 }) },
+  // EAS-5: beside what was written here it finds files, and says how many a label keeps from it
+  search_specs: { shows: () => ({ organisation: place.slug, project: 'SYN', query: 'depot', limit: 20 }) },
   read_knowledge_outline: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
   read_knowledge_file: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
   list_knowledge_folders: { shows: () => ({ organisation: place.slug, project: 'SYN' }) },
@@ -327,7 +329,6 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_code_file_as_rules: { none: 'a file of a repository' },
   read_config_tables: { none: 'rows of a table that a person imported into the project; they are no knowledge files' },
   read_frames: { none: 'the frames in Figma that requirements rest on; they are no knowledge files' },
-  search_specs: { none: 'finds what was written here; search_knowledge finds files' },
   list_topics: { none: 'the topics of a project, and passages of the documents written here' },
   record_topics: { none: 'what the documents written here say about a topic' },
   record_requirement_cases: { none: 'which criteria of a page written here answer a case' },
@@ -1126,7 +1127,7 @@ describe('files with a confidentiality label', () => {
         test(name, async () => {
           const got = await callTool(P.editor, name, 'shows' in entry ? entry.shows() : (entry as Rests<Args>).rests(), on)
           expect([got.status, gets || traces(got.said)]).toEqual(['ok', gets || []])
-          if (name === 'search_knowledge') expect(Number(/"keptByLabel":(\d+)/.exec(got.said)?.[1] ?? 0) > 0).toBe(!gets)
+          if (['search_knowledge', 'search_specs'].includes(name)) expect(Number(/"keptByLabel":(\d+)/.exec(got.said)?.[1] ?? 0) > 0).toBe(!gets)
         })
       }
     })

@@ -278,6 +278,25 @@ describe('a long run writes how each feature works inside', () => {
     expect((await designRows(p, id))[0]).toMatchObject({ state: 'done', documents: 2, lastError: null })
   })
 
+  test('the service dies after the last design was written and before the answer ended: nothing is left, and nobody is asked again', async () => {
+    const p = await x.project()
+    await x.connect(p, 'duo')
+    agent.designs = async (t) => {
+      await writeDesigns(t)
+      return null
+    }
+    const id = await started(p)
+    await work(p, id, { until: async () => (await proposed(p, 'count-the-stock-design')) !== null })
+    // nobody renews the lease of a service that is gone
+    await x.w.t.admin`update recovery_jobs set lease_until = ${new Date(x.w.clock.now - 1)} where state = 'running'`
+    await workRun(workEnv(), x.A, id)
+    await work(p, id)
+    expect(agent.problems).toEqual([])
+    expect(designTurns()).toHaveLength(1)
+    expect((await designRows(p, id))[0]).toMatchObject({ state: 'done', documents: 2, lastError: null })
+    expect((await runOf(p, id)).state).toBe('done')
+  })
+
   test('an answer that writes none: it is asked again, the row fails, the run ends, and the overview is written', async () => {
     const p = await x.project()
     await x.connect(p, 'duo')

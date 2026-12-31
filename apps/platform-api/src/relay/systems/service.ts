@@ -36,6 +36,7 @@ import {
   setOpenings,
   storeOffer,
   systemJson,
+  systemOffered,
   systemsFor,
   usesOf,
   whoOpens,
@@ -140,6 +141,13 @@ export class RelaySystems {
     return { version: versionOf(list), ...list }
   }
 
+  /** What somebody chooses as the place of a database that chats ask (WIS-4), which opens it for that database. Null: no relay offers it, or not under this name. */
+  async forDatabase(tx: OrgTx, systemId: string): Promise<SystemFor | null> {
+    this.requireOn(tx.orgId)
+    const system = await systemOffered(tx, systemId)
+    return system && !system.hosts.some(this.deps.isTaken) ? system : null
+  }
+
   // ── the page ───────────────────────────────────────────────────────────────
 
   private stateOf(r: RelayOfPage): NetworkRelay['state'] {
@@ -212,7 +220,8 @@ export class RelaySystems {
         hour: u.hour.toISOString(),
         firstAt: u.firstAt.toISOString(),
         lastAt: u.lastAt.toISOString(),
-        workspace: { id: u.workspaceId, name: u.workspaceName },
+        workspace: u.workspaceId === null ? null : { id: u.workspaceId, name: u.programName },
+        database: u.dataConnectionId === null ? null : { id: u.dataConnectionId, name: u.programName },
         person: u.person ? { id: u.person, name: (u.personName ?? '').slice(0, 200) } : null,
         connections: u.connections,
         requests: u.requests,

@@ -8,6 +8,7 @@ import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/mer
 import type { NewlyNamed } from '@nexgile/agent-spec/notes'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
+import type { PartSays } from '../agents/parts.ts'
 import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
@@ -16,6 +17,7 @@ import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
 import type { KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import type { Received, ReceiveTask } from '../programs/receive.ts'
 import type { LookedForOthers, LookForOthersTask } from '../given/check.ts'
+import type { ReadValuesTable } from '../registry/values-table.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
 import { hasPlace, needPlace } from './places.ts'
@@ -46,6 +48,10 @@ export interface PackageReading {
   values(files: ReadonlyArray<{ path: string; content: string }>): Promise<unknown[]>
   /** What the list of agents says about each of these files. Undefined for one that took too long this time. */
   agents(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<AgentSays | null | undefined>>
+  /** The same of workflows, reads and actions: what they say about agents (BLD-3). */
+  parts(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<PartSays | null | undefined>>
+  /** The rows of a file with notes about agents, or why there are none (BLD-3). Null when it takes too long. */
+  valuesTable(content: Uint8Array): Promise<ReadValuesTable | null>
   /** What each of these templates of Word, Excel or PowerPoint needs, in words. Null for a file that is none, and for one that took too long. */
   templates(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<string | null>>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
@@ -125,6 +131,12 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       const parts = await Promise.all([...partsOf(files)].map(async (part) => (await run({ task: 'agents', files: part }, size(part))) ?? part.map(() => undefined)))
       return parts.flat()
     },
+    async parts(files) {
+      const parts = await Promise.all([...partsOf(files)].map(async (part) => (await run({ task: 'parts', files: part }, size(part))) ?? part.map(() => undefined)))
+      return parts.flat()
+    },
+    // never on the thread of the service, however small it is: nobody knows yet what comes out of a packed file
+    valuesTable: (content) => run({ task: 'valuesTable', content }, READ_AT_ONCE + 1, 'process'),
     async templates(files) {
       const words: Array<string | null> = []
       // each for itself: one that takes too long is not the end of the others

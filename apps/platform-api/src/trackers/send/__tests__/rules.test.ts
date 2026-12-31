@@ -16,6 +16,7 @@ const FULL = [...SIMPLE, status('4', 'Selected', 'ready'), status('5', 'In Revie
 const mean = (more: Partial<MeaningsThere> = {}): MeaningsThere => ({
   priority: (name) => priorityProposal(name),
   person: (id) => ({ mia: 'u-mia', bob: 'u-bob' })[id] ?? null,
+  agent: (id) => id === 'nexgile',
   account: (id) => ({ 'u-mia': 'mia', 'u-bob': 'bob' })[id] ?? null,
   dropped: (name) => /won't/i.test(name),
   statuses: SIMPLE,
@@ -99,6 +100,24 @@ describe('each field', () => {
     expect(plan({}, { assignee: { userId: 'u-bob', name: 'Bob' } }).edit).toEqual({ assignee: 'bob' })
     // an old account of Data Center without an id
     expect(steps(plan({ assignee: { accountId: null, name: 'Old' } }, { assignee: { userId: 'u-bob', name: 'Bob' } }))).toEqual(['assignee: Old > Bob'])
+  })
+
+  test('a ticket that was given to an agent stays with it, until somebody here says who it is for (DOR-7)', () => {
+    const [agent, bob, mia] = [{ accountId: 'nexgile', name: 'Nexgile' }, { userId: 'u-bob', name: 'Bob' }, { userId: 'u-mia', name: 'Mia' }]
+    for (const assignee of [null, bob]) {
+      // nothing is known of it yet, and it was Bob's or nobody's before
+      for (const known of [{}, plan({ assignee: assignee && { accountId: 'bob', name: 'Bob' } }, { assignee }).known]) {
+        const held = plan({ assignee: agent }, { assignee }, known)
+        expect([held.steps, held.problems]).toEqual([[], []])
+        expect(plan({ assignee: agent }, { assignee }, held.known).steps).toEqual([])
+        const taken = plan({ assignee: agent }, { assignee: mia }, held.known)
+        expect([steps(taken), taken.edit]).toEqual([['assignee: Nexgile > Mia'], { assignee: 'mia' }])
+        // the sending did not arrive: it goes again
+        expect(plan({ assignee: agent }, { assignee: mia }, { ...held.known, ...taken.sent }).edit).toEqual({ assignee: 'mia' })
+      }
+    }
+    // an account that is no agent's is put right as before
+    expect(steps(plan({ assignee: { accountId: 'eve', name: 'Eve' } }, { assignee: bob }, plan({ assignee: { accountId: 'bob', name: 'Bob' } }, { assignee: bob }).known))).toEqual(['assignee: Eve > Bob (back)'])
   })
 })
 

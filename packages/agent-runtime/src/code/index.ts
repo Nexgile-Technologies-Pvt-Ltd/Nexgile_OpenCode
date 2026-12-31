@@ -2,5 +2,6 @@
 export { type CodeAnswer, type CodeCall, type FileOut, inBytes, LIMIT_WORDS, problemOf, type RanCode, runAside, runCode } from './call.ts'
 export { FolderFileLost } from './lost.ts'
 export type { KnownFiles } from './content.ts'
+export { callOfJudge, judgeInBox, judgesInBox, type JudgedByProgram, markOf, mistakeIn, type ProgramToJudge, type WhyNoMark } from './judge.ts'
 export { answerOf, errorIn, inputFile, ownErrors, programOf, type ScriptAnswer, takenFrom } from './script.ts'
 export { type AreaCode, CodeDesk, type CodeDeskOptions, type CodeSwitch } from './desk.ts'

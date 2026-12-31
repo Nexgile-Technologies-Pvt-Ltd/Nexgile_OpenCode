@@ -544,6 +544,10 @@ interface RouteCase {
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
+/** #2408: the project as a copy (of itself) that stopped before its labels. */
+const aStoppedCopy = (projectId: string) =>
+  w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status, failed_part, error) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${projectId}, '{product,labels}', '{product}', 'failed', 'labels', 'interrupted') on conflict do nothing`
+
 const MATRIX: Record<string, RouteCase> = {
   'specs.projects.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-projects?limit=100`) },
   'specs.projects.create': {
@@ -599,6 +603,25 @@ const MATRIX: Record<string, RouteCase> = {
       // the shared scene stands for a project made as a copy (of itself)
       await w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${s.projectId}, '{labels}', '{labels}', 'done') on conflict do nothing`
       return api(who, 'GET', `${org()}/spec-projects/${s.projectId}/copy`)
+    },
+  },
+  // #2408: the parts that are not there yet, and "keep it as it is" (more of both: src/specs/__tests__/project-copy-rest.integration.ts)
+  'specs.projects.copyRest': {
+    action: 'project.delete',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await aStoppedCopy(s.projectId)
+      return api(who, 'POST', `${org()}/spec-projects/${s.projectId}/copy/rest`)
+    },
+  },
+  'specs.projects.keepCopy': {
+    action: 'project.delete',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await aStoppedCopy(s.projectId)
+      return api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/copy/rest`)
     },
   },
   'specs.projects.listArchived': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/archived-spec-projects?limit=100`) },
@@ -1743,7 +1766,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_PAGE_TAKE_ROUTES, SPECS_SENT_PAGE_ROUTES, SPECS_DEPTH_ROUTES, SPECS_SEVERAL_ANSWERS_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_AUTOMATION_OFFER_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_REASONS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_PAGE_TAKE_ROUTES, SPECS_SENT_PAGE_ROUTES, SPECS_DEPTH_ROUTES, SPECS_SEVERAL_ANSWERS_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_AUTOMATION_OFFER_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_REASONS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OUTSIDE_ACTION_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1913,6 +1936,8 @@ describe('the permission matrix over HTTP', () => {
             // OLD-6's too (src/specs/word-changes/__tests__/word-changes.integration.ts)
             !(id in SPECS_WORD_CHANGE_ROUTES) &&
             !(id in SPECS_VALUE_CHANGE_ROUTES) &&
+            // NXT-1's too: a yes also needs an account over there (src/specs/outside-actions/__tests__/outside-actions.integration.ts)
+            !(id in SPECS_OUTSIDE_ACTION_ROUTES) &&
             // OLD-7's too: what is in the files decides who gets them (src/specs/old-system-files/__tests__/old-system-files.integration.ts)
             !(id in SPECS_OLD_SYSTEM_FILE_ROUTES) &&
             // OLD-1's too (old-system.integration.ts)
@@ -2021,7 +2046,9 @@ describe('the permission matrix over HTTP', () => {
       const own = ['specs.agentJobs.cancel', 'specs.cloudRuns.stop', 'specs.views.update', 'specs.views.delete'].includes(id)
       const writes = ofProject && !own && !specsActionsOf('viewer', 'owner').includes(route.action as SpecsAction)
       if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
-      const want = writes && !kept.includes(id) ? 403 : expectedStatus(route, 'owner')
+      // #2408: whoever may archive it may finish a copy that stopped, but nothing comes into a project that is read only
+      const comesIn = ['specs.projects.copyRest', 'specs.projects.keepCopy'].includes(id)
+      const want = comesIn || (writes && !kept.includes(id)) ? 403 : expectedStatus(route, 'owner')
       const before = want >= 400 ? await count('spec_activity', {}) : 0
       const answer = await route.call(s, P.owner)
       if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)

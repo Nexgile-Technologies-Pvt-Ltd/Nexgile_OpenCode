@@ -80,7 +80,7 @@ export async function createSession(
   workspaceId: string,
   options?: import('@nexgile/shared/protocol').CreateSessionOptions,
   /** `permissionModeAtMost`: a looser mode, wherever it comes from, is lowered to this one. */
-  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: import('./managed-session').ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
+  internal?: { id?: string; emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: import('./managed-session').ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
 ): Promise<Session> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) {
@@ -439,6 +439,7 @@ export async function createSession(
 
   // Use storage layer to create and persist the session
   const storedSession = await createStoredSession(workspaceRootPath, {
+    id: internal?.id,
     name: options?.name,
     permissionMode: defaultPermissionMode,
     workingDirectory: resolvedWorkingDir,

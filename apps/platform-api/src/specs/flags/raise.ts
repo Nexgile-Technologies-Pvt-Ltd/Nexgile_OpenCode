@@ -6,16 +6,18 @@
  *   that looks again (job.ts).
  * - One that somebody closed in this project is not made again for the same words and the same source (`markOf`), whatever they closed it with.
  *   Of a flag without another place the question has to be nearly the same too: a line can lack two things.
- * - Nothing else is written: no text of the document, and no decision.
+ * - One that a person decided while the page waited (`settled`) is closed at once, as that person, with what they decided and why: it is there for
+ *   whoever asks later, and the same words of the same source are not flagged again. What the page does not say yet stays open, with their words.
+ * - Nothing else is written: no text of the document, and no decision of anybody else.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { CommentAnchor, RaisedFlags, ReviewWalkAnswer } from '@nexgile/platform-client'
 import { wordOverlap, wordsOf } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import type { readLiveDocument } from '../collab/index.ts'
-import { insertThread, lockThreadsOf, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { insertThread, lockThreadsOf, writeDecision, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { placeFlags, type PlacedFlag } from './place.ts'
-import type { ProposalFlag } from './stored.ts'
+import { isOpenFlag, type ProposalFlag, type SettledFlag } from './stored.ts'
 import { markOf } from './threads.ts'
 
 export interface RaiseEnv {
@@ -110,7 +112,7 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
       out.known++
       continue
     }
-    if (closed.some((c) => c.mark === marks[n] && (flag.other !== null || wordOverlap(wordsOf(c.question), words) >= SAME_QUESTION))) {
+    if (!flag.settled && closed.some((c) => c.mark === marks[n] && (flag.other !== null || wordOverlap(wordsOf(c.question), words) >= SAME_QUESTION))) {
       out.known++
       continue
     }
@@ -122,8 +124,9 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
         mentions: [],
         kind: flag.kind,
         other: flag.other,
-        flag: { said: { says: flag.says, wrote: flag.wrote }, raisedFrom, line: lineOf(n), ask: flag.answers.length > 0 ? { question: flag.question, answers: answersOf(flag), recommended: flag.recommended } : null },
+        flag: { said: { says: flag.says, wrote: flag.wrote, ...(flag.settled && !isOpenFlag(flag) ? { decided: { text: flag.settled.text, why: flag.settled.why, at: flag.settled.at, line: flag.settled.line } } : {}) }, raisedFrom, line: lineOf(n), ask: flag.answers.length > 0 ? { question: flag.question, answers: answersOf(flag), recommended: flag.recommended } : null },
       })
+      if (flag.settled) await decidedBefore(env, tx, actor, id, flag.settled)
       threads?.set(n, id)
       if (threads) open.push({ threadId: id, mark: marks[n]!, question: flag.question })
       out.made++
@@ -134,4 +137,11 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
     }
   }
   return out
+}
+
+/** What somebody decided of a flag before the page was there, under its comment. Somebody who is not in the organisation any more is not written as an author. */
+async function decidedBefore(env: RaiseEnv, tx: OrgTx, actor: CommentActor, threadId: string, { as, text, why, by }: SettledFlag): Promise<void> {
+  const [there] = await tx.named('specs.flags.decided_by')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId} and user_id = ${by}`
+  const body = [text, why].filter((x) => x).join('\n\n')
+  await writeDecision(env.comments, tx, there ? { userId: by, source: 'person' } : actor, threadId, { body, closes: as !== 'words', kept: as === 'keep' || as === 'nothing' })
 }

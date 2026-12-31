@@ -265,7 +265,7 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
     if (managed.transferredSessionSummaryApplied === undefined) managed.transferredSessionSummaryApplied = stored.transferredSessionSummaryApplied
 
     // Queue recovery: find orphaned queued messages from crash/restart and re-queue them.
-    const orphanedQueued = managed.messages.filter(m =>
+    const orphanedQueued = managed.farThread ? [] : managed.messages.filter(m =>
       m.role === 'user' && m.isQueued === true
     )
     if (orphanedQueued.length > 0) {
@@ -289,7 +289,7 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
     }
     sessionLog.debug(`Cold-hydrated ${managed.messages.length} messages for session ${managed.id}`)
     // The caller writes the session next
-    noteUnfinishedTurn(managed, () => this.monotonic())
+    if (!managed.farThread) noteUnfinishedTurn(managed, () => this.monotonic())
   }
   managed.messagesLoaded = true
 }
@@ -366,6 +366,13 @@ export async function ensureMessagesLoaded(this: SessionManager, managed: Manage
  */
 export async function loadMessagesFromDisk(this: SessionManager, managed: ManagedSession): Promise<void> {
   const storedSession = loadStoredSession(managed.workspace.rootPath, managed.id)
+  if (managed.farThread) {
+    // Its queue and its turns are those of another machine
+    managed.messages = (storedSession?.messages || []).map(storedToMessage)
+    managed.tokenUsage = storedSession?.tokenUsage ?? managed.tokenUsage
+    managed.messagesLoaded = true
+    return
+  }
   if (storedSession) {
     managed.messages = (storedSession.messages || []).map(storedToMessage)
     managed.tokenUsage = storedSession.tokenUsage

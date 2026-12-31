@@ -419,14 +419,16 @@ The form of the connection shows the rights that the chosen actions need, and no
 ### Projects
 
 - **From a template.** "Read a template of projects" says which dates and roles it asks for. The beginning goes into `start`, the end into `due`, every other date into `dates` by its name. A date that is missing is said before anything is made.
-- **Dates and public holidays.** Asana counts the dates of the tasks from the beginning, and knows weekends but no holidays. With `freeDays` every task that would lie on one of these days goes on to the next day of work, also the tasks below another one. `alsoWeekends` says that people work on Saturdays and Sundays. The answer says how many were moved.
+- **Dates and public holidays.** Asana counts the dates of the tasks from the beginning, and knows weekends but no holidays. With `freeDays` every task that would lie on one of these days goes on to the next day of work, also the tasks below another one. `alsoWeekends` says that people work on Saturdays and Sundays. The answer says how many were moved. A task with a time keeps it by the clock of `zone`, such as `Europe/Berlin`, also when the clocks change in between. Without `zone` that is UTC.
 - **A copy** takes with it what `takes` names. As long as you say nothing: the texts, who has a task, the dates, the tasks below and the tags, and nobody of the people, so nobody is told. `start` or `due` moves every date by the same number of days.
-- **Making and copying takes Asana up to a minute.** The run waits, and asks how far it is. When the answer with the number of the work is lost, a new project with this name shows that Asana has heard it. A part of a project that Asana could not finish is told, and stays for somebody to look at.
+- **By its name or its number.** A project, a template, a tag or a field can have a name of digits, such as 2027. Digits alone are its number from five on.
+- **Making and copying takes Asana up to a minute.** The run waits, and asks how far it is. It goes on as soon as the copy is there. When the answer with the number of the work is lost, a new project with this name shows that Asana has heard it. A part of a project that Asana could not finish is told, and stays for somebody to look at.
 - **An archived project** is opened again with one press on the page of the run.
 - **Two sections with one name**: the step says so, with the number of each.
 - **"Move tasks to a section"** takes the named tasks or all of one section, a hundred with one call, in their order. The answer says whether others are left.
 - **How a project stands** is told by Asana to everybody who follows the project.
-- **People.** Bringing somebody in, taking somebody out, and making a project private or open wait for a person, who sees what each one may do before and after. An owner cannot be taken out.
+- **People.** Bringing somebody in, taking somebody out, and making a project private or open wait for a person, who sees what each one may do before and after. An owner cannot be taken out. "Read who is in a project" lists everybody with what they may do.
+- **What is deleted** waits for a person too, who sees its name and where it is: a section, a written state, a field, a tag, a place in the plan of a project.
 
 ### What needs which plan
 
@@ -514,7 +516,7 @@ boards:
 - **A new board** has the lists that you name, from left to right, and no labels. Only the account sees it until people come onto it. `seenBy: workspace` shows it to everybody in the workspace. `seenBy: everybody` shows it to the whole internet, so a person says yes first.
 - **The workspace.** An account that is in more than one names it. "List the workspaces" shows them with their plans.
 - **A copy** has the lists, the labels, the own fields and the cards of the other board, with their checklists and files. Nobody of its people comes along, and no comment. `withCards: false` leaves the cards out. A template of your own is a board that is copied like this.
-- **An archived list** keeps its cards, and nobody sees them on the board any more. The person who says yes sees which ones they are. The list and a closed board are opened again with one press on the page of the run.
+- **An archived list** keeps its cards, and nobody sees them on the board any more. The person who says yes sees which ones they are. Before a board is closed, they see its lists, how many cards are open and how many people work with it. The list and a closed board are opened again with one press on the page of the run.
 - **Two lists or labels with one name**: the step says so, with the number of each list, or the color of each label.
 - **"Move all cards of a list"** takes one call, whether it is one card or a thousand. Archived cards stay where they are.
 - **An item becomes a card** in two steps: a card with the words, the time and the person of the item, and then the item goes. When something breaks in between, the next try goes on with the second step.
@@ -563,6 +565,33 @@ Every other action that changes something can be taken back from the page of the
 | This connection works only on the boards that its setting "boards" names | The setting `boards` keeps it out | An administrator adds the board, or `own` |
 | This account may not vote for a card of this board | Nobody may vote there, or only others | "Change a board" with `votedBy`, by somebody who leads the board |
 | Somebody has changed this card since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+
+## One project for each order
+
+The ready project **Set up a project** in the [app store](app-store.md) makes for each order a project in Asana or a board in Trello. Somebody types the order in the words of the customer, the first day, the days on which nobody works, and who gets in. After some seconds the project is there, with a page as a Word document that names every piece of work with its day and its link.
+
+- **In Asana** it begins with one of your templates: its sections, its own fields, its people, and all its days moved to the new beginning. In Trello it is a board with the lists Find out, Agree, Prepare, Do and Hand over, and three labels.
+- **What only this order needs** is found by an agent, at most 20 pieces of work. It has no tools and names no date: it says on which day of work something has to be done, and code counts the days around weekends and public holidays.
+- **What a stranger writes into an order** changes nothing. A rule leaves out what holds a link, a mail address or an account, what names a part that the project does not have, and what is there already. The page says what was left out, and why.
+
+What it does by itself, and what a person decides:
+
+| When | What happens |
+| --- | --- |
+| No template has the name, or several have | Somebody of the project team is asked which one is meant |
+| The template needs a day that the order does not have, or the order names a day or a role that the template does not know | Nothing is made. The end of the run says what is missing |
+| Somebody gets in | The project lead sees who it is and what they may do before and after. Without the yes the project is there and nobody new is in it |
+| The same order comes once more | The project that is there gets what is missing. No second one is made |
+| Somebody has taken the project back, and the order comes once more | A person says whether a new one is made |
+| Work is still open when a project is put away | The project lead sees what it is and decides. Closing a board always waits for a yes |
+
+A project that was put away is opened again with one press on the page of the run. A template with 40 tasks and five pieces of work beside it take 59 requests and about six seconds in our copy of Asana.
+
+To take it into use:
+
+1. Switch on `connections`, `files` and `flows` for the area. Connect the systems with the names `asana` and `trello`, or change the names in `connections.yaml`. Whoever works with only one of them takes the other one out in Studio.
+2. Press "Use it" in the app store, and put the roles of your company in the place of `role:project-team`, `role:project-lead` and `role:project-office`, also in `policies/projects.cedar`.
+3. Write in `documents/how-we-set-up-projects.md` what holds in your company, and name your own lists and labels in `workflows/set-up.yaml`.
 
 ## ClickUp
 

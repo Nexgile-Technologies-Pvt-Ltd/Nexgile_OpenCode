@@ -1,0 +1,11 @@
+id: no-such-role
+title: The order names a role that the template does not have
+workflow: set-up
+input: { order: "2030-42", customer: Fabrikam, name: Shop in Enns, wants: "We open a shop in Enns.", begins: 2030-04-08, where: asana, template: Shop opening, dates: [{ name: opening day, day: 2030-05-06 }], roles: [{ role: Pilot, person: Mia Member }], people: [], freeDays: [] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+  - { read: template-in-asana, gave: { template: t-1, name: Shop opening, dates: [{ date: "1", name: Project Start Date }, { date: "7", name: Opening day }], roles: [{ role: r-1, name: Shop lead }] } }
+expect:
+  result: open
+  output: ["is_missing(${output.page})"]
+  actions: [{ action: make-project-in-asana, times: 0 }]

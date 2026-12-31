@@ -87,7 +87,7 @@ export function usageSamplesOf(workspaceRootPath: string, threadSessionIds: Read
 }
 
 /** One thread's column of the side by side view. */
-export async function sideBySideColumn(thread: ThreadRecord, messages: StepMessage[], costUsd?: number): Promise<SideBySideColumn> {
+export async function sideBySideColumn(thread: ThreadRecord, messages: StepMessage[], costUsd?: number, projectFolder?: string): Promise<SideBySideColumn> {
   const { steps, more } = threadSteps(messages)
   const column: SideBySideColumn = {
     threadId: thread.id,
@@ -96,12 +96,14 @@ export async function sideBySideColumn(thread: ThreadRecord, messages: StepMessa
     steps: steps.slice(-SIDE_BY_SIDE_STEPS),
     more: more || steps.length > SIDE_BY_SIDE_STEPS,
   }
-  const base = threadWorkBase(thread)
+  // MCH-2: what a thread on a machine of its own handed over is in the project's repository
+  const handed = thread.machine?.handedOver
+  const base = thread.machine ? (handed && projectFolder ? { folder: projectFolder, base: handed.base ?? handed.commit } : undefined) : threadWorkBase(thread)
   if (!base) {
-    column.noDiff = thread.worktreeRemovedAt ? 'removed' : thread.sessionId ? 'in_folder' : 'not_started'
+    column.noDiff = thread.worktreeRemovedAt ? 'removed' : !thread.sessionId ? 'not_started' : thread.machine ? 'unreadable' : 'in_folder'
     return column
   }
-  const changes = await folderChanges(base.folder, base.base).catch(() => undefined)
+  const changes = await folderChanges(base.folder, base.base, handed?.changes ?? handed?.commit).catch(() => undefined)
   if (!changes) {
     column.noDiff = 'unreadable'
     return column

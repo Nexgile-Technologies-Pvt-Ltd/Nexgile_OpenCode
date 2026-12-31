@@ -23,6 +23,14 @@ import { createSettledWorkspace, deleteWorkspaces, shareModel, trustAndOpen } fr
 /** Longer than the pause after which a hint comes (`PROMPT_HINT_PAUSE_MS`). */
 const NO_HINT_MS = 1_300
 
+/** In both themes. */
+async function expectAccessible(page: Page) {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await animationsDone(page)
+    await expectNoSeriousViolations(page)
+  }
+}
 const shot = async (page: Page, name: string) => {
   await animationsDone(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
@@ -155,7 +163,7 @@ test('"Do not show again" holds after a reload, on the first page and in another
   const first = other.locator('[data-home-box] textarea')
   await type(other, first, 'fix login')
   await expect(line(other)).toContainText(en('chatInput.hint.repository.question'))
-  await expectNoSeriousViolations(other)
+  await expectAccessible(other)
   await shot(other, 'first-page')
 
   await open(page, org.slug)
@@ -254,6 +262,31 @@ test('in the dark, and with the keyboard alone', async ({ page, org, fakeGithub 
   await expect(words(page)).toContainText(`${en('chatInput.hint.form.added')} a CSV file`)
 })
 
+test('an Editor gets it like the Owner; a Viewer, who starts nothing, never sees it', async ({ page, org, addMember, signInAs, fakeGithub }) => {
+  await setFlag('cloud.prompt_hints', '--enabled', 'true', '--allow-org', org.slug)
+  for (const [email, role] of [['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) {
+    await addMember(org, email, role)
+    await signInAs(page, email)
+    await page.goto(`/o/${org.slug}/home`)
+    await expect(page.locator('[data-home]')).toBeVisible()
+    const box = page.locator('[data-home-box] textarea')
+    if (role === 'viewer') {
+      await expect(box).toHaveCount(0)
+      await page.goto(`/o/${org.slug}/agents/open`)
+      await expect(page.locator('main, [data-shell-frame]').first()).toBeVisible()
+      await holds(() => page.locator('[data-prompt-hint]').count(), 0, NO_HINT_MS, 'the line for a Viewer')
+      continue
+    }
+    // Without any code there is nothing that an Editor can choose, and only an Owner or Admin connects some: the next question comes
+    await type(page, box, 'fix login')
+    await expect.poll(() => asks(page)).toBe('problem')
+    await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+    await page.reload()
+    await type(page, box, 'fix login')
+    await expect.poll(() => asks(page)).toBe('repository')
+  }
+})
+
 test('the switch off: the boxes are as before', async ({ page, org }) => {
   await open(page, org.slug)
   await type(page, words(page), 'fix login')
@@ -284,7 +317,7 @@ test.describe('In a workspace', () => {
     const box = stream.getByRole('textbox')
     await type(page, box, 'fix login')
     await expect(line(page)).toContainText(en('chatInput.hint.fix.problem'))
-    await expectNoSeriousViolations(page)
+    await expectAccessible(page)
     await shot(page, 'workstream')
     await insert(page).click()
     await page.keyboard.type('the page stays empty')
@@ -305,7 +338,7 @@ test.describe('In a workspace', () => {
     await expect(rich).toBeFocused({ timeout: 30_000 })
     await page.keyboard.type('add export', { delay: 15 })
     await expect.poll(() => asks(page)).not.toBe('')
-    await expectNoSeriousViolations(page)
+    await expectAccessible(page)
     await shot(page, 'chat')
     await turnOff(page).click()
     await expect(page.locator('[data-prompt-hint]')).toHaveCount(0)

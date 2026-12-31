@@ -105,13 +105,13 @@ describe('the line', () => {
 
 describe('rebuild', () => {
   test("the workspace's owner and an organisation owner or admin (manage), while the workspace runs", () => {
-    expect(mayRebuild({ myAccess: 'owner' }, 'editor')).toBe(true)
-    expect(mayRebuild({ myAccess: 'manage' }, 'admin')).toBe(true)
-    expect(mayRebuild({ myAccess: 'editor' }, 'editor')).toBe(false)
-    expect(mayRebuild({ myAccess: 'viewer' }, 'viewer')).toBe(false)
+    expect(mayRebuild({ myAccess: 'owner' }, { role: 'editor' })).toBe(true)
+    expect(mayRebuild({ myAccess: 'manage' }, { role: 'admin' })).toBe(true)
+    expect(mayRebuild({ myAccess: 'editor' }, { role: 'editor' })).toBe(false)
+    expect(mayRebuild({ myAccess: 'viewer' }, { role: 'viewer' })).toBe(false)
     // An organisation admin the owner also added as an editor keeps workspace.manage
-    expect(mayRebuild({ myAccess: 'editor' }, 'admin')).toBe(true)
-    expect(mayRebuild({ myAccess: 'viewer' }, 'owner')).toBe(true)
+    expect(mayRebuild({ myAccess: 'editor' }, { role: 'admin' })).toBe(true)
+    expect(mayRebuild({ myAccess: 'viewer' }, { role: 'owner' })).toBe(true)
     expect(mayRebuild({ myAccess: 'editor' }, undefined)).toBe(false)
     expect(canRebuildNow({ state: 'running' })).toBe(true)
     expect(canRebuildNow({ state: 'stopped' })).toBe(false)

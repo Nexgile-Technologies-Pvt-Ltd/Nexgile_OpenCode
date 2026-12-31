@@ -168,12 +168,18 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rs3' || row_to_json(t)::text from rule_sample_rules t where org_id = ${a}
       union all select 'rs4' || row_to_json(t)::text from rule_sample_people t where org_id = ${a}
       union all select 'rs5' || row_to_json(t)::text from rule_sample_grades t where org_id = ${a}
+      union all select 'rs6' || row_to_json(t)::text from rule_sample_files t where org_id = ${a}
+      union all select 'rs7' || row_to_json(t)::text from rule_sample_file_rows t where org_id = ${a}
       union all select 'wc1' || row_to_json(t)::text from word_changes t where org_id = ${a}
       union all select 'wc2' || row_to_json(t)::text from word_change_texts t where org_id = ${a}
       union all select 'wc3' || row_to_json(t)::text from word_change_jobs t where org_id = ${a}
       union all select 'vc1' || row_to_json(t)::text from value_changes t where org_id = ${a}
       union all select 'vc2' || row_to_json(t)::text from value_change_places t where org_id = ${a}
       union all select 'vc3' || row_to_json(t)::text from value_change_looks t where org_id = ${a}
+      union all select 'oa1' || row_to_json(t)::text from outside_action_kinds t where org_id = ${a}
+      union all select 'oa2' || row_to_json(t)::text from outside_action_accounts t where org_id = ${a}
+      union all select 'oa3' || row_to_json(t)::text from outside_action_lists t where org_id = ${a}
+      union all select 'oa4' || row_to_json(t)::text from outside_actions t where org_id = ${a}
       union all select 'of1' || row_to_json(t)::text from old_system_publications t where org_id = ${a}
       union all select 'of2' || row_to_json(t)::text from old_system_publication_files t where org_id = ${a}
       union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
@@ -243,6 +249,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'tl1' || row_to_json(t)::text from feedback_theme_lives t where org_id = ${a}
       union all select 'to1' || row_to_json(t)::text from feedback_told t where org_id = ${a}
       union all select 'to2' || row_to_json(t)::text from feedback_told_items t where org_id = ${a}
+      union all select 'fr1' || row_to_json(t)::text from feedback_replies t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
       union all select 'fs2' || row_to_json(t)::text from feedback_tests t where org_id = ${a}
       union all select 'fs3' || row_to_json(t)::text from feedback_mail_addresses t where org_id = ${a}
@@ -515,6 +522,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.scope !== 'org') continue
+    // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
+    await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {

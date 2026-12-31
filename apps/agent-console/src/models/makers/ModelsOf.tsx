@@ -11,6 +11,7 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import { byPlace, EVERY_CATALOGUE_MS, placeOf } from '../catalogue.ts'
 import type { Connection } from '../draft.ts'
 import { notAllowedText } from '../not-allowed.ts'
@@ -110,9 +111,9 @@ function List({ area, connection, known }: Pick<ConsolePageProps, 'area'> & { co
         </Button>
       </div>
       {isLooking && (
-        <p role="status" className="text-label">
+        <Said isAnswer className="text-label">
           {t('models.makers.looking', { name: visible(name) })}
-        </p>
+        </Said>
       )}
       <div role="alert" className="space-y-3 empty:hidden">
         {problem instanceof Lost ? <Notice kind="bad">{t('models.makers.lost')}</Notice> : problem && <ErrorWords error={problem} />}

@@ -326,6 +326,18 @@ describe('existing', () => {
     expect([it.switches, exportOf(on, 'existing').switches]).toEqual([['specs.full_depth'], ['specs.full_depth']])
   })
 
+  test('the overview is there since the map was drawn: suggestions in it are written, no new page and no suggestion is nothing', async () => {
+    const ended = async (suggested: number) => {
+      it.areas = AREAS.slice(0, 1)
+      it.firstArea = [{ state: 'done', tries: 1, lastError: null, documents: 0, page: { kind: 'overview', name: 'system-overview', documentId: null, suggested } }]
+      const said: string[] = []
+      const { run: value } = await run(['existing'], {}, { say: (line) => void said.push(line) })
+      return [value.parts.existing!.requests[0]!.ended, said.find((line) => line.includes('Write the pages of Orders'))]
+    }
+    expect(await ended(8)).toEqual(['written', expect.stringContaining('written, 0 pages and 8 suggestions, ')])
+    expect(await ended(0)).toEqual(['nothing', expect.stringContaining('nothing, 0 pages, ')])
+  })
+
   test('an area that is tried again: each try with its own time, without the wait between them', async () => {
     it.areas = AREAS.slice(0, 1)
     const first = { startedAt: null, finishedAt: null }
@@ -405,7 +417,7 @@ describe('existing', () => {
     expect(count('specs.recovery.pause')).toBe(1)
     expect(first.run.parts.existing).toMatchObject({ state: 'stopped', next: 'write' })
     const second = await run(['existing'], { budgetUsd: 5, from: { part: 'existing', step: 'write' } })
-    expect([count('specs.recovery.create'), count('specs.recovery.continue')]).toEqual([1, 1])
+    expect([count('specs.recovery.create'), count('specs.recovery.setBudget'), count('specs.recovery.continue')]).toEqual([1, 1, 1])
     expect(second.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
   })
 })
@@ -467,6 +479,17 @@ describe('change', () => {
     expect(page.markdown).toContain('tries to approve twice')
     expect(value.questions.filter((q) => q.id.startsWith('m1'))).toEqual([{ id: 'm1-q0', page: page.id, text: 'Two people approve.: Who approves while both are away?' }])
     expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2 })
+  })
+
+  test('a place beside a suggestion that waits is open again when that one was accepted: it is asked once more, and counted once', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'At once.', ticked: true, page: 'Matching' }] }
+    const place = (id: string, inTheWay?: number) => ({ id, name: `Page ${id}`, state: 'open', means: 'same', way: 'suggest', reason: null, ...(inTheWay === undefined ? {} : { inTheWay }) })
+    it.valueChanges = [{ id: 'c1', was: 'Each night.', now: 'At once.', state: 'open', notBefore: 0, meaning: ['said'], asked: [], places: [place('a'), place('b', 1), place('c', 99)] }]
+    const result = await run(['new', 'change'])
+    // the one that never takes it is left after the third time, and the report says so
+    expect(it.valueChanges[0]!.asked).toEqual(['a', 'b', 'c', 'b', 'c', 'c'])
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 3, errors: [{ at: 'Page c: Each night.', code: 'not_changed' }] })
   })
 
   test('with the switch off nobody looks for other places, nor for cases', async () => {

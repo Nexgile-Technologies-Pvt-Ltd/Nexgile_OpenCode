@@ -16,7 +16,7 @@ import { SPECS_MCP_INSTRUCTIONS } from '../instructions.ts'
 import { GRANT, INSPECTOR, initialize, ORG, setup, USER, type Setup } from './helpers.ts'
 
 /** What somebody else's tool may see here: no organisation of these people has wikis of its repositories (WIS-3). */
-const OUTSIDE = SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n) && n !== 'read_repository_wiki')
+const OUTSIDE = SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n) && n !== 'read_repository_wiki' && n !== 'look_what_follows')
 
 describe('POST /mcp before the tools', () => {
   let s: Setup

@@ -36,6 +36,8 @@ export interface MachineRow {
   pairedByName: string | null
   pairedAt: Date
   pausedAt: Date | null
+  emptiedAt: Date | null
+  poolId: string | null
   removedAt: Date | null
   lineId: string | null
   lineRun: string | null
@@ -57,7 +59,7 @@ const rowOf = (raw: Raw): MachineRow => ({ ...raw, clockMs: raw.clockMs === null
 
 const columns = (tx: OrgTx) => tx.fragment`
   m.id, m.org_id as "orgId", m.name, m.system, m.system_version as "systemVersion", m.facts, m.labels, m.isolation, m.image, m.version, m.protocol, m.load, m.update_state as "update", m.notice,
-  m.clock_ms as "clockMs", m.trusted_only as "trustedOnly", m.paired_by as "pairedBy", u.display_name as "pairedByName", m.paired_at as "pairedAt", m.paused_at as "pausedAt",
+  m.clock_ms as "clockMs", m.trusted_only as "trustedOnly", m.paired_by as "pairedBy", u.display_name as "pairedByName", m.paired_at as "pairedAt", m.paused_at as "pausedAt", m.emptied_at as "emptiedAt", m.pool_id as "poolId",
   m.removed_at as "removedAt", m.line_id as "lineId", m.line_run as "lineRun", m.line_address as "lineAddress", m.line_seen_at as "lineSeenAt", m.last_seen_at as "lastSeenAt"`
 
 /** Not removed, by name. */
@@ -105,6 +107,14 @@ export function stateOf(m: MachineRow, now: number): MachineState {
   return isOutdated(m) ? 'outdated' : 'works'
 }
 
+/** Whether it could take one of this size if nothing were on it. */
+export function isLargeEnough(m: Pick<MachineRow, 'facts'>, size: ResourceClassName): boolean {
+  const facts = m.facts as Partial<MachineFacts>
+  if (!facts.memoryMiB || !facts.diskGiB) return true
+  const needs = RESOURCE_CLASS_SIZES[size]
+  return needs.memoryMiB <= facts.memoryMiB && needs.diskGiB <= (facts.diskGiB * FULL_DISK) / 100
+}
+
 /** Whether it has the memory and the processors for one more that runs. A machine that runs nothing always takes one: it is as large as it is. */
 export function hasRoomToRun(m: Pick<MachineRow, 'facts'>, use: MachineUse, size: ResourceClassName): boolean {
   const facts = m.facts as Partial<MachineFacts>
@@ -118,6 +128,7 @@ export function hasRoomToRun(m: Pick<MachineRow, 'facts'>, use: MachineUse, size
 /** Why this machine takes no new workspace of this size from this person; null: it takes it. */
 export function problemWith(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): Exclude<PlaceProblem, 'none'> | null {
   if (m.trustedOnly && !of.isTrusted) return 'not_trusted'
+  if (!isLargeEnough(m, of.size)) return 'too_small'
   if (!isConnected(m, of.now)) return 'away'
   if (m.pausedAt) return 'paused'
   if (isOutdated(m)) return 'outdated'
@@ -128,13 +139,14 @@ export function problemWith(m: MachineRow, use: MachineUse, of: { size: Resource
   return null
 }
 
-/** Why a workspace that lies on a machine cannot start there now. A pause is for new ones only. */
-export type RunProblem = 'removed' | 'away' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'full'
+/** Why a workspace that lies on a machine cannot start there now. A pause is for new ones only, but on a machine that was emptied nothing starts until it ends. */
+export type RunProblem = 'removed' | 'away' | 'emptied' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'full'
 
 export function problemToRun(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): RunProblem | null {
   if (m.removedAt) return 'removed'
   if (m.trustedOnly && !of.isTrusted) return 'not_trusted'
   if (!isConnected(m, of.now)) return 'away'
+  if (m.emptiedAt) return 'emptied'
   if (isOutdated(m)) return 'outdated'
   if (Math.abs(m.clockMs ?? 0) > CLOCK_MS) return 'clock'
   if (!m.image) return 'not_ready'

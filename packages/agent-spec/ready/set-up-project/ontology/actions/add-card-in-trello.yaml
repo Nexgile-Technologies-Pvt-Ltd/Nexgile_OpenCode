@@ -1,0 +1,33 @@
+id: add-card-in-trello
+title: Add a card in Trello
+description: A piece of work with its day and its label. It goes away with its board.
+object: card
+connection: trello
+call: { action: make-card, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 300 }
+    list: { type: string, title: Number of the list, maxLength: 300 }
+    title: { type: string, title: What to do, minLength: 1, maxLength: 200 }
+    text: { type: string, title: What the order says about it, maxLength: 1000 }
+    labels: { type: array, title: Its labels, maxItems: 5, items: { type: string } }
+    due: { type: string, title: By when, format: date-time }
+  required: [board, list, title, labels, due]
+output:
+  type: object
+  properties:
+    card: { type: string, title: Its number }
+    link: { type: string, title: Its address, format: uri }
+  required: [card, link]
+effect: reversible
+undo: delete-card-in-trello
+key_sent_as: connection
+key: ["${input.board}", "${input.title}"]
+check: { read: cards-in-trello, with: { board: "${input.board}" }, expect: 'len(where(${output}, "title", "==", ${input.title})) > 0', times: 'len(where(${output}, "title", "==", ${input.title}))' }
+limit: { count_of: actions, max: 1000, per: day, for: workflow }
+approval: { when: never, reason: "It only adds work to a board that nobody else sees yet." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: What stands in it, quote: "Work that only this order needs is added to it." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

@@ -53,6 +53,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag, useSetFlag } from '../../../shell/flags'
 import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
+import { useSession } from '../../../shell/session'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
@@ -64,7 +65,7 @@ import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
-import { automationRunPath, takeOverPath, workItemPath } from '../../paths'
+import { automationRunPath, openPointPath, takeOverPath, workItemPath } from '../../paths'
 import { CommentMarkdown } from '../../comments/markdown'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
@@ -74,6 +75,7 @@ import { DriftOfferCard } from '../../automations/DriftOffer'
 import { uncoverText } from '../../editor/document-frame'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
+import { CreateAllPages } from '../../take-over/CreateAllPages'
 import { AgentChangesCard } from './AgentChangesCard'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { AnswerCost, AnswerProgress, useAnswerProgressWords, useWorkWords, type ChatProgress } from './AnswerProgress'
@@ -91,6 +93,7 @@ import { useWithoutPrice } from '../without-price'
 import { ConnectionTrouble } from './ConnectionTrouble'
 import { useLineInChat, type LineInChat } from './LineInChat'
 import { askAgain } from './ask-again'
+import type { PointHref } from './AnswerWords'
 import { useAssigneesApart } from './assignees-apart'
 import { AskSeveral, type AskSeveralProps } from '../several/AskSeveral'
 import { SeveralCard, useSeveralWords } from '../several/SeveralCard'
@@ -101,6 +104,9 @@ import { changeCounts, changeHref, changeLabel, plainClick } from './answer-chan
 import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposalFlags } from './ProposalFlags'
 import { ProposedStructure } from './ProposedStructure'
+import { standOf, wentOnWith } from './course'
+import { Decided } from './Decided'
+import type { AskPeople } from './OneQuestion'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './references'
@@ -162,9 +168,15 @@ export interface AskAgentViewProps {
   onDelete(chatId: string): void
   onApply(messageId: string, proposalId: string): void
   /** DOC-7: **Create all**: these proposals of an answer one after the other, until one is refused. */
-  onApplyAll?(messageId: string, proposalIds: readonly string[]): void
+  /** Resolves to false when one of them was refused: those after it wait. */
+  onApplyAll?(messageId: string, proposalIds: readonly string[]): Promise<boolean>
+  /** BIG-3: where the pages of one answer are made with one press, and taken back. */
+  takes?: AgentChangesSource | undefined
   /** BIG-2 (`specs.full_depth`): Create makes a new page with its text, and the page can be read whole before that. */
   withText?: boolean
+  /** EAS-2: who can be asked in the person's place, null where they may not ask, and where an open point is. */
+  askPeople?: AskPeople | null
+  pointHref?: PointHref
   /** DPH-5: what a person can do about the check of an answer's pages; absent: its line is read only. */
   look?: ChatLook | undefined
   /** Takes back what a card made or changed, where nobody worked on it since. */
@@ -946,6 +958,7 @@ const isProgressShown = (message: AgentChatMessage): boolean =>
 
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
+  const pressAll = useRef<(() => void) | null>(null)
   if (message.role === 'person') return <PersonMessage message={message} props={props} />
   const streaming = message.status === 'streaming'
   // NXT-2: the card of several models says how it ended, and its page asks them again
@@ -961,10 +974,16 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const hasProgress = isProgressShown(message)
   const together = createdTogether(message)
   const pages = props.withText && props.place ? message.proposals.filter(isWrittenPage).length : 0
+  const waitingPages = pages > 1 ? together.filter((id) => message.proposals.some((p) => p.id === id && isWrittenPage(p))) : []
   const createAll = ((together.length > 0 && props.onApplyAll) || pages > 1) && (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {together.length > 0 && props.onApplyAll && (
-        <PrimaryButton className="h-7 px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
+      {pages > 1 && props.onApplyAll && props.takes && props.place ? (
+        <CreateAllPages
+          client={props.takes.client} orgId={props.takes.orgId} projectId={props.takes.projectId} place={props.place} message={message} pages={waitingPages} others={together.length - waitingPages.length} isBusy={props.state.busy}
+          onOthers={() => props.onApplyAll!(message.id, together.filter((id) => !waitingPages.includes(id)))} pressRef={pressAll}
+        />
+      ) : together.length > 0 && props.onApplyAll && (
+        <PrimaryButton className="h-7 px-2 text-label-sm" disabled={props.state.busy} onClick={() => void props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
           {t('specs.agent.chat.proposal.createAll', { count: together.length })}
         </PrimaryButton>
       )}
@@ -1053,7 +1072,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {props.progress && <AnswerCost message={message} locale={props.locale} />}
-      {!streaming && props.withText && <ModelDetails of={message.id} model={message.model ?? null} by={message.answerModel} isFallback={message.modelFallback === true} />}
+      {!streaming && props.withText && <ModelDetails of={message.id} model={message.model ?? null} by={message.answerModel} isFallback={message.modelFallback === true} hadHelpers={(message.helpers?.length ?? 0) > 0} />}
       {!streaming && message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-skills="">
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
@@ -1080,7 +1099,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             {...(props.onFollow ? { onFollow: props.onFollow } : {})}
           />
           {/* a long answer has it at the structure too, which names all that it makes */}
-          {p.id === together[0] && p.kind === 'structure' && together.length > 3 && createAll}
+          {p.id === together[0] && p.kind === 'structure' && together.length > 3 && (pages > 1 && props.takes ? (
+            <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => pressAll.current?.()} data-proposals-create-all="">{t('specs.agent.chat.proposal.createAll', { count: together.length })}</PrimaryButton>
+          ) : createAll)}
         </Fragment>
       ))}
       {createAll}
@@ -1094,6 +1115,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           busy={props.state.busy}
           locale={props.locale}
           onAnswer={(answers) => props.onAnswer?.(answers)}
+          {...(props.withText
+            ? { course: { stand: (at) => standOf(props.state.messages, message, at), isPlan: message.planOnly === true, ask: props.askPeople ?? null, pointHref: props.pointHref ?? (() => null), closedBy: wentOnWith(props.state.messages, message) } }
+            : {})}
         />
       )}
     </li>
@@ -1450,6 +1474,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
         <SpecStarters
           draft={state.draft}
+          place={props.place ?? null}
           onDraft={(text) => {
             props.onDraft(text)
             // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
@@ -1479,6 +1504,17 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
       {!isDocked && working}
+      {props.withText && !state.opening && (
+        <Decided
+          key={`decided ${state.chatId}`}
+          messages={state.messages}
+          isWaiting={state.busy || state.messages.some((m) => m.status === 'streaming' || m.status === 'queued')}
+          isClosed={!props.onAnswer || isFull || Boolean(props.setup)}
+          locale={props.locale}
+          pointHref={props.pointHref ?? (() => null)}
+          onAnswer={(answers) => props.onAnswer?.(answers)}
+        />
+      )}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
       {goOn && !isFull && <GoOnOffer {...goOn} messageCount={state.messages.length} locale={props.locale} />}
       {props.held}
@@ -1885,6 +1921,12 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           }),
       }
     : undefined
+  // EAS-2: one question at a time, and who else can be asked: by an editor, while open points are on
+  const pointsOn = useFlag('specs.open_points', changes?.orgId ?? null)
+  const userId = useSession().session?.user.id ?? null
+  const mayAsk = withText && pointsOn && share?.canAsk === true
+  const askPeople = useMemo(() => (mayAsk && userId && changes ? { client: changes.client, orgId: changes.orgId, projectId: changes.projectId, userId } : null), [mayAsk, userId, changes])
+  const pointHref = useMemo(() => (place ? (number: number) => openPointPath(place.orgSlug, place.projectKey, number) : undefined), [place])
   const look = useLookOfChat(store, state, withText ? changes?.client : undefined, changes?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
@@ -2035,8 +2077,9 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     if (proposal?.applied?.created && isChange(proposal)) void askForDraft(store, proposal, proposal.applied.created, t)
     return Boolean(proposal?.applied)
   }
-  const createAll = async (messageId: string, proposalIds: readonly string[]) => {
-    for (const id of proposalIds) if (!(await create(messageId, id))) return
+  const createAll = async (messageId: string, proposalIds: readonly string[]): Promise<boolean> => {
+    for (const id of proposalIds) if (!(await create(messageId, id))) return false
+    return true
   }
   const held =
     changes && state.chatId !== null ? (
@@ -2160,8 +2203,11 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onAskDelete={setConfirmingDelete}
         onDelete={onDelete}
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
-        onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
+        onApplyAll={createAll}
+        takes={changes}
         withText={withText}
+        askPeople={askPeople}
+        {...(pointHref ? { pointHref } : {})}
         look={look}
         onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}

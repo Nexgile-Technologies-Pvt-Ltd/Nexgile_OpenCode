@@ -1804,6 +1804,21 @@ nothing was changed. Not a tool of the Ask the agent chat, whose person starts t
 `ambiguous_item`, `forbidden`, `version_conflict` (the items change at this moment: ask again), `set_in_tracker` (the ticket of the next
 item says who has it: take it there), `request_id_reused`.
 
+### `look_what_follows`
+
+Write (NXT-1). For "what follows from this in our other systems?": an agent of the project looks, and fills a list on a page of its own
+([actions in other systems](outside-actions.md)). Input: `project`, and exactly one of `meeting` (the knowledge file that holds what was said),
+`item` (a work item whose last run is finished), `point` (an open point that a person decided, OP-12) and `question` (at most 2,000 characters);
+`requestId`, `organisation`. It does not wait for the agent: `list` has the `id` and the `url` of the list, and `started` is false when an agent
+looks already at the same thing.
+
+**No tool approves an entry, and nothing is written in another system by this call**: a person reads the exact words of each entry in a browser and
+says yes there. The person needs a role that may write work items, as for the button on the page. In a chat it belongs to the chat's project. No
+automation has it. A `question` that holds a credential is refused, and one that rests on a [restricted file](restricted-sources.md) waits for its
+person. Not listed while `specs.outside_actions` is off. Errors: `not_found`, `ambiguous_item`, `forbidden` (the role, or the organisation allows no
+kind of action), `invalid_input` (nothing to look at: a run that is not finished, a point that nobody decided), `limit_reached` (the list is full),
+`secret_found`, `rate_limited`, `feature_disabled`, `request_id_reused`.
+
 ### `update_work_item_status`
 
 Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `expectedVersion`, `requestId`,
@@ -1861,7 +1876,8 @@ person accepts it, that thread is resolved with a note naming the change. A thre
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
 message says to suggest the change without it. `insteadOf` (up to 20 ids) names waiting suggestions of the caller that this one
 is written in place of, for example after a person decided something about them: they are withdrawn right before the new one is
-made, so their numbers are free. One of somebody else, of another document, or that was decided refuses the call
+made, so their numbers are free. DPH-4: in full depth so are the ids of the requirements that they hold. When the new one is refused after that, the message says that
+they are gone. One of somebody else, of another document, or that was decided refuses the call
 (`invalid_input`), and nothing is withdrawn; one that is withdrawn already is passed over. DBR-2: a source may name one value of a [configuration table](#read_config_tables) in place of a file (`cell`: the `table`, its `system` when several
 have the name, the `row` by its key columns, the `column` and the `value`): a table, a row or a value that is not there refuses the
 call. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
@@ -1881,7 +1897,9 @@ begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the
 source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). DBR-7: lines of a test are
 evidence too; those of a test that is switched off are refused (`test_off`, `places` says the line that does it). A text for a
 feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
-stays: else it is `invalid_input`, and the message names the next free id or the one left out. The answer counts the evidence that is not checked yet and the rules that have
+stays: else it is `invalid_input`, and the message names the next free id or the one left out. DPH-4: in full depth the id that the template of this page shows as its example is free (also when later ones were given first), an id that waits
+in another suggestion of the caller is refused with that suggestion's id, for `insteadOf`, and a requirement may be written while the heading of its section still waits in an earlier
+suggestion: a page is written in parts. The answer counts the evidence that is not checked yet and the rules that have
 none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a feature, not with `delete`) says which rules
 the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
 id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`
@@ -2522,10 +2540,22 @@ and `differs` (`2.3`: the 3rd line of the 2nd list). `questions` may then be lef
 that as their next message ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). It needs no `specs:write`: it
 changes nothing of the project. Not listed for any other caller, for an automation's turn (nobody reads its chat; it
 leaves its questions as comments) or while the kill switch `specs.agent_questions` is off. Errors: `forbidden` (no
-person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
-`recommended`, `other` or `preselect` without options, `preselect` without `recommended`; a file or frame that the person
-cannot read here, a quote that is not in the file, an unclear line that no question asks about),
+person's turn, the answer ended, asked already, or the person said **Enough, write now**), `invalid_input` (an empty question or option, a
+repeated option, `recommended`, `other` or `preselect` without options, `preselect` without `recommended`; a file or frame that the person
+cannot read here, a quote that is not in the file, an unclear line that no question asks about), `limit_reached` (ten questions in a row),
 `feature_disabled`.
+
+With `specs.full_depth` the person sees [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2). A question then also takes
+`topic` (what it is about, up to 60 characters: "Who approves what") and `why` (the reason it is asked, from what the agent read, up to 500). An
+option is a short answer, or `answer` with `for` and `against` (one line each, up to 200 characters) and `from` (the source that says it, up to
+120: "Meeting of 12 December, 14:05"). `more` says about how many questions come after the card (0 to 20). The person can always answer in their
+own words, whatever `other` says, or say that they do not know, that the agent shall decide, or that somebody else shall be asked: the question
+is then an [open point](open-points.md#asked-in-a-chat) for that person, and the agent reads its key. A card asks one question unless several
+belong together; those of a card with `taken` stand together below its lists. `invalid_input` answers a question with a `topic` whose options say
+neither `for` nor `against` (a person decides by them; a question about how to go on has no `topic`, and one with `preselect` needs none), and an
+option that is a question itself. After ten cards in a row, with nothing written between them, the next one answers `limit_reached` (a card with
+`taken` does not; an answer that has written may end with a card), and after **Enough, write now** it answers `forbidden`: the agent goes on with
+what it has. Without the switch these fields are taken and left out of the card.
 
 ### `read_what_waits`
 
@@ -3073,6 +3103,15 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (EAS-2, #2276):** `ask_questions` takes `topic`, `why` and `more`, and an option may be `answer` with `for`, `against` and `from`; the
+  tenth card in a row is the last one before something is written (`limit_reached`), and there is none after **Enough, write now**. `written`
+  with `answers` names what the person of the chat said on any card in the project, with the question as the `section`. Only with the switch
+  `specs.full_depth`.
+- **2026-12 (NXT-1):** `look_what_follows`, a write tool of every client: starts the list of what to do in other systems, of which a person approves
+  each entry in a browser. To make room for it in a turn's list, some arguments of `file_bug`, `comment_on_document`, `propose_test_cases`,
+  `list_feedback_themes`, `update_feedback_theme` and `read_wireframe` say less, and a turn does not read the form of a key or an ID.
+- **2026-12 (SOU-2, #2252):** `list_document_comments`: a place in the code that a comment names as the other side (`other`) says its address in the
+  Git host too (`url`), or null where there is none.
 - **2026-12 (WHL-7, #2250):** `read_run_page` answers with the kind `product` for a page of a new product itself. In a run about a product without code
   `propose_document` takes no design, and no requirement on the page of a feature that comes later. Only with the switch `specs.full_depth`.
 - **2026-12 (WHL-7, #2250):** in `sources`, `written` names in place of a file what people wrote of the project itself: `description`, `answers` (what the
@@ -3095,7 +3134,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   switch `specs.full_depth`. So that all tools of the chat still fit in their room, some thirty descriptions say the same in fewer words, and
   `tools/list` leaves out the largest length of a text from 40,000 characters on, and in a turn's list also of a name that is copied from an answer.
 - **2026-12 (DPH-4, #2239):** with the switch `specs.full_depth`, `propose_document` names in its text the requirements of the page that have fewer
-  than eight criteria, and `suggest_spec_change` a requirement that it adds with fewer: with the names of the project's cases to take them through,
+  than eight criteria, and `suggest_spec_change` each requirement that it adds with fewer, also behind further criteria of the one before
+  and in the place of the template's example: with the names of the project's cases to take them through,
   and how to hand them in again. It is no refusal, and a requirement is named once. A rule of one line beside such requirements is named too. A
   page whose rules are one line each keeps its form, and nothing is said of it (`specs/agent-chat/page-depth.ts`).
 - **2026-12 (DPH-4, #2239):** `propose_document` takes `cases`: of each requirement in its text, by title, every case of the project with the number

@@ -217,6 +217,8 @@ export class Systems {
     if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
     // that is the answer to the call itself, so no look can say anything else
     if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), found)), details: BY_SYSTEM, ofAttempt: true }
+    // a check of the package can take a part of it for the whole
+    if (found?.kind === 'not_found' && found.goesOn) return { saw: 'not_happened', code: 'not_whole', message: 'A part of this is done, and the rest is not there yet.', goesOn: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)

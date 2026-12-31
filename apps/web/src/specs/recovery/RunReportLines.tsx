@@ -10,6 +10,7 @@ import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-mo
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
+import { useKnownSession } from '../../shell/session'
 import { KIND_LOOK, type FindingKind } from '../components/KindChip'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
@@ -18,10 +19,10 @@ import { SPECS_LINK } from '../components/specs-styles'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
 import { TREE_CARD } from './ProductTreeCards'
-import { aboutOf, elsewhereHref, linesOf, othersOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
+import { aboutOf, askedOf, elsewhereHref, linesOf, othersOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
 
 /** What is decided somewhere else, and the way there. */
-type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide'>
+type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide' | 'waiting'>
 export const ELSEWHERE: Record<Elsewhere, { says: string; to: string }> = {
   flag: { says: 'specs.recovery.report.elsewhere.flag', to: 'specs.recovery.report.act.toFlag' },
   rules: { says: 'specs.recovery.report.elsewhere.rules', to: 'specs.recovery.report.act.toRules' },
@@ -74,6 +75,8 @@ export interface LinePlace {
 
 export interface LinesProps {
   report: RecoveryReport
+  /** Who reads it: what they were asked stands before everything else. */
+  userId: string | null
   place: LinePlace
   /** Lines whose question is on its way. */
   asking: ReadonlySet<string>
@@ -85,19 +88,21 @@ export interface LinesProps {
 const ROW_BUTTON = 'min-h-8 max-w-full px-2.5 py-1 text-label-sm pointer-coarse:min-h-11'
 
 /** The one button of a line. */
-export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems'> & { line: RecoveryReportLine }) {
+export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems' | 'userId'> & { line: RecoveryReportLine }) {
   const { t } = useTranslation()
+  const { session } = useKnownSession()
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const of = (action: string) => t('specs.recovery.report.actionOf', { action, title: line.title.slice(0, 120) })
   const open = (words: string, does: string) => <SecondaryButton className={ROW_BUTTON} onClick={() => openSheet(lineSheet(line.id))} aria-label={of(words)} data-report-does={does}>{words}</SecondaryButton>
-  if (line.does !== 'decide' && line.state !== 'decided') {
+  if (line.does !== 'decide' && line.does !== 'waiting' && line.state !== 'decided') {
     // a flag has its answers at its sentence, one press away
     const words = t(line.does === 'flag' ? (may('decide') ? 'specs.recovery.report.act.decide' : 'specs.recovery.report.act.open') : ELSEWHERE[line.does].to)
     return <ShellLink href={elsewhereHref(line, place, report.runId)} className={`${SECONDARY_BUTTON_CLASS} ${ROW_BUTTON}`} aria-label={of(words)} data-report-does={line.does}>{words}</ShellLink>
   }
   if (line.state === 'decided' || !may('decide')) return open(t('specs.recovery.report.act.open'), 'open')
   if (line.group === 'differs' || line.state === 'asked') return open(t('specs.recovery.report.act.decide'), 'decide')
-  if (!line.mayKnow || !may('ask')) return open(t('specs.recovery.report.act.answer'), 'answer')
+  // nobody has to ask themselves
+  if (!line.mayKnow || line.mayKnow.id === session?.user.id || !may('ask')) return open(t('specs.recovery.report.act.answer'), 'answer')
   const isAsking = asking.has(line.id)
   const words = t('specs.recovery.report.act.ask', { name: line.mayKnow.name ?? t('specs.members.unnamed') })
   return (
@@ -203,6 +208,7 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
   const id = useId()
   const n = props.report.counts[group]
   const { open, asked, decided } = linesOf(props.report.lines, group)
+  const others = asked.filter((l) => l.asked?.person.id !== props.userId)
   const all = n.open + n.asked + n.decided
   const words = (key: string, count: number) => t(`specs.recovery.report.${key}`, { count, formatted: formatNumber(count) })
   return (
@@ -214,7 +220,7 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
       {all > 0 && n.open === 0 && <p className="py-2.5 text-label-sm text-foreground/70" data-report-all-done="">{t('specs.recovery.report.group.allDone')}</p>}
       {open.length > 0 && <Rows {...props} lines={open} first={SHOWN_AT_FIRST} />}
       {children}
-      <Folded {...props} name="asked" lines={asked} words={words('group.asked', n.asked)} />
+      <Folded {...props} name="asked" lines={others} words={words('group.asked', n.asked - (asked.length - others.length))} />
       <Folded {...props} name="decided" lines={decided} words={words('group.decided', n.decided)} />
     </section>
   )
@@ -224,8 +230,16 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
 export function ReportLines({ orderState, ...props }: LinesProps & { orderState: ReactNode }) {
   const { t } = useTranslation()
   const { report } = props
+  const id = useId()
+  const mine = askedOf(report.lines, props.userId)
   return (
     <div className={`${TREE_CARD} @container gap-5 px-4 sm:px-5`} data-report-lines={report.lines.length}>
+      {mine.length > 0 && (
+        <section aria-labelledby={id} className="flex min-w-0 flex-col" data-report-mine={mine.length}>
+          <h3 id={id} className="border-b border-border pb-2 text-label-lg font-semibold">{t('specs.recovery.report.group.mine', { count: mine.length, formatted: formatNumber(mine.length) })}</h3>
+          <Rows {...props} lines={mine} first={SHOWN_AT_FIRST} />
+        </section>
+      )}
       <Group {...props} group="differs" beside={<span className="text-label-sm text-foreground/70">{t('specs.recovery.report.costlyFirst')}</span>} />
       <Group {...props} group="nobody" />
       {report.more > 0 && <p className="text-label-sm text-foreground/70" data-report-not-listed={report.more}>{t('specs.recovery.report.more', { count: report.more, formatted: formatNumber(report.more) })}</p>}

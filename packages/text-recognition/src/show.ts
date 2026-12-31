@@ -5,6 +5,7 @@
 import { deflateSync } from 'node:zlib'
 import { isHeic, photoOfHeic } from './heic.ts'
 import { type Dots, dotsOfPng, PICTURE_MAX_PIXELS } from './picture.ts'
+import { type InkGrid, inkGridOf } from './pieces/ink-grid.ts'
 import { isTiff, pngOfTiff } from './tiff.ts'
 
 /** A part of the picture that nobody may see. In dots of the picture as `greyOf` gives it: its middle, its size, and by how many degrees it is turned. */
@@ -23,12 +24,16 @@ export interface ShowOptions {
   turned?: number
   /** Every model that can see takes a JPEG, and not every one a WebP. */
   as?: 'webp' | 'jpeg'
+  /** Says also where there is any ink. What nobody may see counts as paper. */
+  ink?: true
 }
 
 export interface Shown {
   bytes: Uint8Array
   width: number
   height: number
+  /** Only when somebody asked for it. */
+  ink?: InkGrid
 }
 
 /** Bytes of a file that has the picture on its page `page`. */
@@ -50,15 +55,22 @@ export async function dotsOfPicture(file: Uint8Array, page: number, mostSide: nu
 const smaller = (picture: Bun.Image, mostSide: number): Promise<Dots> => dotsOf(picture.resize(mostSide, mostSide, { fit: 'inside', withoutEnlargement: true }))
 const dotsOf = async (picture: Bun.Image): Promise<Dots> => dotsOfPng(await picture.png({ compressionLevel: 0 }).bytes())
 
-async function finish(sized: Dots, { covers, turned = 0, as = 'webp' }: ShowOptions): Promise<Shown> {
-  let dots = sized
-  if (covers) for (const place of covers.places) cover(dots, covers.of, place)
-  for (let left = quartersOf(turned); left > 0; left--) dots = turnedLeft(dots)
+async function finish(sized: Dots, { covers, turned = 0, as = 'webp', ink }: ShowOptions): Promise<Shown> {
+  const upright = (dots: Dots): Dots => Array.from({ length: quartersOf(turned) }).reduce<Dots>((all) => turnedLeft(all), dots)
+  let grid: InkGrid | null = null
+  if (ink) {
+    const paper = covers ? { ...sized, data: new Uint8Array(sized.data) } : sized
+    for (const place of covers?.places ?? []) cover(paper, covers!.of, place, 255)
+    grid = inkGridOf(upright(paper))
+  }
+  for (const place of covers?.places ?? []) cover(sized, covers!.of, place, 0)
+  const dots = upright(sized)
   const drawn = new Bun.Image(pngOfDots(dots))
-  return { bytes: await (as === 'jpeg' ? drawn.jpeg({ quality: 85 }) : drawn.webp({ quality: 82 })).bytes(), width: dots.width, height: dots.height }
+  return { bytes: await (as === 'jpeg' ? drawn.jpeg({ quality: 85 }) : drawn.webp({ quality: 82 })).bytes(), width: dots.width, height: dots.height, ...(grid && { ink: grid }) }
 }
 
-const quartersOf = (degrees: number): number => ((Math.round(degrees / 90) % 4) + 4) % 4
+/** How often a page is turned by a quarter before somebody sees it. */
+export const quartersOf = (degrees: number): number => ((Math.round(degrees / 90) % 4) + 4) % 4
 
 /** By a quarter, against the clock. */
 function turnedLeft({ data, width, height, channels }: Dots): Dots {
@@ -72,8 +84,8 @@ function turnedLeft({ data, width, height, channels }: Dots): Dots {
   return { data: out, width: height, height: width, channels }
 }
 
-/** Every dot within the turned place, and a little around it, is black. */
-function cover({ data, width, height, channels }: Dots, of: { width: number; height: number; angle: number }, { x, y, w, h }: Cover): void {
+/** Every dot within the turned place, and a little around it, gets this shade: 0 is black. */
+function cover({ data, width, height, channels }: Dots, of: { width: number; height: number; angle: number }, { x, y, w, h }: Cover, shade: number): void {
   const scale = width / of.width
   const turn = (of.angle * Math.PI) / 180
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
@@ -86,7 +98,7 @@ function cover({ data, width, height, channels }: Dots, of: { width: number; hei
       const [dx, dy] = [col + 0.5 - cx, row + 0.5 - cy]
       if (Math.abs(dx * cos + dy * sin) > halfW || Math.abs(dy * cos - dx * sin) > halfH) continue
       const at = (row * width + col) * channels
-      for (let i = 0; i < channels; i++) data[at + i] = (channels === 2 && i === 1) || i === 3 ? 255 : 0
+      for (let i = 0; i < channels; i++) data[at + i] = (channels === 2 && i === 1) || i === 3 ? 255 : shade
     }
   }
 }

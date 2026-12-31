@@ -54,8 +54,9 @@ export function CompactPanelTransition({
         top: 'var(--compact-panel-stack-top, 0px)',
         // Detail layers above navigator during the transition.
         zIndex: role === 'detail' ? 10 : 0,
-        // Hint the compositor; cheap on GPU and prevents jank on first frame.
-        willChange: 'transform',
+        // Hint the compositor, which prevents jank on the first frame of the way in. Not for the slot that is shown: with the hint
+        // it is what `position: fixed` inside it is measured from, and the composer's menus came out above their place.
+        willChange: isOffscreen ? 'transform' : 'auto',
         // Off-screen slot must not capture taps or accept focus.
         pointerEvents: isOffscreen ? 'none' : 'auto',
       }}

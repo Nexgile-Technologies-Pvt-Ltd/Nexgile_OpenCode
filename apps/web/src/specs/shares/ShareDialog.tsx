@@ -17,7 +17,7 @@
  */
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SPECS_SHARE_ROLES, type Member, type SpecDocument, type SpecDocumentShare, type SpecsShareRole } from '@nexgile/platform-client'
+import { canWorkIn, type Member, type SpecDocument, type SpecDocumentShare, SPECS_SHARE_ROLES, type SpecsShareRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -103,7 +103,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
   )
 
   /** The organisation lets them only view, so another role of a share changes nothing for them. */
-  const onlyViews = (userId: string): boolean => people.status === 'ready' && people.value.people.some(p => p.userId === userId && p.role === 'viewer')
+  const onlyViews = (userId: string): boolean => people.status === 'ready' && people.value.people.some(p => p.userId === userId && !canWorkIn(p, 'specs'))
 
   const exclude = useMemo(() => new Set([selfId, ...(shares.status === 'ready' ? shares.value.map(s => s.userId) : [])]), [selfId, shares])
 
@@ -162,7 +162,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
         <div className="flex flex-col items-start gap-1 text-label-sm">
           <p>{t('specs.shares.dialog.whoWrites')}</p>
           <ShellLink href={projectSettingsPath(org.slug, projectKey, 'members')} className={WAY} data-share-members="">{t('specs.shares.dialog.addToProject')}</ShellLink>
-          {canInviteToOrg(org.role) && <ShellLink href={orgMembersInvitePath(org.slug, documentId)} className={WAY} data-share-invite="">{t('specs.members.invite')}</ShellLink>}
+          {canInviteToOrg(org) && <ShellLink href={orgMembersInvitePath(org.slug, documentId)} className={WAY} data-share-invite="">{t('specs.members.invite')}</ShellLink>}
         </div>
       )}
       <OnePageInstead onClose={onClose} />
@@ -267,7 +267,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
   const [chosen, setChosen] = useState<Member | null>(null)
   const [role, setRole] = useState<SpecsShareRole>('commenter')
   /** What is given to somebody whom the organisation lets only view. */
-  const onlyViews = chosen?.role === 'viewer'
+  const onlyViews = !!chosen && !canWorkIn(chosen, 'specs')
   const input = useRef<HTMLInputElement>(null)
   const unnamed = t('specs.members.unnamed')
   const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])

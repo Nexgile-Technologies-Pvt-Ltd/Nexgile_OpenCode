@@ -16,8 +16,8 @@ import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type L
 import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
-  Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
+  Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
+  Globe, KeyRound, ListChecks, LockKeyhole, Mail, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -43,7 +43,7 @@ import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes, environments: Package, machines: Server,
+  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
@@ -127,7 +127,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     )
   }
 
-  const go = (id: string) => navigateShell(settingsPath(org.slug, id))
+  const go = (id: string) => navigateShell(settingsPath(org.slug, id), { byLink: true })
   // ADR 0014: a personal space is not an organisation, and its settings do not say it is (`SpaceWording`)
   const navLabel = t('web.settings.navLabel')
   const name = spaceName(org, t)

@@ -29,6 +29,7 @@ import {
   type FeedbackListQuery,
   type FeedbackMetadata,
   type FeedbackQuote,
+  type FeedbackReply,
   type FeedbackSource,
   type FeedbackStatus,
   type FeedbackSubmitter,
@@ -810,6 +811,22 @@ export async function quotesOfItem(tx: OrgTx, itemId: string): Promise<FeedbackQ
   return rows.map(quoteJson)
 }
 
+/** NXT-1: what the team answered to an item, the oldest first; of more than its page shows, the newest. */
+export async function repliesOfItem(tx: OrgTx, itemId: string): Promise<FeedbackReply[]> {
+  const rows = await tx.named('feedback.replies')<{ id: string; text: string; byName: string | null; at: Date }>`
+    select r.id, r.text, u.display_name as "byName", r.replied_at as at
+    from feedback_replies r left join users u on u.id = r.replied_by
+    where r.org_id = ${tx.orgId} and r.item_id = ${itemId}
+    order by r.replied_at desc, r.id desc limit ${FEEDBACK_LIMITS.replies}`
+  return rows.reverse().map((r) => ({ id: r.id, text: r.text, byName: r.byName, at: iso(r.at) }))
+}
+/** Answers an item once for each `id`. */
+export async function addReply(tx: OrgTx, item: Pick<ItemRow, 'id' | 'projectId'>, r: { id: string; text: string; by: string | null; at: Date }): Promise<void> {
+  await tx.named('feedback.reply_add')`
+    insert into feedback_replies (id, org_id, project_id, item_id, text, replied_by, replied_at)
+    values (${r.id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${r.text}, ${r.by}, ${r.at}) on conflict (id) do nothing`
+}
+
 /** How many quotes back each theme (themes without quotes have 0). */
 export async function quoteCounts(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>(themeIds.map((id) => [id, 0]))
@@ -1015,6 +1032,7 @@ async function senderName(tx: OrgTx, id: string): Promise<{ id: string; name: st
 export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null, now: number): Promise<FeedbackItem> {
   const theme = row.themeId ? await readTheme(tx, row.themeId) : null
   const dup = row.duplicateOf ? await readItem(tx, row.duplicateOf) : null
+  const replies = await repliesOfItem(tx, row.id)
   return {
     id: row.id,
     key: feedbackKey(row.number),
@@ -1036,6 +1054,7 @@ export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, view
     lastAt: iso(row.lastAt ?? row.createdAt),
     application: row.source === 'application' ? { sender: row.senderId ? await senderName(tx, row.senderId) : null, errors: row.errors ?? [], missingFiles: await missingFilesOfItem(tx, row.id) } : null,
     alarm: row.source === 'alarm' ? await alarmOfItem(tx, row, now) : null,
+    ...(replies.length > 0 ? { replies } : {}),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }

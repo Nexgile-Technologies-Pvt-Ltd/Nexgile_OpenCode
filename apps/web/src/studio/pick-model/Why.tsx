@@ -4,6 +4,7 @@ import type { StudioModelChoice } from '@nexgile/platform-client'
 import type { TaskLevel } from '@nexgile/agent-spec/pick-model'
 import { formatNumber, startSentence } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { SaidHere } from '../changes/parts'
 import { Card } from '../judges/parts'
 import { LEVEL_NAMES, mustWords } from './words'
 
@@ -17,7 +18,7 @@ function WhoSaidIt({ choice: { asked, level }, onAsk, busy }: { choice: StudioMo
   return (
     <div className="flex min-w-0 flex-col items-start gap-2" data-asked={asked?.state ?? 'no'}>
       {!asked && <p>{t('studio.pick.asked.no')}</p>}
-      {isOpen && <p role="status">{t('studio.pick.asked.open')}</p>}
+      <SaidHere>{isOpen && <p>{t('studio.pick.asked.open')}</p>}</SaidHere>
       {asked?.state === 'failed' && <p dir="auto" className="wrap-anywhere">{t('studio.pick.asked.failed')} {asked.message}</p>}
       {asked?.state === 'done' && (
         <>

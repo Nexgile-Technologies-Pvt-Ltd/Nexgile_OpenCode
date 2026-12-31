@@ -19,7 +19,7 @@ import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { holdsQuote } from '../flags/place.ts'
-import type { ProposalFlag } from '../flags/stored.ts'
+import { heldPlaces, type ProposalFlag } from '../flags/stored.ts'
 import { cutText, knownRules, writeFindings, type Finding, type KnownRule } from '../feature-rechecks/findings.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { ruleWithCode } from '../open-points/behaviour.ts'
@@ -49,7 +49,7 @@ const placed = (row: VerdictRow, more: Partial<VerdictRow> = {}): VerdictRow => 
 const changedMeanwhile = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'changed_meanwhile', decidedBy: null, decidedAt: null })
 /** Its lines say something else since they were read (rule-evidence/pushes.ts), so what was found is of code that is gone: the rule keeps its words. */
 const codeChanged = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'code_changed', text: row.versions[0]!.text, wordingKey: row.beforeKey })
-/** People decided that the code is wrong about it: its words stay. */
+/** People decided that the code is wrong about it, or what the sentence says: its words stay. */
 const decidedOtherwise = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'code_is_wrong', text: row.versions[0]!.text, wordingKey: row.beforeKey })
 /** A person sees to it: the words are kept, and may be chosen again. */
 const waits = (row: VerdictRow, reason: 'not_placed' | 'created_meanwhile', error: string | null = null): VerdictRow => placed(row, { state: 'person', reason, placeError: error, decidedBy: null, decidedAt: null })
@@ -95,6 +95,8 @@ async function intoProposal(env: RuleVerdictsEnv, tx: OrgTx, row: VerdictRow): P
     return { ...row, recoveryDocumentId: null, documentId: doc.documentId, ruleId: rule }
   }
   const proposal = message!.proposals.find((p): p is DocumentProposal => p.id === doc.proposalId && p.kind === 'document')
+  // WHL-4: a person decided what this sentence says, before the page was taken over
+  if (row.anchor !== null && row.state !== 'decided' && heldPlaces(proposal?.flags).has(row.anchor)) return keep(decidedOtherwise(row))
   const rules = proposal ? rulesWithValues(proposal.markdown) : []
   const rule = ruleOf(rules, row)
   const markdown = proposal && rule && withRuleText(proposal.markdown, rule, row.text)

@@ -70,7 +70,9 @@ describe('who may do what', () => {
         const before = await versionsOf(id)
         for (const orgId of [m.c.orgA.id, m.c.orgB.id]) {
           const foreign = await m.w.call(m.c.members.B[role], call.method, m.url(id, call.rest, orgId), body)
-          expect([role, orgId === m.c.orgA.id ? 404 : foreign.status, foreign.status]).toEqual([role, foreign.status, orgId === m.c.orgB.id && ((call.decides && !['owner', 'admin'].includes(role)) || (call.writes && role === 'viewer')) ? 403 : 404])
+          // everybody who reads can be the one who approves a variant (STP-2), so these two look for the project first, and it is not there
+          const asksRight = call.decides && !['studio.map.decide', 'studio.map.approve'].includes(route)
+          expect([role, orgId === m.c.orgA.id ? 404 : foreign.status, foreign.status]).toEqual([role, foreign.status, orgId === m.c.orgB.id && ((asksRight && !['owner', 'admin'].includes(role)) || (call.writes && role === 'viewer')) ? 403 : 404])
         }
         expect((await m.w.call(null, call.method, m.url(id, call.rest), body)).status).toBe(401)
         expect(await versionsOf(id)).toEqual(before)

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpenCheck, FileText } from 'lucide-react'
 import { REVIEW_LINE_MAX_CHARS, type ReviewKind, type ReviewOverviewRepository, type ReviewRules, type ReviewRuleState } from '@nexgile/platform-client'
+import { isMergeRequestUrl, requestNumber } from '@nexgile/shared/threads/pull-requests'
 import { formatNumber, formatRelative } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { apart, shortName } from '../../../shell/display'
@@ -184,6 +185,7 @@ function KindRow({ kind: k, canDecide, isBusy, onAdd, onDecide }: { kind: Review
     <button type="button" aria-disabled={isBusy || undefined} aria-label={t('web.settings.review.buttonOf', { button: words, name })} onClick={press(what)} className={`${isMain ? LINK : 'rounded-sm text-secondary underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'} min-h-6 max-sm:min-h-11`} data-review-kind-press={mark}>{words}</button>
   )
   const add = button(t('web.settings.review.kinds.add'), onAdd, 'add', true)
+  const request = k.pullRequest && t(isMergeRequestUrl(k.pullRequest.url) ? 'web.settings.review.kinds.mergeRequest' : 'web.settings.review.kinds.pullRequest', { number: requestNumber(k.pullRequest.url, k.pullRequest.number) })
   const again = button(t('web.settings.review.kinds.again'), () => onDecide('again'), 'again')
   return (
     <li ref={place} tabIndex={-1} className="flex min-w-0 flex-col gap-1 px-3 py-2 outline-none" data-review-kind={k.kind} data-state={k.state}>
@@ -193,8 +195,8 @@ function KindRow({ kind: k, canDecide, isBusy, onAdd, onDecide }: { kind: Review
       </span>
       {k.state === 'asked' && (
         <span className="text-secondary wrap-anywhere">
-          {k.pullRequest
-            ? <>{t('web.settings.review.kinds.inPullRequest', { line: k.line })} <HostLink url={k.pullRequest.url} label={t('web.settings.review.kinds.pullRequest', { number: k.pullRequest.number })} name="rules">{t('web.settings.review.kinds.pullRequest', { number: k.pullRequest.number })}</HostLink></>
+          {k.pullRequest && request
+            ? <>{t('web.settings.review.kinds.inPullRequest', { line: k.line })} <HostLink url={k.pullRequest.url} label={request} name="rules">{request}</HostLink></>
             : t('web.settings.review.kinds.inFile', { line: k.line })}
         </span>
       )}
@@ -212,6 +214,9 @@ function KindRow({ kind: k, canDecide, isBusy, onAdd, onDecide }: { kind: Review
 /** The line as it will stand in the file, which the person may change first. */
 function LineDialog({ orgId, repository, kind, branch, onAdded, onClose }: { orgId: string; repository: ReviewOverviewRepository; kind: ReviewKind; branch: string; onAdded(kind: ReviewKind): void; onClose(): void }) {
   const { t } = useTranslation()
+  // the words of the code host
+  const isMergeRequest = repository.provider === 'gitlab'
+  const there = isMergeRequest ? 'web.settings.review.line.thereMergeRequest' : 'web.settings.review.line.there'
   const id = useId()
   const [line, setLine] = useState(kind.line)
   const [isAsked, setAsked] = useState(false)
@@ -245,21 +250,21 @@ function LineDialog({ orgId, repository, kind, branch, onAdded, onClose }: { org
       name="review-line"
       wide
       title={t('web.settings.review.line.title')}
-      description={<p className="wrap-anywhere">{t('web.settings.review.line.text', { name: repository.fullName, branch })}</p>}
+      description={<p className="wrap-anywhere">{t(isMergeRequest ? 'web.settings.review.line.textMergeRequest' : 'web.settings.review.line.text', { name: repository.fullName, branch })}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void submit()}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" aria-disabled={busy || undefined} data-review-line-send="">{t(busy ? 'web.settings.review.line.busy' : 'web.settings.review.line.button')}</PrimaryButton>
+          <PrimaryButton type="submit" aria-disabled={busy || undefined} data-review-line-send="">{t(busy ? 'web.settings.review.line.busy' : isMergeRequest ? 'web.settings.review.line.buttonMergeRequest' : 'web.settings.review.line.button')}</PrimaryButton>
         </>
       }
     >
       {problem && (
         <div className="flex flex-col gap-2" data-review-refused={problem.reason ?? ''}>
           <ProblemNotice problem={problem} inline />
-          {problem.url && <p className="text-label-sm"><HostLink url={problem.url} label={t('web.settings.review.line.there')}>{t('web.settings.review.line.there')}</HostLink></p>}
+          {problem.url && <p className="text-label-sm"><HostLink url={problem.url} label={t(there)}>{t(there)}</HostLink></p>}
         </div>
       )}
       <TextField id={`${id}-line`} label={t('web.settings.review.line.label')} hint={t('web.settings.review.line.hint')} error={isAsked ? wrong : null} value={line} disabled={busy} autoComplete="off" onChange={(event) => setLine(event.target.value)} className="w-full" data-review-line="" />

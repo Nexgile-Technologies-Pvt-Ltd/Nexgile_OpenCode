@@ -20,6 +20,7 @@ import { thisProcess } from './process-mark'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
+import { stopDatabaseQuestions } from './databases'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
@@ -148,6 +149,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   this.cancelPendingUserQuestions(managed.id)
   // Sub-tasks this session waits for (new_task, MSH-07) stop with it
   stopDelegationsOf(this, managed.id)
+  // and what it asks a database (WIS-4)
+  stopDatabaseQuestions(managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short. Not when the host ended the turn by itself:

@@ -11,6 +11,7 @@ import { askPerson, checkAnswer, checkForModel, cleanAnswer, kindsWith, looksAtA
 import { emptyUse } from '../agent-step/limits.ts'
 import { callModel, type ToRepair } from '../agent-step/model-step.ts'
 import type { CallsAtWork } from '../agent-step/calls-at-work.ts'
+import type { CodeDesk } from '../code/index.ts'
 import type { CallRoom } from '../agent-step/room.ts'
 import type { AgentStepFailure } from '../agent-step/types.ts'
 import type { ContentAbout, ContentAllowed, ContentChecks, DurableContext, Json, ModelAnswer, ModelClient, ModelMessage, ModelRequest, Questions, RunRecord, RunScope, Stops } from '../contracts/index.ts'
@@ -30,6 +31,8 @@ export interface AskServices {
   /** Keeps each call while it is on its way. Left out: nobody does. */
   callsAtWork?: CallsAtWork
   record: Pick<RunRecord, 'append'>
+  /** The boxes, for a judge that is a program of the package. Left out: this server has none. */
+  code?: CodeDesk | null | undefined
 }
 
 /** For whom a model is asked. All questions of one step have the same one. */

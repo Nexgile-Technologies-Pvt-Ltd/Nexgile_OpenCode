@@ -30,6 +30,8 @@
  * SGN-9: above the list, what nobody looks after since somebody left, with **Pass on** for the project's Owners and
  * Admins (`handover/LeftBehind.tsx`), while there is something.
  *
+ * #2408: at the top, that the project was made as a copy and is not whole, with **Copy the rest** (`home/UnfinishedCopy.tsx`).
+ *
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
@@ -84,8 +86,10 @@ import { readRecent } from '../home/recent'
 import { useAgentsAtWork, useClock } from '../home/use-agents-at-work'
 import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
+import { WholeProductBlock } from '../home/WholeProductBlock'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
+import { UnfinishedCopy } from '../home/UnfinishedCopy'
 import { addressOfNewKey, projectPath, searchPath, specsHomePath } from '../paths'
 import { toldApart } from '../people-order'
 import { projectAllows, seesLess } from '../permissions'
@@ -98,7 +102,7 @@ import { placeOfEntry } from '../versions/timeline-model'
 /** How often an open project home reads its lists again when no event came (and on focus). */
 export const PROJECT_REFRESH_MS = 60_000
 
-function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
@@ -178,10 +182,13 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const locale = i18n.language || 'en'
   const mayAsk = useMayAsk(org, project.id)
   const usesAi = useFlag('cloud.ai', org.orgId)
+  // WHL-6: it stands in the place of Get started, which would begin the same with other words; one that was begun stays
+  const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
       {project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
+      <UnfinishedCopy client={client} org={org} project={project} className={SPECS_PANEL} reload={controls.reload} onCopied={refreshAll} />
       <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} depth={depth} />
       <HomeOffers client={client} org={org} project={project} />
       <div className="@container">
@@ -214,7 +221,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
           </div>
         </div>
       </div>
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && (
+      {lacksPages && <WholeProductBlock place={place} />}
+      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && !(lacksPages && runUnderWay(getStarted) === null) && (
         <GetStartedBlock
           view={getStarted}
           onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
@@ -402,5 +410,5 @@ export function WithProject({ projectKey, client = platform, render }: { project
 }
 
 export default function ProjectHomePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project, controls) => <ProjectHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} controls={controls} />} />
 }

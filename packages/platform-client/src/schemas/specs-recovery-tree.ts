@@ -11,7 +11,7 @@
  * POST   /approval   specs.recovery.tree.approve   specs.document.edit: writes everything, or some of its features first
  * GET    /place      specs.recovery.tree.place     specs.document.read: the files of a place of a feature, or the text of one
  *
- * GET /orgs/:orgId/spec-projects/:projectId/recovery-new-product   specs.recovery.newProduct   specs.document.read: what a run would read of a product without code (WHL-7)
+ * GET /orgs/:orgId/spec-projects/:projectId/recovery-start   specs.recovery.start   specs.document.read: what is there for a run, so that its page asks only the rest (WHL-6)
  *
  * A tree has a version that is one higher after each change, and each feature one of its own. Who changes a feature that somebody
  * else changed since is refused (409 `version_conflict`), and nobody approves a tree that is not the one of now. A feature is
@@ -22,7 +22,9 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
-import { RECOVERY_LIMITS, RecoveryRun } from './specs-recovery.ts'
+import { AGENT_NOT_READY_REASONS } from './specs-agent-jobs.ts'
+import { RECOVERY_LIMITS, RECOVERY_RUN_STATES, RecoveryRun } from './specs-recovery.ts'
+import { SPEC_LANGUAGES } from './specs-templates.ts'
 
 export const RECOVERY_TREE_LIMITS = {
   /** Features of one tree, those that are left out included. */
@@ -37,9 +39,9 @@ export const RECOVERY_TREE_LIMITS = {
   questions: 5,
   questionChars: 200,
   answers: 4,
-  answerSayChars: 120,
+  answerSayChars: 240,
   answerTextChars: 1_000,
-  needs: 8,
+  needs: 16,
   /** Folders and files, sources and differences of one feature. */
   places: 300,
   sources: 50,
@@ -173,7 +175,8 @@ export type RecoveryFeature = z.infer<typeof RecoveryFeature>
 export const RECOVERY_READ_KINDS = ['repository', 'documents', 'knowledge', 'tickets', 'page', 'description', 'answers'] as const
 export type RecoveryReadKind = (typeof RECOVERY_READ_KINDS)[number]
 export const RECOVERY_AMOUNT_UNITS = ['pages', 'minutes'] as const
-export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped'] as const
+/** `left_out`: the person who started the run said so (WHL-6). */
+export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped', 'left_out'] as const
 export type RecoveryNotReadReason = (typeof RECOVERY_NOT_READ_REASONS)[number]
 export const RecoveryTreeRead = z.strictObject({
   kind: z.enum(RECOVERY_READ_KINDS),
@@ -228,6 +231,8 @@ export const RecoveryTreeRates = z.strictObject({
   highUsd: z.number().min(0),
   /** Minutes that one helper works on it, and how many work at the same time. */
   minutes: z.number().min(0),
+  /** Minutes until its criteria are compared with the code, which goes on after the last page is written. */
+  checkMinutes: z.number().min(0),
   helpers: z.number().int().min(1),
   /** `measured`: from the runs before; `assumed`: before there are any. */
   basis: z.enum(['assumed', 'measured']),
@@ -438,12 +443,29 @@ export const RecoveryTreePlaceView = z.strictObject({
 })
 export type RecoveryTreePlaceView = z.infer<typeof RecoveryTreePlaceView>
 
-/** WHL-7: of a product without a repository, what a run of the person would read, as its tree will say it. `hasText` false: there is nothing to make a tree of yet. */
-export const RecoveryNewProduct = z.strictObject({ read: z.array(RecoveryTreeRead).max(L.read), hasText: z.boolean() })
-export type RecoveryNewProduct = z.infer<typeof RecoveryNewProduct>
-/** `product` null: the project has a repository, or nobody may start such a run in it. */
-export const RecoveryNewProductAnswer = z.strictObject({ product: RecoveryNewProduct.nullable() })
-export type RecoveryNewProductAnswer = z.infer<typeof RecoveryNewProductAnswer>
+/** WHL-6: a source of the product before anything is read, as the tree will say it. `leave`: how the person says that it is not read; null: it always is, or cannot be. */
+export const RecoveryStartRead = z.strictObject({ ...RecoveryTreeRead.shape, leave: z.strictObject({ kind: z.enum(['file', 'source']), id: Id }).nullable() })
+export type RecoveryStartRead = z.infer<typeof RecoveryStartRead>
+export const RecoveryStart = z.strictObject({
+  /** The connected repositories, whose code is read; none: a product that nobody built yet (WHL-7). */
+  repositories: z.array(z.strictObject({ id: Id, fullName: z.string(), /** The old system of the project that it is a part of. */ oldSystem: z.strictObject({ id: Id, name: z.string() }).nullable() })),
+  /** What people wrote, first what they wrote for the product and then Knowledge. */
+  read: z.array(RecoveryStartRead).max(L.read),
+  /** False: there is no repository, and no text that a tree could be made of. */
+  hasSource: z.boolean(),
+  /** That of the project's documents, in which all of it is written, whatever language the sources have. */
+  language: z.enum(SPEC_LANGUAGES),
+  /** Why the project's agent cannot work now; null: it can. */
+  agent: z.enum(AGENT_NOT_READY_REASONS).nullable(),
+  /** Whether the installation has machines for workspaces, in which the agents read the code. */
+  hasMachines: z.boolean(),
+  /** What the last run that ended left: a run from now on writes only what is new since, or what it did not reach. Null: there was none. */
+  last: z.strictObject({ runId: Id, state: z.enum(RECOVERY_RUN_STATES), endedAt: Timestamp }).nullable(),
+})
+export type RecoveryStart = z.infer<typeof RecoveryStart>
+/** `start` null: the switch is off, or the person may start no run in the project. */
+export const RecoveryStartAnswer = z.strictObject({ start: RecoveryStart.nullable(), /** For somebody who may start none: the first names of the people who may. */ starters: z.array(z.string()).max(L.approvers) })
+export type RecoveryStartAnswer = z.infer<typeof RecoveryStartAnswer>
 
 const RunParams = z.strictObject({ orgId: Id, projectId: Id, runId: Id })
 const TREE = '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree'
@@ -457,5 +479,5 @@ export const SPECS_RECOVERY_TREE_ROUTES = {
   'specs.recovery.tree.answer': defineRoute({ id: 'specs.recovery.tree.answer', method: 'POST', path: `${TREE}/answers`, body: AnswerRecoveryTreeBody, response: RecoveryTree, status: 202, idempotency: 'supported', ...session }),
   'specs.recovery.tree.approve': defineRoute({ id: 'specs.recovery.tree.approve', method: 'POST', path: `${TREE}/approval`, body: ApproveRecoveryTreeBody, response: RecoveryRun, ...session }),
   'specs.recovery.tree.place': defineRoute({ id: 'specs.recovery.tree.place', method: 'GET', path: `${TREE}/place`, query: RecoveryTreePlaceQuery, response: RecoveryTreePlaceView, ...session }),
-  'specs.recovery.newProduct': defineRoute({ id: 'specs.recovery.newProduct', method: 'GET', path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-new-product', response: RecoveryNewProductAnswer, auth: 'session', scope: 'org', params: z.strictObject({ orgId: Id, projectId: Id }) }),
+  'specs.recovery.known': defineRoute({ id: 'specs.recovery.known', method: 'GET', path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-start', response: RecoveryStartAnswer, auth: 'session', scope: 'org', params: z.strictObject({ orgId: Id, projectId: Id }) }),
 } as const

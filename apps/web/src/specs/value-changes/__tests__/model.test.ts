@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import type { ValueChangePlace } from '@nexgile/platform-client'
 import { i18n } from '../../__tests__/fixtures'
 import {
-  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, chipOf, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, goesOut, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, ruleIs, sentenceParts,
-  stateOf, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
+  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, chipOf, codeFiles, codePlaces, countWords, decidedWords, filePlaces, firstTicks, flagIds, goesOut, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, ruleIs, sentenceParts,
+  stateOf, textPlaces, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
 } from '../model'
 import { AT, change, CHANGE_ID, ID, place } from './cases'
 
@@ -82,7 +82,7 @@ describe('the words above the list', () => {
 
 describe('when the page says something', () => {
   const day = Date.parse(AT)
-  test('while something waits or is written, and for a day after it', () => {
+  test('while something waits or is written, and for a week after it', () => {
     expect(isWaiting(change([place()]))).toBe(true)
     expect(isWaiting(change([place({ means: 'other' })]))).toBe(false)
     expect(isWaiting(change([], { state: 'changing' }))).toBe(true)
@@ -90,7 +90,7 @@ describe('when the page says something', () => {
     expect([isWaiting(change([place({ stays: 'approved' })])), isWaiting(change([place({ foundOn: 'code' })])), isWaiting(change([place({ stays: 'signed' })]))]).toEqual([true, true, false])
     expect(isWaiting(change([], { state: 'over' }))).toBe(false)
     const done = change([place({ state: 'changed' })], { state: 'changed' })
-    expect([isRecent(done, day + 1), isRecent(done, day + RECENT_MS)]).toEqual([true, false])
+    expect([isRecent(done, day + 1), isRecent(done, day + 25 * 3_600_000), isRecent(done, day + RECENT_MS)]).toEqual([true, true, false])
     expect(isRecent(change([], { state: 'back' }), day)).toBe(false)
     expect(isRecent(change([], { state: 'flagged' }), day)).toBe(false)
   })
@@ -201,6 +201,17 @@ test('the code is counted by files, and only what means the same', () => {
   expect(codeFiles(codePlaces(c)).map((p) => `${p.path}:${p.line}`)).toEqual(['a.ts:3', 'b.ts:1'])
 })
 
+test('a file of Knowledge is told apart: nothing can be done with it, and what is another thing is not told', () => {
+  const file = (n: number, over: Partial<ValueChangePlace> = {}) => place({ foundOn: 'file', name: `file ${n}`, objectId: ID(n), field: `${n}`, stays: 'file', nowText: null, isWritable: false, way: null, documentId: null, page: null, ...over })
+  const c = change([place(), file(1), file(2, { means: 'unsure' }), file(3, { means: 'other' }), file(4, { means: 'waiting' })])
+  expect(filePlaces(c).map((p) => p.name)).toEqual(['file 1', 'file 2'])
+  expect(textPlaces(c)).toHaveLength(1)
+  expect(codePlaces(c)).toEqual([])
+  expect([canTick(c.places[1]!), canFlag(c.places[1]!)]).toEqual([false, false])
+  expect(firstTicks(c.places).size).toBe(1)
+  expect(flagIds(c.places, new Set(c.places.map((p) => p.id)))).toHaveLength(1)
+})
+
 describe('Look', () => {
   const href = (over: Partial<ValueChangePlace>) => placeHref(place({ id: ID(7), ...over }), CHANGE_ID, where)
   const list = `value=${CHANGE_ID}&at=${ID(7)}`
@@ -216,6 +227,7 @@ describe('Look', () => {
     expect(href({ foundOn: 'test', objectKey: 'TC-12' })).toBe('/o/acme-dev/specs/INV/tests/cases/12')
     expect(href({ foundOn: 'item', objectKey: 'INV-31' })).toContain('INV-31')
     expect(href({ foundOn: 'release', objectId: ID(8) })).toEndWith(`/releases/${ID(8)}`)
+    expect(href({ foundOn: 'file', objectId: ID(8), field: '12' })).toEndWith(`/${ID(8)}?passage=12`)
     expect([href({ foundOn: 'test', objectKey: null }), href({ foundOn: 'code' }), href({ page: null }), href({ documentId: null })]).toEqual([null, null, null, null])
   })
 })

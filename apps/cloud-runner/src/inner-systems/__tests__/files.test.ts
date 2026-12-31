@@ -2,12 +2,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunnerSystems } from '@nexgile/platform-client/internal'
 import { systemsFiles, type SystemsBridge } from '@nexgile/shared/sandbox/systems'
+import { describeSystemTree, SANDBOX_APART_ENV, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
 import { Authority } from '../../../../relay/src/systems/authority.ts'
 import { localAddresses, SystemsFolder, whoOpens } from '../files.ts'
 import { certificatesOf, javaTrustStore } from '../trust-store.ts'
@@ -51,6 +52,25 @@ describe('the files for the sandboxes', () => {
     systems.write({ ...LIST, open: [], closed: [] })
     expect([readdirSync(folder).sort(), readdirSync(files.shared), existsSync(files.list)]).toEqual([['bin', 'shared'], ['bridge.cjs'], false])
     expect(statSync(folder).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o700)
+  })
+
+  test('the bwrap of the Claude CLI puts the workspace\'s own system folders right after the image (MCH-5), and for a session that is kept apart it does not', () => {
+    const dir = temp()
+    const [folder, system] = [join(dir, 'systems'), join(dir, 'system')]
+    mkdirSync(system)
+    // Stands in for bubblewrap: it says what it was asked
+    const bwrap = join(dir, 'bwrap')
+    writeFileSync(bwrap, '#!/bin/bash\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
+    new SystemsFolder({ folder, runtime: '/usr/bin/node', bwrap, system }).prepare()
+    const cli = ['--new-session', '--ro-bind', '/', '/', '--bind', '/data/workspace', '/data/workspace', '--dev', '/dev', '--', '/bin/bash', '-c', 'echo --ro-bind / /']
+    const asked = (env: Record<string, string> = {}) => spawnSync(systemsFiles(folder).bwrap, cli, { env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' }).stdout.trimEnd().split('\n')
+    expect(asked()).toEqual(cli)
+    writeFileSync(join(system, 'ready'), '')
+    const tree = systemTreeArgs(describeSystemTree(system))
+    expect(asked()).toEqual(cli.toSpliced(4, 0, ...tree))
+    expect(asked({ [SANDBOX_APART_ENV]: '1' })).toEqual(cli)
+    rmSync(join(system, 'ready'))
+    expect(asked()).toEqual(cli)
   })
 
   test('one name has one address for all its ports; web addresses and closed ones have none', () => {

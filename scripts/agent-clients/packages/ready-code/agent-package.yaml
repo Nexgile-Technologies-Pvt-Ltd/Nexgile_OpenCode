@@ -1,0 +1,7 @@
+# What the examples of ready code (TLK-3) are run against, with every kind of field. Nothing in it needs a model or a system.
+format: nexgile.agents/v1
+name: ready-code
+version: "1.0.0"
+title: Tests of the ready code
+description: Workflows with every kind of field, a question, a file and nothing at all, for the examples that a person copies.
+owner: role:finance-head

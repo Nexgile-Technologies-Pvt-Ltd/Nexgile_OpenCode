@@ -62,9 +62,9 @@ export class CodeDesk {
     return found?.isOn ? null : { code: 'not_allowed', message: 'No administrator of this area has allowed that code runs here.' }
   }
 
-  /** In which way the boxes are made, and what a call may have at most. Null: the service does not answer. */
-  async service(): Promise<Pick<BoxState, 'way' | 'limits'> | null> {
-    if (this.known && performance.now() < this.known.until) return this.known.is
+  /** In which way the boxes are made, and what a call may have at most. Null: the service does not answer. `now`: whatever it has said a moment ago. */
+  async service({ now = false }: { now?: boolean } = {}): Promise<Pick<BoxState, 'way' | 'limits'> | null> {
+    if (!now && this.known && performance.now() < this.known.until) return this.known.is
     const state = (await this.options.boxes?.state()) ?? null
     this.known = state && { is: { way: state.way, limits: state.limits }, until: performance.now() + SERVICE_HOLDS_MS }
     return state

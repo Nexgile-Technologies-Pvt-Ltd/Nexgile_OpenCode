@@ -25,6 +25,7 @@ import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideTh
 import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
+import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { throughService } from '../sessions/session-manager/turn-persons'
 import type { OutsideThreadChanged } from './outside-events'
@@ -53,6 +54,7 @@ class Sessions {
   readonly warm: string[] = []
   spentUsd = 0
   usage: { spentUsd: number; reached: boolean } | null = null
+  readonly activity = new Map<string, (event?: SessionActivityEvent) => void>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
 
   constructor(private readonly prefix = 's') {}
@@ -81,7 +83,10 @@ class Sessions {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (id: string, listener: (event?: SessionActivityEvent) => void) => {
+      this.activity.set(id, listener)
+      return () => { this.activity.delete(id) }
+    },
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     deleteSession: async (sessionId: string) => { this.deleted.push(sessionId) },
     isWaitingForPerson: () => false,
@@ -544,6 +549,29 @@ describe('what the platform hears', () => {
     const before = told.length
     service.coordinator.startScheduledThread('ws', loadWorkspaceProjects(root)[0]!, { title: 'Tidy', task: 'Tidy it.', scheduled: { taskId: 't1', at: new Date().toISOString() } as never })
     expect(told).toHaveLength(before)
+  })
+
+  it('the steps of the plan, when the door shows them: the to-do list of the thread itself, and of no helper of it', async () => {
+    const writes = (thread: ThreadRecord, todos: Array<[string, string]>, over: Partial<SessionActivityEvent> = {}) => {
+      sessions.activity.get(thread.sessionId!)!({ type: 'tool_start', toolUseId: `t${Bun.randomUUIDv7()}`, toolName: 'TodoWrite', input: { todos: todos.map(([content, status]) => ({ content, status })) }, ...over })
+    }
+    const thread = await working({ tellPlan: true })
+    expect(sessions.to(thread.sessionId!)[0]!.text).toContain('write your plan as a to-do list')
+    writes(thread, [['Look', 'in_progress'], ['Repair', 'pending']])
+    expect(record().outside!.plan).toEqual([{ text: 'Look', state: 'now' }, { text: 'Repair', state: 'waits' }])
+    writes(thread, [['Something else', 'pending']], { parentToolUseId: 'helper' })
+    writes(thread, [], { input: undefined })
+    writes(thread, [['A command', 'pending']], { toolName: 'Bash' })
+    expect(record().outside!.plan).toHaveLength(2)
+    writes(thread, [['Look', 'completed'], ['Repair', 'in_progress']])
+    await until(() => told.at(-1)?.change.plan?.[0]?.state === 'done')
+    expect(told.at(-1)!.change.plan).toEqual([{ text: 'Look', state: 'done' }, { text: 'Repair', state: 'now' }])
+  })
+
+  it('no plan for a door that did not ask for it', async () => {
+    const thread = await working()
+    sessions.activity.get(thread.sessionId!)!({ type: 'tool_start', toolUseId: 't1', toolName: 'TodoWrite', input: { todos: [{ content: 'Look', status: 'pending' }] } })
+    expect(record().outside!.plan).toBeUndefined()
   })
 
   it('after a restart how each one stands, without being asked', async () => {

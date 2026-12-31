@@ -10,7 +10,7 @@
 import type { Message, MessageAuthor, SourceSignInCard } from '@nexgile/core/types'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import type { LoadedSource } from '@nexgile/shared/sources'
-import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
+import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignIn, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
@@ -69,7 +69,7 @@ export async function askInSession(this: SessionManager, sessionId: string, rule
     endWith(this, managed, { person: signIn.person, sourceId: rule.id, how: 'signed_in' }, ownSignInWords.there(rule.name), who.kind === 'work')
     return `The person is signed in to ${rule.name}. Its tools are there with your next turn, which begins by itself when you stop here.`
   }
-  return signIn.state === 'needed' || signIn.state === 'ended' ? askForSignIn.call(this, managed, { rule, person: signIn.person, state: signIn.state }) : ownSignInWords[signIn.state](rule)
+  return signIn.state === 'needed' || signIn.state === 'ended' ? askForSignIn.call(this, managed, { rule, person: signIn.person, name: signIn.name, state: signIn.state }) : ownSignInWords[signIn.state](rule)
 }
 
 /** The agent called a tool of a source that has none for it, since somebody has to sign in first. Throws what it hears; returns for any other source. */
@@ -110,7 +110,7 @@ function askForSignIn(this: SessionManager, asking: ManagedSession, ask: OwnSign
     source: { id: rule.id, slug: rule.slug, name: rule.name },
     isAgain,
     isKey: rule.isKey,
-    person: authorOf(managed, person),
+    person: authorOf(managed, person, ask.name ?? nameFrom(asking.ownSignIns?.get(rule.id)?.[1], person)),
     url: host.pageOf(rule),
     ...(sourcePersonOf(this, asking).kind === 'work' ? { isUnattended: true } : {}),
     status: 'waiting',
@@ -125,7 +125,9 @@ function askForSignIn(this: SessionManager, asking: ManagedSession, ask: OwnSign
   return ownSignInWords.card(ask)
 }
 
-const authorOf = (managed: ManagedSession, id: string): MessageAuthor => managed.messages.findLast(message => message.author?.id === id)?.author ?? { id, name: '' }
+const authorOf = (managed: ManagedSession, id: string, name = ''): MessageAuthor => managed.messages.findLast(message => message.author?.id === id)?.author ?? { id, name }
+/** Work that nobody waits for: nobody wrote it, and its owner's name came with the look for their sign-in. */
+const nameFrom = (signIn: OwnSignIn | undefined, person: string): string | undefined => (signIn && 'name' in signIn && signIn.person === person ? signIn.name : undefined)
 
 function show(manager: SessionManager, managed: ManagedSession, message: Message): void {
   manager.persistSession(managed)
@@ -140,7 +142,22 @@ function settleCards(this: SessionManager, managed: ManagedSession, { person, so
     show(this, managed, message)
   }
   if (isSame(managed.signInNotice, person, sourceId)) managed.signInNotice = undefined
-  this.ownSignInsHost?.stopWaiting(managed.id, { person, sourceId })
+  waitsNoMore(this, managed, { person, sourceId })
+}
+
+/**
+ * Nothing looks for this sign-in any more, once the disk says that the card is settled and the turn runs. The other way round, a runner that
+ * is killed in between would come back with a card that waits, and with nothing that ever looks for it.
+ */
+function waitsNoMore(manager: SessionManager, managed: ManagedSession, wait: Pick<OwnSignInWait, 'person' | 'sourceId'>): void {
+  manager.flushSession(managed.id).then(
+    () => {
+      // the agent may have asked for it once more meanwhile
+      const isAskedAgain = managed.messages.some(message => message.sourceSignIn?.status === 'waiting' && isOf(message, wait.sourceId, wait.person))
+      if (!isAskedAgain) manager.ownSignInsHost?.stopWaiting(managed.id, { person: wait.person, sourceId: wait.sourceId })
+    },
+    (error: unknown) => sessionLog.warn(`Session ${managed.id}: its card for a sign-in could not be written down, so it is looked for once more:`, error),
+  )
 }
 
 const isSame = (notice: SignInNotice | undefined, person: string, sourceId: string): boolean => notice?.wait.person === person && notice.wait.sourceId === sourceId
@@ -156,7 +173,7 @@ export async function onSignedIn(this: SessionManager, wait: OwnSignInWait, how:
   if (isSame(managed.signInNotice, wait.person, wait.sourceId)) return
   const card = managed.messages.findLast(message => message.sourceSignIn?.status === 'waiting' && isOf(message, wait.sourceId, wait.person))?.sourceSignIn
   if (card) endWith(this, managed, { ...wait, how }, how === 'over' ? ownSignInWords.over(card.source.name) : ownSignInWords.there(card.source.name), card.isUnattended === true)
-  else this.ownSignInsHost?.stopWaiting(managed.id, wait)
+  else waitsNoMore(this, managed, wait)
 }
 
 /** The card's buttons. Only the person whom it is for answers it. */

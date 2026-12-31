@@ -58,7 +58,7 @@ bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
 bun run web:build && bun run perf:bundle:web               # the build against apps/web/quality/budgets.json (WEB-12)
 bun run test:e2e:web -- accessibility.e2e.ts                # every screen under axe, desktop browsers and the two phones
-bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility.e2e.ts and touch.e2e.ts
+bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility, touch and cowork-phone.e2e.ts
 ```
 
 The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
@@ -380,7 +380,7 @@ WEB-07 builds the settings frame and its first pages; other issues add theirs (k
   test builds also keep the reports in `window.__nexgileSettingsReports` for end-to-end tests.
 - **Tests**: `src/settings/__tests__/` (unit, and `platform-calls.test.ts` on the real platform client against a
   recorded `fetch`), and `e2e/org-settings.e2e.ts`, `members.e2e.ts`, `workspace-access.e2e.ts`, `git-settings.e2e.ts`,
-  `secrets.e2e.ts`.
+  `secrets.e2e.ts`, `machines.e2e.ts` (machines that the organisation connects: the real program on this computer).
 
 ## Specs area
 

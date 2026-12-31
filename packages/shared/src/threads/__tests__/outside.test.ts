@@ -9,7 +9,10 @@ import {
   isOutsideHeld,
   OUTSIDE_CONTEXT_TAG,
   outsideAddedToTask,
+  OUTSIDE_PLAN_MAX_STEPS,
+  OUTSIDE_PLAN_STEP_MAX,
   outsideChangeWithin,
+  outsidePlanOf,
   outsideDoorWords,
   outsideHeldWords,
   outsideMessageNote,
@@ -116,6 +119,13 @@ describe('what the thread is told', () => {
   })
 })
 
+describe('the plan', () => {
+  it('is asked for only by a door that shows it', () => {
+    expect(task({ tellPlan: true })).toContain('write your plan as a to-do list')
+    expect(task()).not.toContain('to-do list')
+  })
+})
+
 describe('the words for a door', () => {
   it.each([
     [{ door: 'api', from: 'build' }, 'through the API with the token "build"'],
@@ -124,6 +134,8 @@ describe('the words for a door', () => {
     [{ door: 'slack', from: '#shop\n' }, 'from Slack, in #shop'],
     [{ door: 'comment', from: 'acme/shop #12' }, 'with a comment on a pull request, in acme/shop #12'],
     [{ door: 'cli' }, 'from the terminal'],
+    [{ door: 'ticket', from: 'Jira SHOP-412' }, 'from the ticket Jira SHOP-412'],
+    [{ door: 'ticket' }, 'from a ticket'],
     [{ door: 'a_new_door' }, 'from outside the app'],
   ])('%p: %s', (origin, words) => {
     expect(outsideDoorWords(origin)).toBe(words)
@@ -259,9 +271,41 @@ describe('how it stands', () => {
     expect(change({ running: true, budget: { usd: 5, base: 5, spentUsd: 1 } as never })).not.toHaveProperty('budgetUsd')
   })
 
+  it('finished without a change says so, so that nobody waits for its pull request', () => {
+    const none = { appChecks: [{ kind: 'no_change', note: 'No change.' }] } as never
+    const told = change({ lastReport: reported('finished', none), branch: 'nexgile/look' })
+    expect(told).toMatchObject({ state: 'finished', changedNothing: true })
+    expect(outsideThreadChangeKey(told)).not.toBe(outsideThreadChangeKey({ ...told, changedNothing: undefined }))
+    const pr = { url: 'https://github.com/acme/shop/pull/7', number: 7, state: 'open', checks: 'none' } as never
+    for (const over of [{ lastReport: reported('finished') }, { lastReport: reported('finished', none), pr }, { lastReport: reported('finished', none), running: true }]) expect(change(over as never)).not.toHaveProperty('changedNothing')
+  })
+
   it('no secret of a report leaves the runner', () => {
     const secret = `ghp_${'a1B2'.repeat(9)}`
     expect(JSON.stringify(change({ lastReport: reported('finished', { summary: `I used ${secret} to push.` }) }))).not.toContain(secret)
+  })
+
+  it('the plan goes only to a door that shows it, and each step that moves is news', () => {
+    const plan = [{ text: 'Look', state: 'done' as const }, { text: 'Repair', state: 'now' as const }]
+    const { outside } = thread({})
+    expect(change({ running: true, outside: { ...outside!, plan } })).not.toHaveProperty('plan')
+    const told = change({ running: true, outside: { ...outside!, tellsPlan: true, plan } })
+    expect(told.plan).toEqual(plan)
+    expect(change({ running: true, outside: { ...outside!, tellsPlan: true, plan: [] } })).not.toHaveProperty('plan')
+    expect(outsideThreadChangeKey(told)).not.toBe(outsideThreadChangeKey({ ...told, plan: [plan[0]!, { ...plan[1]!, state: 'done' }] }))
+  })
+
+  it('a to-do list is a plan: one line for each step, without secrets, and nothing else is one', () => {
+    const secret = `ghp_${'a1B2'.repeat(9)}`
+    expect(outsidePlanOf({ todos: [{ content: ' Look \n at it ', status: 'completed' }, { content: `use ${secret}`, status: 'in_progress' }, { content: 'テスト', status: 'pending' }, { content: ' ' }, null, { status: 'pending' }] })).toEqual([
+      { text: 'Look at it', state: 'done' },
+      { text: expect.not.stringContaining(secret), state: 'now' },
+      { text: 'テスト', state: 'waits' },
+    ])
+    for (const none of [undefined, null, {}, { todos: 'x' }, 'x']) expect(outsidePlanOf(none)).toBeNull()
+    const many = outsidePlanOf({ todos: Array.from({ length: 50 }, () => ({ content: 'x'.repeat(500), status: 'odd' })) })!
+    expect(many).toHaveLength(OUTSIDE_PLAN_MAX_STEPS)
+    expect(many.every((step) => step.text.length === OUTSIDE_PLAN_STEP_MAX && step.state === 'waits')).toBe(true)
   })
 
   it('two changes that say the same have one key, whatever they cost', () => {
@@ -285,6 +329,14 @@ describe('a change as an event', () => {
     const out = outsideChangeWithin(c, 8192)
     expect(bytes(out)).toBeLessThanOrEqual(8192)
     expect(out.report!.length).toBeGreaterThan(400)
+  })
+
+  it('a long plan is cut before the report is', () => {
+    const plan = Array.from({ length: OUTSIDE_PLAN_MAX_STEPS }, (_, i) => ({ text: `${i} ${'修'.repeat(190)}`, state: 'waits' as const }))
+    const out = outsideChangeWithin({ ...base, plan, report: 'r'.repeat(1_000) }, 8192)
+    expect(bytes(out)).toBeLessThanOrEqual(8192)
+    expect([out.plan!.length, out.report!.length]).toEqual([OUTSIDE_PLAN_MAX_STEPS, 1_000])
+    expect(outsideChangeWithin({ ...base, plan, report: 'r'.repeat(1_000) }, 700)).not.toHaveProperty('plan')
   })
 
   it('without room for a report it keeps the question, short', () => {

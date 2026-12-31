@@ -42,13 +42,15 @@ const paragraphs = (blocks: readonly TreeBlock[]) => blocks.flatMap((b) => (b.ty
 const items = (blocks: readonly TreeBlock[]) => blocks.flatMap((b) => (b.type === 'list' ? b.items.map((i) => paragraphs(i)[0]!) : []))
 
 test('of a product that nobody had built it speaks of no code and of no files (WHL-7)', () => {
-  const over = { leftOut: [{ why: 'not_wanted' as const, text: 'Paying is not part of it.', files: 0, names: [] }, { why: 'person' as const, text: null, files: 0, names: ['Export'] }] }
+  const over = { leftOut: [{ why: 'not_wanted' as const, text: 'Paying is not part of it.', files: 3, names: [] }, { why: 'person' as const, text: null, files: 0, names: ['Export'] }] }
   const [isNew, isOld] = [tree({ ...over, newProduct: true }), tree(over)]
   expect(heads(isNew)).toContain('Documents say something else, 0')
   expect(paragraphs(isNew)).toContain('Your documents say the same.')
   expect(items(below(isNew, 'What was left out'))).toEqual(['Not wanted, says a source: Paying is not part of it', 'Left out by a person (Export)'])
   expect(heads(isOld)).toContain('Documents and code differ, 0')
-  expect(items(below(isOld, 'What was left out'))[0]).toBe('Not wanted, says a source: Paying is not part of it. 0 files')
+  expect(items(below(isOld, 'What was left out'))[0]).toBe('Not wanted, says a source: Paying is not part of it. 3 files')
+  // nothing is counted that is not there
+  expect(items(below(isOld, 'What was left out'))[1]).toBe('Left out by a person (Export).')
 })
 
 describe('the head of the report', () => {
@@ -87,6 +89,11 @@ describe('every value of the report has words', () => {
   test.each([...RecoveryReportLeftOut.shape.why.options])('left out: %s', (why) => known(leftOutWords({ why, text: null }, words)))
   test.each([...RECOVERY_REPORT_KINDS])('kind: %s', (kind) => known(kindWords(kind, words)))
   test.each([...RECOVERY_REPORT_SIDES])('who: %s', (who) => known(sideWords({ who, name: null, headings: [] }, words)))
+  test('a side that only names files says where to look, and not that the agent says a file', () => {
+    const places = [{ name: '09-paying.md' }, { name: 'src/pay.ts' }]
+    expect(sideWords({ who: 'agent', name: null, headings: [], says: '09-paying.md, src/pay.ts', places }, words)).toBe('Where to look')
+    expect(sideWords({ who: 'agent', name: null, headings: [], says: 'It never charges twice (09-paying.md)', places }, words)).toBe('The agent')
+  })
 })
 
 describe('the file of the report', () => {
@@ -138,12 +145,12 @@ describe('the file of the report', () => {
 
   test('nothing to decide is said, and what is missing comes before everything else in a run that ended early', () => {
     const missing = [{ what: 'areas_waiting' as const, count: 12, names: ['src', 'tools'] }]
-    const leftOut = [{ why: 'tools', text: 'Scripts that build the shop', files: 7, names: ['scripts'] }]
+    const leftOut = [{ why: 'tools' as const, text: 'Scripts that build the shop', files: 7, names: ['scripts'] }, { why: 'plan_only' as const, text: 'Gift cards.', files: 0, names: [] }]
     expect(paragraphs(below(tree({}), 'Documents and code differ, 0'))).toEqual(['Your documents and the code say the same.'])
     expect(heads(tree({ missing, leftOut }))).toEqual(['In short', 'Documents and code differ, 0', 'Nobody could say, 0', 'What was written', 'What is missing', 'What was left out'])
     const early = tree({ missing, leftOut, early: 'person' })
     expect(heads(early).slice(0, 2)).toEqual(['In short', 'What is missing'])
     expect(items(below(early, 'What is missing'))).toEqual(['12 parts were not written: src, tools and 10 more'])
-    expect(items(below(early, 'What was left out'))).toEqual(['Tools and build scripts: Scripts that build the shop. 7 files (scripts)'])
+    expect(items(below(early, 'What was left out'))).toEqual(['Tools and build scripts: Scripts that build the shop. 7 files (scripts)', 'Only a plan, no code: Gift cards.'])
   })
 })

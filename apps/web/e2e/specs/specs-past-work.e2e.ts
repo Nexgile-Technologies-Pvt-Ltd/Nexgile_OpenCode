@@ -19,7 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { pressTool, tool } from './support/own-bar.ts'
 import { A_SHOP, fromMenu, openPast, pastPage, phaseOf, projectWithPast, rowOf, said, seedPast, unfold } from './support/past-work.ts'
-import { expect, openShown, test } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 test.use({ actionTimeout: 20_000 })
 
@@ -390,6 +390,13 @@ test('nothing there yet, exactly one, a second reading; and with the switch off 
   await openShown(page, team, past.items, page.locator('[data-past-work-offer]'))
   await openShown(victor, team, past.items, victor.locator('main'))
   await expect(victor.locator('[data-past-work-offer]')).toHaveCount(0)
+
+  // a project without a repository: the page says what is missing, and no request of it fails (the guard of the console would tell)
+  const none = await createProject(team, { name: 'Nothing yet', key: 'NONE', visibility: 'private' })
+  await addProjectMember(team, none.id, EDDIE, 'editor')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, none.key)}/items/past`, page.getByRole('heading', { name: en('specs.pastWork.never.title') }))
+  await expect(page.locator('main')).toContainText(en('specs.pastWork.never.noCode'))
+  await expect(page.locator('[data-past-heading]')).toHaveCount(0)
 
   await openPast(page, team, past)
   await expect(page.locator('[data-past-heading]')).toHaveText('1 phase, 1 item')

@@ -80,7 +80,8 @@ import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ThreadFolderRequestRow } from './ThreadFolders'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { ThreadMachineLine, ThreadMemoryLine } from './ThreadOwnMachine'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { tellUpdateFromBase } from './update-from-base'
@@ -88,7 +89,7 @@ import { TextWithCode } from './TextWithCode'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
-import { hostShowsSavedFiles } from '@/host'
+import { hostShowsSavedFiles, useRightsAllow } from '@/host'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
@@ -231,6 +232,7 @@ interface ThreadsPanelProps {
 /** The threads panel: header (search, sort and show, expand, close), then its groups. */
 export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, state, chats, onOpenThread, onOpenChat, onNewChat, expanded, onToggleExpand, onClose }: ThreadsPanelProps) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow('sessions:create')
   const [filter, setFilter] = useState<ThreadFilter>('all')
   const [sort, setSort] = useState<ThreadSort>('activity')
   const [searching, setSearching] = useState(false)
@@ -420,7 +422,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
           <div className="pane-empty min-h-full gap-3 px-2 py-4 text-label text-tertiary" data-testid="project-overview-empty">
             {t('threads.overview.empty')}
             {/* A new project's way to its first chat (the Chats group, with New chat, shows once there is one) */}
-            {onNewChat && (
+            {onNewChat && mayStart && (
               <Button size="sm" variant="secondary" onClick={onNewChat} data-testid="threads-panel-new-chat">
                 <Plus className="size-3.5" aria-hidden="true" />
                 {t('projectWorkspace.newChat')}
@@ -450,7 +452,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
               </ul>
             ) : (
               <div className="px-2 py-1 text-label-sm text-tertiary">{t('projectWorkspace.noChats')}</div>
-            ), onNewChat && (
+            ), onNewChat && mayStart && (
               <Button size="sm" variant="ghost" onClick={onNewChat} data-testid="threads-panel-new-chat">
                 <Plus className="size-3.5" aria-hidden="true" />
                 {t('projectWorkspace.newChat')}
@@ -612,18 +614,19 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
       .finally(() => setBusy(false))
   }
   return (
+    // On a phone what follows the title has the row's whole width: beside the time and the menu an ask had half of it
     <li
-      className="group relative flex min-h-10 items-start gap-2.5 rounded-lg py-2 pr-1.5 pl-2.5 text-label transition-colors duration-micro hover:bg-fill-hover has-[[data-state=open]]:bg-fill-hover"
+      className="group relative flex min-h-10 items-start gap-2.5 rounded-lg in-data-compact:flex-wrap in-data-compact:items-center in-data-compact:gap-y-1 py-2 pr-1.5 pl-2.5 text-label transition-colors duration-micro hover:bg-fill-hover has-[[data-state=open]]:bg-fill-hover"
       data-thread-id={thread.id}
       data-thread-state={state}
       data-unread={thread.unread ? 'true' : undefined}
       data-pinned={thread.pinned ? 'true' : undefined}
     >
       <ThreadColorStripe color={thread.color} />
-      <span className="mt-0.5 shrink-0" role="img" aria-label={t(threadStateLabelKey(thread))} title={t(threadStateLabelKey(thread))}>
+      <span className="mt-0.5 shrink-0 in-data-compact:mt-0" role="img" aria-label={t(threadStateLabelKey(thread), threadStateLabelValues(thread))} title={t(threadStateLabelKey(thread), threadStateLabelValues(thread))}>
         <StateIcon className={cn('size-4', stateClass)} aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1 in-data-compact:contents in-data-compact:[&>:first-child]:min-w-0 in-data-compact:[&>:first-child]:flex-1">
         {renaming ? (
           <RenameField
             title={thread.title}
@@ -642,7 +645,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           </div>
         )}
         {/* What follows takes clicks of its own above the row's title button (its after: covers the row) */}
-        <div className="relative space-y-1 empty:hidden">
+        <div className="relative space-y-1 empty:hidden in-data-compact:order-1 in-data-compact:min-w-0 in-data-compact:basis-full in-data-compact:pl-6.5">
           {/* THR-16: its pull request's state as a badge. */}
           {thread.pr && (
             <div className="flex flex-wrap gap-1" data-testid="overview-row-pr">
@@ -653,6 +656,9 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
           {/* THR-05: its branch, or why its worktree was kept or that it was removed */}
           <ThreadWorktreeLine thread={thread} />
+          {/* MCH-2: the machine that it has for itself, and what it wants to remember */}
+          <ThreadMachineLine thread={thread} />
+          <ThreadMemoryLine thread={thread} onOpen={onOpen} />
           <ThreadWaitsLine thread={thread} threads={threads} />
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
@@ -685,7 +691,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           )}
         </div>
       </div>
-      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary" title={new Date(lastChangedAt(thread)).toLocaleString()}>
+      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary in-data-compact:mt-0" title={new Date(lastChangedAt(thread)).toLocaleString()}>
         {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : ago(lastChangedAt(thread), now)}
       </span>
       <DropdownMenu>

@@ -204,16 +204,18 @@ describe('the first week of somebody who was invited', () => {
 })
 
 describe('the setup list', () => {
-  const steps = (part: Parameters<typeof setup>[0] = {}, who: Partial<Parameters<typeof setupSteps>[1]> = {}) => setupSteps(setup(part), { personal: false, role: 'owner', usesAi: true, ...who })
+  const steps = (part: Parameters<typeof setup>[0] = {}, who: Partial<Parameters<typeof setupSteps>[1]> = {}) => setupSteps(setup(part), { personal: false, who: { role: 'owner' }, usesAi: true, ...who })
   test('five steps for the owner of a company, in one order', () => {
     expect(steps().map(step => [step.id, step.done])).toEqual([['ai', false], ['people', false], ['signIn', false], ['git', false], ['limits', false]])
     expect(steps({ aiModel: 'starter', people: { members: 1, invited: 2 }, signIn: 'on', git: { connections: 1, repositories: 0 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: false } }).every(step => step.done)).toBe(true)
   })
   test('a step nobody can finish is left out: company sign-in for an administrator, without the plan, and both of them alone', () => {
     const ids = (...args: Parameters<typeof steps>) => steps(...args).map(step => step.id)
-    expect(ids({}, { role: 'admin' })).toEqual(['ai', 'people', 'git', 'limits'])
+    expect(ids({}, { who: { role: 'admin' } })).toEqual(['ai', 'people', 'git', 'limits'])
     expect(ids({ signIn: 'not_in_plan' })).toEqual(['ai', 'people', 'git', 'limits'])
     expect(ids({}, { personal: true })).toEqual(['ai', 'git', 'limits'])
+    // CTL-3: somebody whose own role lets them change the organisation, but neither invite nor keep its secrets
+    expect(ids({}, { who: { role: 'editor', rights: ['organisation.change', 'git.manage'] } })).toEqual(['git', 'limits'])
   })
   test('an organisation that uses no AI has decided that: nothing is left to connect, and there are no limits of agents to look at', () => {
     const none = (part: Parameters<typeof steps>[0] = {}) => steps(part, { usesAi: false })
@@ -245,7 +247,7 @@ describe('the setup list', () => {
   test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
     const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
     const at = Date.parse('2026-12-28T10:00:00.000Z')
-    const git = (handovers: OrgSetup['handovers'], part = {}, now = at) => setupSteps({ ...setup(), handovers, ...part }, { personal: false, role: 'owner', usesAi: true }, now).find(step => step.id === 'git')!
+    const git = (handovers: OrgSetup['handovers'], part = {}, now = at) => setupSteps({ ...setup(), handovers, ...part }, { personal: false, who: { role: 'owner' }, usesAi: true }, now).find(step => step.id === 'git')!
     const line = (...handovers: OrgSetup['handovers']) => say(git(handovers).handed!)
     const opened = { ...handover, acceptedAt: ago(5) }
     expect(line(handover)).toBe('it@acme.test has the link until Dec 30, 2026.')

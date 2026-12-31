@@ -1,11 +1,12 @@
 /** What the settings of an area say about the files with which its runs begin (FIL-1), about the pictures among them (FIL-2), and about the look of those that it writes (FIL-4). docs/agents/files.md explains each field. */
 import { readFileSync } from 'node:fs'
 import { type FileRules, scannerAddressProblem, scannerAt, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
-import type { Languages } from '@nexgile/agent-runtime/recognition'
+import { type Languages, PAGE_SERVICE_NAMES } from '@nexgile/agent-runtime/recognition'
 import type { Look } from '@nexgile/agent-runtime/written-files'
 import { wordsOf } from '@nexgile/agent-spec/files'
 import { type LookKind, lookProblems } from '@nexgile/agent-spec/file-templates'
 import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from '@nexgile/text-recognition/languages'
+import { missingPageFiles } from '@nexgile/text-recognition/pieces/here/models'
 import { z } from 'zod'
 
 const HOUR = 3_600_000
@@ -31,13 +32,17 @@ export interface FilesSettings {
      * what nobody can read.
      */
     toModels: (typeof TO_MODELS)[number]
+    /** Where the small models lie that find everything on a page (BLD-4), such as `/app/models/page-reader-1`. Null: there are none on this machine. */
+    readerFolder: string | null
+    /** The services of other companies that may read the pages (`pageServices`). Null: each that an administrator connects. Empty: none, so no page leaves the network that way. */
+    services: string[] | null
   }
 }
 /** A system that has not fetched its file after an hour does not come any more. */
 const MOST_LINK_MINUTES = 60
 const TO_MODELS = ['off', 'checked', 'all'] as const
 
-export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, spaceGb: null, viruses: null, linkMinutes: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
+export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, spaceGb: null, viruses: null, linkMinutes: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off', readerFolder: null, services: null } }
 
 const address = (kind: 'clamd' | 'icap') =>
   z.string().superRefine((value, ctx) => {
@@ -79,12 +84,14 @@ export const filesSchema = (at: (path: string) => string) => z
         languages: z.array(z.string().regex(LANGUAGE_CODE, 'is not the code of a language, such as "eng", "deu" or "fra"')).max(10).refine((codes) => codes.length > 0, 'needs at least one language').refine((codes) => new Set(codes).size === codes.length, 'has the same language twice').default([...BUILT_IN_LANGUAGES]),
         languageFolder: z.string().trim().min(1).max(1000).transform(at).nullish().transform((v) => v ?? null),
         toModels: z.enum(TO_MODELS, { error: 'is "off", "checked" or "all"' }).default('off'),
+        readerFolder: z.string().trim().min(1).max(1000).transform(at).refine((folder) => missingPageFiles(folder).length === 0, 'has not all the small models that read a page. The image has them in /app/models/page-reader-1, and docs/agents/files.md says how to fetch them').nullish().transform((v) => v ?? null),
+        services: z.array(z.enum(PAGE_SERVICE_NAMES, { error: `is one of ${PAGE_SERVICE_NAMES.join(', ')}` })).nullish().transform((v) => v ?? null),
       })
       .superRefine(({ languages, languageFolder }, ctx) => {
         for (const code of missingLanguages(languages, languageFolder)) ctx.addIssue({ code: 'custom', path: ['languages', languages.indexOf(code)], message: languageFolder === null ? `comes not with the program: name the folder in which "${code}.traineddata" lies as "languageFolder"` : `has no file "${code}.traineddata" in ${JSON.stringify(languageFolder)}` })
       })
       .nullish()
-      .transform((v): FilesSettings['pictures'] => (v ? { languages: { codes: v.languages, folder: v.languageFolder }, toModels: v.toModels } : USUAL_FILES.pictures)),
+      .transform((v): FilesSettings['pictures'] => (v ? { languages: { codes: v.languages, folder: v.languageFolder }, toModels: v.toModels, readerFolder: v.readerFolder, services: v.services } : USUAL_FILES.pictures)),
   })
   .nullish()
   .transform((v): FilesSettings => {

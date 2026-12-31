@@ -12,6 +12,7 @@ import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
+import { ThreadFollowers } from '../cowork/threads/api/follow.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -38,6 +39,7 @@ import { createRunnerControl, type RunnerControl } from '../modules/runners/cont
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { useAreasSwitch } from '../specs/areas/reach.ts'
 import { guestVisits } from '../specs/guests/visits.ts'
+import { memberDays, type MemberDays } from '../modules/orgs/people/days.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { ThreadCopies } from '../modules/runners/threads/copies.ts'
 import { ThreadMachines } from '../modules/runners/threads/machines.ts'
@@ -127,6 +129,7 @@ import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idem
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
+import { containersOffer } from '../containers/index.ts'
 import { diskChooser } from '../environments/choose.ts'
 import { ENVIRONMENTS_FLAG } from '../environments/env.ts'
 
@@ -159,6 +162,8 @@ export interface AppDeps {
    * `authz_decisions_total`. Unit tests without PostgreSQL pass one over an in-memory membership set.
    */
   authorizer: Authorizer
+  /** SEE-5: on which days a member was here last (docs/agents/members.md). */
+  memberDays: MemberDays
   /**
    * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
    * and the platform's signing keys, over `db` and `now`.
@@ -202,6 +207,8 @@ export interface AppDeps {
   ownMachines: OwnMachineServices
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
+  /** DOR-2: the calls that wait for the next change of a thread. */
+  threadFollowers: ThreadFollowers
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
   packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
@@ -348,6 +355,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     shared: flags.isEnabled('specs.shared_requirements', { orgId }),
     differences: flags.isEnabled('specs.drift_differences', { orgId }),
   }))
+  // SEE-5: on which days a member was here last
+  const days = overrides.memberDays ?? memberDays({ db, now, logger, isOn: (orgId, userId) => flags.isEnabled('studio.gaps.org', { orgId, userId }) })
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, {
@@ -358,6 +367,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       // SGN-10: and with a role on a whole project
       projectGuestsOn: (orgId, userId) => flags.isEnabled('specs.project_guests', { orgId, userId }),
       onGuest: guestVisits({ db, now, audit: auditSink }),
+      onMember: days.see,
     })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
@@ -575,6 +585,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
     { db: ownDb, budgets: usage.budgets },
   )
+  const lifecycle = overrides.lifecycle ?? new Lifecycle()
+  const threadFollowers = overrides.threadFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining })
   const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
@@ -615,12 +627,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
-    lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    lifecycle,
     ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
     authorizer,
+    memberDays: days,
     notifier,
     push,
     emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
@@ -633,7 +646,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     personSources,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, containers: containersOffer(flags), providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls,
     threadMachines: overrides.threadMachines ?? new ThreadMachines({ db, queue: runners.queue, runners, copies: threadCopies, callRunner: runnerCalls.callRunner, auditSink, logger, now }),
     threadCopies,
@@ -651,6 +664,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     relays,
+    threadFollowers,
     ownMachines,
     packagePlaces,
     studioLink,

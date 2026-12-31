@@ -418,8 +418,11 @@ export type FoundWrite =
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */
   | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
-  /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
-  | { kind: 'not_found' }
+  /**
+   * Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. `goesOn`: nothing
+   * is on its way, a part is done and written down, and the same call does the rest: nobody has to wait for anything before it goes out again.
+   */
+  | { kind: 'not_found'; goesOn?: true }
   /**
    * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
    * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.

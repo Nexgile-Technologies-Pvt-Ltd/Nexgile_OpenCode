@@ -26,7 +26,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
-import { workspaceRoleFor } from './access.ts'
+import { placeFor } from './access.ts'
 import type { RunnerEventSinks } from './event-sinks.ts'
 
 /** Rejections logged one by one per call; the rest are counted in one line. */
@@ -102,7 +102,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
           async (tx) => {
             let userId = ev.userId ?? null
             let dropped = false
-            if (userId !== null && !(UUID.test(userId) && (await workspaceRoleFor(tx, p.homeWorkspaceId, userId)))) {
+            if (userId !== null && !(UUID.test(userId) && (await placeFor(tx, p.homeWorkspaceId, userId)))) {
               userId = null
               dropped = true
             }

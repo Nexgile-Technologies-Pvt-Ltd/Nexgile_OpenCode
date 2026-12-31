@@ -253,6 +253,13 @@ export const CHANNEL_MAP = {
   listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
   signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
+  getChatsToCloud: invoke(RPC_CHANNELS.chatToCloud.GET_OVERVIEW),
+  lookAtChatToCloud: invoke(RPC_CHANNELS.chatToCloud.LOOK),
+  getChatToCloudTargets: invoke(RPC_CHANNELS.chatToCloud.GET_TARGETS),
+  sendChatToCloud: invoke(RPC_CHANNELS.chatToCloud.SEND),
+  goOnWithChatToCloud: invoke(RPC_CHANNELS.chatToCloud.GO_ON),
+  stopChatToCloud: invoke(RPC_CHANNELS.chatToCloud.STOP),
+  onChatsToCloudChanged: listener(RPC_CHANNELS.chatToCloud.CHANGED),
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),
@@ -867,6 +874,7 @@ export const CHANNEL_MAP = {
   'containers.reset': invoke(RPC_CHANNELS.containers.RESET),
   'containers.addPackages': invoke(RPC_CHANNELS.containers.ADD_PACKAGES),
   'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
+  'containers.resetPackages': invoke(RPC_CHANNELS.containers.RESET_PACKAGES),
   'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
 
   // Cookie import into the built-in browser
@@ -984,6 +992,8 @@ export const CHANNEL_MAP = {
   'threads.getThreadStep': invoke(RPC_CHANNELS.threads.GET_THREAD_STEP),
   'threads.sendToThread': invoke(RPC_CHANNELS.threads.SEND_TO_THREAD),
   'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),
+  'threads.setThreadMachine': invoke(RPC_CHANNELS.threads.SET_THREAD_MACHINE),
+  'threads.answerMemoryNote': invoke(RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE),
   'threads.runInsights': invoke(RPC_CHANNELS.threads.RUN_INSIGHTS),
   'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
   'threads.rememberInsights': invoke(RPC_CHANNELS.threads.REMEMBER_INSIGHTS),

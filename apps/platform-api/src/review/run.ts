@@ -29,8 +29,8 @@ import type { ReviewEnv } from './env.ts'
 import { extractAround, isWanted, newFindings, settleFinding, type SettledFinding } from './findings.ts'
 import { finishReview } from './finish.ts'
 import { linesGone, takeAnswers } from './answers.ts'
-import { HostTrouble, type FindingToWrite, type OwnComment, type PullRequestData, type ReviewHost } from './host.ts'
-import { hostOf } from './hosts.ts'
+import { HostTrouble, type FindingToWrite, type HostCheckout, type OwnComment, type PullRequestData, type ReviewHost } from './host.ts'
+import { hostOf, pullRequestUrl } from './hosts.ts'
 import { learnedFor } from './learning.ts'
 import { matcherOf } from './patterns.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
@@ -45,7 +45,7 @@ import {
   type FindingCounts, type FindingRow, type ReviewRepositoryRow, type ReviewRow, type ReviewWork, type RulesSaid,
 } from './store.ts'
 import { summaryOf, wordsOf } from './summary.ts'
-import { fileComment, findingComment, reviewWords, solvedComment } from './texts.ts'
+import { checkState, fileComment, findingComment, reviewWords, solvedComment } from './texts.ts'
 
 /** Of what a review may cost, the first look gets so much; the rest is for the second. */
 const LOOK_SHARE = 0.7
@@ -388,6 +388,9 @@ const NOT_SHOWN: Partial<Record<Reading['notRead'][number]['why'], string>> = { 
 async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRow> {
   const { env, orgId, repository } = p
   const pr = await stillWanted(p, row, host)
+  const checkout = host.checkoutOf(pr)
+  // pull-request-job.ts leaves such a one out already
+  if (!checkout) return end(p, { status: 'skipped', reason: 'fork_unreadable' })
   const changed = await host.changedFiles(row.prNumber)
   const known = await env.db.withOrg(
     orgId,
@@ -417,16 +420,17 @@ async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRo
 
   if (reading.files.length === 0) {
     // nothing to read; but a commit that took lines away may have solved something
-    return next({ found: [], solved: sameMarks(known.marks, reading.marks) ? [] : open.map((f) => f.id), dropped: 0 }, null, null, null)
+    return next({ found: [], solved: sameMarks(known.marks, reading.marks) ? [] : open.map((f) => f.id), dropped: 0, checkout }, null, null, null)
   }
-  // before anything costs something: a review without the rules of the team is not the one that it asked for
+  // before anything costs something: a token that may not write, and a review without the rules of the team, which is not the one that it asked for
+  await host.mayWriteStill?.({ number: row.prNumber, headSha: row.headSha }, checkState({ status: 'running', reason: null, counts: null }, null, host.words), pullRequestUrl(repository, row.prNumber) ?? env.publicUrl)
   const branch = await readRules(env, orgId, repository, pr.baseRef, reading.files.map((f) => f.path))
   const rules = rulesFor(branch?.files ?? [], reading.files.map((f) => f.path))
   const learned = await env.db.withOrg(orgId, (tx) => learnedFor(tx, row.repositoryId, row.prNumber, reading.files.flatMap((f) => (f.previousPath ? [f.path, f.previousPath] : [f.path]))), { name: 'review.learned' })
   const earlier = earlierOf(open)
   const target = await workspaceFor(p, row)
   const callers = await callersOf(env, target, repository.fullName, reading.files)
-  const answer = await question(p, row, target, LOOK_SHARE, buildReviewPrompt({
+  const answer = await question(p, row, checkout, target, LOOK_SHARE, buildReviewPrompt({
     pr: { number: row.prNumber, title: pr.title, body: pr.body },
     difference: readingText(reading),
     onlyNew: reading.files.some((f) => f.fresh !== null),
@@ -455,7 +459,7 @@ async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRo
   const solved = earlier.filter((e) => said.earlier.some((s) => s.id === e.id && s.state === 'solved')).map((e) => e.finding.id)
   env.logger.info('An agent read a change', { event: 'review.looked', org_id: orgId, review_id: row.id, files: reading.files.length, lines: reading.lines, found: found.length, left_out: [...settled.filter((f) => typeof f === 'string'), ...dropped].join(',') || null, solved: solved.length, cost_usd: answer.usage?.costUsd ?? null })
   return next(
-    { found, solved, dropped: settled.length - kept.length - dropped.length + said.findingsLeft, rules: rules.files, branch: pr.baseRef },
+    { found, solved, dropped: settled.length - kept.length - dropped.length + said.findingsLeft, rules: rules.files, branch: pr.baseRef, checkout },
     said.summary ? mask(said.summary).slice(0, 1_000) : null,
     answer.usage,
     branch && rules.said.length > 0 ? { branch: pr.baseRef, commit: branch.commit, files: rules.said } : null,
@@ -465,12 +469,13 @@ async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRo
 /** The second look: only what it confirms is ever shown to anybody. */
 async function check(p: Pass, row: ReviewRow): Promise<ReviewRow> {
   const { env, orgId } = p
-  const { found, solved, dropped, rules, branch } = row.work ?? { found: [], solved: [], dropped: 0 }
+  // a review that the release before began has no checkout, and is one of GitHub
+  const { found, solved, dropped, rules, branch, checkout = { ref: `refs/pull/${row.prNumber}/head` } } = row.work ?? { found: [], solved: [], dropped: 0 }
   const pr = { number: row.prNumber, title: '' }
   const open = await env.db.withOrg(orgId, (tx) => findingsOf(tx, row.repositoryId, row.prNumber), { name: 'review.open' })
   const earlier = earlierOf(open.filter((f) => f.status === 'open' && solved.includes(f.id)))
   const target = await workspaceFor(p, row)
-  const answer = await question(p, row, target, 1, buildReviewCheckPrompt({
+  const answer = await question(p, row, checkout, target, 1, buildReviewCheckPrompt({
     pr,
     findings: found.map((f, i) => ({
       id: `F${i + 1}`, file: f.path, line: f.place ? (f.place.startLine ?? f.place.line) : f.saidLine, endLine: f.place?.startLine != null ? f.place.line : null, code: f.code, severity: f.severity, category: f.category, certainty: f.certainty,
@@ -506,11 +511,12 @@ async function write(p: Pass, row: ReviewRow, host: ReviewHost): Promise<void> {
   await stillWanted(p, row, host)
   const comments = await host.ownComments(row.prNumber)
   const findings = await takeOverFrom(p, comments)
+  const { words } = host
   const todo = findings.filter((f) => f.status === 'open' && f.written === null)
   if (todo.length > 0) {
-    const written = await host.writeFindings(row.prNumber, row.headSha, reviewWords(row.headSha, todo.filter((f) => f.line !== null).length), todo.map((f): FindingToWrite => {
-      const words = wordsOf(f)
-      return { id: f.id, path: f.path, place: f.side === null || f.line === null ? null : { side: f.side, line: f.line, startLine: f.startLine }, body: findingComment(words), fileBody: fileComment(words) }
+    const written = await host.writeFindings(row.prNumber, row.headSha, reviewWords(row.headSha, todo.filter((f) => f.line !== null).length, words), todo.map((f): FindingToWrite => {
+      const said = wordsOf(f)
+      return { id: f.id, path: f.path, place: f.side === null || f.line === null ? null : { side: f.side, line: f.line, startLine: f.startLine }, body: findingComment(said, words), fileBody: fileComment(said, words), isTask: f.severity === 'must' && repository.holdsMerge }
     }))
     await held(p, 'review.written', null, async (tx) => {
       for (const [id, how] of written) await noteWritten(tx, id, how)
@@ -519,7 +525,7 @@ async function write(p: Pass, row: ReviewRow, host: ReviewHost): Promise<void> {
   for (const f of findings) {
     if (f.status !== 'solved' || f.solvedShown) continue
     const comment = comments.get(f.id)
-    if (comment) await host.markSolved(row.prNumber, comment, solvedComment(wordsOf(f), f.solvedSha!))
+    if (comment) await host.markSolved(row.prNumber, comment, solvedComment(wordsOf(f), f.solvedSha!, words))
     await held(p, 'review.solved_shown', null, (tx) => noteSolvedShown(tx, f.id))
   }
   const { summary, summaryId } = await env.db.withOrg(orgId, async (tx) => ({ summary: await summaryOf(tx, (await readReview(tx, row.id))!, repository), summaryId: await summaryIdOf(tx, row.repositoryId, row.prNumber) }), { name: 'review.summary' })
@@ -568,7 +574,7 @@ async function workspaceFor(p: Pass, row: ReviewRow): Promise<{ orgId: string; w
   return target
 }
 
-async function question(p: Pass, row: ReviewRow, target: { orgId: string; workspaceId: string }, share: number, prompt: string) {
+async function question(p: Pass, row: ReviewRow, checkout: HostCheckout, target: { orgId: string; workspaceId: string }, share: number, prompt: string) {
   const { env, repository } = p
   const left = row.maxCostUsd - row.costUsd
   const maxCostUsd = Math.round((share < 1 ? left * share : left - lastAnswerUsd(left)) * 10_000) / 10_000
@@ -582,7 +588,8 @@ async function question(p: Pass, row: ReviewRow, target: { orgId: string; worksp
     timeoutMs: env.limits.timeoutMs,
     startingMs: env.limits.startingMs,
     repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`,
-    ref: `refs/pull/${row.prNumber}/head`,
+    ref: checkout.ref,
+    commit: checkout.commit,
     signal: p.abort.signal,
     stops: () => p.why === 'over',
     began: async () => p.place?.began(),

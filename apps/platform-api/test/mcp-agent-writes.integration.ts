@@ -55,6 +55,7 @@ import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work
 import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
+import { readRulesOf } from './helpers/skills-read.ts'
 
 setDefaultTimeout(30_000)
 
@@ -180,11 +181,7 @@ async function turnOf(who: { userId: string }, opts: { projectId?: string; scope
  * that this file's writes are not held by the writing rules (test/skill-rules.integration.ts tests those).
  */
 async function readRules(projectId: string, messageId: string): Promise<void> {
-  await w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (
-      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
-    where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
 }
 
 async function connect(token: string, via: Pick<WorldApp, 'fetch'> = app): Promise<Client> {
@@ -239,10 +236,11 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 }
 
 /**
- * LRN-4's tool is a run's of Improve our skills; DPH-6's waits for `specs.full_depth` (`mcp-requirement-cases.integration.ts`); WHL-3's is a branch's
+ * LRN-4's tool is a run's of Improve our skills; DPH-6's (`FULL_DEPTH_ONLY`) is there while `specs.full_depth` is on (`mcp-requirement-cases.integration.ts`); WHL-3's is a branch's
  * of a long recovery run (`recovery/__tests__/run-branches.integration.ts`); WIS-3's is every client's but the product's own two chats.
  */
-const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'record_requirement_cases', 'read_run_page', 'read_repository_wiki'])
+const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'read_run_page', 'read_repository_wiki'])
+const FULL_DEPTH_ONLY = 'record_requirement_cases'
 /** DBR-10: a tool that only a session about a lost program lists and calls. */
 const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS] as readonly string[]).includes(tool)
 
@@ -250,10 +248,11 @@ const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS
 
 describe('the tools of a turn', () => {
   test("a turn's token lists the read tools, the three suggestions-only write tools, the proposal tools, GRN-1.1's workflow progress, TST-5's file_bug and FB-3's three feedback writes (proposals too); never a tool that decides", async () => {
+    const isInDepth = flags.isEnabled('specs.full_depth', { orgId: A })
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual(
-        [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'report_difference', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].filter((t) => !NOT_IN_THIS_CHAT.has(t)).sort(),
+        [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'report_difference', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].filter((t) => !NOT_IN_THIS_CHAT.has(t) && (t !== FULL_DEPTH_ONLY || isInDepth)).sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
       expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'check_platform_upgrade', 'list_demands', 'list_topics', 'propose_closing', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_difference_reasons', 'propose_document', 'propose_drawing', 'propose_goal_links', 'propose_merge', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_question_sets', 'propose_rename', 'propose_structure', 'propose_summary', 'propose_terms', 'propose_test_cases', 'propose_test_data', 'propose_test_links', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_drawing', 'read_parity_folder', 'read_web_page', 'read_what_waits', 'record_requirement_cases', 'record_topics', 'search_web', 'suggest_from_copy', 'suggest_measured_targets', 'suggest_quality_targets'])
@@ -280,7 +279,7 @@ describe('the tools of a turn', () => {
     const c = await connect(grant.accessToken)
     try {
       // the read tools but the turn's own: the Questions card (GRN-2) and the code opened for a turn (RPO-5, RPO-10)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t) && !NOT_IN_THIS_CHAT.has(t) && !programOnly(t)).sort())
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t) && !NOT_IN_THIS_CHAT.has(t) && t !== FULL_DEPTH_ONLY && !programOnly(t)).sort())
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId)))).toBe('forbidden')
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, body: 'From no turn' }))).toBe('forbidden')
       expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'From no turn' }))).toBe('forbidden')

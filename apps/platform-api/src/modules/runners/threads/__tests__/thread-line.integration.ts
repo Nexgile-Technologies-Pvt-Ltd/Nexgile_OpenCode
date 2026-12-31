@@ -3,6 +3,7 @@
  * credentials of runners: who hears whom, for whom it is done, and what of it the platform keeps.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { useOwnRolesSwitch } from '@nexgile/db'
 import { RunnerThreadMachines } from '@nexgile/platform-client/internal'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { Person } from '../../../../../test/helpers/two-orgs.ts'
@@ -62,7 +63,7 @@ describe('the workspace starts and ends the machines of its threads', () => {
     expect(alone.body.machine).toMatchObject({ threadId: 'thr_2', resourceClass: 'small', startedBy: { userId: members().owner.userId } })
 
     const list = await x.asRunner(home, 'GET', 'thread-machines')
-    expect(RunnerThreadMachines.parse(list.body)).toMatchObject({ isOn: true, max: 1_000 })
+    expect(RunnerThreadMachines.parse(list.body)).toMatchObject({ isOn: true, max: 1_000, sizes: ['small', 'medium', 'large'], ownSize: 'small' })
     expect(list.body.items.map((m: { threadId: string }) => m.threadId).sort()).toEqual(['thr_1', 'thr_2'])
 
     await x.running(home, first.body.machine.id)
@@ -91,6 +92,33 @@ describe('the workspace starts and ends the machines of its threads', () => {
     }
     expect((await auditOf(home)).length).toBe(before)
     expect((await x.machine(home, machine))?.state).toBe('running')
+  })
+
+  test('an own role: whoever works there wakes a machine and puts it to sleep, only who may start threads gets a new one or ends it; the other side hears the rights', async () => {
+    const { home, machine } = await pair()
+    const { viewer } = members()
+    await addTo(home, viewer, 'editor')
+    const roleId = Bun.randomUUIDv7()
+    const may = async (rights: string[]) => {
+      await x.w.t.admin`delete from org_roles where org_id = ${A()}`
+      await x.w.t.admin`insert into org_roles (org_id, id, name, rights, known) values (${A()}, ${roleId}, 'Here for some things', ${rights}, ${rights})`
+      await x.w.t.admin`insert into org_role_grants (org_id, id, role_id, user_id) values (${A()}, gen_random_uuid(), ${roleId}, ${viewer.userId})`
+      const as = { userId: viewer.userId }
+      const wakes = (await start(home, as)).status
+      await x.running(home, machine)
+      heard = []
+      await ask(home, machine, as)
+      const rests = (await x.asRunner(home, 'POST', 'thread-machines/rest', { machineId: machine, how: 'stop', ...as })).status
+      return { wakes, rests, hears: heard[0]?.call.as.rights?.toSorted(), isNew: (await start(home, { threadId: `thr_new_${rights.length}`, ...as })).status, ends: (await x.asRunner(home, 'POST', 'thread-machines/rest', { machineId: Bun.randomUUIDv7(), how: 'now', ...as })).status }
+    }
+    try {
+      useOwnRolesSwitch((orgId) => orgId === A())
+      expect(await may(['cowork.approve'])).toEqual({ wakes: 200, rests: 200, hears: ['cowork.approve'], isNew: 403, ends: 403 })
+      expect(await may(['cowork.approve', 'cowork.threads.start'])).toEqual({ wakes: 200, rests: 200, hears: ['cowork.approve', 'cowork.threads.start'], isNew: 200, ends: 404 })
+    } finally {
+      useOwnRolesSwitch(() => false)
+      await x.w.t.admin`delete from org_roles where org_id = ${A()}`
+    }
   })
 
   test('the switch off: no new one; those that are there go on, end, and the list says that it is off', async () => {

@@ -25,16 +25,20 @@ interface Query {
   values: unknown[]
 }
 
+/** A piece of a statement. */
+class Fragment extends String {}
+
 /** A Db whose `system` runs the callback with a transaction that answers each named query from `answers`. */
 function countsDb(answers: Record<string, unknown[]>): Db & { tasks: string[]; queries: Query[] } {
   const db = Object.assign(fakeDb(), { tasks: [] as string[], queries: [] as Query[] })
   const tag = (name: string) => async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    db.queries.push({ name, text: strings.join('$'), values })
+    // a fragment is part of the text, not a value
+    db.queries.push({ name, text: strings.reduce((text, s, i) => `${text}${values[i - 1] instanceof Fragment ? values[i - 1] : '$'}${s}`), values: values.filter((v) => !(v instanceof Fragment)) })
     return answers[name] ?? []
   }
   db.system = (async (task: string, fn: (tx: Tx) => Promise<unknown>) => {
     db.tasks.push(task)
-    return fn({ sql: tag('sql'), named: tag, fragment: () => '' } as unknown as Tx)
+    return fn({ sql: tag('sql'), named: tag, fragment: (strings: TemplateStringsArray, ...values: unknown[]) => new Fragment(String.raw({ raw: strings }, ...values)) } as unknown as Tx)
   }) as Db['system']
   return db
 }

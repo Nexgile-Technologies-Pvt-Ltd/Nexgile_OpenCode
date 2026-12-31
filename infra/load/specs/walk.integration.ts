@@ -10,11 +10,11 @@ import { walkWorld, type World } from './world.ts'
 const MINUTE = 60_000
 let world: World | null = null
 let done: Walked
+const lines: string[] = []
 afterAll(() => world?.close(), MINUTE)
 
 describe('forty people in a large product', () => {
   it('work for a minute, and then the API, the worker and the database are taken away', async () => {
-    const lines: string[] = []
     world = await walkWorld({ scale: 0.1, people: 40, neighbours: 3, readMs: [2_000, 8_000], workMs: MINUTE, log: (line) => lines.push(line) })
     done = await walk(world, { workMs: MINUTE, awayMs: 10_000, afterKillMs: 10_000, log: (line) => lines.push(line) })
     // the walk is a walk: everybody did something of each kind
@@ -26,11 +26,11 @@ describe('forty people in a large product', () => {
   }, 10 * MINUTE)
 
   it('nothing that they wrote is gone or there twice, and the tree of the features is whole', () => {
-    expect(done.checked).toEqual({ lost: [], doubled: [], tree: [] })
+    expect(done.checked).toEqual({ lost: [], doubled: [], tree: [], gone: [] })
   })
 
   it('three long runs came to their end, and each of their pages is there once and below the feature that was moved', () => {
-    expect(done.runs.ended.map((one) => one.state)).toEqual(['done', 'done', 'done'])
+    expect(done.runs.ended.map((one) => one.state), [...done.runs.problems, ...lines].join('\n')).toEqual(['done', 'done', 'done'])
     expect(Math.max(...done.runs.ended.map((one) => one.most))).toBeGreaterThan(1)
     expect(done.runs).toMatchObject({ taken: done.runs.written, problems: [], missing: [], doubled: [], misplaced: [] })
   })

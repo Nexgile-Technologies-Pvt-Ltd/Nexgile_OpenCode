@@ -161,7 +161,11 @@ describe('enforcement points', () => {
     const larger = await resize('large')
     expect([larger.status, larger.body.error?.details?.limitKey]).toEqual([402, 'runner.resource_classes'])
     expect((await resize('small')).body.workspace.resourceClass).toBe('small')
-    await override(s, { 'runners.running.max': 100, 'runner.resource_classes': ['small', 'large'] })
+    // what a list of sizes offers (Threads work on), the smallest first
+    const offered = () => inOrg(s, (tx) => s.app.deps.usage.runnerQuota.classes(tx))
+    expect(await offered()).toEqual(['small'])
+    await override(s, { 'runners.running.max': 100, 'runner.resource_classes': ['large', 'small'] })
+    expect(await offered()).toEqual(['small', 'large'])
     expect((await resize('large')).body.workspace.resourceClass).toBe('large')
     // the race: running.max = 2 with one running and two stopped
     const t = await setup()

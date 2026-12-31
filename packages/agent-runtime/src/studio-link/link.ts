@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -81,6 +81,8 @@ export interface StudioLinkOptions {
   mailDesigns?: () => Pick<MailDesigns, 'lacking' | 'takeOfStudio' | 'keepOnly'> | null
   /** How the settings, the people and the keys of an area stand, and what its record held on each day (GRD-1). Left out: nothing of it is told. */
   proofs?: Pick<AreaProofs, 'isOn' | 'look' | 'forStudio' | 'countDays'>
+  /** The models of an area that judge by rules in words: what they cost and how often they were right (GRD-4). Null: the area has no such rules. Left out: nothing of it is told. */
+  judgesOf?(area: string, asked: { withCost: boolean }): Promise<StudioLinkJudge[] | null>
   /** Is told when people trust another key on a page (FIN-6): rules that were refused for their key are looked at again. */
   trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
@@ -597,6 +599,7 @@ export class StudioLink {
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
+        ...(await this.judgesOf(id)),
         ...(this.use && { use: this.use.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
@@ -615,6 +618,11 @@ export class StudioLink {
       if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
       this.now.unknownAt = now
     }
+  }
+
+  private async judgesOf(area: string): Promise<Pick<StudioLinkAreaNow, 'judges'>> {
+    const judges = this.keptBack.has('quality') ? null : await this.options.judgesOf?.(area, { withCost: !this.keptBack.has('cost') })
+    return judges ? { judges } : {}
   }
 
   /** The ready sets for laws in the version that holds here. Null: it has none, or the settings keep back what proves them. */

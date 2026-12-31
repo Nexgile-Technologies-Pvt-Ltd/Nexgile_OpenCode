@@ -179,9 +179,133 @@ Locked cases are not shown here, because nobody should fit a table to them.
 - What is not saved stays in this browser, as with [the text of a file](code-editor.md#nothing-is-lost).
 - Everybody who may read the project can read, copy and try a table. Changing it needs the right `studio.package.edit`.
 
+## Variants for a region, a customer or a plan
+
+The same rule often holds in ten countries with small differences: Austria asks a person from 300 euros on, everybody else from 500. As ten
+rules, a change for all of them is made ten times and forgotten once. So one table can have up to 200 variants. The rows of the table are the
+**basis**, and a variant says only what is different.
+
+```yaml
+table:
+  rows:
+    - { id: small, when: { amount: { at_most: "500.00" } }, then: { decision: pay } }
+    - { id: large, when: { amount: { more: "500.00" } }, then: { decision: ask, who: head of finance } }
+  variants:
+    by: customer.region
+    of:
+      - id: austria
+        title: Austria
+        values: [AT]
+        cells:
+          small: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "500.00" } } } }
+          large: { when: { amount: { more: "300.00" } }, then: { who: head of Austria } }
+        owner: role:austria-head
+        state: approved
+```
+
+- **A field of the input chooses the variant** (`by`): `region`, or `customer.region` for a field inside another one. Each variant names its
+  `values`, and one value has one variant. Large and small letters are the same, so `at` is Austria too.
+- **When no variant has the value, or the value is missing, the basis decides.** With `when_none: refuse` the table decides nothing then, and
+  the run says why (`no_variant`).
+- **A variant changes single cells** (`cells`, by the id of the row), **has rows of its own** (`rows`, each `before` a row of the basis or at
+  the end), **leaves rows out** (`without`), and can answer in another way when no row fits (`otherwise`).
+- **What a variant does not say comes from the basis**, also after the basis has changed. `basis` in a cell keeps what the basis said when
+  somebody wrote the own value. When the basis says something else now, [the check](checks.md#variant_holds_against_change) names the cell:
+  the variant keeps its own value, and somebody looks whether it still holds.
+- A Runtime from before variants refuses a package that has them, and names the field `variants`. It never decides with the basis alone.
+- **Each variant is checked as a whole table**: gaps, rows that fit the same case, and rows that can never decide are named with the variant.
+
+### Each variant has its own approval
+
+A variant has a `state` like an entry of the [business map](business-map.md), and an `owner` who can be somebody else than the owner of the
+rule. **A variant that nobody has approved decides nothing.** The step fails with `rule_not_in_use` and says which variant it is. The basis
+never decides in its place: it says what holds elsewhere, and somebody has said that it does not hold here. The other variants go on.
+
+Whoever approves the rule decides which variants there are, by which field they are chosen, for which values each holds, and who approves it. What
+is different inside of a variant is approved [by its own owner](map-review.md#a-variant-of-a-decision-table), who can approve nothing else.
+
+### On the page of a table
+
+**Variant** makes one: Studio asks for the field that chooses, the values, a name, and who approves it. A new variant begins as the basis is, or as
+another variant. Beside the table stands the list of all of them with the number of differences, and it leads to each one.
+
+- **A variant is shown as a whole table.** What is its own is marked, with the value of the basis beside it. Whoever types into a cell changes this
+  variant alone. A cell that says the same as the basis again, also written in another way (`> 500` and `> 500.00`), belongs to the basis again.
+  A deleted row is left out in this variant, and **Take it back in** brings it back.
+- **A change of the basis reaches every variant that says nothing else there.** Where one does, the page lists the cell with what the basis said
+  before and says now: **Look** goes there, one button keeps the own value, because it still holds, and one takes that of the basis in its place.
+  Both buttons name the value. The table can be saved before somebody has looked, and the list stays. A row that goes out of the basis stays in a variant that says something about it, and the page asks
+  whether it goes there too.
+- The columns, their order, the names of the rows and how the rows decide are those of the basis, for all variants.
+- **The row with the focus stands beside the table in all variants**, and **Compare two variants** lists what is different between any two of them.
+- **Try it** begins with a value of the variant that is shown, and says which variant decided, with which row, and what the basis says to the same case.
+- **What the check found** is about the shown variant as a whole table, and the list names every other variant in which it found something.
+- One save takes all variants. A mistake in one of them is named with a way to it.
+- When two people changed different variants, or one of them the basis, both changes hold. When both changed the same cell of a variant, its name,
+  its values or its owner, the page asks as it does for the table.
+
+### Taken in from Excel
+
+Ten countries usually stand in a workbook already. **Take in from Excel** reads it (`.xlsx`, `.xlsm`, `.csv`, `.tsv` or `.txt`, up to 20 MB) in one
+of two forms. Studio guesses which one it is, and you can say something else:
+
+- **One sheet for each variant.** Each sheet is a whole table with the columns of this one, in any order. Titles may stand above it. The basis is the
+  table on the page, or a sheet of the file that you choose; one that is called Basis, Base, Default or Standard is proposed. A line that begins with
+  *Otherwise* says what holds in all other cases.
+- **One column for each variant.** One sheet has a line for each row of the table, and beside it one column for each country. The values belong to one
+  column of the table, such as the amount or the result. A column `id` with the names of the rows says which row a line is about, or the other
+  columns of the table do. Without both, the first line is the first row, and the page says so. An empty cell is as in the basis.
+
+What the file says is laid over the basis, and only what is different becomes part of a variant:
+
+- A row of a sheet is the row of the basis with the same `id`, or the one that is most alike. Lines that are more, and rows that are missing, are rows of
+  the variant alone and rows that it leaves out.
+- A number alone takes the place of the number in the basis: `300` where the basis says `<= 500.00` is `<= 300`.
+- A column of the table that a sheet does not have is as in the basis.
+- A variant that is there already, by its name, its id or one of its values, gets what the file says and keeps its name, its values and its owner.
+  A new one is called as its sheet or its column. When no value of the field is called so, you choose the value.
+
+Before anything is taken, you see each variant with what is different in it, the cells that the table cannot read (`about 300`, a formula without a
+result), and the sheets, columns and lines that have no place in the table. You can leave single variants out. Taking them in is one step of the
+table, so **Undo** takes all of it back, and nothing is saved before you save the table. The file is read in the browser and is not kept.
+
+### One test for all variants
+
+A test of a rule can run for several variants. The field that chooses the variant gets a value of each of them, and `but` says what is
+expected in single ones:
+
+```yaml
+id: four-hundred-everywhere
+title: 400 euros, in every country
+rule: refund-by-country
+input: { amount: "400.00" }
+variants:
+  in: all            # or a list: [basis, austria]
+  but:
+    austria: { output: ['${output.decision} == "ask"'] }
+expect:
+  output: ['${output.decision} == "pay"']
+```
+
+The test passes when every variant passes. The command line, the [report](test-report.md#variants-of-a-decision-table) and the page of a
+release say in which variants it did not, with the reason for each.
+
+### What the record says
+
+`rule.decided` names the variant beside the row, or says that the basis decided. The page of the run and the page for the person about whom
+was decided say it in words.
+
+### In a DMN file
+
+DMN has no variants. **Save as a DMN file** writes the basis and each variant as a whole table, so that another program can use one alone.
+Studio marks each table with the variant and what is different in it, and puts them together again when it reads the file. When a table was
+changed elsewhere, the cells that are different from the basis now become cells of the variant. A variant whose basis is gone from the file,
+or whose columns are other ones now, becomes a table of its own, and the page says so. Who owns a variant and who approved it does not stand
+in the file.
+
 ## Files of the DMN standard
 
-**From a DMN file** opens the tables of a file (DMN 1.1 to 1.5, at most 10 MB). **Save as a DMN file** gives a table as DMN 1.3, which most
+**From a DMN file** opens the tables of a file (DMN 1.1 to 1.5, at most 40 MB). **Save as a DMN file** gives a table as DMN 1.3, which most
 programs read. The code is in `packages/agent-spec/src/dmn`.
 
 A rule that is read in part decides wrongly without a word. So nothing is guessed, and nothing is saved before a person has looked at it:

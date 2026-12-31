@@ -20,6 +20,9 @@ const NETWORK = [
   /dial tcp:? (?:lookup )?([\w.-]+)/i,
   /error sending request for url \(https?:\/\/([\w.-]+)/i,
   /CONNECT tunnel failed, response (?:502|503|504)()/i,
+  // apt: anything but "it is not there"
+  /Failed to fetch https?:\/\/([\w.-]+)\S*\s+(?!\s|404)/,
+  /(?:Could not connect to|Temporary failure resolving|Could not resolve) '?([\w.-]+)/,
   // The package server answered, but only that it cannot now: Bun and pnpm, npm, yarn, pip
   /(?:GET|ERR_PNPM_FETCH_50[0234]\s+GET) https?:\/\/([\w.-]+)\S*(?:: [\w -]+)? - 50[0234]\b/,
   /\b50[0234]\b[^\n]{0,80} - GET https?:\/\/([\w.-]+)/,
@@ -32,6 +35,8 @@ const NETWORK = [
 ]
 /** The proxy of the workspace refused an address (sandbox/egress-proxy.ts), as each tool writes it. */
 const REFUSED = [
+  // infra/runner/system/system.sh
+  /This workspace does not reach ([\w.-]+), where/,
   /Blocked by the Nexgile (?:sandbox )?network policy(?:: ([\w.-]+) resolves)?/,
   /host='([\w.-]+)'[^\n]*Tunnel connection failed: 403/,
   /unable to access '?https?:\/\/([\w.-]+)[^\n]*response 403/,
@@ -47,6 +52,8 @@ const READ_ONLY = [
   /['‘"]?((?:\/|~\/)[^\s:'’"]+)['’"]?: Read-only file system/,
   /Read-only file system()/,
 ]
+/** What `apt-get` says of a package itself; where the network was, it names an address. */
+const PACKAGE = /^E: ((?:Unable to locate package|Package|Version|Unable to correct problems|Couldn't find any package|Conflicting values|dpkg was interrupted|Sub-process)[^\n]*)$/m
 const SYSTEM_PATH = /^\/(?:usr|etc|opt|var|bin|sbin|lib|srv|root)(?:\/|$)/
 const QUESTION = /(?:\?|\[y\/n\]|\(y\/n\)|\[yes\/no\]|\(yes\/no\)|password[^:]*:|passphrase[^:]*:|username[^:]*:|\(END\))\s*[:>]?\s*$/i
 
@@ -61,6 +68,8 @@ export interface FailedStep {
   output: string
   /** Its last line that was not empty, or the one without an end. */
   last: string
+  /** `sudo` and `apt-get` work (MCH-5). */
+  hasPackages?: boolean
 }
 
 export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; message: string } {
@@ -68,8 +77,8 @@ export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; mes
   const question = QUESTION.test(s.last.trimEnd()) ? ` Its last line looks like a question ("${s.last.trim().slice(-120)}"), and nobody can answer one during a build: use an option such as --yes.` : ''
   if (s.timedOut) return { code: s.kind === 'check' ? 'check_timeout' : 'step_timeout', message: `${what} did not end within ${s.minutes} ${s.minutes === 1 ? 'minute' : 'minutes'} and was stopped.${question || ' "minutes:" in the description gives it more time.'}` }
   if (NO_SPACE.test(s.output)) return { code: 'disk_full', message: `${what} filled the disk of the build. Choose a larger machine for this environment, or let the step write less.` }
-  if (ADMIN_OUTPUT.test(s.output) || (ADMIN_COMMAND.test(s.command) && (s.exitCode === 127 || s.exitCode === 100))) {
-    return { code: 'needs_admin', message: `${what} needs the rights of an administrator, which a build does not have yet. Install the program into the home folder instead, or leave the step out.` }
+  if (!s.hasPackages && (ADMIN_OUTPUT.test(s.output) || (ADMIN_COMMAND.test(s.command) && (s.exitCode === 127 || s.exitCode === 100)))) {
+    return { code: 'needs_admin', message: `${what} needs the rights of an administrator, which a build has only once your organisation turns on system packages for its workspaces. Install the program into the home folder instead, or leave the step out.` }
   }
   for (const pattern of REFUSED) {
     const found = pattern.exec(s.output)
@@ -86,9 +95,13 @@ export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; mes
   for (const pattern of READ_ONLY) {
     const found = pattern.exec(s.output)
     if (!found) continue
-    if (SYSTEM_PATH.test(found[1]!)) return { code: 'needs_admin', message: `${what} wanted to change ${found[1]}, which needs the rights of an administrator. A build does not have them yet. Install the program into the home folder instead, or leave the step out.` }
+    if (s.hasPackages && SYSTEM_PATH.test(found[1]!)) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} wanted to change ${found[1]}, which needs "sudo" in front of the command.` }
+    if (SYSTEM_PATH.test(found[1]!)) return { code: 'needs_admin', message: `${what} wanted to change ${found[1]}, which needs the rights of an administrator. A build has them only once your organisation turns on system packages for its workspaces. Install the program into the home folder instead, or leave the step out.` }
     return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} wanted to change ${found[1] || 'a file'}, which no command may change. A step can write into the folder of the project, into /tmp and into the folders of the tools, such as ~/.cache. A settings file such as .npmrc belongs in the folder of the project.` }
   }
+  const ofPackage = s.hasPackages ? PACKAGE.exec(s.output)?.[1] : undefined
+  if (ofPackage) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} could not install what it asked for: ${ofPackage}.` }
+  if (s.hasPackages && ADMIN_OUTPUT.test(s.output)) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} needs the rights of an administrator: write "sudo" in front of the command.` }
   if (s.exitCode === 127) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} names a program that is not there (exit code 127).` }
   return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} ended with ${s.exitCode === null ? 'an error' : `exit code ${s.exitCode}`}.${question}` }
 }

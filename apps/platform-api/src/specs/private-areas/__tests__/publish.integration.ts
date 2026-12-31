@@ -591,6 +591,12 @@ describe('keeping a new file private', () => {
     const note = await page('asked', '# Asked\n', p.project.id)
     expect((await call('pia', 'POST', p.org(`/documents/${note.documentId}/comment-threads`), { anchor: { type: 'document' }, body: 'Who knows?' })).status).toBe(201)
     expect(refused(await keepIt(note.id))).toEqual(conflict('in_use'))
+    // SOU-5: everybody of the project reads what a file of change requests asked for, beside the rule
+    const requests = await inProject('requests', '# CR-7\n\nRefunds within an hour.\n')
+    await p.w.t.admin`
+      insert into rule_wishes (id, org_id, project_id, kind, file_id, key, name, body, outcome, digest, created_at, updated_at)
+      values (${Bun.randomUUIDv7()}, ${p.A}, ${p.project.id}, 'request', ${requests.id}, 'CR-7', 'CR-7', 'Refunds within an hour.', 'done', ${'0'.repeat(32)}, now(), now())`
+    expect(refused(await keepIt(requests.id))).toEqual(conflict('in_use'))
   })
 
   /** What an agent leaves after it read the file (specs/meetings/store.ts). */
@@ -663,7 +669,7 @@ describe('keeping a new file private', () => {
     // of the project, which rests on it: `isInUse` asks for each of these before a file is kept private
     const uses = [
       'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id', 'recovery_promises.file_id',
-      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_meeting_questions.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
+      'requirement_sources.file_id', 'rule_wishes.file_id', 'spec_meeting_points.file_id', 'spec_meeting_questions.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
     ]
     // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file.
     // `recovery_reads` (SOU-1) says which parts a long run was given, without a word of them: what it wrote from them has its sources, which count above.

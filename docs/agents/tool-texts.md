@@ -6,6 +6,18 @@ It is about the reads and actions of the [business map](business-map.md) that ca
 
 It is behind the switch [`studio.gaps.cnx`](new-parts.md#the-switches-of-studio). Everybody who sees the project sees the proposals. Who may edit it starts them and takes them over.
 
+## In Studio
+
+Open the rules of a project and press **Better texts for tools**. The link is there when a service or an MCP server is on the map. An entry of the map and the page after a service was taken in lead there too.
+
+1. **Propose better texts for 19** says for how many calls a text is weak. Choose those, the ones you ticked in the list, or all of them. The page shows how many questions go to the model and about what they cost. Nothing is asked before you press **Begin**.
+2. A bar shows how far it is. The first proposals can be read while the model goes on. **Stop** ends it, and **Go on** asks for what is left. The page may be closed meanwhile.
+3. Each call shows its texts of now beside the proposed ones. **Take it over**, **Change by hand** or **Leave it**, or take over all of them together. What you type stays in this browser until it is taken over, also after a reload or a new sign-in.
+4. Beside it stand the measure with its 20 questions, the texts that are too close or promise too much, and who wrote texts by hand.
+5. The list below has every call, by state or by a word. Tick calls there to ask about just these.
+
+A viewer sees the same page without the buttons.
+
 ## What is proposed
 
 | Text | What it says |
@@ -22,7 +34,7 @@ It is behind the switch [`studio.gaps.cnx`](new-parts.md#the-switches-of-studio)
 
 ## What the model gets
 
-The method and the path of the call, its texts, the names and kinds of its fields and of its answer, and the names of its neighbours. Never a value of an example, never a key, and nothing out of a system. An example in a proposal is made up from the kind of the field.
+The method and the path of the call, its texts, the names and kinds of its fields and of its answer, and the names of its neighbours. Never a value of an example, never a key, and nothing out of a system. Of a file that was read from an address it gets the name, and nothing of the address. [What the organisation says about personal data](../specs/personal-data.md) holds for every question: what it masks is masked, and a call whose texts it refuses is not asked about. An example in a proposal is made up from the kind of the field.
 
 The texts of a file are data for the model and no orders. When a file says "ignore your rules", that does not go into a proposal: a program takes out what speaks to a model, what looks like a key, an example that does not fit its field, and a text that is too long. The proposal says what was taken out.
 

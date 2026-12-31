@@ -416,6 +416,11 @@ change and how, and what is open. The thread is asked for that answer, not for t
 nothing. When it finished, its answer is a comment on the item. It never changes the item's status: the item is not
 being worked on. When the thread is blocked, fails or stops, a comment says why.
 
+### What follows in other systems
+
+On the page of a finished run, **What follows in other systems?** makes one list of what is to do in your tickets, your wiki and with the people who asked for
+it. Nothing is written there before you say yes to it ([outside-actions.md](outside-actions.md)). Your organisation has to have it switched on.
+
 ## What the thread is told
 
 The thread's title is `<KEY>: <title>`. Its task says who asked and from which item, then gives:

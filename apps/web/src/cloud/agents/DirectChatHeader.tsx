@@ -21,6 +21,8 @@ interface Props {
   onOpenWorkspace: () => Promise<void>
 }
 
+const LINK = 'flex items-center text-accent pointer-coarse:min-h-11'
+
 export function DirectChatHeader({ slug, thread, model, repository, busy, mayConnect, onOpenWorkspace }: Props) {
   const { t } = useTranslation()
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -81,8 +83,8 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
         <button type="button" className="direct-action" onClick={() => setPanel(null)} aria-label={t('common.close')}><X /></button>
       </div>
       {panel === 'more' ? <>
-        <ShellLink className="text-accent" href={agentsPath(slug)}>{t('cloud.agents.switcher.all')}</ShellLink>
-        {mayConnect && <ShellLink className="text-accent" href={settingsPath(slug, 'ai')}>{t('cloud.cowork.direct.models')}</ShellLink>}
+        <ShellLink className={LINK} href={agentsPath(slug)}>{t('cloud.agents.switcher.all')}</ShellLink>
+        {mayConnect && <ShellLink className={LINK} href={settingsPath(slug, 'ai')}>{t('cloud.cowork.direct.models')}</ShellLink>}
         <div className="flex items-center gap-2 sm:hidden">{tools.map(([key, Icon]) => icon(key, Icon))}</div>
       </> : panel === 'copy' ? <textarea readOnly rows={5} autoFocus onFocus={e => e.target.select()} value={transcript()} />
         : panel === 'info' || panel === 'details' ? <>

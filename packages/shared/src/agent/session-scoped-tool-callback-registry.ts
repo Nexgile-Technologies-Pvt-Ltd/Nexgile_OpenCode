@@ -118,6 +118,8 @@ export interface SessionScopedToolCallbacks {
   codeHistoryFn?: (args: Record<string, unknown>) => Promise<string>;
   /** The wiki of that repository (`read_repository_wiki`, WIS-3) */
   repositoryWikiFn?: (args: Record<string, unknown>) => Promise<string>;
+  /** The organisation's databases (`database_*`, WIS-4) */
+  databasesFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */

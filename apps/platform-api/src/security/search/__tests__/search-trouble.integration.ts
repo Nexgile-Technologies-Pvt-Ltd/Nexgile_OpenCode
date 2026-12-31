@@ -1,7 +1,9 @@
 /** Searches that are stopped, killed, held up or refused in the middle (SCN-2): nothing is lost, nothing is paid for twice, and it is said why. */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { surveyRepository } from '@nexgile/shared/security-scan/survey'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { useBudgets } from '../../../modules/usage/budget-gate.ts'
 import { handOnSearches, resetSearchesForTests, searchesIdle } from '../run.ts'
 import { RUN_JOB } from '../store.ts'
 import { fenced, filesIn, page, SearchWorld, type Step } from './search-world.ts'
@@ -91,6 +93,52 @@ describe('a copy of the service that is gone', () => {
       await onlyOnce(id)
     })
   }
+  test('killed long after its own copy looked after it: another one goes on all the same', async () => {
+    await s.anew(shop())
+    const { limits } = s.env
+    s.env.limits = { ...limits, timeoutMs: 3_600_000 }
+    s.script = () => null
+    const id = await s.begin()
+    await untilQuestions(1)
+    // the look comes to the copy that has the search, which is well
+    for (let look = 0; look < 3; look++) {
+      s.skew += HOLD
+      await s.until(async () => new Date((await s.row(id)).held_until).getTime() > s.now(), 'it holds the search')
+      await s.run(RUN_JOB)
+    }
+    resetSearchesForTests(true)
+    s.env.limits = limits
+    s.script = () => undefined
+    s.turns.clear()
+    await s.after(HOLD)
+    expect(await state(id)).toMatchObject({ status: 'completed', counts: { holds: 8 } })
+  })
+  test('one that no job knows any more is found, and one that is well is left alone', async () => {
+    await s.anew(shop())
+    const lost = async () => (await s.w.t.admin`select count(*)::int as n from jobs where kind = ${RUN_JOB} and dedupe_key like '%:lost:%'`)[0].n
+    const id = await s.begin()
+    // the clock of the routes stands still in these tests
+    await s.w.t.admin`update code_searches set updated_at = ${new Date(s.now())} where id = ${id}`
+    await s.w.t.admin`delete from jobs where kind = ${RUN_JOB}`
+    await s.due()
+    expect(await lost()).toBe(0)
+    s.skew += 11 * 60_000
+    // two copies look at the same moment
+    await Promise.all([s.due(), s.due()])
+    expect(await lost()).toBe(1)
+    s.script = () => null
+    await untilQuestions(1)
+    await s.due()
+    expect(await lost()).toBe(1)
+    resetSearchesForTests(true)
+    await s.w.t.admin`delete from jobs where kind = ${RUN_JOB}`
+    s.script = () => undefined
+    s.turns.clear()
+    s.skew += 11 * 60_000
+    await s.due()
+    await s.settle()
+    expect((await state(id)).status).toBe('completed')
+  })
   test('one that stops hands its searches on at once, at the same questions', async () => {
     await s.anew(shop())
     s.agentMs = 80
@@ -129,6 +177,29 @@ describe('a copy of the service that is gone', () => {
     await s.call('POST', `/${id}/continue`, {})
     await s.settle()
     expect(await s.titles()).toEqual(EVERY)
+  })
+})
+
+describe('more than one search takes', () => {
+  test('files that the survey found and could not name are told, not left out in silence', async () => {
+    await s.anew(shop())
+    s.before = async (channel) => {
+      if (channel !== 'security:surveyRepository') return undefined
+      const files = s.filesAt(s.git.branches.get('main')!)
+      const survey = await surveyRepository({ commit: s.git.branches.get('main')!, files: [...files].map(([path, text]) => ({ path, size: text.length })), ruleFiles: [], since: null, read: async (path) => files.get(path) ?? null })
+      return { state: 'done', survey: { ...survey, more: 49_000 } }
+    }
+    s.cost = { targets: 0.03, follow: 0.2, disprove: 0.05 }
+    const id = await s.begin({ limitUsd: 1 })
+    await s.settle()
+    const nameless = { title: '', files: 49_000, why: 'too_many_files' }
+    const over = await state(id)
+    expect(over).toMatchObject({ status: 'completed', reason: 'limit_reached' })
+    expect(over.notReadParts[0]).toEqual(nameless)
+    // with a higher limit it reads the parts that waited; these files it still cannot name
+    await s.call('POST', `/${id}/continue`, { limitUsd: 20 })
+    await s.settle()
+    expect(await state(id)).toMatchObject({ status: 'completed', reason: null, notRead: 1, notReadParts: [nameless] })
   })
 })
 
@@ -212,6 +283,30 @@ describe('answers that are none', () => {
     await s.settle()
     expect(await s.titles()).toEqual(EVERY)
     expect(await state(id)).toMatchObject({ status: 'completed', notRead: 0, counts: { holds: 8, added: 8 } })
+  })
+  test('an answer about another commit than the one that is searched counts for nothing: the part is asked again', async () => {
+    await s.anew(shop())
+    let n = 0
+    s.script = (step, req) => (step === 'follow' && filesIn(req).includes('src/pay/routes.ts') && n++ === 0 ? { reply: fenced({ suspicions: [], notRead: [] }), checkout: { commit: 'b'.repeat(40) } } : undefined)
+    const id = await s.begin()
+    await s.settle()
+    expect(await state(id)).toMatchObject({ status: 'completed', notRead: 0 })
+    expect(s.questions.filter((q) => q.step === 'follow' && filesIn(q.request).includes('src/pay/routes.ts'))).toHaveLength(2)
+    expect(await s.titles()).toEqual(EVERY)
+    await onlyOnce(id)
+  })
+  test('files that an agent did not get to are named, and only those that it was given', async () => {
+    await s.anew(shop())
+    s.script = (step, req) => {
+      if (step !== 'follow' || !filesIn(req).includes('src/pay/routes.ts')) return undefined
+      const notRead = [{ file: './src/pay/routes.ts', why: 'the time was over' }, { file: 'src/nobody/asked.ts', why: 'it was not there' }]
+      return fenced({ ...(s.think(step, req) as object), notRead })
+    }
+    const id = await s.begin()
+    await s.settle()
+    expect(await state(id)).toMatchObject({ status: 'completed', reason: null, notRead: 1, notReadParts: [{ title: 'src/pay/routes.ts', files: 1, why: 'not_finished' }] })
+    // what it found by then counts
+    expect(await s.titles()).toEqual(EVERY)
   })
   for (const [what, said] of [
     ['a sentence that stops in the middle', '```json\n{"suspicions": [{"kind": "sql_inj'],
@@ -363,6 +458,46 @@ describe('rights and switches in the middle', () => {
     await s.call('POST', `/${id}/continue`, {})
     await s.settle()
     expect(await s.titles()).toEqual(EVERY)
+  })
+  test('the switch is off when a search has its turn: nobody looks at the repository', async () => {
+    await s.anew(shop())
+    const id = await s.begin()
+    const [enabled, surveys] = [s.env.enabled, s.surveys.length]
+    s.env.enabled = () => false
+    await s.settle()
+    s.env.enabled = enabled
+    expect(await s.row(id)).toMatchObject({ status: 'stopped', reason: 'switched_off', holder: null, begun_at: null })
+    expect([s.surveys.length - surveys, s.questions.length]).toEqual([0, 0])
+  })
+  test('a budget in money that is used up, before it began and in the middle: nothing more is asked, and it goes on when there is room (CTL-1)', async () => {
+    await s.anew(shop())
+    s.agentMs = 50
+    const asked: unknown[] = []
+    let isSpent = true
+    const end = { scope: 'organization', work: 'scan', period: 'month', amountUsd: 5, resetsAt: new Date().toISOString(), timeZone: 'UTC' } as const
+    useBudgets({ endFor: async (_tx, what) => (asked.push(what), isSpent ? (end as never) : null), requireRoom: async () => {} })
+    try {
+      const id = await s.begin()
+      await s.settle()
+      expect(await state(id)).toMatchObject({ status: 'stopped', reason: 'budget_ended', costUsd: 0 })
+      expect([asked[0], s.questions.length]).toEqual([{ userId: s.owner.userId, work: 'scan' }, 0])
+      isSpent = false
+      await s.call('POST', `/${id}/continue`, {})
+      await untilQuestions(3)
+      isSpent = true
+      const before = s.questions.length
+      await searchesIdle()
+      expect(await state(id)).toMatchObject({ status: 'stopped', reason: 'budget_ended' })
+      expect(s.questions.length).toBeLessThanOrEqual(before + 1)
+      isSpent = false
+      await s.call('POST', `/${id}/continue`, {})
+      await s.settle()
+      expect((await state(id)).status).toBe('completed')
+      expect(await s.titles()).toEqual(EVERY)
+      await onlyOnce(id)
+    } finally {
+      useBudgets(null)
+    }
   })
   test('two searches of an organisation work at the same time, the third waits for its turn', async () => {
     await s.anew(shop())

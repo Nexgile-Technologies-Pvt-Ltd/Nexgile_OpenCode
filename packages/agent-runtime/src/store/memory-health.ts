@@ -216,6 +216,12 @@ export async function answerPairs(tx: AreaTx, look: number, answers: ReadonlyArr
       state = case when r.what is null then 'nothing' when r.what = 'not' then 'ask' else 'open' end, found_at = case when r.what in ('same', 'against') then ${at} else f.found_at end
     from jsonb_to_recordset(${JSON.stringify(answers)}::text::jsonb) as r (id text, what text) where f.area_id = ${tx.area} and f.id = r.id and f.state = 'ask'`
 }
+/** So many entries were not compared, because the model that compares meanings has not read them yet. */
+export async function countNotRead(tx: AreaTx, model: string, now: Date): Promise<number> {
+  return one(await sqlOf(tx)<{ count: number }>`
+    select count(*)::int as count from agent_memory_state
+    where area_id = ${tx.area} and compared_at is null and read_by is distinct from ${model} and until > ${now} and deletion_id is null`)!.count
+}
 /** So many pairs are alike, and nobody has said whether they say the same. */
 export async function countPairsToAsk(tx: AreaTx, now: Date): Promise<number> {
   return one(await sqlOf(tx)<{ count: number }>`

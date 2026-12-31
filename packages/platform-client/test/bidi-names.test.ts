@@ -69,6 +69,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.projectDocs\.update from\./, 'the title and the name as the page showed them: compared with the stored ones, never stored'],
       [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
       [/^studio\.tables\.ask /, 'a table of a database, as the database writes its name, to find it there'],
+      [/^chatMoves\.ask folders\[\]\./, "a folder of the person's computer and its Git hosts, as they are named there: the workspace looks for their commits, nothing is stored"],
       [/^(runner\.)?fileTransfers\.create /, "a file's own name: the runner writes it without them (files-upload.test.ts)"],
       [/^runner\.previews\.create title$/, "a chat's title: the server takes them out (previews-sharing.integration.ts)"],
       [/^specs\.agentChats\.update /, 'the server takes them out (agent-chat/history.integration.ts)'],

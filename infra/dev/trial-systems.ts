@@ -6,7 +6,7 @@ import type { GivenAccount } from '../../packages/agent-runtime/src/connectors/p
 import type { SystemsBeside } from '../../apps/agent-runtime/src/trial/machine.ts'
 import type { WantedSystem } from '../../apps/agent-runtime/src/trial/releases.ts'
 import type { TrialApp } from '../../packages/agent-spec/src/trial/index.ts'
-import { DEV_BOX, DEV_ENTRA, DEV_GOOGLE, DEV_INSTAGRAM, DEV_LINKEDIN, DEV_SHOPIFY, DEV_STRIPE, DEV_X, type FakeApps, shopifyToken, startFakeApps, stripeKey } from './fake-apps.ts'
+import { asanaToken, DEV_ASANA, DEV_BOX, DEV_ENTRA, DEV_GOOGLE, DEV_INSTAGRAM, DEV_LINKEDIN, DEV_SHOPIFY, DEV_STRIPE, DEV_TRELLO, DEV_X, type FakeApps, shopifyToken, startFakeApps, stripeKey, trelloToken } from './fake-apps.ts'
 import { apolloKey } from './fake-apps/apollo.ts'
 import { deskToken } from './fake-apps/desk.ts'
 import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
@@ -45,6 +45,8 @@ async function accountIn({ url }: World, system: string, account: string): Promi
 /** How somebody signs in at each of them, as the settings of a ready connection say it. */
 const APPS: Record<TrialApp, MadeUpApp> = {
   apollo: { settings: { sign_in: 'key' }, secret: apolloKey('fabrikam') },
+  asana: { settings: { sign_in: 'key', fields: { workspace: DEV_ASANA.workspace } }, secret: asanaToken('olivia') },
+  trello: { settings: { sign_in: 'key', fields: { api_key: DEV_TRELLO.key } }, secret: trelloToken('olivia') },
   instantly: { settings: { sign_in: 'key' }, secret: instantlyKey('fabrikam') },
   instagram: agreed(DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret),
   linkedin: agreed(DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret),

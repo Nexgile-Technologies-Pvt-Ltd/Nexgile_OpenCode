@@ -164,6 +164,129 @@ describe('other documents', () => {
     await w.change('insert-text', document, { block: await w.mark(document, 'Plain'), text: TABLE }, { blocks: 1 })
     expect(await endOf(document, 'Plain')).toMatchObject({ content: '\n', textStyle: { bold: true } })
   })
+  test('a look that several marks name is given once, and only to what holds the words', async () => {
+    const document = await w.document('| Item | Price |\n|---|---|\n| Ink | 7 |\n| Nut |  |\n\nEnd.')
+    const row = await w.mark(document, 'Ink')
+    // the table and one of its rows: the row is in it, and the empty cell has nothing that could be bold
+    expect(await w.out('change-look', { document, blocks: [await w.table(document), row, row], isItalic: true })).toMatchObject({ count: 5 })
+    expect(await w.text(document)).toContain('| *Ink* | *7* |')
+    // a whole paragraph goes to the right where the words stand, and the other cell of the row does not
+    await w.change('change-look', document, { block: await w.mark(document, 'Ink'), words: '7', isBold: true, align: 'right' })
+    const { tableRows } = (await w.raw(document)).tabs[0].documentTab.body.content.find((block: any) => block.table).table
+    expect(tableRows[1].tableCells.map(({ content }: any) => content[0].paragraph.paragraphStyle.alignment ?? 'START')).toEqual(['START', 'END'])
+    // nothing to do is nothing done
+    expect(await w.out('change-look', { document, block: await w.mark(document, 'End'), list: 'none' })).toMatchObject({ count: 0 })
+  })
+  test('other words in a cell: those that stay keep their look, and what somebody says of them', async () => {
+    const document = await w.document('| Item | Price |\n|---|---|\n| Ink | **9,400** EUR net |')
+    await w.out('write-comment', { document, block: await w.mark(document, 'Ink'), words: '9,400', text: 'Sure?' })
+    await w.change('change-table-cell', document, { row: await w.mark(document, 'Ink'), column: 'Price', text: '9,400 EUR gross' })
+    expect(await w.text(document)).toContain('| **9,400** EUR gross |')
+    expect((await w.read(document)).comments).toMatchObject([{ about: '9,400', text: 'Sure?' }])
+  })
+  test('a filled place says in which block it stands, and in a table in which row', async () => {
+    const document = await w.document('Price: 7 EUR\n\n| Item | Price |\n|---|---|\n| Ink | 9 EUR |')
+    for (const [name, words, find] of [['sum', '7 EUR', 'Price: '], ['ink', '9 EUR', 'Ink']] as const) await w.out('name-a-place', { document, name, block: await w.mark(document, find), words })
+    expect((await w.out('fill-named-place', { document, name: 'sum', text: '8 EUR' })).places).toEqual([{ block: await w.mark(document, 'Price: '), text: 'Price: 8 EUR' }])
+    const { places, before } = await w.out('fill-named-place', { document, name: 'ink', text: '10 EUR' })
+    expect(places).toEqual([{ block: await w.mark(document, 'Ink'), text: '10 EUR' }])
+    await w.out('put-text-back', { document, before })
+    expect(await w.text(document)).toContain('| Ink | 9 EUR |')
+  })
+  test('signs that Google takes out by itself move nothing, and somebody named by a mention becomes a link to their mail', async () => {
+    const document = await w.document('Start')
+    await w.out('insert-text', { document, text: 'a\u0007b \ue001c&#7;&#xE001; **bold** end\n\nAsk [@Mia](mention:mia@acme.test) or [@Kim](mention:kim), **now**' })
+    expect(await w.text(document)).toBe('Start\n\nab c **bold** end\n\nAsk [Mia](mailto:mia@acme.test) or Kim, **now**')
+  })
+  test('the end of a page behind words goes away with them and comes back with them', async () => {
+    const document = await w.document('One\n\n**Annex** B\n\nTwo')
+    const annex = (await w.raw(document)).tabs[0].documentTab.body.content.find((block: any) => JSON.stringify(block).includes('Annex'))
+    await change(document, { insertPageBreak: { location: { index: annex.endIndex - 1 } } })
+    expect(await w.text(document)).toMatch(/^One\n\n\*\*Annex\*\* B\[\[page break #\w+\]\]\n\nTwo$/)
+    const { before } = await w.out('delete-block', { document, block: await w.mark(document, 'Annex') })
+    expect(await w.text(document)).toBe('One\n\nTwo')
+    await w.out('put-text-back', { document, before })
+    // the page ends in a line of its own then, right below them
+    expect(await w.text(document)).toMatch(/^One\n\n\*\*Annex\*\* B\n\n\[\[page break #\w+\]\]\n\nTwo$/)
+  })
+  test('a table that went away comes back with the colours of its cells and the width of its columns', async () => {
+    const document = await w.document('Start\n\n| a | b |\n|---|---|\n| c | d |\n\nEnd')
+    const table = async () => (await w.raw(document)).tabs[0].documentTab.body.content.find((block: any) => block.table)
+    const at = { tableStartLocation: { index: (await table()).startIndex } }
+    const grey = { color: { rgbColor: { red: 0.5, green: 0.5, blue: 0.5 } } }
+    await change(document,
+      { updateTableCellStyle: { tableRange: { tableCellLocation: { ...at, rowIndex: 1, columnIndex: 1 }, rowSpan: 1, columnSpan: 1 }, tableCellStyle: { backgroundColor: grey }, fields: 'backgroundColor' } },
+      { updateTableColumnProperties: { ...at, columnIndices: [0], tableColumnProperties: { widthType: 'FIXED_WIDTH', width: { magnitude: 90, unit: 'PT' } }, fields: 'widthType,width' } })
+    const looks = async () => { const { table: one } = await table(); return { cells: one.tableRows.map((row: any) => row.tableCells.map((cell: any) => cell.tableCellStyle)), columns: one.tableStyle.tableColumnProperties } }
+    const was = await looks()
+    expect(was.cells[1][1]).toMatchObject({ backgroundColor: grey })
+    const { before } = await w.out('delete-block', { document, block: await w.table(document) })
+    expect(await w.text(document)).toBe('Start\n\nEnd')
+    await w.out('put-text-back', { document, before })
+    expect(await looks()).toEqual(was)
+  })
+  test('a change leaves names alone that it does not touch, and the signs of the changes before it', async () => {
+    const document = await w.document('Price: 7 EUR\n\nOther words')
+    await w.out('name-a-place', { document, name: 'sum', block: await w.mark(document, 'Price: '), words: '7 EUR' })
+    const names = async (): Promise<string[]> => Object.values<any>((await w.raw(document)).tabs[0].documentTab.namedRanges).flatMap((one) => one.namedRanges.map(({ namedRangeId }: any) => namedRangeId))
+    const was = await names()
+    expect(was).toHaveLength(2)
+    await w.out('replace-text', { document, find: 'Other', text: 'New' })
+    expect(await names()).toEqual(expect.arrayContaining(was))
+    expect(await names()).toHaveLength(3)
+  })
+  describe('one letter that is another one, and letters that only come in', () => {
+    const lettersOf = async (document: string, read: (tab: any) => any[]): Promise<string[]> => {
+      const tab = (await w.raw(document)).tabs[0].documentTab
+      const all = tab.body.content.flatMap((block: any) => block.paragraph?.elements ?? []).map((piece: any) => piece.textRun?.content ?? '').join('')
+      return read(tab).flatMap(({ ranges }) => ranges.map(({ startIndex, endIndex }: any) => all.slice(startIndex - 1, endIndex - 1)))
+    }
+    test.each([
+      // the new letter is among the words that somebody has commented
+      ['7 EUR', '7', '8', '8 EUR'], ['7 EUR', '7 EUR', '8 EUR', '8 EUR'], ['Price 7', 'Price 7', 'Price 8', 'Price 8'], ['EUR', '7 EUR', '7 EUD', 'EUD'], ['Price', 'Price', 'Prize', 'Prize'], ['Price', 'P', 'p', 'price'],
+      // and what comes in beside them takes nothing away from them
+      ['EUR', 'EUR', 'EURO', 'EUR'], ['7 EUR', 'EUR', 'EURO', '7 EUR'], ['7', 'Price 7', 'Price 78', '7'], ['Price', 'Price', 'Prices', 'Price'], ['7 EUR', '7 EUR', '17 EUR', '7 EUR'], ['Price', 'Price 7', 'Price: 7', 'Price'],
+    ])('a comment on "%s" stays when "%s" becomes "%s"', async (words, find, text, now) => {
+      const document = await w.document('Price 7 EUR')
+      await w.out('write-comment', { document, block: await w.mark(document, 'Price'), words, text: 'Sure?' })
+      await w.out('replace-text', { document, find, text })
+      expect(await lettersOf(document, ({ commentAnchors = {} }) => Object.values(commentAnchors))).toEqual([now])
+    })
+    test.each([
+      ['EUR', 'EUR', 'EURO', 'EURO'], ['7 EUR', '7 EUR', '17 EUR', '17 EUR'], ['7', '7', '8', '8'], ['EUR', 'EUR', 'EUD', 'EUD'], ['7', 'Price 7', 'Price 78', '78'], ['Price', '7', '17', 'Price'], ['7', 'Price ', 'Price: ', '7'], ['Price', '7 EUR', '8 EUR', 'Price'],
+    ])('a place "%s" is all of the new words when "%s" becomes "%s"', async (words, find, text, now) => {
+      const document = await w.document('Price 7 EUR')
+      await w.out('name-a-place', { document, name: 'sum', block: await w.mark(document, 'Price'), words })
+      const { before } = await w.out('replace-text', { document, find, text })
+      const place = () => lettersOf(document, ({ namedRanges }) => namedRanges.sum.namedRanges)
+      expect(await place()).toEqual([now])
+      await w.out('put-text-back', { document, before })
+      expect(await place()).toEqual([words])
+    })
+  })
+  test('the number of a block alone is enough while nobody has changed anything', async () => {
+    const document = await w.document('One\n\nTwo\n\nThree')
+    const { state } = await w.read(document)
+    await w.out('replace-text', { document, state, block: 'b2', text: 'Second' })
+    expect(await w.text(document)).toBe('One\n\nSecond\n\nThree')
+    await w.refused('replace-text', { document, state, block: 'b3', text: 'Third' }, /Give the whole mark, as it was read/)
+    await w.refused('replace-text', { document, block: 'b3', text: 'Third' }, /Give the whole mark, as it was read/)
+  })
+  test('a block is found again when both of its neighbours are others, and one of several with the same words by its neighbours', async () => {
+    const document = await w.document('A\n\nsame\n\nB\n\nA\n\nsame\n\nC\n\nOnly here\n\nD\n\nE')
+    const [first, only] = [await w.mark(document, 'same'), await w.mark(document, 'Only here')]
+    // a person writes the same words once more, and other ones beside the block that stands there once
+    for (const [words, text] of [['C', 'C2'], ['D', 'same'], ['E', 'D2']] as const) await change(document, { replaceAllText: { containsText: { text: words, matchCase: true }, replaceText: text } })
+    await w.out('replace-text', { document, block: only, text: 'Still here' })
+    await w.out('replace-text', { document, block: first, text: 'new' })
+    expect(await w.text(document)).toBe('A\n\nnew\n\nB\n\nA\n\nsame\n\nC2\n\nStill here\n\nsame\n\nD2')
+  })
+  test('a second paragraph of an entry of a list is a new line in it, without a sign of its own', async () => {
+    const document = await w.document('Start')
+    await w.out('insert-text', { document, text: '1. one\n\n   more\n2. two' })
+    const all = (await w.raw(document)).tabs[0].documentTab.body.content.filter((block: any) => block.paragraph?.bullet).map((block: any) => block.paragraph.elements.map((piece: any) => piece.textRun.content).join(''))
+    expect(all).toEqual(['one\vmore\n', 'two\n'])
+  })
   test('from right to left', async () => {
     const document = await w.document('שלום עולם 5,000 ש"ח\n\nمرحبا بالعالم')
     await change(document, { updateParagraphStyle: { range: { startIndex: 1, endIndex: 30 }, paragraphStyle: { direction: 'RIGHT_TO_LEFT' }, fields: 'direction' } })

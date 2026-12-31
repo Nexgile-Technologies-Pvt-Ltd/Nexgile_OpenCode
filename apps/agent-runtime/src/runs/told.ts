@@ -5,11 +5,11 @@ import { personIn } from '@nexgile/agent-runtime/people'
 import { readName } from '@nexgile/agent-runtime/stops'
 import { eventsThatLeft, namesOfIds, outsidePerson } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import { namesOutside } from '../inbox/outside-view.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf } from './may-see.ts'
-import { othersDataOf, ownDataOf } from './others-data.ts'
+import { isOfProgram, othersDataOf, ownDataOf } from './others-data.ts'
 
 const EventView = z.object({
   number: z.int(),
@@ -75,12 +75,26 @@ const keyOf = (person: string): string[] => {
   return who.kind === 'access_key' ? [who.id] : []
 }
 
+/** In place of the id of a person, for a key that was made for one example (TLK-3): it hears that somebody did it, and neither who that was nor that it was the same one twice. */
+const SOMEBODY = 'somebody'
+function withoutPeople<T>(told: T, people: ReadonlySet<string>): T {
+  if (typeof told === 'string') {
+    const inRole = personIn(told)
+    return (people.has(told) ? SOMEBODY : inRole !== null && people.has(inRole) ? told.replace(inRole, SOMEBODY) : told) as T
+  }
+  if (Array.isArray(told)) return told.map((one: unknown) => withoutPeople(one, people)) as T
+  return typeof told === 'object' && told !== null ? (Object.fromEntries(Object.entries(told).map(([name, one]) => [name, withoutPeople(one, people)])) as T) : told
+}
+
 /** `kept`: events of this run, or a part of them. */
 export async function toldOf(runtime: Runtime, { area, runId }: { area: string; runId: string }, kept: readonly PageEvent[], caller: Caller): Promise<z.input<typeof Told>> {
   const seesValues = maySeeValues(caller, area)
-  const others = seesValues && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
-  const own = !seesValues && kept.length > 0 ? await ownDataOf(runtime, area, runId, readerOf(caller, area).person) : null
-  const ids = kept.map(({ event, actor }) => idsIn(event, actor))
+  const isProgram = isProgramKey(caller)
+  const ofPeople = (event: RunEvent | NewerEvent, actor: Actor) => (isProgram ? withoutPeople({ event, actor }, new Set(idsIn(event, actor).people)) : { event, actor })
+  const others = (seesValues || isProgram) && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
+  const own = !seesValues && !isProgram && kept.length > 0 ? await ownDataOf(runtime, area, runId, readerOf(caller, area).person) : null
+  // a program that does what one example needs hears no names of the people who work here
+  const ids = kept.map(({ event, actor }) => (isProgram ? { people: [], keys: idsIn(event, actor).keys.filter((key) => key === caller.id) } : idsIn(event, actor)))
   const everybody = [...new Set(ids.flatMap(({ people }) => people))]
   const without = kept.filter(({ personalDataDeleted }) => personalDataDeleted).map(({ number }) => number)
   const left = without.length === 0 ? new Set<number>() : await runtime.store.inArea(area, (tx) => eventsThatLeft(tx, runId, without), 'runs.told')
@@ -89,11 +103,12 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
   // the name of somebody outside the company is a value of the case
   if (seesValues) Object.assign(names.people, await namesOutside(runtime, area, everybody))
   return {
-    events: kept.map(({ number, at, actor, event, personalDataDeleted, leftOutBytes }) => {
+    events: kept.map(({ number, at, personalDataDeleted, leftOutBytes, ...said }) => {
+      const { event, actor } = ofPeople(said.event, said.actor)
       // its values are for no page, whatever their size
       if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
-      const values = personalDataDeleted ? (left.has(number) ? 'left' : 'deleted') : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? (others.isTalk ? 'conversation' : 'other_person') : 'shown'
+      const values = personalDataDeleted ? (left.has(number) ? 'left' : 'deleted') : !isPersonal ? 'shown' : isProgram ? (!isOfProgram(event) ? 'hidden' : others?.isIn(event, number) ? 'other_person' : 'shown') : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? (others.isTalk ? 'conversation' : 'other_person') : 'shown'
       if (values === 'shown' && leftOutBytes !== undefined) return { number, at, actor, event: { ...event }, values: 'too_large', bytes: leftOutBytes } as const
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' || values === 'conversation' ? withoutPersonal(event) : event) }, values } as const
     }),

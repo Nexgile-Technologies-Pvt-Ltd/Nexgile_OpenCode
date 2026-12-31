@@ -60,6 +60,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.judges\.\*\.judge$/, ['judges']],
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],
+  ['judges', /^code\.script$/, ['python', 'javascript']],
   ['judges', /^check\.(?:tool|tools\.\*)$/, TOOLS],
   ['wishes', /^with\.agent$/, ['agents']],
   ['wishes', /^with\.workflow$/, ['workflows']],

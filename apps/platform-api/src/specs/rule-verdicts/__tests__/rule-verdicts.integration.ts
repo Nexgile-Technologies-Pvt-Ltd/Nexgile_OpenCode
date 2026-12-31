@@ -1645,6 +1645,21 @@ describe('the documents that a run proposes', () => {
     expect(failed).toEqual([])
   })
 
+  test('WHL-4: a rule that a person decided before anybody created the document keeps their words, whatever the code does', async () => {
+    const s = await scene()
+    const p = await proposed(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const flag = {
+      kind: 'contradicts', anchor: 'REQ-FEE-002', anchorText: `REQ-FEE-002: ${FEE_WRONG}`, says: 'The code takes 5.', wrote: null, other: null, question: 'How much is the fee?', answers: [], recommended: null, quote: null,
+      settled: { as: 'keep', text: 'As it is written', why: 'The code is wrong.', by: P.editor.userId, at: new Date(w.clock.now).toISOString(), line: FEE_WRONG, wrote: null, was: { quote: null, answers: [], recommended: null } },
+    }
+    await w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags}', ${JSON.stringify([flag])}::text::jsonb) where id = ${p.messageId}`
+    await settle()
+    expect((await proposalsIn(p.messageId))[0]!.markdown).toContain(`- REQ-FEE-002: ${FEE_WRONG}`)
+    expect((await get(s, p.runId)).state).toBe('done')
+    expect((await verdicts(s, p.runId)).find((v) => v.ref === 'REQ-FEE-002')).toMatchObject({ state: 'skipped', reason: 'code_is_wrong', suggested: false })
+    expect(failed).toEqual([])
+  })
+
   test('the run is told as ready to review only when its rules are checked', async () => {
     const s = await scene()
     const p = await proposed(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')]])

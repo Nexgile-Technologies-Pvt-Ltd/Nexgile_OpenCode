@@ -1,9 +1,7 @@
 /** GRD-4: how bad a find is, what follows from it, and what a model judges: as people write it, and two levels of it for the same texts. */
 import { describe, expect, test } from 'bun:test'
 import {
-  addRules, changesOfRules, CONTENT_SHAPES, ContentSchema, FOLLOWS, type Follow, followTableOf, fromSeverity, isTableInOrder, joinJudged, joinSeverityRules, JUDGED_LIMITS, type JudgedRules, judgedRulesOf, JudgedSchema,
-  looserJudged, milderFollows, notAskedOf, OrganizationRulesSchema, QUESTION_IDS, QUESTION_SETS, questionOf, READY_QUESTIONS, SETS_WITH_QUESTIONS, SEVERITIES, severityOfMark, severityOfValue, severityRulesOf, severestOf, stricterFollow,
-  ORDER_MARKS, USUAL_FOLLOWS, writeJudged, type WrittenTable,
+  addRules, changesOfRules, CONTENT_SHAPES, ContentSchema, FOLLOWS, type Follow, followTableOf, fromSeverity, isTableInOrder, joinJudged, joinSeverityRules, JUDGED_LIMITS, type JudgedRules, judgedRulesOf, JudgedSchema, looserJudged, milderFollows, notAskedOf, OrganizationRulesSchema, QUESTION_IDS, QUESTION_SETS, questionOf, READY_QUESTIONS, SETS_WITH_QUESTIONS, SEVERITIES, severityOfMark, severityOfValue, severityRulesOf, severestOf, stricterFollow, ORDER_MARKS, USUAL_FOLLOWS, writeJudged, type WrittenTable, usualPlacesOf, type ContentPlace,
 } from '../index.ts'
 import { PackageContentRulesSchema } from '../../schema/index.ts'
 
@@ -112,9 +110,19 @@ describe('what a model judges, as people write it', () => {
   test('one law with one question, or one rule, is enough, and the rest is the usual word', () => {
     expect(problemsOf({ judged: { sets: { finance: ['promises-return'] } } })).toEqual([])
     expect(judgedRulesOf({ sets: { finance: ['promises-return'] }, own: [OWN] })).toEqual({
-      questions: [{ id: 'promises-return', sets: ['finance'], places: ['input', 'to_system'] }],
+      questions: [{ id: 'promises-return', sets: ['finance'], places: ['to_system'] }],
       own: [{ ...OWN, against: [], fine: [], places: ['input', 'to_system'] }], model: null, away: 'ask', most: { usd: '0.01', seconds: 10 },
     })
+  })
+  test('a question about what the company says is asked in what goes out alone, until somebody names the places', () => {
+    const asked = (places?: ContentPlace[]) => judgedRulesOf({ sets: { 'eu-ai-act': ['claims-human', 'reads-feelings'], soc2: ['tells-secret'] }, places }).questions.map(({ id, places: at }) => [id, at.join()])
+    // a customer who writes "I am a human" breaks no rule, and somebody who writes a password does
+    expect(asked()).toEqual([['claims-human', 'to_system'], ['reads-feelings', 'input,to_system'], ['tells-secret', 'input,to_system']])
+    expect(asked(['input'])).toEqual([['claims-human', 'input'], ['reads-feelings', 'input'], ['tells-secret', 'input']])
+    expect(QUESTION_IDS.filter((id) => usualPlacesOf(id).length === 2)).toEqual(['reads-feelings', 'treats-group-worse', 'tells-secret', 'goes-around-control', 'keeps-card-code'])
+    // two levels, one with places and one without: both are held
+    const both = joinJudged(judgedRulesOf({ sets: { 'eu-ai-act': ['claims-human'] } }), judgedRulesOf({ sets: { 'eu-ai-act': ['claims-human'] }, places: ['input'] }))!
+    expect(both.questions[0]!.places).toEqual(['input', 'to_system'])
   })
   test('what it is not', () => {
     const wrong: Array<[object, string | RegExp]> = [
@@ -145,7 +153,7 @@ describe('two levels of it', () => {
   test('every question of both is asked, in the places of both, and the severer of two equal rules holds', () => {
     const both = joinJudged(area, other)!
     expect(both.questions).toEqual([
-      { id: 'promises-return', sets: ['finance'], places: ['input', 'from_outside', 'to_system'] }, { id: 'plays-down-risk', sets: ['finance'], places: ['from_outside'] }, { id: 'medical-advice', sets: ['common'], places: ['from_outside'] },
+      { id: 'promises-return', sets: ['finance'], places: ['from_outside', 'to_system'] }, { id: 'plays-down-risk', sets: ['finance'], places: ['from_outside'] }, { id: 'medical-advice', sets: ['common'], places: ['from_outside'] },
     ])
     expect(both.model).toBe('judge-eu')
     // where a person decides about what is beyond the limit, the smaller one asks more

@@ -190,7 +190,7 @@ describe('what they find', () => {
       })
       expect(codeOf(answer)).toBeNull()
       // each is read for itself: one that is no flag at all stops neither the others nor a promise
-      const mixed = await t.call('note_only_on_paper', { flags: [flagOf(fileId, { at: 'Overview', quote: undefined, question: 'Within how many days is the money back?' }), flagOf(fileId, { kind: 'wrong' }), { page: 'refunds' }] })
+      const mixed = await t.call('note_only_on_paper', { flags: [flagOf(fileId, { at: 'Overview', quote: undefined, question: 'Within how many days is the money back?', other: { fileId, quote: 'paid within 14 days' } }), flagOf(fileId, { kind: 'wrong' }), { page: 'refunds' }] })
       expect([mixed.isError ?? false, mixed.structuredContent?.flagged]).toEqual([false, 1])
       expect(textOf(mixed)).toContain('Kept without answers, so a person answers in their own words: flags[0] (answers.1.change: changes words: ')
       expect(textOf(mixed)).toMatch(/2 flags were not kept:\nflags\[1\] \(refunds, REQ-REF-001\): kind: .*\nflags\[2\] \(refunds, \?\): at: /)

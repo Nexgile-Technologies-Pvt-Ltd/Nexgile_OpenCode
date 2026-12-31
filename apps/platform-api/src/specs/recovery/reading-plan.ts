@@ -19,6 +19,7 @@ import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import { unusedFiles } from '../unused-code/service.ts'
 import { errorOrWait, planFiles, type RecoveryPlanEnv } from './jobs.ts'
+import { filesLeftOut } from './left-out.ts'
 import { LeftOutFiles } from './plan.ts'
 import { codeParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
 import { guidesOf, knowledgeToRead } from './reading-documents.ts'
@@ -55,7 +56,7 @@ interface Listed {
 
 export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunRow, project: ProjectLinks, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadingPlan> {
   const userId = run.startedBy ?? run.createdBy
-  const none = (error: RecoveryError): ReadingPlan => ({ repositories: [], readings: [], read: [], leftOut: [], isNew: false, error })
+  const none = (error: RecoveryError): ReadingPlan => ({ repositories: [], readings: [], read: [], leftOut: [], isNew: run.isNew, error })
   // the account of the person who started it is gone
   if (userId === null) return none('access_refused')
   const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)
@@ -79,7 +80,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
       continue
     }
     try {
-      const { tree, code } = await headCode(env, orgId, repo, { stale: false })
+      const { tree, code } = await headCode(env, orgId, repo, { stale: false, cachedHead: false })
       const isHidden = await env.hidden(env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo)
       const excluded = { ...exclusionsOf(project, repo), code: code.of }
       const unused = new Set(leavesUnused ? await env.db.withOrg(orgId, (tx) => unusedFiles(tx, run.projectId, repo.id), { name: 'specs.recovery.unused' }) : [])
@@ -123,7 +124,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
   const written = isNew ? await env.db.withOrg(orgId, (tx) => writtenForProduct(tx, { userId, projectId: run.projectId }), { name: 'specs.recovery.new_product', userId }) : []
   const guides = listed.flatMap((l) => l.guides)
   const knowledge = env.knowledgeOn({ orgId, userId })
-    ? await env.db.withOrg(orgId, (tx) => knowledgeToRead(tx, userId, run.projectId), { name: 'specs.recovery.knowledge', userId })
+    ? await env.db.withOrg(orgId, async (tx) => knowledgeToRead(tx, userId, run.projectId, new Set(await filesLeftOut(tx, run))), { name: 'specs.recovery.knowledge', userId })
     : { documents: [], files: [], closed: 0 }
   const documents = documentsToRead(written, knowledge, guides)
   if (isNew && documents.parts.length === 0) return { repositories, readings: [], read, leftOut, isNew, error: isWithout ? 'no_source' : 'no_code' }

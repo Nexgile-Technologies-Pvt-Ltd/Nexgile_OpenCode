@@ -65,6 +65,8 @@ export interface HandlerDeps<
    * `cloud/desktop-cowork-specs.ts`). Absent: no host, or its own one (the cloud runner's).
    */
   coworkSpecs?: 'account'
+  /** CLI-5: `'account'`: chats go on in the cloud with this computer's cloud account (the desktop, `chat-moves/to-cloud.ts`). */
+  chatsToCloud?: 'account'
   /** RUN-08: how the cloud runner's Threads differ from the desktop's (absent: the desktop's rules). */
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */
@@ -82,5 +84,9 @@ export interface HandlerDeps<
     }
     /** CWK-4: the changes of cloud runs are tried out here, in the browser of `browserPaneManager`, which keeps such a session to its application. */
     triesOut?: boolean
+    /** MCH-2: threads of this workspace may work on machines of their own (`ThreadsServiceHost.far`). */
+    far?: import('../threads/far/home-runner').FarOptions
+    /** MCH-2: this is the machine of one thread (`ThreadsServiceHost.guest`). */
+    guest?: import('../threads/far/guest').ThreadGuest
   }
 }

@@ -51,8 +51,8 @@ export interface ItemFacts {
 /** How words of Jira are found here. */
 export interface Meanings {
   priority(name: string): WorkItemPriority | null
-  /** The member an account is; `no_access` for one who may not edit the project's items. */
-  person(accountId: string): { userId: string } | 'no_access' | null
+  /** The member an account is; `no_access` for one who may not edit the project's items, `agent` for the account of an agent, which is nobody here. */
+  person(accountId: string): { userId: string } | 'no_access' | 'agent' | null
   phase(sprint: string): string | null
   /** The tracker has one status for everything that is not closed: it does not say how far an open ticket is. */
   onlyOpen: boolean
@@ -164,7 +164,7 @@ export function settle(owners: TrackerOwners, ticket: TicketFacts, item: ItemFac
       const found = ticket.assignee.accountId === null ? null : mean.person(ticket.assignee.accountId)
       if (found === null) problem('assignee', 'person_unknown', ticket.assignee.name)
       else if (found === 'no_access') problem('assignee', 'person_no_access', ticket.assignee.name)
-      else userId = found.userId
+      else if (found !== 'agent') userId = found.userId
     }
     if (userId !== item.assigneeId) change.assigneeId = userId
     note('assignee', ticket.assignee?.accountId ?? null, userId)

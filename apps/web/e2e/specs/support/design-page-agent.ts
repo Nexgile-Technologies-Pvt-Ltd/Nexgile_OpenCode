@@ -5,7 +5,7 @@
 import { asksForDesigns, designsAsked, designText } from '../../../../platform-api/test/helpers/design-answers.ts'
 import type { FakeToolCall, FakeTurn } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { offeredToolName } from '../../../../electron/e2e/support/fake-llm-server.ts'
-import { promptOf, stepOf, type Body } from './scripted-prompt.ts'
+import { promptOf, stepOfTurn, type Body } from './scripted-prompt.ts'
 
 export interface AskedPage {
   kind: 'overview' | 'part' | 'piece'
@@ -41,7 +41,7 @@ export function designsTurn(body: Body, project: string): FakeTurn | null {
   const text = promptOf(body, '## This answer writes how some features work inside')
   if (text === null || !asksForDesigns(text)) return null
   const [skill, propose] = [offeredToolName(body as never, /read_skill$/), offeredToolName(body as never, /propose_document$/)]
-  const step = stepOf(body)
+  const step = stepOfTurn(body)
   const asked = designsAsked(text)
   if (step > 1 || asked.length === 0 || !skill || !propose) return { content: 'The designs are written.' }
   if (step === 0) return { toolCalls: [{ name: skill, arguments: { project, skill: 'design-writing-rules' } }] }
@@ -52,7 +52,7 @@ export function designsTurn(body: Body, project: string): FakeTurn | null {
 export function pageTurn(body: Body, project: string, say: SaidInPage = () => null): FakeTurn | null {
   const page = askedPage(body)
   if (!page) return designsTurn(body, project)
-  const step = stepOf(body)
+  const step = stepOfTurn(body)
   const tool = (name: string) => offeredToolName(body as never, new RegExp(`${name}$`))
   const [skill, propose, suggest] = [tool('read_skill'), tool('propose_document'), tool('suggest_spec_change')]
   if (step > 1 || !skill) return { content: 'The page is written.' }

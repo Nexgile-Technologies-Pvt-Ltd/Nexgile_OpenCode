@@ -66,6 +66,14 @@ longest in the period: workspace, who started it, size, seconds up to now and co
 nothing about what a thread is for: that is told in its workspace, to the people of the workspace. The cost is the seconds at the price of
 `RUNNER_HOUR_PRICES_USD`, and `null` without one; it is not a line of the invoice.
 
+### Docker in workspaces
+
+[Docker in a workspace](docker-in-a-workspace.md) runs on the workspace's own machine and in its time, so it costs nothing beside that and is no meter. For
+people who want to know what takes a workspace's memory and disk, `usage.containers` answers with the 100 workspaces whose Docker ran longest in the period:
+for how long, the most memory and disk that it took at once, and how many system packages were added with what they take. The runners tell it
+(`containers.used`), at least every 10 minutes while Docker runs; `workspace_container_days` keeps it by the day (UTC). The machines of a workspace's threads
+count to the workspace.
+
 ### Reconciliation and retention
 
 - **`usage.reconcile`** (daily) recomputes the `usage_daily` rows of the last 3 days from `usage_events`, one query
@@ -74,7 +82,7 @@ nothing about what a thread is for: that is told in its workspace, to the people
   `usage_rollup_drift`, with the organisation, meter, day and both values.
 - **`usage.retention`** (daily) deletes, in batches of 5000:
   - `usage_events` after 400 days;
-  - `usage_daily` after 25 months;
+  - `usage_daily` and `workspace_container_days` after 25 months;
   - `quota_notices` after 13 months.
 
 ## Plans

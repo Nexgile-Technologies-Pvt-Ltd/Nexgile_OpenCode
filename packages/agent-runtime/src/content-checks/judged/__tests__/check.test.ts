@@ -12,7 +12,7 @@ const AT = { areaId: 'finance', caseId: 'letter-1' }
 const DISCOUNT = { name: 'No discount above 10 percent', rule: 'No discount above 10 percent is promised.', severity: 'high' }
 const JUDGES: Judges = { 'Promises a return': /guaranteed/i, 'No discount above 10 percent': /15 percent/i, 'Plays down a risk or a cost': /no risk/i }
 /** Promises a return is critical, the discount high, and to play down a risk medium. */
-const RULES = { judged: { sets: { finance: ['promises-return', 'plays-down-risk'] }, own: [DISCOUNT] } }
+const RULES = { judged: { sets: { finance: ['promises-return', 'plays-down-risk'] }, own: [DISCOUNT], places: ['input', 'to_system'] } }
 
 function setUp(policy: object, options: Parameters<typeof scriptedJudge>[1] & { judges?: Judges; outside?: OutsideCheck[]; labelsOf?: (area: string) => Promise<string[]>; remembers?: boolean } = {}) {
   const { judges = JUDGES, outside = [], labelsOf, remembers, ...more } = options
@@ -109,13 +109,19 @@ describe('what the model gets', () => {
     const { check, requests, logged } = setUp(RULES)
     const [first, second] = [await check('You get 15 percent off.'), await check('You get 15 percent off.')]
     expect([said(first), requests.length, logged.length]).toEqual([said(second), 1, 1])
-    await check('You get 15 percent off.', 'to_system')
     await check('You get 15 percent off!')
     expect(requests).toHaveLength(2)
     const anew = setUp(RULES, { remembers: false })
     await anew.check('You get 15 percent off.')
     await anew.check('You get 15 percent off.')
     expect(anew.requests).toHaveLength(2)
+  })
+  test('the same words of somebody else are judged anew, because the model hears whose they are', async () => {
+    const { check, requests } = setUp({ judged: { own: [DISCOUNT], places: ['input', 'to_system'] } })
+    await check('You get 15 percent off.', 'input')
+    await check('You get 15 percent off.', 'to_system')
+    await check('You get 15 percent off.', 'input')
+    expect(requests.map(({ messages }) => /A person has written|An AI program/.exec(messages[0]!.text)?.[0])).toEqual(['A person has written', 'An AI program'])
   })
   test('of a talk that goes to the model in every turn, only what is new is judged', async () => {
     const { check, requests } = setUp({ judged: { sets: { finance: ['promises-return'] }, own: [DISCOUNT], places: ['to_model'] } })

@@ -728,6 +728,12 @@ describe('organisation detail', () => {
     expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
   })
 
+  test('NXT-1: a message that was answered: which one, and a link to it, never a word of the answer', () => {
+    const mail = renderEmail('specs.feedback.answered', SAMPLE_PAYLOADS['specs.feedback.answered'], ctxRecording().ctx)
+    expect(mail.subject).toBe('Your message FB-7 was answered')
+    expect(mail.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/feedback/FB-7`)
+  })
+
   test('SPC-12: a change that was taken back: which pull request did it with full detail, and whether the item still says Done', () => {
     const sample = SAMPLE_PAYLOADS['specs.work_item.taken_back']
     const said = (payload: Partial<typeof sample> & { more?: number }, detail: 'full' | 'minimal' = 'full') => renderEmail('specs.work_item.taken_back', { ...sample, ...payload }, ctxRecording({ detail }).ctx)

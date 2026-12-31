@@ -48,7 +48,7 @@ interface Shop {
   designOf(featureId: string): Promise<FeatureDesign>
 }
 async function shopOf(team: SpecsTeam, key: string, isOn = true): Promise<Shop> {
-  if (isOn) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const project = await createProject(team, { name: 'Harbour shop', key })
   for (const email of Object.keys(team.people)) await addProjectMember(team, project.id, email, email === VICTOR ? 'viewer' : 'editor')
   const at = { orgId: team.orgId, projectId: project.id }
@@ -293,7 +293,7 @@ test('who may not write sees the place without buttons; the map has it; every si
   }
 
   // without the switch there is no place, and a new design is made with its window
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await expect.poll(async () => (await shop.designOf(refunds.id)).place, { timeout: 30_000 }).toBeUndefined()
   await openShown(page, team, shop.url('/design/refunds'), page.locator('main', { hasText: en('web.shell.notFound.title') }))
   await openShown(page, team, shop.url('/features/refunds'), text(page))

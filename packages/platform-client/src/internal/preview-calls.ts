@@ -164,8 +164,11 @@ export const PreviewCommentResult = z.object({ state: z.enum(['sent', 'queued', 
 })
 export type PreviewCommentResult = z.infer<typeof PreviewCommentResult>
 
-/** `previews:link`: the address for the text of the chat's pull request and its thread's report; null takes it out. */
-export const PreviewLinkArgs = z.strictObject({ ...App, chat: PreviewAppOwner, url: z.string().max(400).startsWith('http').nullable(), until: z.number().int().nullable() })
+/**
+ * `previews:link`: the address for the text of the chat's pull request and its thread's report; null takes it out. `sharedUntil`: how long others may open
+ * the app at all, also when no text says so; only for the app of a thread on a machine of its own (MCH-2), which is kept for them as long.
+ */
+export const PreviewLinkArgs = z.strictObject({ ...App, chat: PreviewAppOwner, url: z.string().max(400).startsWith('http').nullable(), until: z.number().int().nullable(), sharedUntil: z.number().int().nullable().optional() })
 export type PreviewLinkArgs = z.input<typeof PreviewLinkArgs>
 export const PreviewLinkResult = z.object({ state: z.enum(['kept', 'no_thread', 'gone']) })
 export type PreviewLinkResult = z.infer<typeof PreviewLinkResult>

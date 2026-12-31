@@ -179,3 +179,20 @@ describe('what is stored', () => {
     expect(readSettings({ language: 'de', way: { kind: 'connection', slug: 'a' }, model: 'large', deviceId: 'mic' })).toEqual({ language: 'de', way: { kind: 'connection', slug: 'a' }, model: 'large', deviceId: 'mic' })
   })
 })
+
+test('how loud it is changes ten times a second, and only whoever draws it hears of that', async () => {
+  const p = page()
+  let drawn = 0
+  let loudness = 0
+  p.control.subscribe(() => { drawn += 1 })
+  p.control.onLoudness(() => { loudness += 1 })
+  await p.control.start()
+  const before = drawn
+  await p.say(['de', 0, 1, 2, 3, 4, 5, 6, 7], ['de', 8, 9, 10, 2, 11])
+  expect(loudness).toBeGreaterThan(60)
+  expect(Math.max(...p.control.loudness())).toBeGreaterThan(0.2)
+  // The seconds, the words, and that they are being worked at
+  expect(drawn - before).toBeLessThan(loudness / 2)
+  p.control.cancel()
+  expect(p.control.loudness()).toEqual([])
+})

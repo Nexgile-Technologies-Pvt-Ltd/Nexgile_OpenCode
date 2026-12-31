@@ -46,10 +46,15 @@ describe('where a run is', () => {
     expect(said({ state: 'planning' })).toBe(en('specs.recovery.now.planning'))
     // WHL-7: with nothing but what people wrote, nobody lists or reads code
     expect(said({ state: 'planning', way: 'tree' })).toBe(en('specs.recovery.now.planningTree'))
-    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningNew'))
+    expect(said({ state: 'planning', way: 'tree', repositories: [], isNew: true })).toBe(en('specs.recovery.now.planningNew'))
+    // of a product with code the repositories are not known yet either
+    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningTree'))
     expect(said({ state: 'reading', way: 'tree', isNew: true })).toContain(en('specs.recovery.now.readingNew'))
     expect(said({ state: 'failed', error: 'no_source' })).toBe(en('specs.recovery.repository.noSource'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
+    // WHL-5: with a tree the report leads on, and nobody makes the documents area by area
+    expect(said({ state: 'done' })).toContain('area by area')
+    expect(said({ state: 'done', way: 'tree' })).toBe(en('specs.recovery.now.doneTree'))
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
     expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
@@ -155,6 +160,9 @@ describe('where a run is', () => {
     for (const words of ['It took', 'About 5 hours', 'Worked for', '4 files changed in the code since']) expect(text).toContain(words)
     expect(text).not.toContain('Cost so far')
     expect(facts({ ...over, startedBy: null })).toContain('Former member')
+    // WHL-5: with a tree there is a report, and nobody looks through the chats
+    expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
+    expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })

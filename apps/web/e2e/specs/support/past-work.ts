@@ -48,7 +48,7 @@ interface Options {
 }
 
 export async function projectWithPast(team: SpecsTeam, github: FakeGithubHelpers, { key = 'SHOP', items = A_SHOP, leftOut = [], many, members = [], isOn = true }: Options = {}): Promise<ProjectWithPast> {
-  if (isOn) await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const client = clientOf(team)
   const app = await github.installApp(team.org, { repositories: ['specs-demo'] })
   const project = await createProject(team, { name: 'Storefront', key, visibility: 'private' })

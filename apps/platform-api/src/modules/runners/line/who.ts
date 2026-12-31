@@ -7,6 +7,8 @@
 import { asPlatform, type Db, type OrgTx } from '@nexgile/db'
 import { isAgentWorkspace, WORKSPACE_LINE_LIMITS as L, type BusyWorkspace, type OrgRole, type WorkspaceLine, type WorkspaceWork, type WorkspaceWorkRef } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import type { Who } from '../../../authz/own-roles.ts'
+import { memberAllows } from '../../../authz/policy.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import { viewableProjectCondition } from '../../../specs/authz.ts'
@@ -16,7 +18,7 @@ import { atWork, machines, waitingRows, type AtWorkRow, type LineRow, type Machi
 
 export interface LineViewer {
   userId: string
-  role: OrgRole
+  who: Who
   /** A guest with a role on a project: they learn how many run, and what of their own waits. */
   isGuest: boolean
 }
@@ -30,7 +32,6 @@ interface What {
 }
 
 const TITLE = 300
-const ADMINS: readonly OrgRole[] = ['owner', 'admin']
 /** Whoever may read a project learns who has these done in it. A chat is its person's own. */
 const TOLD_WITH_A_NAME: ReadonlySet<LineKind> = new Set(['draft', 'review', 'run', 'test', 'automation', 'session', 'cloud'])
 
@@ -116,7 +117,7 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
 /** Of these workspaces in Cowork those that the person may open or manage. */
 async function openTo(tx: OrgTx, ids: readonly string[], viewer: LineViewer): Promise<Set<string>> {
   if (ids.length === 0 || viewer.isGuest) return new Set()
-  if (ADMINS.includes(viewer.role)) return new Set(ids)
+  if (memberAllows(viewer.who, 'workspace.manage')) return new Set(ids)
   const rows = await tx.named('runners.line_open_to')<{ id: string }>`select workspace_id as id from workspace_access where org_id = ${tx.orgId} and user_id = ${viewer.userId} and workspace_id = any(${`{${ids.join(',')}}`}::uuid[])`
   return new Set(rows.map((r) => r.id))
 }
@@ -237,7 +238,7 @@ async function projectsFor(tx: OrgTx, viewer: LineViewer, ids: readonly string[]
   if (ids.length === 0) return new Map()
   const rows = await tx.named('runners.line_projects')<{ id: string; key: string; name: string }>`
     select p.id, p.key, left(p.name, ${TITLE}) as name from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}
-    where p.org_id = ${tx.orgId} and p.id = any(${`{${ids.join(',')}}`}::uuid[]) and p.archived_at is null and ${viewableProjectCondition(tx, viewer.role)}`
+    where p.org_id = ${tx.orgId} and p.id = any(${`{${ids.join(',')}}`}::uuid[]) and p.archived_at is null and ${viewableProjectCondition(tx, viewer.who)}`
   return new Map(rows.map((r) => [r.id, r]))
 }
 

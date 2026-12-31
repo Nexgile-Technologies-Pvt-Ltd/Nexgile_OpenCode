@@ -52,6 +52,7 @@ test('Groq with nothing but a key: it says what it can, gives its models, passes
   await expect(can).toContainText('Into: the United States and other countries.')
   await expect(can.getByRole('link', { name: 'what the maker says' })).toHaveCount(3)
   await expect(can).toContainText('read on 31 Dec 2026')
+  await expect(form).toContainText('So far this was tried with a made-up copy of this maker')
 
   // without a key nothing is asked, and the keyboard goes to it
   await form.getByRole('button', { name: 'Test', exact: true }).click()
@@ -65,7 +66,6 @@ test('Groq with nothing but a key: it says what it can, gives its models, passes
   await expect(row(page, 'openai/gpt-oss-120b')).toContainText('131,072')
   await expect(row(page, 'openai/gpt-oss-120b').getByRole('button', { name: 'Test openai/gpt-oss-120b' })).toBeVisible()
   await expect.poll(async () => (await heardOn(page)).map(({ text }) => text).join(' ')).toContain('The test of openai/gpt-oss-20b is over: 4 of 5.')
-  await page.screenshot({ path: '/tmp/m1.png', fullPage: true })
   await looksRight(page)
 
   await form.getByRole('button', { name: 'Add this provider' }).click()
@@ -78,8 +78,14 @@ test('Groq with nothing but a key: it says what it can, gives its models, passes
   await expect(row(page, 'openai/gpt-oss-20b')).toContainText('4 of 5: no picture')
   expect((await connections(api)).find(({ name }) => name === 'groq')).toMatchObject({ kind: 'openai-compatible', at: 'api.groq.com', key: 'kept', change: { reason: 'We have a contract with them' } })
   await settled(page)
-  await page.screenshot({ path: '/tmp/m2.png', fullPage: true })
   await looksRight(page)
+  // the answer gets lost, and what was there stays
+  await page.route('**/models/connections/groq/look', (route) => route.abort(), { times: 1 })
+  await models(page).getByRole('button', { name: 'Ask for the list again' }).click()
+  await expect(models(page).getByRole('alert')).toContainText('No answer came.')
+  await expect(row(page, 'openai/gpt-oss-20b')).toContainText('4 of 5: no picture')
+  await models(page).getByRole('button', { name: 'Ask for the list again' }).click()
+  await expect(models(page).getByRole('alert')).toHaveCount(0)
 
   await row(page, 'openai/gpt-oss-20b').getByRole('button', { name: 'Choose openai/gpt-oss-20b' }).click()
   await dialog(page).getByLabel('Role').selectOption('main')
@@ -107,6 +113,7 @@ test('what the organisation does not allow is said before anybody types a key, a
     await expect(form).toContainText('China')
     await expect(form.getByLabel('Key', { exact: true })).toHaveCount(0)
     await expect(form.getByRole('button', { name: 'Test', exact: true })).toHaveCount(0)
+    await expect(form).not.toContainText('real account')
     await expect(models(page)).toHaveCount(0)
     await looksRight(page)
     const value = { kind: 'openai-compatible', maker: 'deepseek', address: 'https://api.deepseek.com', key: 'stored' }
@@ -166,8 +173,16 @@ test('a wrong key, a maker that answers with an error, and a line that breaks: o
   await expect(testNow).toBeDisabled()
   await expect(models(page).getByRole('row')).not.toHaveCount(0)
   expect(asked).toBe(1)
+  // the answer of one test gets lost, and the same press once more does it
+  const name = (await bench.tell('maker', { maker: 'xai' })).models[0]!
+  await expect(models(page)).not.toContainText('Is being tested')
+  await page.route('**/api/v1/areas/assaying/models/try-unsaved', (route) => route.abort(), { times: 1 })
+  await row(page, name).getByRole('button').first().click()
+  await expect(row(page, name)).toContainText('No answer came.')
+  await row(page, name).getByRole('button', { name: `Test again: ${name}` }).press('Enter')
+  await expect(row(page, name)).toContainText(/\d of 5/)
   // nothing of all this was saved
-  expect((await connections(api)).filter(({ at }) => at === 'api.x.ai')).toEqual([])
+  expect((await connections(api)).filter(({ at }) => at === 'api.grok.com')).toEqual([])
 })
 
 test('a maker without a list, and a model with a slash that somebody types', async ({ context, bench }) => {
@@ -262,7 +277,6 @@ test('in German and with the keyboard alone, and another key makes the answers o
   await form.locator('input[type=password]').fill(key)
   await form.getByRole('button', { name: 'Testen', exact: true }).press('Enter')
   await expect(main(page).getByText(/^5 von 5/)).toBeVisible()
-  await page.screenshot({ path: '/tmp/m3.png', fullPage: true })
   await looksRight(page)
   await form.locator('input[type=password]').press('End')
   await page.keyboard.type('x')

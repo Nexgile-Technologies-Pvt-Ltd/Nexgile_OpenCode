@@ -57,9 +57,9 @@ export const searchTestHooks: { sleepSeconds: number } = { sleepSeconds: 0 }
 /** Whose search it is: the person of a session, a personal token or an OAuth grant; a service token has none. */
 export function searchViewerOf(ctx: RequestContext): SpecsSearchViewer {
   const p = ctx.principal
-  const { role } = orgScope(ctx)
-  if (p.kind === 'api_token') return { userId: p.tokenKind === 'service' ? null : p.userId, orgRole: role }
-  if (p.kind === 'user' || p.kind === 'oauth') return { userId: p.userId, orgRole: role }
+  const { standing: who } = orgScope(ctx)
+  if (p.kind === 'api_token') return { userId: p.tokenKind === 'service' ? null : p.userId, who }
+  if (p.kind === 'user' || p.kind === 'oauth') return { userId: p.userId, who }
   throw new ApiError('unauthenticated')
 }
 

@@ -33,6 +33,8 @@ export interface SettingsColumn<T> {
    * of a column without cells.
    */
   wideOnly?: boolean | 'lg' | 'xl' | 'table'
+  /** Of a table that can be sorted by its headers: how it is sorted by this column. */
+  sorted?: 'ascending' | 'descending' | 'none'
   /** On the cells, not on the header. */
   className?: string
 }
@@ -152,7 +154,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
             <thead className="bg-foreground/[0.03] text-foreground/70">
               <tr>
                 {columns.map(column => (
-                  <th key={column.key} scope="col" className={`px-3 py-2 font-medium ${hiddenBelow(column.wideOnly)}`}>{column.header}</th>
+                  <th key={column.key} scope="col" aria-sort={column.sorted} className={`px-3 py-2 font-medium ${hiddenBelow(column.wideOnly)}`}>{column.header}</th>
                 ))}
               </tr>
             </thead>

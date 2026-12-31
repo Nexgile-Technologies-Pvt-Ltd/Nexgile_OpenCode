@@ -19,6 +19,8 @@ afterAll(() => r?.w.close(), 60_000)
 const BODIES: Record<string, unknown> = {
   'studio.registry.note': { agents: [{ projectId: Bun.randomUUIDv7(), agent: 'x', revision: 0 }], folder: null }, 'studio.registry.makeFolder': { name: 'x' }, 'studio.registry.renameFolder': { name: 'x', before: 'y' },
   'studio.registry.addOutside': OUTSIDE, 'studio.registry.changeOutside': { ...OUTSIDE, revision: 1 }, 'studio.registry.readCard': { card: '{}' }, 'studio.registry.keepView': { name: 'x', filters: {} }, 'studio.registry.settings': { ownersNeeded: true },
+  'studio.registry.makeField': { name: 'x', kind: 'text' }, 'studio.registry.changeField': { name: 'x', kind: 'text', revision: 1 }, 'studio.registry.setValues': { changes: [{ of: { projectId: Bun.randomUUIDv7(), agent: 'x' }, note: 'x', values: [], revision: 0 }] },
+  'studio.registry.lookValuesFile': { fileName: 'x.csv', content: 'QQ==' }, 'studio.registry.takeValuesFile': { fileName: 'x.csv', content: 'QQ==', columns: ['x'], seen: 'x' },
 }
 const ago = (days: number): Date => new Date(r.w.clock.now - days * DAY_MS)
 
@@ -203,7 +205,7 @@ describe('how an agent does in the Runtimes', () => {
     await r.heard(berlin, { package: named, agent: 'reader', knownSince: ago(20) })
     await r.project('Drafts', [agent('draft', 'A draft')])
     const all = await r.list()
-    expect(all.named).toEqual({ nobody: 3, unused: 1 })
+    expect(all.named).toEqual({ nobody: 3, unused: 1, incomplete: 0 })
     expect(names(await r.list({ unused: 'yes' }))).toEqual(['Books'])
     await r.w.t.admin`update studio_runtime_agents set known_since = ${ago(95)} where agent = 'reader'`
     expect(names(await r.list({ unused: 'yes' }))).toEqual(['Books', 'Reads'])
@@ -224,6 +226,8 @@ describe('how an agent does in the Runtimes', () => {
       name: ['A draft', 'Books', 'Reads'], used: ['Reads', 'Books', 'A draft'], runs: ['Books', 'Reads', 'A draft'], failed: ['Reads', 'Books', 'A draft'], cost: ['Books', 'Reads', 'A draft'],
       // nobody answers for the last one
       owner: ['A draft', 'Reads', 'Books'],
+      // the newest first; two of one version stand by their names
+      made: ['A draft', 'Books', 'Reads'], changed: ['A draft', 'Books', 'Reads'], version: ['Books', 'Reads', 'A draft'],
     })
   })
 
@@ -296,9 +300,9 @@ describe('who sees it', () => {
     const before = await r.w.call(r.viewer, 'GET', `/api/v1/orgs/${r.A}/studio/agents`)
     await r.flag(false)
     try {
-      const ids: Record<string, string> = { orgId: r.A, projectId: id, agent: 'booker', folderId: id, outsideId: id, viewId: id }
+      const ids: Record<string, string> = { orgId: r.A, projectId: id, agent: 'booker', folderId: id, outsideId: id, viewId: id, fieldId: id }
       for (const route of Object.values(STUDIO_REGISTRY_ROUTES)) {
-        const answer = await r.w.call(r.owner, route.method, route.path.replace(/:(\w+)/g, (_, name: string) => ids[name]!), BODIES[route.id])
+        const answer = await r.w.call(r.owner, route.method, route.path.replace(/:(\w+)/g, (_, name: string) => ids[name]!) + (route.id === 'studio.registry.offerValues' ? '?note=x' : ''), BODIES[route.id])
         expect([route.id, answer.status, answer.body.error?.code]).toEqual([route.id, 403, 'feature_disabled'])
       }
       const after = await r.w.call(r.viewer, 'GET', `/api/v1/orgs/${r.A}/studio/agents`)

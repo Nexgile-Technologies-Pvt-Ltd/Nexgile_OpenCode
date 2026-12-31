@@ -163,6 +163,13 @@ describe('what a right opens', () => {
     const items = (await app.call(ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/members?limit=100`)).body.items as Array<{ userId: string; ownRoles?: string[]; email?: string }>
     expect(items.find((m) => m.userId === eva.userId)!.ownRoles).toEqual(['Reviewer'])
     expect(items.filter((m) => m.ownRoles).length).toBe(1)
+    // for the pages that give somebody work: where a Viewer can do some through an own role
+    const where = async () => ((await app.call(ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/members?limit=100`)).body.items as Array<{ userId: string; worksIn?: string[] }>).filter((m) => m.worksIn).map((m) => [m.userId, m.worksIn])
+    expect(await where()).toEqual([[eva.userId, ['cowork']]])
+    await give(await make('Writer', ['specs.work']), [person(eva), person(ctx.members.A.editor)])
+    expect(await where()).toEqual([[eva.userId, ['cowork', 'specs']]])
+    await give(await make('Asks databases', ['data.ask']), [person(eva)])
+    expect(await where()).toEqual([[eva.userId, ['cowork', 'specs', 'data']]])
     // addresses are for those who look after the people, as before
     expect(items.some((m) => 'email' in m && m.userId !== ctx.members.A.editor.userId)).toBe(false)
     await give(await make('People', ['people.manage']), [person(ctx.members.A.editor)])

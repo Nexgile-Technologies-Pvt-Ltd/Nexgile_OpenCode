@@ -10,9 +10,10 @@ export type Evidence =
   | { saw: 'said_done'; output: Json; notes?: string[] }
   /**
    * `details`: what the caller wants to know about it later. It is kept with the attempt. `ofAttempt`: it holds for every call of the attempt, also when a look has found this answer.
-   * `notArrived`: this call never came to the system, so it says nothing about the one before it, and the next one may arrive.
+   * `notArrived`: this call never came to the system, so it says nothing about the one before it, and the next one may arrive. `goesOn`: nothing is on its way, and the same call goes on
+   * where the last one ended.
    */
-  | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true }
+  | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true; goesOn?: true }
   /** `forGood`: no later look will show more, so nobody waits for one. `clearInMs`: so long after this, the same call can say it, and before that nobody asks. */
   | { saw: 'unclear'; code: string; message: string; forGood?: true; clearInMs?: number }
   /** An agent of another platform has taken the work, and is done later. `waitsFor`: the turn of its task. At `until`, nobody waits any longer. */

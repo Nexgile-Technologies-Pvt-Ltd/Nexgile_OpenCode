@@ -14,7 +14,7 @@ import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/typ
 import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
-import { useToggleChatReaction } from '@/components/reactions/use-session-reactions'
+import { useMayReact, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 import { useMemberId } from '@/host'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { openCoordinatorFile } from './coordinator-file-links'
@@ -30,6 +30,7 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
   projectSlug: string
 }) {
   const { t } = useTranslation()
+  const mayReact = useMayReact()
   const toggle = useToggleChatReaction(workspaceId, projectSlug)
   const [copied, setCopied] = React.useState(false)
   const memberId = useMemberId()
@@ -70,7 +71,7 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
       {canReply ? <SelectionReply onReply={replyWith}>{words}</SelectionReply> : words}
       {/* The artifacts it made or changed in that turn, as a chat shows them */}
       <ReportArtifacts report={entry} />
-      <ReactionBar reactions={entry.reactions} onToggle={emoji => toggle(entry.id, emoji)} otherName={t('threads.chat.coordinator')} />
+      <ReactionBar reactions={entry.reactions} onToggle={mayReact ? emoji => toggle(entry.id, emoji) : undefined} otherName={t('threads.chat.coordinator')} />
       <div
         data-touch-reveal="true"
         className={cn(
@@ -78,7 +79,7 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
           'group-hover/answer:opacity-100 group-hover/answer:duration-instant'
         )}
       >
-        <ReactButton onPick={add} />
+        {mayReact && <ReactButton onPick={add} />}
         {canReply && <ReplyButton onReply={() => replyWith()} />}
         <Tooltip>
           <TooltipTrigger asChild>

@@ -3,7 +3,7 @@
  * (migration 0674_data_connections.sql says what the rows mean). A connection is locked before its tables, and a question is written alone.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay } from '@nexgile/platform-client'
+import type { DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
@@ -47,6 +47,8 @@ export interface ConnectionRow {
   updatedAt: Date
   tables: number
   toLookAt: number
+  /** Those that may be asked. */
+  tablesSeen: number
 }
 /** Who asks. Null: a program of the organisation, for whom only what is open for everybody is there. */
 export interface Asker {
@@ -73,7 +75,8 @@ const columns = (tx: OrgTx): SqlFragment => tx.fragment`
 
 const counts = (tx: OrgTx): SqlFragment => tx.fragment`
   (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id) as tables,
-  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state in ('look_at_view', 'lost_rule')) as "toLookAt"`
+  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state in ('look_at_view', 'lost_rule')) as "toLookAt",
+  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state = 'seen') as "tablesSeen"`
 
 export async function connectionsFor(tx: OrgTx, asker: Asker): Promise<ConnectionRow[]> {
   const rows = await tx.named('data.list')<ConnectionRow>`select ${columns(tx)}, ${counts(tx)} from data_connections c where c.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} order by lower(c.name), c.id limit 200`
@@ -84,6 +87,20 @@ export async function connectionsFor(tx: OrgTx, asker: Asker): Promise<Connectio
 export async function connectionFor(tx: OrgTx, id: string, asker: Asker): Promise<ConnectionRow | null> {
   const [row] = await tx.named('data.get')<ConnectionRow>`select ${columns(tx)}, ${counts(tx)} from data_connections c where c.org_id = ${tx.orgId} and c.id = ${id} and ${isOpenFor(tx, asker)}`
   return row ? { ...row } : null
+}
+export interface RelayOf {
+  name: string
+  digest: string
+  isGone: boolean
+  kind: RelaySystemKind
+  signsIn: boolean
+}
+/** What the relays say now of the systems that databases are behind. One that is not in it, no relay knows any more. */
+export async function relaysOf(tx: OrgTx, systemIds: readonly string[]): Promise<Map<string, RelayOf>> {
+  if (systemIds.length === 0) return new Map()
+  const rows = await tx.named('data.relays')<RelayOf & { id: string }>`
+    select id, name, digest, gone_at is not null as "isGone", kind, signs_in as "signsIn" from relay_systems where org_id = ${tx.orgId} and id = any(${textArray(systemIds)}::uuid[])`
+  return new Map(rows.map(({ id, ...of }) => [id, of]))
 }
 const LOOKED_AFTER: Asker = { userId: null, manages: true }
 export const connectionById = (tx: OrgTx, id: string): Promise<ConnectionRow | null> => connectionFor(tx, id, LOOKED_AFTER)
@@ -245,6 +262,16 @@ export async function tablesIn(tx: OrgTx, connectionId: string, statement: strin
   return rows.map((row) => ({ ...row }))
 }
 
+/** For a chat, which names a table as `schema.name` or by its name alone: what may be asked, as it was written, or else whatever the case of its letters. */
+export async function tablesCalled(tx: OrgTx, connectionId: string, said: string, limit: number): Promise<TableRow[]> {
+  const rows = await tx.named('data.tables_called')<TableRow & { isExact: boolean }>`
+    select ${tableColumns(tx)}, (t.name = ${said} or t.schema_name || '.' || t.name = ${said}) as "isExact" from data_tables t
+    where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.state = 'seen' and lower(${said}::text) in (lower(t.name), lower(t.schema_name || '.' || t.name))
+    order by t.schema_name, t.name limit 50`
+  const exact = rows.filter(({ isExact }) => isExact)
+  return (exact.length > 0 ? exact : [...rows]).slice(0, limit).map(({ isExact: _, ...row }) => row)
+}
+
 export interface TablePage {
   query?: string
   schema?: string
@@ -375,10 +402,12 @@ export async function questionIsWaitedFor(tx: OrgTx, id: string, at: Date): Prom
 export const lockDay = (tx: OrgTx, connectionId: string, userId: string) => tx.named('data.day_lock')`select pg_advisory_xact_lock(hashtextextended(${`data-day:${connectionId}:${userId}`}, 0))`
 
 export const dayOf = (at: Date): Date => new Date(at.toISOString().slice(0, 10))
+/** A question writes every ten seconds that somebody waits for it. One that did not for so long has lost its program, and is no reason to wait with the next one. */
+const WAITED_FOR_MS = 30_000
 /** What somebody read there today, with what runs. */
 export async function readToday(tx: OrgTx, connectionIds: readonly string[], userId: string, at: Date): Promise<Map<string, { bytes: number; running: number }>> {
   const rows = await tx.named('data.day')<{ id: string; bytes: string; running: number }>`
-    select connection_id as id, coalesce(sum(coalesce(read_bytes, stated_bytes, 0)), 0)::text as bytes, count(*) filter (where state = 'running')::int as running from data_questions
+    select connection_id as id, coalesce(sum(coalesce(read_bytes, stated_bytes, 0)), 0)::text as bytes, count(*) filter (where state = 'running' and seen_at > ${new Date(at.getTime() - WAITED_FOR_MS)})::int as running from data_questions
     where org_id = ${tx.orgId} and connection_id = any(${textArray(connectionIds)}::uuid[]) and user_id = ${userId}::uuid and asked_at >= ${dayOf(at)} and state in ('running', 'ok', 'failed', 'stopped') group by 1`
   return new Map(rows.map(({ id, bytes, running }) => [id, { bytes: Number(bytes), running }]))
 }
@@ -419,9 +448,13 @@ export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, se
   return rows.map((row) => ({ ...row }))
 }
 
-/** Questions whose program was stopped. What they were said to read still counts for the day: nobody knows what the warehouse did. */
-export async function endForgotten(tx: Tx, before: Date, message: string): Promise<number> {
-  return (await tx.named('data.forgotten')`update data_questions set state = 'stopped', reason = 'connection_lost', message = ${message} where state = 'running' and seen_at < ${before} returning 1`).length
+/** Questions whose program was stopped. */
+export const forgottenQuestions = (tx: Tx, before: Date, limit: number) => tx.named('data.forgotten')<{ orgId: string; id: string }>`
+  select org_id as "orgId", id from data_questions where state = 'running' and seen_at < ${before} order by seen_at limit ${limit}`
+/** False: somebody waits for it after all, or ended it. What it was said to read still counts for the day: nobody knows what the warehouse did. */
+export async function endForgotten(tx: OrgTx, id: string, before: Date, message: string): Promise<boolean> {
+  return (await tx.named('data.forgotten_ends')`
+    update data_questions set state = 'stopped', reason = 'connection_lost', message = ${message} where org_id = ${tx.orgId} and id = ${id} and state = 'running' and seen_at < ${before} returning 1`).length > 0
 }
 export async function dropOldQuestions(tx: Tx, before: Date, limit: number): Promise<number> {
   return (await tx.named('data.old')`delete from data_questions where (org_id, id) in (select org_id, id from data_questions where asked_at < ${before} order by asked_at limit ${limit}) returning 1`).length

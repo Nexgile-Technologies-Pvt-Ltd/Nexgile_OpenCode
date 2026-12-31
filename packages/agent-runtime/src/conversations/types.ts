@@ -117,6 +117,8 @@ export interface TalkRequest {
   seenBy?: 'asker' | 'everyone'
   /** The chat program over which it came, such as `slack`. Then nobody takes this person to be before the cards of the Console. */
   channel?: string
+  /** `StartRequest.throughKey` */
+  throughKey?: string
   /** What goes with a new message in the same transaction. What it throws, the sender gets, and nothing of the message is written. */
   alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'>): Promise<void>
 }

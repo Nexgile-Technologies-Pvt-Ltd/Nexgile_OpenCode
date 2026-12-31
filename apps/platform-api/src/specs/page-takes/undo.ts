@@ -62,7 +62,7 @@ async function takeOneBack(env: PageTakesEnv, orgId: string, take: TakeRow & { t
         if (!(await holdPage(tx, page.id, 'taken'))) return
         await checkSpecs(tx, actor, 'spec.create', { projectId: take.projectId })
         const at = new Date(now())
-        const stays = await whyItStays(tx, page)
+        const stays = await whyItStays(tx, take.projectId, page)
         if (stays.length === 0) await remove(env, tx, take, page, actor)
         await pageBack(tx, page, stays, at)
       },
@@ -76,14 +76,14 @@ async function takeOneBack(env: PageTakesEnv, orgId: string, take: TakeRow & { t
   }
 }
 
-async function whyItStays(tx: OrgTx, page: TakePageRow): Promise<PageStaysReason[]> {
+async function whyItStays(tx: OrgTx, projectId: string, page: TakePageRow): Promise<PageStaysReason[]> {
   if (page.documentId === null) return ['deleted']
   // nobody begins to work with it while it is looked at
   const [there] = await tx.named('specs.page_takes.hold_page')<{ isThere: boolean }>`
     select d.deleted_at is null and s.deleted_at is null as "isThere" from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.id = ${page.documentId} for update of d`
   if (!there?.isThere) return ['deleted']
-  return pageInUse(tx, { documentId: page.documentId, specId: page.specId, revision: page.revision ?? 0, takenAt: page.takenAt!, drawn: page.drawn.map((d) => d.id) })
+  return pageInUse(tx, { projectId, documentId: page.documentId, specId: page.specId, revision: page.revision ?? 0, takenAt: page.takenAt!, drawn: page.drawn.map((d) => d.id) })
 }
 
 /** The page goes: first as any page that somebody deletes, so that whatever counts on it hears of it, then for good. */

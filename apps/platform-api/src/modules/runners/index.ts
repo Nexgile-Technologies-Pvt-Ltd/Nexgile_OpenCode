@@ -16,7 +16,7 @@
  * - the `runner_image` platform setting (image.ts; OPS-03 writes it with `scripts/settings.ts`);
  * - `createAgentWorkspace`, `createStudioWorkspace`, `transferAgentWorkspace` and `setAgentWorkspaceRepositories` (agent-workspace.ts, SAG-01), on
  *   these services;
- * - the `workspace` resource grant resolver, `workspaceRoleFor` (the `role` claim) and the `workspace_access`
+ * - the `workspace` resource grant resolver, `placeFor` (the claims of the runner's token) and the `workspace_access`
  *   notification (access.ts; PLT-08); `registerRunnerHooks` (hooks.ts: organisation deleted, member removed,
  *   repositories removed);
  * - the tables of migration 0011 (PLT-11 meters `runner_instances`).
@@ -128,6 +128,8 @@ export interface RunnerServices {
   machines: MachineRunners | null
   /** What runs this workspace: the provider of its machine (MCH-9), or the deployment's. Null: nothing does here. */
   providerOf(ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>): RunnerProvider | null
+  /** Whether a start of the workspace goes through the line: TIM-4 is on, or it may have to wait for a machine of a pool (MCH-10). */
+  asksInLine(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId' | 'ownMachinePoolId'>): Promise<boolean>
   /** Null without anything that runs workspaces. */
   reconciler: Reconciler | null
   readiness: ReadinessChecks
@@ -390,8 +392,22 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   /** Where nothing runs workspaces of our cloud, those on machines of organisations still do. */
   const isOnMachine = async (orgId: string, workspaceId: string): Promise<boolean> => {
     if (!machines) return false
-    const rows = await db.withOrg(orgId, (tx) => tx.named('runners.on_machine')`select 1 from workspaces where org_id = ${orgId} and id = ${workspaceId} and own_machine_id is not null`, { name: 'runners.on_machine' })
+    const rows = await db.withOrg(orgId, (tx) => tx.named('runners.on_machine')`select 1 from workspaces where org_id = ${orgId} and id = ${workspaceId} and (own_machine_id is not null or own_machine_pool_id is not null)`, { name: 'runners.on_machine' })
     return rows.length > 0
+  }
+
+  /** TIM-4: whether a start of the workspace asks in line. MCH-10: one that may have to wait for a machine of a pool always does. */
+  const asksInLine = async (tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId' | 'ownMachinePoolId'>): Promise<boolean> => line.isOn(tx.orgId) || (machines ? machines.mayWait(tx, ws) : false)
+  const startsInLine = async (orgId: string, workspaceId: string): Promise<boolean> => {
+    if (line.isOn(orgId) || !machines) return line.isOn(orgId)
+    return db.withOrg(
+      orgId,
+      async (tx) => {
+        const ws = await getWorkspace(tx, workspaceId)
+        return ws !== null && asksInLine(tx, ws)
+      },
+      { name: 'runners.starts_in_line' },
+    )
   }
 
   /** The refusal of a start as `ensureRunning` and `wake` reject with it. */
@@ -448,8 +464,11 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     return row ? { endpoint: status.endpoint, runnerInstanceId: row.id, readyAt: row.ready_at === null ? null : new Date(row.ready_at), ...((runs.registers ?? true) ? { starting: row.starting } : {}) } : null
   }
 
-  /** Why a workspace may not start at all, whatever is free (`requestRunning`, and the line). */
-  const mayStart = async (tx: OrgTx, ws: WorkspaceRow, reason: StartReason): Promise<void> => {
+  /**
+   * Why a workspace may not start at all, whatever is free (`requestRunning`, and the line). True: it starts on a machine of its organisation, and needs no
+   * place in our environment. `canWait`: a pool of machines that is full is no reason, because it asks for its place in line.
+   */
+  const mayStart = async (tx: OrgTx, ws: WorkspaceRow, reason: StartReason, canWait = false): Promise<boolean> => {
     if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
     // OPS-13: nothing of what an operator suspended starts (403; the gateway closes 4102 `workspace_suspended`).
     if (ws.suspendedAt) throw new ApiError('workspace_suspended')
@@ -464,7 +483,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     if (ws.desiredState === 'running' && ws.state !== 'failed') {
       // MCH-9: it runs on, but nobody reaches it, and whoever waits for it would wait for nothing
       if (ws.ownMachineId) await machines?.mustBeThere(tx, ws.ownMachineId)
-      return
+      return ws.ownMachineId !== null
     }
     // OPS-16: while `cloud.runner.wake` is off for the organisation nothing is started; running runners continue.
     if (options.flags && !options.flags.isEnabled('cloud.runner.wake', { orgId: tx.orgId })) {
@@ -476,18 +495,21 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     // Read under the organisation's limit lock, which a suspension takes first (admin/suspension.ts): a wake either
     // sees the suspension, or commits before it and is stopped by it.
     if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-    // MCH-9: its machine is there, and has room for one more.
-    if (ws.ownMachineId) {
-      if (!machines) throw runnerProviderNotConfigured()
-      await machines.mayRun(tx, { ...ws, ownMachineId: ws.ownMachineId })
+    // MCH-9: its machine is there, and has room for one more. MCH-10: no rule of a pool keeps it out of our cloud.
+    if (!machines) {
+      if (ws.ownMachineId || ws.ownMachinePoolId) throw runnerProviderNotConfigured()
+      return false
     }
+    return machines.mayRun(tx, ws, { canWait })
   }
 
-  const setRunning = (tx: OrgTx, ws: WorkspaceRow, reason: StartReason) =>
-    setDesiredState(tx, ws.id, 'running', reason, {
+  const setRunning = async (tx: OrgTx, ws: WorkspaceRow, reason: StartReason) => {
+    await machines?.place(tx, ws)
+    await setDesiredState(tx, ws.id, 'running', reason, {
       resetRestarts: ws.state === 'failed',
       provider: provider?.name ?? (config.runners.sharedFly ? 'hosted:fly-machines' : undefined),
     })
+  }
 
   const line = createLine({
     db,
@@ -500,8 +522,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     metrics: options.metrics,
     ...(options.activity ? { activity: options.activity } : {}),
     isOn: (orgId) => (options.flags ? fullDepthOn(options.flags, orgId) : false),
-    async mayStart(tx, ws, reason) {
-      await mayStart(tx, ws, reason)
+    ...(machines ? { machines } : {}),
+    async mayStart(tx, ws, reason, canWait) {
+      await mayStart(tx, ws, reason, canWait)
       if (ws.desiredState !== 'running' || ws.state === 'failed') await limits.beforeLine(tx, ws)
     },
     setRunning,
@@ -519,6 +542,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   const services: RunnerServices = {
     config: config.runners,
     quota,
+    asksInLine,
     line: { ...line, take: (orgId, workspaceId, request) => asPlatform(() => inLine(orgId, workspaceId, request)) },
     provider,
     machines,
@@ -552,12 +576,12 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       }
     },
     async requestRunning(tx, ws, reason) {
-      await mayStart(tx, ws, reason)
+      const isElsewhere = await mayStart(tx, ws, reason)
       if (ws.desiredState === 'running' && ws.state !== 'failed') return false
       await quota.beforeRun(tx, ws)
       // OPS-13: the environment's cap, under its counter row's lock until this transaction commits. A workspace that
       // still holds a runner (stopping) is already counted.
-      if (!ws.ownMachineId && !holdsRunner(ws.desiredState, ws.state)) await checkCapacity(tx, config.runners.maxRunningRunners, options.metrics.capacityRejected)
+      if (!isElsewhere && !holdsRunner(ws.desiredState, ws.state)) await checkCapacity(tx, config.runners.maxRunningRunners, options.metrics.capacityRejected)
       await setRunning(tx, ws, reason)
       return true
     },
@@ -571,7 +595,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       listenForStates()
       const deadline = Date.now() + config.runners.startTimeoutSeconds * 1000
       const actor = opts.actor ?? ENSURE_RUNNING_ACTOR
-      if (line.isOn(orgId)) {
+      if (await startsInLine(orgId, workspaceId)) {
         const answer = await inLine(orgId, workspaceId, { reason, actor })
         // Whoever comes here waits for a runner now. Work that can wait has asked for its place before.
         if (answer.state === 'waiting') throw busyError(answer, config.runners.maxRunningRunners)
@@ -592,7 +616,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     async wake(orgId, workspaceId, reason, opts = {}) {
       if (!provider && !(await isOnMachine(orgId, workspaceId))) throw new WorkspaceUnavailableError('no_provider')
       const actor = opts.actor ?? ENSURE_RUNNING_ACTOR
-      if (line.isOn(orgId)) {
+      if (await startsInLine(orgId, workspaceId)) {
         const answer = await inLine(orgId, workspaceId, { reason, actor })
         return answer.state === 'waiting' ? 'waiting' : answer.isNew ? 'woken' : 'already'
       }
@@ -660,6 +684,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     now,
     requestStop: (tx, ws, reason) => services.requestStop(tx, ws, reason),
     line,
+    machines,
     kick: (orgId, workspaceId) => services.kick(orgId, workspaceId),
     capacityRejected: options.metrics.capacityRejected,
   }
@@ -670,7 +695,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   return services
 }
 
-export { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from './access.ts'
+export { WORKSPACE_ACCESS_CHANNEL, placeFor, workspaceGrantResolver } from './access.ts'
 export { AGENT_WORKSPACE_ACTOR, type AgentWorkspaceInput } from './agent-workspace.ts'
 export { ownerLeftConflict, quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict, WorkspaceUnavailableError } from './errors.ts'
 export { markWorkspaceActive } from './store.ts'

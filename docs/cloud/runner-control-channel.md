@@ -146,7 +146,8 @@ Content-Type: application/json
     "repositoriesVersion": "rv_…"
   },
   "platform": { "issuer": "https://app.example.com", "jwksUrl": "http://host.docker.internal:8081/internal/v1/jwks.json", "audience": "nexgile-runner:0193…" },
-  "settings": { "heartbeatSeconds": 30, "idleStopMinutes": 30 }
+  "settings": { "heartbeatSeconds": 30, "idleStopMinutes": 30 },
+  "containers": { "isOn": true, "memoryMb": 2048, "diskGb": 8 }
 }
 ```
 
@@ -372,6 +373,8 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `task_start.changed` | how the run stands that a message to a task's address started (AUT-1): the message's id, the task, its thread or chat, a state, the cost | `cowork/task-starts/heard.ts`: the list of what came in for the task |
 | `task_limits.reached` | a limit of a scheduled task skipped starts, or the task switched itself off ([task-limits.md](task-limits.md), AUT-5): the task, `kind` (`skipped`, `off`), why, which limit, how many, until when. The event's `title` is the task's name | `cowork/task-starts/limit-notices.ts`: a message to the owner of the workspace, and an audit row for `off` |
 | `task_limits.changed` | the owner changed the limits of a task, raised them for the day or ended that: the task and the numbers, with the person | the same file: an audit row in their name |
+| `containers.used` | what Docker and the system packages of the workspace used since the last one ([docker-in-a-workspace.md](docker-in-a-workspace.md), MCH-5): whether this machine can have Docker and why not, seconds, the most memory, the disk, the number and size of the packages. At a start with news, every 10 minutes while Docker runs, and when it ends | `containers/index.ts`: `workspace_containers` and `workspace_container_days`, for the settings and the usage page |
+| `containers.changed` | a person turned Docker off or on in the workspace, deleted what it keeps, or added or removed system packages | the same file: an audit row in their name |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
 | `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
@@ -526,7 +529,7 @@ DOR-1's `cowork-doors` service (`sub: platform:cowork-doors`) calls `workspaces:
 `threads:sendToOutsideThread`, `threads:readOutsideThread` (DOR-2: its chat in pages, or the files that it changed; such a call never wakes
 a workspace), `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from outside the app, or who
 reads it. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
-its question or its last report (secrets masked, 8 KiB at most), its pull request and what it cost
+its question or its last report (secrets masked, 8 KiB at most), its pull request (or `changedNothing`: none will follow) and what it cost
 ([threads-from-outside.md](threads-from-outside.md)).
 
 EVR-1's `push` service (`sub: platform:push`) calls `threads:getWait` and `threads:answerWait`: what a thread waits for,

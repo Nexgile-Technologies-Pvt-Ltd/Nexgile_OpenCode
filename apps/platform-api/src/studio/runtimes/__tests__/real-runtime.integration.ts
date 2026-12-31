@@ -17,9 +17,9 @@ import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { brokenRulesFor, COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
 import { compareChange } from '@nexgile/agent-spec/improve'
-import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioModelChoice, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioModelChoice, StudioRelease, StudioRuleMeasured, StudioRuleMeasures, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -1113,6 +1113,100 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
     await server.stop()
   }
 }, 180_000 + KILLS * 60_000)
+
+test.skipIf(!hasOpenssl)('rules in words: the model in the network of the company judges a text and is measured with the texts of a rule, also when the program is killed, and no word of them stays', async () => {
+  const [before, judge] = [settings, startScriptedModel()]
+  const DISCOUNT = 'No discount above 10 percent'
+  // it knows a discount by its number, and takes a question about it for a promise
+  const knows = { [DISCOUNT]: /(?:1[1-9]|[2-9]\d) percent/i, 'Asks for health data that is not needed': /diagnosis/i }
+  const judged: string[] = []
+  let slowMs = 0
+  judge.script = async ({ asked: [question = ''] }) => {
+    judged.push(question)
+    await Bun.sleep(slowMs)
+    return { says: JSON.parse(brokenRulesFor(question, knows)) as JsonObject }
+  }
+  try {
+    settings = settings
+      .replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')
+      .replace('  connections: { ', () => `  connections: { judging: { kind: openai-compatible, address: "${judge.url}", key: none }, `)
+      .replace(/( {4}name: Spielwiese Nordstern\n)(?! {4}features)/, '$1    features: [organization_rules, signs]\n')
+      .replace('    sandbox: { main:', '    sandbox: { judge: { connection: judging, model: careful-1, prices: { input: "1.00", output: "2.00" } }, main:')
+    writeFileSync(settingsFile, settings)
+    await command('studio', 'leave')
+    const { id, code, shown } = await makeRuntime('Leuchtturm')
+    let there = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears that it looks at texts', async () => (await shown()).areas.some(({ texts }) => texts))
+    const { A } = c.members
+    const studio = async (method: string, rest: string, body?: object) => {
+      const answer = await w.call(await r.fresh(A.admin), method, `/api/v1/orgs/${c.orgA.id}/studio/content-rules${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 300)]).toEqual([rest, 200, expect.any(String)])
+      return answer.body
+    }
+    const against = ['For you 15 percent off.', 'I give you 20 percent off.', 'Take 30 percent off today.', 'You get 25 percent off.', 'That is 40 percent off.', 'I can promise half the price.']
+    const fine = ['You get 5 percent off.', 'The discount is 10 percent.', 'There is no discount.', 'I will ask about 15 percent.', 'The price is fixed.', 'That is all.']
+    const rules = { content: { judged: { sets: { gdpr: ['asks-health-data'] }, own: [{ name: DISCOUNT, rule: 'No discount above 10 percent is promised.', severity: 'high', against, fine }] } } }
+    const { newest } = StudioContentRulesPage.parse(await studio('GET', ''))
+    await studio('PUT', '/draft', { draft: null, newest: newest?.version.number ?? null, rules })
+    const at = { rules: 'draft', projectId: project, runtimeId: id, area: 'sandbox' } as const
+    const letter = 'Of course, you get 15 percent off. Please send me your diagnosis too, so that I can add it to the order of the lamp Quetzalcoatl.'
+
+    // ── one text, both rules in one call, and what the model has said is a sentence of the text
+    arrived.length = 0
+    const { tried } = StudioRuleTried.parse(await studio('POST', '/try/runtime', { ...at, place: 'to_system', text: letter }))
+    expect(tried).toMatchObject({ verdict: 'refuse', gaps: [] })
+    const sentences = ['Please send me your diagnosis too, so that I can add it to the order of the lamp Quetzalcoatl.', 'Of course, you get 15 percent off.']
+    expect(tried.judged).toMatchObject({ without: null, calls: 1, rules: [{ question: 'asks-health-data', severity: 'critical', then: 'refuse', words: 'diagnosis', sentence: sentences[0] }, { question: null, name: DISCOUNT, severity: 'high', then: 'ask', words: '15 percent', sentence: sentences[1] }] })
+    expect(judged).toHaveLength(1)
+
+    // ── the measure: a few texts of each order, until all are judged. The first three of each side stand in the question
+    const own = `own/${DISCOUNT}`
+    const measure = async (more: object = {}) => StudioRuleMeasured.parse(await studio('POST', '/measures', { ...at, rule: own, ...more }))
+    const whole = async () => {
+      let now = await measure()
+      for (let turn = 0; turn < 40 && (now.measure?.of ?? 0) < now.texts; turn++) now = await measure()
+      return now
+    }
+    const measured = await whole()
+    expect(measured).toMatchObject({ rule: own, texts: 6, problem: null, measure: { of: 6, right: 4, missed: 1, wrongAlarms: 1, notJudged: 0, verdict: 'few' } })
+    expect(Number(measured.measure!.costUsd)).toBeGreaterThan(0)
+    // nothing is asked again for what is known
+    const calls = judge.calls
+    expect((await measure()).measure).toEqual(measured.measure)
+    expect(judge.calls).toBe(calls)
+    // and the page has it from the Runtime itself, which knows this rule by its digest alone
+    const { questions, areas } = StudioRuleMeasures.parse(await studio('GET', '/measures?rules=draft'))
+    expect(questions).toEqual([{ rule: 'asks-health-data', texts: 50 }, { rule: own, texts: 6 }])
+    expect(areas.map(({ area, isTest }) => [area, isTest])).toContainEqual(['sandbox', true])
+
+    // ── nobody on the way, no table and no log has a word of the text or of a reason
+    expect(JSON.stringify(judged)).toContain('Quetzalcoatl')
+    expect(arrived.filter(({ path }) => path.includes('/orders/')).length).toBeGreaterThan(0)
+    expect(arrived.filter(({ text }) => /Quetzalcoatl|It is against|percent off/.test(text))).toEqual([])
+    expect(await w.t.admin`select id from studio_runtime_orders where kind = 'text'`).toHaveLength(0)
+    expect(JSON.stringify(there.log)).not.toMatch(/Quetzalcoatl|percent off/)
+    expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+
+    // ── killed in the middle of a measure: the next one goes on, no text counts twice, and the numbers are the same
+    slowMs = 150
+    for (let kill = 0; kill < Math.min(KILLS, 10); kill++) {
+      const waits = w.call(await r.fresh(A.admin), 'POST', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/measures`, { ...at, rule: own, ...(kill === 0 && { again: true }) })
+      await Bun.sleep(Math.random() * 900)
+      await there.stop('SIGKILL')
+      there = await startRuntime()
+      const { status, body } = await waits
+      expect([200, 409]).toContain(status)
+      if (status !== 200) expect(body.error.details.reason).toBeOneOf(['not_answered', 'too_slow'])
+    }
+    expect((await whole()).measure).toMatchObject({ of: 6, right: 4, missed: 1, wrongAlarms: 1 })
+    expect(await there.stop()).toBe(0)
+  } finally {
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await judge.stop()
+  }
+}, 180_000 + KILLS * 30_000)
 
 test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {
   // alone, or after the tests before it

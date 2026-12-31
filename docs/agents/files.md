@@ -375,6 +375,77 @@ A stamp, a ticked box, a drawing or the form of a table says something that no t
 
 **What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
+### Everything on a page
+
+A program that reads print reads the words of a scan. A note by hand, a formula, the values of a chart, a table without lines, a stamp and a signature say something too. The Runtime can look for them, page by page. What it finds stands in the text of the file as an agent gets it, each kind marked, such as `[written by hand] You can send it back within 14 days.` An agent hears that the values of a chart are read from a picture and not exact, and which parts are not sure.
+
+**How much is read** has three levels:
+
+| Level | What it does |
+| --- | --- |
+| `text` | The words, as before. This holds when nobody says anything |
+| `everything` | Everything on each page that is a picture |
+| `itself` | Everything on those pages on which words are not sure, or on which something stands that is no word. The others stay as they are, and cost nothing |
+
+Who says it: the field for a file (`reading: itself` beside `types` and `max_bytes`), or the knowledge base. Where neither says it, the setting `pageReading` of the area does. When a knowledge base gets another level, its scans are read again. Another level of the area counts for the pages that are read from then on.
+
+| `pageReading` | Meaning |
+| --- | --- |
+| `level` | `text` (without it), `everything` or `itself` |
+| `by` | Who reads the pages. `here` (without it): small models on the machine of the Runtime, so nothing leaves it. The name of a role, such as `main`: [the model of the area](models.md) with that role, which has to take pictures and to have a price. The name of a [service](#a-service-that-reads-pages), such as `azure-document-intelligence` |
+| `sends` | For a model or a service, in an area that [keeps something from its models](content-checks.md#what-an-area-chooses). `checked` (without it): a page on which something stands that no program could read stays here, because a hidden value can stand there. `all`: it goes too. What a program could read and the area hides is black in the picture either way |
+| `moneyOfDay`, `moneyOfFile` | The most that the pages of a day, and those of one file, may cost at a model or a service, in US dollars. `5.00` and `2.00` without them. The most that a page can cost is set aside before it is sent. When the money of a day is used up, the pages wait for the next day |
+| `pagesOfFile` | So many pages of a file are read with everything on them, 1 to 1,000. 100 without it |
+| `atOnce` | So many pages go to a model or a service at the same time, 1 to 10. 4 without it. The machine of the Runtime reads one after the other |
+
+It takes a second administrator to let a model or a service read the pages in place of this machine, and to send the pages of `all`.
+
+**The small models** come with the image, in `/app/models/page-reader-1`. Whoever runs the Runtime names the folder in the settings file, as `readerFolder` under `pictures`. In a checkout of the repository, `bun run models:fetch pages` loads them into `infra/.data/models/page-reader-1`. A page takes 4 to 10 seconds on four processors.
+
+**When a reader is away**, or the money of the day is used up, the run goes on with the words alone. The page waits, and is read as soon as that is possible: after a minute first, then later and later. A document of a knowledge base waits in the same way, and is searched with its words until then. A page is read once. What a person has put right stays when it is read again.
+
+The record of the run has `file.page_read` for each page: who has read it, how many parts were found and how many of them are not sure, what it has cost, and why nothing was read. The parts themselves lie encrypted in the database and go with the personal data of the case. They pass the same [checks of texts](content-checks.md) as every other text of a file: an order to the model in a note by hand is marked like one in an email.
+
+### A service that reads pages
+
+An area can let one of three services of other companies read its pages: Azure Document Intelligence, Google Document AI or Amazon Textract. The setting `pageServices.<service>` connects one. It says yes to pictures of pages that leave your network, and this yes stands in the record with the reason and the name of whoever gave it. Nothing goes to the service before `pageReading` names it, which takes a second administrator.
+
+```json
+{
+  "address": "https://acme.cognitiveservices.azure.com",
+  "signIn": "key",
+  "key": { "named": "page-key" },
+  "extras": ["formulas"],
+  "priceOf1000": "16.00",
+  "pagesLeaveTheNetwork": true
+}
+```
+
+| Setting | Azure Document Intelligence | Google Document AI | Amazon Textract |
+| --- | --- | --- | --- |
+| Name | `azure-document-intelligence` | `google-document-ai` | `amazon-textract` |
+| Where it is | `address`, that of your resource | `place` with `project`, `region` (`eu`, `us` or another one), `processor`, and `version` if you want one | `place` with `region`, such as `eu-central-1` |
+| `signIn` | `key`, `machine` or `workload` | `key` (a service account) or `machine` | `key` (an access key and its secret) or `machine` |
+| What it finds | Handwriting, tables, boxes to tick | Handwriting, and tables with a processor for forms | Handwriting, tables, signatures |
+| `extras`, which can cost more | `formulas` | `formulas` or `ticks`, one of them | `ticks` |
+
+- **The key** is a [named secret](named-secrets.md) of the area (`{ "named": "page-key" }`) or lies in a key service (`vault`, `aws`, `azure`, `google`). The setting never holds it. A new value of a named secret is tried at the service first, with a small empty page.
+- **`machine` and `workload`**: the Runtime signs in as what it is in the cloud, without a key. Whoever runs the Runtime allows that with `connectionHosts` in the settings file.
+- **`priceOf1000`** is what your vendor takes for 1,000 pages with these extras, in US dollars. The limits of money count with it, so look at your contract: a price that is too low lets more pages through than you want.
+- **What goes there:** the picture of the page, upright, as a JPEG with at most 2,600 dots on its longer side, and nothing else: no name of the file, no number of the run. The rules of the area for its models *and* for systems outside hold for it.
+- **What it does not know**, such as stamps and charts, the small models of this machine look for, where they are there.
+- **To forbid it**, write the services that an area may use into the settings file. Then no page of the area can say more:
+
+```yaml
+areas:
+  finance:
+    files:
+      pictures:
+        services: []   # none. [azure-document-intelligence] allows that one alone. Without it, each of the three
+```
+
+The three were tried with made-up services that refuse what the documents of their vendors say is refused, and not yet with a real account.
+
 ## Files in an answer
 
 When the area has this part on, a file that a person gives [with an answer](approvals.md#questions) is looked into in the same way: its kind by its content, and viruses. `file_refused` and `file_not_looked_at` say that it was not taken.

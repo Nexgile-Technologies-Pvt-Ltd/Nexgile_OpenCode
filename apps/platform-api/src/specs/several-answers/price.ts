@@ -25,8 +25,8 @@ export interface Written {
   judgement: number
   result: number
 }
-export const WRITTEN: Written = { answer: 1_900, judgement: 900, result: 1_300 }
-/** The part of an answer that the others read: a model thinks before it writes. */
+export const WRITTEN: Written = { answer: 2_800, judgement: 900, result: 3_000 }
+/** The part of an answer that the others read: most of what it writes are thoughts before that. */
 const SHOWN = 700
 
 /** It is stopped at so many times the named cost, and never below this. */

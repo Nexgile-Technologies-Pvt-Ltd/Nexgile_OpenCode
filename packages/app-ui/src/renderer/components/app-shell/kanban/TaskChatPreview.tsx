@@ -102,7 +102,7 @@ export function TaskChatPreview({
           <span className="flex-1 truncate text-copy text-tertiary">Reply to this task…</span>
           <span
             className={cn(
-              'grid size-control shrink-0 place-items-center rounded-full',
+              'grid size-7 shrink-0 place-items-center rounded-full',
               'bg-accent-solid text-on-accent'
             )}
             aria-hidden

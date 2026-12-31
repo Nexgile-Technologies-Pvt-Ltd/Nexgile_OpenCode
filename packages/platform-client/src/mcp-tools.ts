@@ -66,6 +66,7 @@ import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactAp
 import { API_PLAN_STATES, ApiLogPeriod } from './schemas/specs-api-callers.ts'
 import { CODE_TODAY_LIMITS } from './schemas/specs-code-today.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_VERDICTS } from './schemas/specs-open-point-kinds.ts'
+import { OUTSIDE_ACTION_LIMITS } from './schemas/specs-outside-actions.ts'
 import { OPEN_POINT_EVENTS, OPEN_POINT_KEY_PATTERN, OPEN_POINT_LIMITS, OPEN_POINT_SIDE_KINDS } from './schemas/specs-open-points.ts'
 import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './schemas/specs-releases.ts'
 import { SPEC_VARIANT_LIMITS } from './schemas/specs-variant-codes.ts'
@@ -813,8 +814,8 @@ const ViewKnowledgeImageInput = z.strictObject({
  */
 const ReadWireframeInput = z.strictObject({
   organisation: Organisation.optional(),
-  document: Id.describe('The id of the document the wireframe is in (from list_spec_documents or read_spec_document)'),
-  wireframe: Id.describe("The wireframe's attachment id: the last part of its embed's address in read_spec_document's text (…/attachments/<id>), or the id propose_wireframe answered"),
+  document: Id.describe('The document it is in'),
+  wireframe: Id.describe("The last part of its address in the text of the document (…/attachments/<id>), or the id propose_wireframe answered"),
   cursor: z
     .string()
     .regex(/^\d{1,9}$/, { message: 'is not a cursor from read_wireframe' })
@@ -1937,11 +1938,16 @@ const NamedRuleStates = z
     'feature only: every rule you concluded, with the reason; one with evidence counts as read. Only a person confirms a rule.',
   )
 
-/** RUL-2: a rule that is called read has its lines in the same call. */
-function readHasEvidence(v: { states?: z.infer<typeof NamedRuleStates>; evidence?: z.infer<typeof NamedEvidenceList> }, ctx: z.RefinementCtx): void {
+/**
+ * RUL-2: a rule that is called read has its lines in the same call, or (DPH-4) the words that ask for it in `sources`: its own, or those of a criterion
+ * of the requirement that is named. Nothing is kept of it then: only what an agent concluded has a state of its own.
+ */
+function readHasEvidence(v: { states?: z.infer<typeof NamedRuleStates>; evidence?: z.infer<typeof NamedEvidenceList>; sources?: ReadonlyArray<{ anchor: string }> | undefined }, ctx: z.RefinementCtx): void {
   const evidence = new Set((v.evidence ?? []).map((e) => e.rule.toUpperCase()))
+  const sources = (v.sources ?? []).map((s) => s.anchor.toUpperCase())
+  const isSaid = (rule: string) => evidence.has(rule) || sources.some((a) => a === rule || a.startsWith(`${rule.replace(/^REQ-/, 'AC-')}.`))
   for (const [i, s] of (v.states ?? []).entries()) {
-    if (s.state === 'read' && !evidence.has(s.rule.toUpperCase())) {
+    if (s.state === 'read' && !isSaid(s.rule.toUpperCase())) {
       ctx.addIssue({ code: 'custom', message: `no evidence in this call is for ${s.rule}: name the lines that say it, or call the rule concluded with the reason`, path: ['states', i, 'state'] })
     }
   }
@@ -2068,38 +2074,65 @@ const OtherPlaceInWords = z
   .pipe(OtherPlace as unknown as z.ZodType<z.output<typeof OtherPlace>, Record<string, unknown>>)
 
 /** SOU-2: an answer to a flag, as an agent gives it. */
+const FLAG_ANSWER = {
+  /** What its button says. */
+  title: z.string().trim().min(1).max(ANSWER_LIMITS.titleChars).refine(oneLine, { message: 'must be one line' }),
+  change: z.enum(ANSWER_CHANGES),
+  /** `there`: the change is for the words of the other place, a document. */
+  side: z.enum(['here', 'there']).optional(),
+  /** WHL-3: the words that it changes, for an agent that names them here and not in the flag (`flagQuoteOf`). */
+  quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional(),
+  text: z.string().max(COMMENT_LIMITS.offerChars).optional(),
+  pro: z.string().max(ANSWER_LIMITS.sideChars).optional(),
+  con: z.string().max(ANSWER_LIMITS.sideChars).optional(),
+}
+const isWithItsText = (a: { change: string; text?: string | undefined }) => (a.change === 'keep' || a.change === 'delete') === !a.text?.trim()
 const FlagAnswer = z
-  .strictObject({
-    /** What its button says. */
-    title: z.string().trim().min(1).max(ANSWER_LIMITS.titleChars).refine(oneLine, { message: 'must be one line' }),
-    change: z.enum(ANSWER_CHANGES),
-    /** `there`: the change is for the words of the other place, a document. */
-    side: z.enum(['here', 'there']).optional(),
-    /** WHL-3: the words that it changes, for an agent that names them here and not in the flag (`flagQuoteOf`). */
-    quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional(),
-    text: z.string().max(COMMENT_LIMITS.offerChars).optional(),
-    pro: z.string().max(ANSWER_LIMITS.sideChars).optional(),
-    con: z.string().max(ANSWER_LIMITS.sideChars).optional(),
-  })
-  .refine((a) => (a.change === 'keep' || a.change === 'delete') === !a.text?.trim(), { message: 'is for replace and insert, which need it', path: ['text'] })
+  .strictObject(FLAG_ANSWER)
+  .refine(isWithItsText, { message: 'is for replace and insert, which need it', path: ['text'] })
   .refine((a) => a.side !== 'there' || a.change !== 'keep', { message: 'keep has no side', path: ['side'] })
+/** DPH-4: one that only says what is decided and not what it changes; a proposed page takes it as words (`withAnswersInWords`). */
+const AnswerInWords = z.strictObject({ title: FLAG_ANSWER.title, pro: FLAG_ANSWER.pro, con: FLAG_ANSWER.con })
 const FlagAnswers = z.array(inWords(FlagAnswer)).max(ANSWER_LIMITS.answers)
+/** The answers of a flag of a proposed page. What is wrong with one that says what it changes is named as in {@link FlagAnswers}. */
+const PageFlagAnswers = z
+  .array(z.record(z.string(), z.unknown()))
+  .max(ANSWER_LIMITS.answers)
+  .transform((answers, ctx) => answers.flatMap((answer, i): Array<z.output<typeof FlagAnswer> | z.output<typeof AnswerInWords>> => {
+    const inWordsOnly = AnswerInWords.safeParse(answer)
+    if (inWordsOnly.success) return [inWordsOnly.data]
+    const read = FlagAnswer.safeParse(answer)
+    if (read.success) return [read.data]
+    for (const { path, message } of read.error.issues) ctx.addIssue({ code: 'custom', message, path: [i, ...path] })
+    return []
+  }))
 const FLAG_ANSWER_WORDS = '{title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}'
+
+interface ChangingAnswer {
+  title: string
+  quote?: string | undefined
+  side?: string | undefined
+  change?: string | undefined
+}
+const changesHere = (a: ChangingAnswer): boolean => a.side !== 'there' && a.change !== undefined && a.change !== 'keep'
 
 /**
  * The words that the answers of a flag change: its own `quote`, or that of its answers. Most agents that see "replace" name the words beside it, and
  * one that is refused for it sends its whole page again.
  */
-export function flagQuoteOf(f: { quote?: string | undefined; answers?: ReadonlyArray<{ quote?: string | undefined; side?: string | undefined; change: string }> | undefined }): string | undefined {
-  return f.quote ?? f.answers?.find((a) => a.quote !== undefined && a.side !== 'there' && a.change !== 'keep')?.quote
+export function flagQuoteOf(f: { quote?: string | undefined; answers?: ReadonlyArray<ChangingAnswer> | undefined }): string | undefined {
+  return f.quote ?? f.answers?.find((a) => a.quote !== undefined && changesHere(a))?.quote
 }
 
-/** What the answers to a flag need of it: words to change, a document to change instead, and one that is recommended. */
-function answersFit(f: { quote?: unknown; other?: { documentId?: string; quote?: string } | undefined; answers?: z.output<typeof FlagAnswers> | undefined; recommended?: number | undefined }, ctx: z.RefinementCtx): void {
+/**
+ * What the answers to a flag need of it: words to change, a document to change instead, and one that is recommended. `hasLine`: it stands at a line of
+ * the text (`at`), so what an answer adds follows that line when no words are named.
+ */
+function answersFit(f: { hasLine?: boolean; quote?: unknown; other?: { documentId?: string; quote?: string } | undefined; answers?: readonly ChangingAnswer[] | undefined; recommended?: number | undefined }, ctx: z.RefinementCtx): void {
   for (const [i, a] of (f.answers ?? []).entries()) {
     if (a.side === 'there' && (!f.other?.documentId || !f.other.quote)) ctx.addIssue({ code: 'custom', message: 'there needs other with a documentId and the quote to change', path: ['answers', i, 'side'] })
-    if (a.side !== 'there' && a.change !== 'keep' && f.quote === undefined) ctx.addIssue({ code: 'custom', message: 'changes words: name them in quote, beside answers and not in one of them', path: ['answers', i, 'change'] })
-    if (a.quote !== undefined && a.side !== 'there' && a.change !== 'keep' && typeof f.quote === 'string' && a.quote !== f.quote) ctx.addIssue({ code: 'custom', message: 'names other words than quote: a flag is about one passage, so make two flags', path: ['answers', i, 'quote'] })
+    if (changesHere(a) && f.quote === undefined && !(f.hasLine && a.change === 'insert')) ctx.addIssue({ code: 'custom', message: 'changes words: name them in quote, beside answers and not in one of them', path: ['answers', i, 'change'] })
+    if (a.quote !== undefined && changesHere(a) && typeof f.quote === 'string' && a.quote !== f.quote) ctx.addIssue({ code: 'custom', message: 'names other words than quote: a flag is about one passage, so make two flags', path: ['answers', i, 'quote'] })
   }
   if (f.recommended !== undefined && f.recommended >= (f.answers?.length ?? 0)) ctx.addIssue({ code: 'custom', message: 'is not one of answers', path: ['recommended'] })
 }
@@ -2125,7 +2158,7 @@ const CommentOnDocumentInput = z.strictObject({
     .max(SPECS_MCP_LIMITS.commentChars)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
     .refine((v) => v.trim().length > 0, { message: 'must not be empty' })
-    .describe('Markdown, 1 to 4000 characters. Mention a member with @[Name](user:<their id>)'),
+    .describe('Markdown, at most 4000 characters'),
   requestId: RequestId.optional(),
 }).superRefine((c, ctx) => {
   if ((c.question === undefined) !== (c.answers === undefined)) ctx.addIssue({ code: 'custom', message: 'question and answers go together', path: [c.question === undefined ? 'question' : 'answers'] })
@@ -2171,11 +2204,11 @@ const ListFeedbackThemesInput = z.strictObject({
   sort: z
     .enum(THEME_SORTS)
     .optional()
-    .describe('number (the default, oldest first), quotes or items (most first), priority (urgent first), type, or by feature, assignee or first label (A first)'),
+    .describe('number without it, oldest first. quotes, items: most first. priority: urgent first'),
   type: z.enum([...THEME_TYPES, 'none']).optional().describe('none: themes without a type'),
   priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
-  assignee: z.enum(['me', 'none']).optional().describe('me: the themes assigned to you; none: unassigned themes'),
-  label: z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).optional().describe("Only the themes with this label (the project's work item labels, any case)"),
+  assignee: z.enum(['me', 'none']).optional().describe("me: yours; none: nobody's"),
+  label: z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).optional().describe('Only those with this label'),
   cursor: z.string().max(20).regex(/^\d+$/).optional(),
 })
 
@@ -2421,7 +2454,7 @@ const UpdateFeedbackThemeInput = z
       .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
       .nullable()
       .optional()
-      .describe('The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it'),
+      .describe('All of it, Markdown of at most 8 KB: what the feedback says and why it matters; null clears it'),
     feature: z.string().min(1).max(64).nullable().optional().describe("The feature document the theme concerns, by name (list_spec_documents); null: none"),
     type: z.enum(THEME_TYPES).nullable().optional().describe('null: not set'),
     priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
@@ -2552,20 +2585,20 @@ const GetTestCaseInput = z.strictObject({
 /** TST-5: a bug the agent files from an execution of a test run (the execution's evidence goes with it). */
 const FileBugInput = z.strictObject({
   organisation: Organisation.optional(),
-  execution: Id.describe('The id of the execution of a test run the bug was found in (it gives the run, the case and its evidence)'),
+  execution: Id.describe('The execution of a test run that it was found in'),
   // the server counts code points (a character outside the BMP is two UTF-16 units here) and answers invalid_input
   title: z
     .string()
     .max(TEST_BUG_LIMITS.titleChars * 2)
     .refine(oneLine, { message: 'must be one line without control characters' })
     .optional()
-    .describe("A one-line title of at most 300 characters; without it the description's first line is shown"),
+    .describe("One line, at most 300 characters; without it, the description's first line"),
   description: z
     .string()
     .min(1)
     .max(TEST_BUG_LIMITS.descriptionChars * 2)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
-    .describe('What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown'),
+    .describe('Markdown, at most 20000 characters'),
   requestId: RequestId.optional(),
 })
 
@@ -2850,20 +2883,32 @@ const NAMED_FLAG = {
   wrote: z.string().trim().max(FLAG_LIMITS.wroteChars).refine(oneLine, { message: 'must be one line' }).optional().describe('What you wrote for now, and why'),
   question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }),
   other: OtherPlaceInWords.optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
-  answers: FlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
+  answers: PageFlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
   recommended: AnswerNumber.optional(),
 }
 const flagFits = (f: Pick<z.output<z.ZodObject<typeof NAMED_FLAG>>, 'kind' | 'other' | 'answers' | 'quote' | 'recommended'>, ctx: z.RefinementCtx): void => {
   const answers = f.answers ?? []
   if (f.other === undefined && (f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'twice')) ctx.addIssue({ code: 'custom', message: `is needed: ${f.kind} is about two places`, path: ['other'] })
   if (answers.length < 2 && (answers.length > 0 || f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'unclear')) ctx.addIssue({ code: 'custom', message: 'must be at least 2, so that a person has a choice', path: ['answers'] })
-  answersFit({ ...f, quote: flagQuoteOf(f) }, ctx)
+  answersFit({ ...f, hasLine: true, quote: flagQuoteOf(f) }, ctx)
 }
-const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits)
+type FittingAnswer = z.output<typeof FlagAnswer>
+/**
+ * DPH-4: a question whose answers only say what is decided ("Decided later", "An email at once") and not what each changes in the text. No button can
+ * do that, so they stand as words in what the flag says, and a person answers in their own. An agent that is refused for it sends its whole page again.
+ */
+export function withAnswersInWords<T extends { says: string; answers?: ReadonlyArray<{ title: string; change?: string }> | undefined; recommended?: number | undefined }>(flag: T): Omit<T, 'answers'> & { answers?: FittingAnswer[] | undefined } {
+  const { answers, recommended: _recommended, ...rest } = flag
+  if (!answers || answers.every((a) => a.change !== undefined)) return flag as Omit<T, 'answers'> & { answers?: FittingAnswer[] | undefined }
+  const titles = answers.map((a) => a.title.replace(/[.;]+$/, '')).join('; ')
+  return { ...(rest as unknown as Omit<T, 'answers'>), says: fitted(`${flag.says}${/[.!?]$/.test(flag.says) ? '' : '.'} Possible answers: ${titles}.`, FLAG_LIMITS.saysChars) }
+}
+const fitted = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text)
+const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits).transform(withAnswersInWords)
 /** A flag for a page that another answer proposed: `page` is its name. */
 const PAGE_FLAG = z.strictObject({ page: z.string().trim().min(1).max(200), ...NAMED_FLAG })
-const PageFlag = PAGE_FLAG.superRefine(flagFits)
-export type PageFlagInput = z.output<typeof PAGE_FLAG>
+const PageFlag = PAGE_FLAG.superRefine(flagFits).transform(withAnswersInWords)
+export type PageFlagInput = z.output<typeof PageFlag>
 
 /**
  * One flag of `note_only_on_paper`, read for itself, so that a call keeps its other flags. When only its answers do not fit, such as one that changes
@@ -2878,7 +2923,7 @@ export function readPageFlag(input: Record<string, unknown>): { flag: PageFlagIn
   if (issues.some((i) => i.path[0] !== 'answers' && i.path[0] !== 'recommended')) return { problem: said(issues) }
   const { answers: _answers, recommended: _recommended, ...rest } = input
   const bare = PAGE_FLAG.safeParse(rest)
-  return bare.success ? { flag: bare.data, without: said(issues) } : { problem: said(bare.error.issues) }
+  return bare.success ? { flag: withAnswersInWords(bare.data), without: said(issues) } : { problem: said(bare.error.issues) }
 }
 const NamedFlags = z
   .array(NamedFlag)
@@ -3119,7 +3164,7 @@ const ProposeTestCasesInput = z.strictObject({
             }),
           )
           .max(TEST_LIMITS.stepsPerCase * 2)
-          .describe('1 to 50 steps, each one action with its observable expected result'),
+          .describe('1 to 50'),
         criteria: z
           .array(CriterionId)
           .max(TEST_LIMITS.criteriaPerCase)
@@ -3156,7 +3201,7 @@ const ProposeTestCasesInput = z.strictObject({
     .refine((v) => TEST_CASE_KEY_PATTERN.test(v.toUpperCase()) || Id.safeParse(v).success, { message: 'is not a test case key such as TC-12 or a test case id' })
     .optional()
     .describe(
-      'An existing case (TC-12, or its id) that already covers what is asked: propose its update instead of a new case. Give one case with its new title and steps; its criteria and rules gain the ones you give. Read it first.',
+      'The case (TC-12, or its id) that covers this already: give one case, with its new title and steps; its criteria and rules gain the ones you give. Read it first.',
     ),
   bug: z
     .string()
@@ -3221,25 +3266,59 @@ const ProposeDeleteInput = z
   })
   .refine(exactlyOne(['spec', 'document', 'item', 'comment']), { message: 'give exactly one of spec, document, item and comment' })
 
+/** NXT-1: what follows in the other systems. An agent only starts the look; the list waits for a person in a browser. */
+const LookWhatFollowsInput = z
+  .strictObject({
+    organisation: Organisation.optional(),
+    project: ProjectRef,
+    meeting: Id.optional().describe('Its knowledge file'),
+    /** Its last run, once that is finished: the report. */
+    item: ItemRef.optional(),
+    point: z.string().max(20).regex(OPEN_POINT_KEY_PATTERN, { message: 'is not an open point such as OP-12' }).optional().describe('A decided one: OP-12'),
+    question: z
+      .string()
+      .min(1)
+      .max(OUTSIDE_ACTION_LIMITS.askChars)
+      .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+      .optional()
+      .describe('Theirs, with all it rests on: nothing else of this chat is read'),
+    requestId: RequestId.optional(),
+  })
+  .refine(exactlyOne(['meeting', 'item', 'point', 'question']), { message: 'give exactly one of meeting, item, point and question' })
+
 /**
  * GRN-2: one question the agent asks in its Questions card: multiple choice with `options`, free text without. GRN-3.1:
  * `preselect` shows the recommended option already chosen (the default of a simple question).
  */
+const AskedOption = z.union([
+  z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars),
+  // EAS-2: an answer with its reasons; its parts stand in the words of `options`, since the list of the tools has little room
+  inWords(
+    z.strictObject({
+      answer: z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars),
+      for: z.string().max(AGENT_CHAT_LIMITS.optionSideChars).optional(),
+      against: z.string().max(AGENT_CHAT_LIMITS.optionSideChars).optional(),
+      from: z.string().max(AGENT_CHAT_LIMITS.optionFromChars).optional(),
+    }),
+  ),
+])
 const AskedQuestion = z
   .strictObject({
-    question: z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars).describe('The question, one or two sentences'),
+    question: z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars).describe('One or two sentences'),
+    topic: z.string().refine((v) => v.length <= AGENT_CHAT_LIMITS.questionTopicChars, { message: `must be at most ${AGENT_CHAT_LIMITS.questionTopicChars} characters` }).optional().describe('2 or 3 words'),
+    why: z.string().max(AGENT_CHAT_LIMITS.questionWhyChars).optional(),
     options: z
-      .array(z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars))
+      .array(AskedOption)
       .min(AGENT_CHAT_LIMITS.optionsMin)
       .max(AGENT_CHAT_LIMITS.optionsMax)
       .optional()
-      .describe('2 to 6 short answers to choose from; leave out for a question the person answers in their own words'),
-    recommended: z.number().int().min(0).max(AGENT_CHAT_LIMITS.optionsMax - 1).optional().describe('The index in options of the answer you recommend, if any'),
-    other: z.boolean().optional().describe('Also offer a box for another answer (multiple choice only)'),
+      .describe('Short answers, each a text or {answer, for, against, from: its source}; none for a question they answer in their own words'),
+    recommended: z.number().int().min(0).max(AGENT_CHAT_LIMITS.optionsMax - 1).optional().describe('The index of the option you recommend'),
+    other: z.boolean().optional().describe('Also offer a box for another answer'),
     preselect: z
       .boolean()
       .optional()
-      .describe('Show the recommended option already chosen (needs recommended)'),
+      .describe('Show the recommended option already chosen'),
   })
   .refine((q) => q.options !== undefined || (q.recommended === undefined && q.other === undefined && q.preselect === undefined), { message: 'recommended, other and preselect go with options' })
   .refine((q) => q.recommended === undefined || (q.options !== undefined && q.recommended < q.options.length), { message: 'recommended is the index of one of the options' })
@@ -3278,6 +3357,7 @@ const AskQuestionsInput = z
   .strictObject({
     questions: z.array(AskedQuestion).max(AGENT_CHAT_LIMITS.questionsPerCard).optional().describe('The most important first'),
     taken: z.array(inWords(TakenListInput)).min(1).max(TAKEN_LIMITS.lists).optional().describe('Taken from pictures and notes'),
+    more: z.number().int().min(0).max(AGENT_CHAT_LIMITS.questionsMore).optional().describe('About how many questions come after it'),
   })
   .refine((i) => (i.questions?.length ?? 0) > 0 || i.taken !== undefined, { message: 'needs a question', path: ['questions'] })
 
@@ -3311,11 +3391,11 @@ const ReadBusinessMapInput = z
   .strictObject({
     find: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words that stand in the id, the title or the description of an entry'),
     entries: z
-      .array(z.string().max(300).regex(/^(object|link|number|read|rule|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
+      .array(z.string().max(300).regex(/^(object|link|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
       .min(1)
       .max(30)
       .optional()
-      .describe('The entries to read in full, such as object/invoice or action/pay_invoice. Leave it out for a list of names'),
+      .describe('The entries to read in full, such as object/invoice, action/pay_invoice, or variant/refund.austria for one variant of a decision table. Leave it out for a list of names'),
   })
   .refine((input) => input.find === undefined || input.entries === undefined, { message: 'give find or entries, not both' })
 const ReadBusinessMapOutput = z.strictObject({
@@ -3502,7 +3582,7 @@ const WorkflowStateOutput = z.strictObject({
    */
   codeDrift: z.strictObject({ on: z.array(z.string()).max(100), off: z.array(z.string()).max(100), cannot: z.array(z.string()).max(100) }).optional(),
   /**
-   * WHL-7: with get_started of a new product: the page on which the person has the whole product written in one go, and where
+   * WHL-7: with get_started, but for a product partly built, and WHL-6: with reverse_engineering while it is at no part: the page on which the person has the whole product written in one go, and where
    * that stands (`state` null: nobody began it). Absent when the person may not start it, or it is switched off.
    */
   wholeProduct: z.strictObject({ url: z.string().max(2_000), state: z.enum(RECOVERY_RUN_STATES).nullable() }).optional(),
@@ -5620,6 +5700,12 @@ const RecordTestResultOutput = z.strictObject({
   evidence: z.array(z.string().max(40)).max(TEST_AGENT_EVIDENCE_PER_TURN),
 })
 
+const LookWhatFollowsOutput = z.strictObject({
+  /** `started`: an agent looks now; false: one looked already. */
+  started: z.boolean(),
+  list: z.strictObject({ id: Id, url: Url }),
+})
+
 const SubmitFeedbackOutput = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), url: Url }),
 })
@@ -7165,6 +7251,14 @@ export const SPECS_MCP_TOOLS = {
     input: StartNextWorkItemInput,
     output: StartNextWorkItemOutput,
   }),
+  look_what_follows: tool({
+    access: 'write',
+    title: 'Look what follows in other systems',
+    description:
+      "Start a list of what follows in the organisation's ticket and document systems from a meeting, the finished run of an item, a decision or a question. Only when the person asks. It writes nothing there: they approve each entry on the page it answers with.",
+    input: LookWhatFollowsInput,
+    output: LookWhatFollowsOutput,
+  }),
   update_work_item_status: tool({
     access: 'write',
     idempotent: true,
@@ -7497,7 +7591,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Ask the person questions',
     description:
-      "Ask the person for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options (mark the one you recommend; preselect shows it chosen, for a simple question with a default) or answered in their own words. Your turn ends with the card: say what you have to before, and call it once. The answers, a note or a skip come as the next message.",
+      "Ask the person for a decision you need before you go on, in a card under your answer. Your instructions say how many questions it holds (at most 8). Your turn ends with it: say what you have to before, and call it once. The answers come as the next message.",
     input: AskQuestionsInput,
     output: AskQuestionsOutput,
   }),

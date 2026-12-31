@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { deriveConnectionStatus, normalizeStoredStatus, statusAfterToolsRequest } from '../source-connection-status'
+import { deriveConnectionStatus, isSameSource, normalizeStoredStatus, statusAfterToolsRequest, withWhoseSignIn } from '../source-connection-status'
 import type { SourceConnectionStatus } from '../../../../shared/types'
 
 const withStatus = (connectionStatus: string) =>
@@ -45,6 +45,32 @@ describe('a source that each person signs in to themselves', () => {
 
   it('with the one of the workspace as well, it is in the state of that one', () => {
     for (const stored of ['connected', 'needs_auth'] as const) expect(deriveConnectionStatus({ ...withStatus(stored), ownSignIn: { mode: 'both' } })).toBe(stored)
+  })
+})
+
+describe('whose sign-in a page shows', () => {
+  const config = { type: 'mcp', connectionStatus: 'needs_auth' as SourceConnectionStatus }
+  type Source = { config: typeof config; ownSignIn?: { id: string; mode: 'own' | 'both' } }
+  const forAll: Source = { config }
+  const own: Source = { config, ownSignIn: { id: 's1', mode: 'own' } }
+
+  it('is what the host says, before the workspace has heard of it', () => {
+    expect(deriveConnectionStatus(withWhoseSignIn(forAll, 'own')!)).toBe('own_sign_in')
+    expect(withWhoseSignIn(own, 'both')?.ownSignIn).toEqual({ id: 's1', mode: 'both' })
+    expect(deriveConnectionStatus(withWhoseSignIn(own, 'all')!)).toBe('needs_auth')
+  })
+
+  it('is what the workspace says while the host says nothing, and the same source when both say the same', () => {
+    for (const source of [forAll, own]) expect(withWhoseSignIn(source, null)).toBe(source)
+    expect(withWhoseSignIn(forAll, 'all')).toBe(forAll)
+    expect(withWhoseSignIn(own, 'own')).toBe(own)
+    expect(withWhoseSignIn(null, 'own')).toBeNull()
+  })
+
+  it('is drawn anew when only that has changed', () => {
+    expect(isSameSource(forAll, own)).toBe(false)
+    expect(isSameSource(own, { ...own, ownSignIn: { id: 's1', mode: 'both' } })).toBe(false)
+    expect(isSameSource(own, structuredClone(own))).toBe(true)
   })
 })
 

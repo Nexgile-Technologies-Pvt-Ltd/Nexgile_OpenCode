@@ -15,9 +15,9 @@
  * Every change writes its own audit row in its transaction (service.ts), so a refusal or a repeat that changes nothing
  * writes none.
  */
-import type { SKILLS_LIBRARY_ROUTES } from '@nexgile/platform-client'
+import { isOwner, type SKILLS_LIBRARY_ROUTES } from '@nexgile/platform-client'
 import { memberIdOf, orgScope, scopesOf } from '../authz/authorize.ts'
-import { roleAllows } from '../authz/policy.ts'
+import { memberAllows } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import { auditActor } from '../audit/route-hook.ts'
 import type { Handlers, RateLimitRule } from '../http/bind-routes.ts'
@@ -66,7 +66,7 @@ export function libraryActor(ctx: RequestContext): LibraryActor {
   if (!userId || !ctx.org) throw new ApiError('unauthenticated')
   const scopes = scopesOf(ctx.principal)
   // Review has no scope: a token never sees the pending versions of others.
-  const reviewer = roleAllows(ctx.org.role, 'skills.review') && (scopes === null || scopesCover(scopes, 'skills.review'))
+  const reviewer = memberAllows(ctx.org.standing, 'skills.review') && (scopes === null || scopesCover(scopes, 'skills.review'))
   const actor = auditActor(ctx.principal)
   return {
     userId,
@@ -92,7 +92,7 @@ export function skillsLibraryHandlers(deps: AppDeps): Handlers<R> {
     return deps.db.withOrg(
       orgId,
       async (tx) => {
-        const view = await workspaceView(tx, workspaceId, actor.userId, ctx.org!.role)
+        const view = await workspaceView(tx, workspaceId, actor.userId, ctx.org!.standing)
         if (!view) throw new ApiError('not_found')
         allowed(view, need)
         return view
@@ -220,7 +220,7 @@ export function skillsLibraryHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { body }) {
         const scope = orgScope(ctx)
         return changeSettings(env(ctx), scope.tx, libraryActor(ctx), body, () => {
-          if (scope.role !== 'owner') throw new ApiError('forbidden', 'Only an Owner can turn review off or let high scan findings through.', { details: { reason: 'owner_required' } })
+          if (!isOwner(scope.standing)) throw new ApiError('forbidden', 'Only an Owner can turn review off or let high scan findings through.', { details: { reason: 'owner_required' } })
           requireRecentAuth(ctx, 600)
         })
       },
@@ -233,7 +233,7 @@ export function skillsLibraryHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const tx = orgScope(ctx).tx
         const actor = libraryActor(ctx)
-        const view = await workspaceView(tx, params.workspaceId, actor.userId, orgScope(ctx).role)
+        const view = await workspaceView(tx, params.workspaceId, actor.userId, orgScope(ctx).standing)
         if (!view) throw new ApiError('not_found')
         allowed(view, 'operate')
         return { install: await installSkill(env(ctx), tx, actor, { skillId: params.skillId, workspaceId: params.workspaceId }) }
@@ -247,7 +247,7 @@ export function skillsLibraryHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const tx = orgScope(ctx).tx
         const actor = libraryActor(ctx)
-        const view = await workspaceView(tx, params.workspaceId, actor.userId, orgScope(ctx).role)
+        const view = await workspaceView(tx, params.workspaceId, actor.userId, orgScope(ctx).standing)
         if (!view) throw new ApiError('not_found')
         allowed(view, 'operate')
         await uninstallSkill(env(ctx), tx, actor, { skillId: params.skillId, workspaceId: params.workspaceId })

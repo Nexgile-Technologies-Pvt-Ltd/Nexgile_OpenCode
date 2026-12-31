@@ -17,6 +17,7 @@
 import type { Db } from '@nexgile/db'
 import { ACCEPTED_DOCUMENTS, currentLegalVersion, type AcceptedDocument, type LegalVersion } from '@nexgile/platform-client'
 import type { LaunchStatus } from '@nexgile/platform-client/internal'
+import { isOwnerRow } from '../authz/own-roles.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { FlagService } from '../flags/flags.ts'
 import { FLAGS } from '../flags/registry.ts'
@@ -70,10 +71,10 @@ export async function readLaunchCounts(db: Db, staffEmailDomains: readonly strin
             and o.slug <> ${SYNTHETIC_ORG_SLUG}
             and o.slug not like ${`${LOAD_TEST_ORG_PREFIX}%`}
             and not (
-              exists (select 1 from memberships m where m.org_id = o.id and m.role = 'owner')
+              exists (select 1 from memberships m where m.org_id = o.id and ${isOwnerRow(tx)})
               and not exists (
                 select 1 from memberships m
-                where m.org_id = o.id and m.role = 'owner' and m.user_id not in (select id from staff_users)
+                where m.org_id = o.id and ${isOwnerRow(tx)} and m.user_id not in (select id from staff_users)
               )
             )
         )

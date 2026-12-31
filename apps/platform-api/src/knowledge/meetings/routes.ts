@@ -29,8 +29,8 @@ export function knowledgeMeetingHandlers(deps: AppDeps): Handlers<typeof KNOWLED
       rateLimit: READS,
       audit: null,
       handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        return arrivingMeetings(tx, connections, askedBy(ctx, params), role)
+        const { tx, standing } = orgScope(ctx)
+        return arrivingMeetings(tx, connections, askedBy(ctx, params), standing)
       },
     },
 
@@ -78,8 +78,8 @@ export function knowledgeMeetingHandlers(deps: AppDeps): Handlers<typeof KNOWLED
       rateLimit: ASKS_THERE,
       audit: { none: 'knowledge/systems/people.ts writes specs.systems.signed_in when the person came back' },
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        return { url: await signInForMeetings(tx, connections, { orgId: params.orgId, ...actorOf(ctx) }, role, params.connectionId) }
+        const { tx, standing } = orgScope(ctx)
+        return { url: await signInForMeetings(tx, connections, { orgId: params.orgId, ...actorOf(ctx) }, standing, params.connectionId) }
       },
     },
 

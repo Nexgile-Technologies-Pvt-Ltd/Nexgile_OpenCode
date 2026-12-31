@@ -22,6 +22,7 @@ as before, and tells its numbers when the line is back.
 | which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | the address of its Console, only when its settings say [`studio.tellsConsole`](#what-the-administrator-of-the-runtime-decides) | |
 | for each area, when a [ready set of rules for a law or a standard](rules-for-laws.md#what-proves-a-rule) is on: how many events of each kind its record holds, in all and for each day, how many were an exception, the newest signed list, and as numbers the settings for which a rule of that set asks, each with the day of its last change | |
+| for each area that has [rules in words](checks-by-a-model.md#how-often-the-model-is-right), the models that judge by them: what they cost, and how often each was right about a rule that somebody measured. The rule itself is a digest there, and no word of it goes | |
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |

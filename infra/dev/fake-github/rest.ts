@@ -117,8 +117,8 @@ function patchesOf(cwd: string, from: string, head: string): Map<string, string>
   const text = git(['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '-M', from, head], { cwd }).stdout
   for (const section of text.split(/^(?=diff --git )/m)) {
     const lines = section.replace(/\n$/, '').split('\n')
-    const plus = lines.find(l => l.startsWith('+++ '))
-    const minus = lines.find(l => l.startsWith('--- '))
+    // Git ends a name that has a space with a tab
+    const [plus, minus] = ['+++ ', '--- '].map(sign => lines.find(l => l.startsWith(sign))?.replace(/\t$/, ''))
     const path = plus && plus !== '+++ /dev/null' ? plus.slice('+++ b/'.length) : minus && minus !== '--- /dev/null' ? minus.slice('--- a/'.length) : null
     const hunk = lines.findIndex(l => l.startsWith('@@'))
     // a binary file or a change of mode only has no hunk: GitHub gives no patch for it either

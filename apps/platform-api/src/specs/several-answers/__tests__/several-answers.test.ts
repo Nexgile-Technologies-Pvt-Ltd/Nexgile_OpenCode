@@ -1,7 +1,7 @@
 /** NXT-2, without a database: who is asked, what it costs, what of a long text the models read, and how links are written. */
 import { describe, expect, test } from 'bun:test'
 import type { OfferedModel, PricedOffer } from '../../../modules/ai-settings/model-words.ts'
-import { linked, severalInWords } from '../links.ts'
+import { linked, named, severalInWords } from '../links.ts'
 import { chosenAmong, eachOnce, sameModel, strongestFirst, usualModels } from '../models.ts'
 import { bestParts, tellingWords } from '../parts.ts'
 import { mostOfSeveral, priceOfOne, priceOfSeveral, WRITTEN } from '../price.ts'
@@ -128,7 +128,22 @@ describe('the links of what they say', () => {
   const sources = [{ key: 'S1', name: 'Handbook [2024]', marker: '[doc:1]' }, { key: 'S2', name: 'orders.ts (old)', marker: null }, { key: 'S12', name: 'Notes', marker: '[kb:12]' }]
   test('each key becomes its link or its name; one that there is not goes', () => {
     expect(linked('It is so [S1], and so [S1, S12]. Code: [S2]. Nothing [S9].', sources)).toBe('It is so [doc:1], and so [doc:1] [kb:12]. Code: (orders.ts old). Nothing .')
-    expect(linked('[1] and [S] and S1 stay', sources)).toBe('[1] and [S] and S1 stay')
+    expect(linked('[1] and [S] and S7 and (S1, S7) stay', sources)).toBe('[1] and [S] and S7 and (S1, S7) stay')
+  })
+
+  test('nobody who reads it knows the keys: also where a sentence has one as a word it becomes the link, and in a line without links the name', () => {
+    expect(linked("S1 says so (S12), and S1's rule; both S1 and S12.", sources)).toBe("[doc:1] says so [kb:12], and [doc:1]'s rule; both [doc:1] and [kb:12].")
+    expect(linked('It is there (S1 and S12), [S1 and S12].', sources)).toBe('It is there [doc:1] [kb:12], [doc:1] [kb:12].')
+    expect(named('Uses S12, not the rule (S1, S12)', sources)).toBe('Uses “Notes”, not the rule (“Handbook [2024]”, “Notes”)')
+    // no key: a part of a longer word, of an address or of code
+    for (const text of ['PS1', 'S1a', 'S1_x', '`S1`', 'https://x.test/S1', 'doc:S1']) expect(linked(text, sources)).toBe(text)
+  })
+
+  test('a word that the project has itself, such as S3 for a store of files, is a key only in square brackets', () => {
+    const own = [{ key: 'S3', name: 'Cost of storage', marker: '[doc:3]', isWord: true as const }, ...sources]
+    expect(linked('Keep the files in S3 (S3 is cheap) [S3].', own)).toBe('Keep the files in S3 (S3 is cheap) [doc:3].')
+    expect(linked('In S3, says S1.', own)).toBe('In S3, says [doc:1].')
+    expect(named('Files in S3', own)).toBe('Files in S3')
   })
 
   test('what the agent is told of it holds the risks and who said what, and no empty list', () => {

@@ -6,6 +6,7 @@ import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
+import { type AppShows, beforeItGoes } from '../shown.ts'
 import { isMade, madeOnce, teamIn } from './projects.ts'
 import { type Asks, get, gidOf, GID, isLike, isTaskWithin, isWithin, type Kind, list, named, nameIn, numbersIn, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, send, suggested, tagIn, taskIn, textsIn, numberIn, theOne, WORKSPACE, WRITTEN } from './shared.ts'
 
@@ -99,6 +100,11 @@ const makeTag: AppFunction = async (parts) => {
 }
 // there was none of this name when we began, so whichever is there is ours
 const madeTag: AppFunction = async (parts) => ({ found: parts.known === null ? [] : (await tagsNamed(parts, nameOf(parts.input.name, 1_024))).map((each) => ({ tag: gidOf(each)! })) })
+const tagThatGoes = beforeItGoes(async (parts) => {
+  onlyOpen(parts, NO_TAG)
+  const tag = await tagIn(parts, parts.input.tag)
+  return { parts: [{ title: nameIn(one(await get(parts, { path: '/tags/{tag}', values: { tag } }, { opt_fields: 'name' }))) ?? '' }] }
+})
 const deleteTag: AppFunction = async (parts) => {
   onlyOpen(parts, NO_TAG)
   await remove(parts, '/tags/{tag}', { tag: await tagIn(parts, parts.input.tag) })
@@ -155,6 +161,12 @@ const makeField: AppFunction = async (parts) => {
 }
 const madeField: AppFunction = async (parts) => ({
   found: parts.known === null ? [] : (await allFields(parts)).filter((each) => isLike(nameIn(each), nameOf(parts.input.name, 250))).map((each) => ({ field: gidOf(each)!, choices: optionsOf(each).map((one) => ({ choice: gidOf(one)!, name: nameIn(one) ?? '' })) })),
+})
+const fieldThatGoes = beforeItGoes(async (parts) => {
+  onlyOpen(parts, NO_FIELD)
+  const field = await fieldAt(parts, parts.input.field)
+  const choices = optionsOf(field).map((each) => `- ${nameIn(each) ?? ''}`)
+  return { parts: [{ title: nameIn(field) ?? '', ...(choices.length > 0 && { text: choices.join('\n') }) }] }
 })
 const deleteField: AppFunction = async (parts) => {
   onlyOpen(parts, NO_FIELD)
@@ -268,6 +280,7 @@ export const readHistory = (told: Readonly<Record<string, (story: JsonObject) =>
   }
 }
 
+export const AROUND_SHOWS: AppShows[string] = { 'field-that-goes': fieldThatGoes, 'tag-that-goes': tagThatGoes }
 export const AROUND: Readonly<Record<string, AppFunction>> = {
   'put-below-task': putBelow, 'is-below-task': isBelow, 'add-followers': following(true), 'followers-added': following(true, true), 'remove-followers': following(false), 'followers-removed': following(false, true), 'copy-task': copyTask, 'is-made-task': isMade('task'),
   'find-tags': findTags, 'make-tag': makeTag, 'made-tag': madeTag, 'delete-tag': deleteTag, 'gone-tag': goneTag,

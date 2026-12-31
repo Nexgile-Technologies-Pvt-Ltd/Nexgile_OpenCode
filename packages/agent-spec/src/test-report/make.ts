@@ -7,7 +7,7 @@ import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, numbersOutside, testSetDigest, toolDigests } from './digests.ts'
 import { judgedBefore } from './judges.ts'
-import { COMPARED_KEPT, type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportAlike, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
+import { COMPARED_KEPT, type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportAlike, type ReportCase, type ReportInVariant, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
 /** One run of one case, as `runTests` gives it. */
 export interface TestedRun {
@@ -19,6 +19,8 @@ export interface TestedRun {
   judges?: readonly JudgeResult[]
   /** How groups of people were treated (SAF-8). Left out when the test compares none, and in all runs but the first. */
   alike?: GroupsOfTest
+  /** What came of each variant of a decision table. Left out when the case is about one of them alone. */
+  each?: ReadonlyArray<{ variant: string; title: string | null } & Pick<TestedRun, 'result' | 'failures' | 'problem'>>
   /** Null when nobody knows the price. */
   costUsd: string | null
   ms: number
@@ -113,7 +115,7 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
     made_at: madeAt.toISOString(),
     made_by: madeBy,
     program,
-    test_set: { digest: await testSetDigest(set, pkg.judges), cases: set.length, must: set.filter(({ test }) => test.must ?? true).length, locked: locked.length },
+    test_set: { digest: await testSetDigest(set, pkg), cases: set.length, must: set.filter(({ test }) => test.must ?? true).length, locked: locked.length },
     tools: await toolDigests(pkg),
     seeds: { comparison: seed },
     rules,
@@ -132,7 +134,7 @@ function worstIn(judges: readonly JudgeResult[] = []): { severity?: ReportRun['s
   return said.length === 0 ? {} : { severity: worstOf(said) }
 }
 
-function runOf({ result, costUsd, ms, failures, problem, judges = [], alike }: TestedRun, isLocked: boolean): ReportRun {
+function runOf({ result, costUsd, ms, failures, problem, judges = [], alike, each }: TestedRun, isLocked: boolean): ReportRun {
   const said = (message: string): string | null => (isLocked ? null : short(message))
   return {
     result,
@@ -144,8 +146,13 @@ function runOf({ result, costUsd, ms, failures, problem, judges = [], alike }: T
     ...(judges.length > 0 && !isLocked && { judges: judges.map(judgedOf) }),
     ...worstIn(judges),
     ...(alike && !isLocked && { alike: alikeOf(alike) }),
+    ...(each && !isLocked && { variants: each.map(inVariant) }),
   }
 }
+
+const inVariant = ({ variant, title, result, failures, problem }: NonNullable<TestedRun['each']>[number]): ReportInVariant => ({
+  variant, title, result, ...(result !== 'passed' && { message: short(failures[0]?.message ?? problem?.message ?? 'Nobody knows why.') }),
+})
 
 const judgedOf = ({ judge, title, version, result, least, most, goodFrom, severity, reason, asked, costUsd }: JudgeResult): ReportJudged => ({
   judge, title, ...(version !== null && { version }), result, least, most, good_from: goodFrom, ...(severity !== undefined && { severity }), reason: short(reason), asked, cost_usd: costUsd,

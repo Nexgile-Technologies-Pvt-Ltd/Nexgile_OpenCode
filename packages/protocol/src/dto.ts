@@ -9,6 +9,7 @@
 import type {
   BudgetEndNotice,
   BudgetWait,
+  ChatMoveMark,
   Message,
   TypedError,
   ContentBadge,
@@ -102,6 +103,8 @@ export interface Session {
   costLimitUsd?: number | null
   /** It waits because a budget in money is used up (CTL-1). Absent, or null after the wait = it does not. */
   budgetWait?: BudgetWait | null
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[]
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
@@ -700,7 +703,7 @@ export type SessionEvent =
   /** Its effort changed (the app's model choice, picked in any chip) */
   | { type: 'session_thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'budgetWait' | 'additionalDirectories' | 'modeLocked'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'budgetWait' | 'moves' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -737,6 +740,8 @@ export interface SendMessageOptions {
    * the chat does not show at all.
    */
   sender?: 'github' | 'coordinator' | 'thread' | 'app'
+  /** Its name where it was sent (`Message.sentAs`): a second one of the same name is dropped. */
+  sentAs?: string
   /**
    * With `hidden`: what the chat shows in the message's place, as the person's bubble (stored as
    * `Message.shownAs`). A project's first thread shows the person's message it was started for.
@@ -1769,6 +1774,8 @@ export interface BrowserPaneCreateOptions {
   id?: string
   show?: boolean
   bindToSessionId?: string
+  /** The chat in whose panel the browser opens, without being that chat's own: it runs on the machine that the chat works on (MCH-2). */
+  forSessionId?: string
 }
 
 /** Empty-state launch request from the browser empty-state renderer (`browser-empty-state:launch`). */

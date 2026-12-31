@@ -4,16 +4,17 @@
  * card. The server checks the answers again (`checkedAnswers`, platform-api's questions.ts): this only keeps the
  * buttons honest.
  */
-import { AGENT_CHAT_LIMITS, type AgentChatAnswer, type AgentChatAnswers, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, answersByCard, type AgentChatAnswer, type AgentChatAnswers, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
 
 /** The answers the person sends: the server's body without its defaults. */
-export type CardAnswers = Pick<AgentChatAnswers, 'messageId'> & Partial<Pick<AgentChatAnswers, 'skipped' | 'answers' | 'note' | 'taken'>>
+export type CardAnswers = Pick<AgentChatAnswers, 'messageId'> & Partial<Pick<AgentChatAnswers, 'skipped' | 'answers' | 'note' | 'taken' | 'enough' | 'changed'>>
 
 /**
  * Where a card stands: `open` (the chat's last message, done: it takes answers), `answered` (the next message is the
- * person's answers or skip), or `closed` (a later message came without them, or the answer did not end done).
+ * person's answers or skip; EAS-2: with the answers that hold now, `changed` when they are others than those of then), or `closed` (a later
+ * message came without them, or the answer did not end done).
  */
-export type CardStanding = { kind: 'open' } | { kind: 'answered'; answers: AgentChatAnswers } | { kind: 'closed' }
+export type CardStanding = { kind: 'open' } | { kind: 'answered'; answers: AgentChatAnswers; changed?: true } | { kind: 'closed' }
 
 /** What the card needs to know of a message. The chat with Studio's assistant has cards too, in messages of its own. */
 export type CardMessage = { id: string; role: string; status: string; answers?: AgentChatAnswers | null | undefined }
@@ -23,7 +24,11 @@ export function cardStanding(messages: readonly CardMessage[], card: Pick<CardMe
   // a card that is not in the chat read (another chat open meanwhile) takes nothing
   if (at === -1) return { kind: 'closed' }
   const next = messages[at + 1]
-  if (next?.role === 'person' && next.answers?.messageId === card.id) return { kind: 'answered', answers: next.answers }
+  if (next?.role === 'person' && next.answers?.messageId === card.id) {
+    if (!messages.some((m) => m.answers?.changed && m.answers.messageId === card.id)) return { kind: 'answered', answers: next.answers }
+    const now = answersByCard(messages).get(card.id)!
+    return { kind: 'answered', answers: { ...next.answers, skipped: now.skipped, answers: [...now.answers.values()] }, changed: true }
+  }
   if (!next && card.status === 'done') return { kind: 'open' }
   return { kind: 'closed' }
 }
@@ -117,12 +122,19 @@ export type AnsweredLine =
   | { kind: 'option'; label: string; recommended: boolean; preselected: boolean }
   | { kind: 'other'; text: string }
   | { kind: 'text'; text: string }
+  /** EAS-2: said in place of an answer. `label` is what the agent recommended, which it goes on with; `point` the open point that waits for the person who was asked. */
+  | { kind: 'unknown' }
+  | { kind: 'decide'; label: string | null }
+  | { kind: 'ask'; point: number | null }
   | { kind: 'none' }
 
 export function answeredLine(question: AgentChatQuestion, answers: Pick<AgentChatAnswers, 'answers' | 'skipped'>): AnsweredLine {
   if (answers.skipped) return { kind: 'none' }
   const a = answers.answers.find((x) => x.questionId === question.id)
   if (!a) return { kind: 'none' }
+  if (a.as === 'unknown') return { kind: 'unknown' }
+  if (a.as === 'ask') return { kind: 'ask', point: a.point ?? null }
+  if (a.as === 'decide') return { kind: 'decide', label: question.kind === 'choice' ? (question.options.find((o) => o.id === question.recommended)?.label ?? null) : null }
   if (question.kind === 'text') return a.text ? { kind: 'text', text: a.text } : { kind: 'none' }
   if (a.optionId) {
     const option = question.options.find((o) => o.id === a.optionId)

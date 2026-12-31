@@ -34,6 +34,8 @@ export const memoryHealthRoutes = [
       open: z.object(Object.fromEntries(MEMORY_FINDINGS.map((what) => [what, z.number()])) as Record<(typeof MEMORY_FINDINGS)[number], z.ZodNumber>),
       /** So many pairs of entries are alike, and nobody has said yet whether they say the same. */
       undecided: z.number(),
+      /** So many entries were not compared yet, because the model that compares meanings has not read them. The next look goes on with them. */
+      notRead: z.number(),
       /** When the last look came to its end. Null: there was none. */
       lookedAt: Time.nullable(),
       /** Why a model did not look at all of these pairs. `no_money`: what a night may cost was used up. `no_price`: nobody knows what the model costs. `no_model`: the settings name none. `away`: it did not answer. */
@@ -50,6 +52,8 @@ export const memoryHealthRoutes = [
       timeZone: z.string(),
     }),
     async handle({ runtime, area, caller }) {
+      // which model compares says a setting, and it can have been changed at another copy
+      await runtime.areaSettings.look()
       return { ...(await runtime.memoryRepairs.now(area, viewerOf(caller, area))), timeZone: zoneOf(runtime, area) }
     },
   }),

@@ -29,7 +29,7 @@ import { placesIn } from '../sources/useRequirementSources'
 import { langOf } from '../text-lang'
 import { showThreadText } from './attach'
 import { CommentMarkdown } from './markdown'
-import { anchorWords, otherHref, placeWords, type ReadablePlace } from './other-place'
+import { anchorWords, codeWords, otherHref, placeWords, type ReadablePlace } from './other-place'
 import type { CommentStore } from './store'
 import { usePlaceAt } from './useFindings'
 
@@ -49,7 +49,8 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
   const placeAt = usePlaceAt(ctx, thread !== null)
   if (!thread || !other) return <SideSheet sheet={sheet} title="" is={thread || store.loaded() ? 'missing' : 'loading'} />
   const here = placeAt(store.placed().get(thread.id)?.from)
-  const href = otherHref(other, window.location.pathname)
+  const href = otherHref(other, window.location.pathname, thread.id)
+  const outside = other.ticket ? { url: other.ticket.url, name: other.ticket.key } : other.code ? { url: other.code.url, name: codeWords(other.code, t) } : null
   return (
     <SideSheet
       sheet={sheet}
@@ -64,7 +65,7 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
           <Passage title={here ? t('specs.comments.kinds.thisPageAt', { place: anchorWords(here.id, here.text) }) : t('specs.comments.kinds.thisPage')}>
             {thread.anchor.type === 'range' ? shownText(thread.anchor.quote.exact, t) : t('specs.comments.thread.wholeDocument')}
           </Passage>
-          <Passage title={placeWords(other, t)}>{other.code ? linesOf(other.code, t) : other.quote ? shownText(other.quote, t) : t('specs.comments.thread.wholeDocument')}</Passage>
+          <Passage title={placeWords(other, t)}>{other.code ? codeWords(other.code, t) : other.quote ? shownText(other.quote, t) : t('specs.comments.thread.wholeDocument')}</Passage>
         </div>
         {document && <PassageText document={document} name={other.name} quote={other.quote} anchor={other.anchor} mark={thread.kind ?? 'differs'} orgId={ctx.orgId} />}
         {other.fileId && href && (
@@ -72,18 +73,15 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
             {t('specs.comments.kinds.openFile', { name: other.name })}
           </ShellLink>
         )}
-        {other.ticket?.url && isSafeHref(other.ticket.url) && (
-          <a href={other.ticket.url} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm text-label-sm text-accent underline underline-offset-2" data-passage-ticket="">
-            {t('specs.comments.kinds.openFile', { name: other.ticket.key })}
+        {outside?.url && isSafeHref(outside.url) && (
+          <a href={outside.url} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm text-label-sm text-accent underline underline-offset-2" data-passage-outside={other.type}>
+            {t('specs.comments.kinds.openFile', { name: outside.name })}
           </a>
         )}
       </div>
     </SideSheet>
   )
 }
-
-const linesOf = (code: NonNullable<ReadablePlace['code']>, t: (key: string, values?: Record<string, unknown>) => string): string =>
-  t(code.endLine > code.line ? 'specs.comments.kinds.codeLines' : 'specs.comments.kinds.codeLine', { path: code.repository ? `${code.repository}: ${code.path}` : code.path, line: code.line, end: code.endLine })
 
 const Passage = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="flex min-w-0 flex-col gap-0.5">

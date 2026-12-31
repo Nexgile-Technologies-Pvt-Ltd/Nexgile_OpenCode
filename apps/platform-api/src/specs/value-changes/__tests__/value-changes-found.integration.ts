@@ -9,6 +9,9 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { valueChangesEnv } from '../env.ts'
+import { lookAtPage } from '../look.ts'
+import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asksOf, placesAs, SECRET, valueWorld, type Page, type Scene, type World } from './world.ts'
 
 setDefaultTimeout(120_000)
@@ -263,10 +266,28 @@ describe('what is one change, and what is none', () => {
     await x.page(s, 'product', 'Limits', '# Limits\n\nOver 10,000 euros two people look at it.\n')
     await x.edit(feature.id, '10,000 euros', '20,000 euros')
     await x.quiet()
-    const { lookAtPage } = await import('../look.ts')
-    const { valueChangesEnv } = await import('../env.ts')
     await Promise.all([1, 2, 3].map(() => lookAtPage(valueChangesEnv(x.deps), x.A, feature.id)))
     expect(await x.list(s)).toHaveLength(1)
+    expect(x.failed).toEqual([])
+  })
+
+  test('somebody who goes on writing the page while it is looked at does not stand in the way, and neither does the look', async () => {
+    const s = await x.scene()
+    const feature = await x.page(s, 'feature', 'Approval', FEATURE)
+    await x.page(s, 'product', 'Limits', '# Limits\n\nOver 5,000 euros two people look at it.\n')
+    await x.edit(feature.id, '5,000 euros', '10,000 euros')
+    await x.w.t.admin`update value_change_looks set at_once = true where document_id = ${feature.id}`
+    let look: Promise<unknown> = Promise.resolve()
+    // as the text of a page is stored: the page is held, and then the row of its look
+    await x.w.t.admin.begin(async (tx) => {
+      await tx`select id from spec_documents where id = ${feature.id} for update`
+      look = lookAtPage(valueChangesEnv(x.deps), x.A, feature.id)
+      await Bun.sleep(1_000)
+      await tx`update value_change_looks set last_at = clock_timestamp() where document_id = ${feature.id}`
+    })
+    await look
+    await x.settle()
+    expect((await x.list(s)).map((c) => [c.was, c.now])).toEqual([['5,000 euros', '10,000 euros']])
     expect(x.failed).toEqual([])
   })
 
@@ -291,6 +312,75 @@ describe('what is one change, and what is none', () => {
     const found = (await x.list(s))[0]!
     expect([found.how, found.meeting]).toEqual(['meeting', { fileId: file, name: 'Weekly.md', day: null, second: 841 }])
     await x.settle()
+  })
+
+  test('a file of Knowledge that still says the old one is named, and nothing can be done with it; a file that is none of this is not', async () => {
+    const s = await x.scene()
+    const { feature } = await invoices(s)
+    await x.page(s, 'product', 'Limits', '# Limits\n\nOver 5,000 euros two people look at it.\n')
+    const file = (name: string, text: string, more: Partial<Parameters<typeof addKnowledgeFile>[1]> = {}) =>
+      addKnowledgeFile(x.w.t.admin, { orgId: x.A, projectId: s.projectId, name, createdBy: x.P.owner.userId, chunks: [{ path: ['Approval'], text }], ...more })
+    const brief = await file('brief.md', '- Up to 5,000 euros one approval is enough.\n- A second person approves the rest.')
+    // the same line is in two passages that follow each other: named once
+    const rows = await file('limits.xlsx', '', { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', chunks: [{ path: ['Limits'], text: '| Accountant | up to 5000 euros |' }, { path: ['Limits'], text: '| Accountant | up to 5000 euros |' }] })
+    await file('import.md', 'An import has at most 5,000 euros of fees in its head.')
+    await file('call.vtt', 'Nadia: over 5,000 euros we ask a second person.', { contentType: 'text/vtt' })
+    await file('margins.md', 'Above 5,000 euros the margin is smaller.')
+    await file('older.md', 'Up to 5,000 euros one approval is enough, said the older one.')
+    // a file of the organisation counts for each of its projects
+    const house = await file('house.md', 'Everywhere in the house 5,000 euros is the limit.', { projectId: null })
+    const closed = await file('board.md', 'The board looks at everything over 5,000 euros.')
+    await readByOnly(x.w.t.admin, { orgId: x.A, projectId: s.projectId, fileId: closed, people: [x.P.owner.userId] })
+    await x.w.t.admin`update knowledge_files set valid_to = current_date - 1 where project_id = ${s.projectId} and name = 'margins.md'`
+    await x.w.t.admin`update knowledge_files set superseded_by = ${brief} where project_id = ${s.projectId} and name = 'older.md'`
+    x.agent.says = (p) => (p.sentence.includes('fees') ? { same: false, why: 'These are fees.' } : { same: true, why: 'It is the limit.' })
+    await x.edit(feature.id, '5,000 euros', '10,000 euros')
+    await x.settle()
+    const c = await x.only(s)
+    const files = c.places.filter((p) => p.foundOn === 'file')
+    expect(files.map((p) => [p.name, p.heading, p.written, p.means, p.stays, p.nowText, p.isWritable])).toEqual([
+      ['brief.md', 'Approval', '5,000 euros', 'same', 'file', null, false],
+      ['house.md', 'Approval', '5,000 euros', 'same', 'file', null, false],
+      ['import.md', 'Approval', '5,000 euros', 'other', 'file', null, false],
+      ['limits.xlsx', 'Limits', '5000 euros', 'same', 'file', null, false],
+    ])
+    expect(files.map((p) => p.objectId)).toContain(rows)
+    // the signs of a list and of a table say how a line is shown, and nothing else
+    expect([files[0]!.sentence, files[3]!.sentence]).toEqual(['Up to 5,000 euros one approval is enough.', 'Accountant | up to 5000 euros'])
+    // the numbers of the list are about what somebody can change
+    expect([c.counts.places, c.hidden]).toEqual([1, 0])
+    // no name of a file that not everybody may open reaches an agent
+    const asked = asksOf(x.agent.requests.map((r) => JSON.stringify(r)).join('\n').replaceAll('\\n', '\n').replaceAll('\\"', '"')).map((a) => a.name)
+    expect(asked.filter((name) => name.startsWith('File'))).toEqual(['File "brief.md", Approval', 'File "house.md", Approval', 'File "import.md", Approval', 'File "limits.xlsx", Limits'])
+    for (const what of ['change', 'flag'] as const) {
+      const res = await x.act(s, c.id, what, files)
+      expect([what, res.status, (await x.get(s, c.id)).places.filter((p) => p.foundOn === 'file').map((p) => p.state)]).toEqual([what, 409, Array(4).fill('open')])
+    }
+    // who may not open it any more sees nothing of it, and hears nothing either
+    await readByOnly(x.w.t.admin, { orgId: x.A, projectId: s.projectId, fileId: brief, people: [x.P.editor.userId] })
+    const theirs = await x.get(s, c.id, x.P.viewer)
+    expect([theirs.places.filter((p) => p.foundOn === 'file').map((p) => p.name), theirs.hidden]).toEqual([['house.md', 'import.md', 'limits.xlsx'], 0])
+    expect((await x.get(s, c.id)).places.some((p) => p.name === 'brief.md')).toBe(true)
+    await x.w.t.admin`delete from knowledge_files where id = ${house}`
+  })
+
+  test('only a file still says it, or the meeting that decided it: nobody is asked to look at a list', async () => {
+    const s = await x.scene()
+    const { feature } = await invoices(s)
+    await addKnowledgeFile(x.w.t.admin, { orgId: x.A, projectId: s.projectId, name: 'brief.md', createdBy: x.P.owner.userId, chunks: [{ path: [], text: 'Up to 5,000 euros one approval is enough.' }] })
+    await x.edit(feature.id, '5,000 euros', '10,000 euros')
+    await x.settle()
+    expect(await x.list(s)).toEqual([])
+
+    await x.page(s, 'product', 'Payment terms', '# Terms\n\nWe pay in 30 days.\n')
+    const other = await x.page(s, 'feature', 'Payment', '# About\n\n## Behaviour and rules\n\n- REQ-PAY-009: An invoice is paid within 30 days.\n')
+    const made = await x.suggestion(other.id, '30 days', '14 days')
+    const meeting = await x.meeting(s, made.id, 60)
+    await x.w.t.admin`update knowledge_chunks set text = 'Until now an invoice is paid within 30 days. Let us say 14 days.' where file_id = ${meeting}`
+    expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${made.id}/accept`, {})).status).toBe(200)
+    await x.settle()
+    const c = await x.only(s)
+    expect([c.meeting?.fileId, c.places.map((p) => p.foundOn)]).toEqual([meeting, ['page']])
   })
 
   test('a suggestion that has only the letters that differ is known by its sentence, not by another one with the same letters', async () => {

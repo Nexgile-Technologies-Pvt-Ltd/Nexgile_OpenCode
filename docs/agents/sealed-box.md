@@ -62,6 +62,8 @@ Code runs in an area only when three things are so. Whatever is missing, a progr
 2. An administrator [turns the part on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area do: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
 3. An administrator of the area has allowed it, with a reason: on the page **Sealed box** of the [Console](console.md#sealed-box), or with `PUT /api/v1/areas/<area>/box` with `{ "isOn": true, "reason": "For the sums of the month" }`. A key cannot do it. Nobody has allowed it at the beginning.
 
+A release with a script cannot be installed in an area without a box. One whose only programs are [judges](judges.md#a-program-of-your-own) can, because the work of its agents does not wait for them: there its judges say "not judged, no box here".
+
 Who allowed it, who forbade it again, when and why stands in the record of the area (`code.turned_on`, `code.turned_off`). Forbidding it holds from the next program on; one that is at work comes to its end. The page, and `GET /api/v1/areas/<area>/box`, says to administrators, operators and auditors whether code may run, how strong the walls are, what the trial from the inside found, how many boxes are at work, and how many programs of the area came to a limit today.
 
 ## A program in a run
@@ -72,7 +74,7 @@ A program that a run needs has the same protection as an action, although it cha
 - **The rules for content** ([content-checks.md](content-checks.md)) look at everything that it prints and writes, as at every text from outside. When a program may reach a site, they also look at its text and its files before it begins, because it could send them out. What a rule hides has a sign in its place. A picture or another file that is no text goes through, and the record says that nobody has looked into it.
 - **The record** has the whole program, the names, sizes and digests of its files, how it ended, and what it printed. Who may not see personal data sees only that it ran and how it ended.
 - **After a stop in the middle** of the Runtime the run goes on: a program whose end is written down does not run again, and one whose answer was lost runs once more in a new box.
-- **When all boxes are at work**, it waits for one, at most for an hour. When the service does not answer, it waits for five minutes. Then it is refused. When its box breaks, it gets another one, three times.
+- **When all boxes are at work**, it waits for one, at most for an hour. When the service does not answer, or goes away while the program runs, it waits for five minutes. Then it is refused. When its box breaks, it gets another one, three times.
 
 ## Install it
 
@@ -86,7 +88,7 @@ The service is the program of the Runtime with another command, `boxes serve`, a
 
 The [chart of the Runtime](install.md) brings the service. A box is a pod in a name space for boxes alone, in which the network is closed and Kubernetes takes no pod with rights. The service may make and delete pods there and has no right anywhere else.
 
-1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`.
+1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`. Leave the swap space of these nodes off, as Kubernetes wants it unless told otherwise: what a node puts aside on its disk does not count against the memory of a pod, so a box could hold more than it has.
 2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, no code runs, and the service says so.
 
    Some networks close a new pod only a moment after it has started, and let everything through until then. So each box looks for itself: it tries to reach the cluster, the internet and the address where a cloud machine asks for its rights, and says that it is ready only when nothing has come through for two seconds. No program and no file of a case is in it before. On Amazon EKS, let new pods [start closed](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html) all the same (`NETWORK_POLICY_ENFORCING_MODE: strict`), because the other pods of the cluster do not look for themselves. In that mode each pod of the cluster needs a rule for what it may reach.
@@ -201,7 +203,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `most` | no | So many boxes work at the same time (10) |
 | `warm` | no | So many boxes wait for the next call, so that it begins at once (2) |
 | `waitSeconds` | no | So long a call waits for a free box, and is refused then (60) |
-| `processors` | no | So much of a processor a box has (1) |
+| `processors` | no | So much of a processor a box has (1). When all processors of the machine have work, a box of Docker gets a quarter of what the Runtime gets, so people wait no longer for a page or an answer |
 | `limits` | no | What one call may have at most: `seconds` (60), `memoryMb` (512), `processes` (64), `diskMb` (100), `outputKb` (1024) and `files` that come back (100) |
 | `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |

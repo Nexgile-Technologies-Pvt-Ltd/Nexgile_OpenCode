@@ -12,10 +12,11 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { areasOf, hasParts } from './areas/store.ts'
-import { allowedSpecsActions, combineRoles, type SpecsRole } from './authz.ts'
+import { allowedSpecsActions, combineRoles, type SpecsRole, worksInSpecs } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
 import { switchedOffJson } from './parity/closing/switched-off.ts'
+import { unfinishedCopyOf } from './project-copy-record.ts'
 import type { MemberView, RepositoryView, SpecView } from './reads.ts'
 import { unreadJson } from './repo-sync/unread.ts'
 import { isSignedIn } from './signatures/keep.ts'
@@ -105,7 +106,7 @@ export function projectJson(p: SpecProjectRow) {
 }
 
 /** The project with the caller's effective role and what it allows (read in `tx`). 404 when the caller has no role. */
-export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow): Promise<z.input<typeof SpecProjectDetail>> {
+export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow, now = Date.now()): Promise<z.input<typeof SpecProjectDetail>> {
   const { role, allowed, areas, guest } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
   if (!role) throw new ApiError('not_found')
   // SGN-7: with a role on parts of the project: which these are, and not what the project says about all of it
@@ -116,12 +117,14 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
   const staysStored = allowed.includes('project.delete') && (await isSignedIn(tx, p.id))
   // RPL-9: its system was switched off, and what took its place
   const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
-  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(staysStored ? { staysStored: true as const } : {}), ...(guest ? { guest } : {}) }
+  // #2408: it is a copy, and not whole; nothing comes into a project that is read only
+  const unfinishedCopy = allowed.includes('project.delete') && !switchedOff ? await unfinishedCopyOf(tx, userId, p, now) : null
+  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(staysStored ? { staysStored: true as const } : {}), ...(unfinishedCopy ? { unfinishedCopy } : {}), ...(guest ? { guest } : {}) }
 }
 
 export function memberJson(m: MemberView) {
   // whoever deleted their account can be given nothing any more, as somebody who may only look
-  const countsAs = m.gone ? 'viewer' : m.orgRole === 'viewer' ? combineRoles(m.orgRole, m.role, 'private') : null
+  const countsAs = m.gone ? 'viewer' : m.who && !worksInSpecs(m.who) ? combineRoles(m.who, m.role, 'private') : null
   return { userId: m.userId, displayName: m.displayName, role: m.role, ...(countsAs && countsAs !== m.role ? { countsAs } : {}), ...(m.gone ? { accountDeleted: true as const } : {}), addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
 }
 

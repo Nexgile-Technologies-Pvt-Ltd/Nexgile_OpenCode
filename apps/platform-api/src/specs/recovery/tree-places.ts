@@ -225,7 +225,9 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
 
   const n = features.length
   const placedFeatures = features.map((f, i): PlacedFeature => {
-    const sources = new Map(f.from.flatMap((id) => byId.get(id)?.sources ?? []).map((s) => [`${s.kind}:${s.id}`, s]))
+    // a document that only a difference names is one of its sources too: whoever may not open it is told nothing of what it says
+    const between = f.differs.flatMap((d) => [d.a, d.b]).flatMap((id) => (id === null ? [] : (byId.get(id)?.sources.slice(0, 1) ?? [])))
+    const sources = new Map([...f.from.flatMap((id) => byId.get(id)?.sources ?? []), ...between].map((s) => [`${s.kind}:${s.id}`, s]))
     const nameOf = (id: string | null): string | null => {
       const thing = id === null ? undefined : byId.get(id)
       return thing ? (thing.sources[0]?.title ?? thing.code?.files[0] ?? null) : null

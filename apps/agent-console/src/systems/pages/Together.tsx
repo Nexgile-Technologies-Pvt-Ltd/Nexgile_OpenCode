@@ -15,10 +15,12 @@ import { Mark, StatePill } from '../parts.tsx'
 import { type Connected, connectedIn, systemState } from '../state.ts'
 import { listOf, projectAt, TOGETHER, type Together as Project } from '../together.ts'
 import { Comments } from './examples/Comments.tsx'
+import { MadeInAsana, MadeInTrello } from './examples/Project.tsx'
 import { Visit } from './examples/Visit.tsx'
 import { Costs, Leaves, LetIn } from './Facts.tsx'
+import { SideBySide } from './SideBySide.tsx'
 
-interface Used {
+export interface Used {
   app: AppDescription
   actions: readonly string[]
 }
@@ -53,7 +55,6 @@ function Known({ area, one, systems }: { area: AreaOfMe; one: Project; systems: 
   const known = useAnswer('connections.list', { params: { area: area.id } })
   const bySystem = Map.groupBy(connectedIn(known.data?.connections ?? []), ({ ready }) => ready.app)
   const studio = known.data?.studio
-  const Example = EXAMPLES[one.example]
   return (
     <Page
       title={t('connections.together.title', { systems: listOf(language, systems.map(({ app }) => app.name)) })}
@@ -71,21 +72,29 @@ function Known({ area, one, systems }: { area: AreaOfMe; one: Project; systems: 
       <p className="-mt-3 mb-5 max-w-prose text-secondary sm:-mt-5">
         {t(`connections.together.${one.example}.about`, { project: one.title })} {!studio && t('connections.together.noStudio')}
       </p>
+      {one.example === 'project' ? <SideBySide area={area} systems={systems} connected={bySystem} drawings={{ asana: MadeInAsana, trello: MadeInTrello }} /> : <WithExample area={area} example={one.example} systems={systems} connected={bySystem} />}
+    </Page>
+  )
+}
+
+/** One result that they have together, and each of them in a few words. */
+function WithExample({ area, example, systems, connected }: { area: AreaOfMe; example: keyof typeof EXAMPLES; systems: readonly Used[]; connected: ReadonlyMap<string, Connected[]> }) {
+  const Example = EXAMPLES[example]
+  return (
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <Example names={Object.fromEntries(systems.map(({ app }) => [app.id, app.name]))} />
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-1">
           {systems.map(({ app, actions }) => (
             <li key={app.id} className="min-w-0">
-              <System area={area} app={app} actions={actions} connections={bySystem.get(app.id) ?? []} />
+              <System area={area} app={app} actions={actions} connections={connected.get(app.id) ?? []} />
             </li>
           ))}
         </ul>
       </div>
-    </Page>
   )
 }
 
-const EXAMPLES: Record<Project['example'], ComponentType<{ names: Record<string, string> }>> = { visit: Visit, comments: Comments }
+const EXAMPLES = { visit: Visit, comments: Comments } satisfies Partial<Record<Project['example'], ComponentType<{ names: Record<string, string> }>>>
 
 /** What one of them gives to the project, and whether the area has it already. */
 function System({ area, app, actions, connections }: { area: AreaOfMe; app: AppDescription; actions: readonly string[]; connections: readonly Connected[] }) {

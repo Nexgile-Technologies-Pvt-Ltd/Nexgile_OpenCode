@@ -13,12 +13,13 @@
  * themselves goes to several providers only where their question points at it.
  */
 import { withPrivateArea, type ModelReader, type OrgTx } from '@nexgile/db'
-import type { AgentChatMessageContext } from '@nexgile/platform-client'
+import { SPECS_SEARCH_DOCUMENT_KINDS, type AgentChatMessageContext } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { agentChatHeadingSection, type AgentChatPromptReference } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { AskedQuestion, SharedSource } from '@nexgile/spec-model/several-answers'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import { memberStanding } from '../../authz/own-roles.ts'
 import { isOpenTo, knowledgeReadScopes } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes } from '../../knowledge/labels/kept.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
@@ -35,7 +36,6 @@ import { narrowFacts } from '../agent-jobs/person-scope.ts'
 import { projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import type { AgentChatMessageRow } from '../agent-chat/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
-import { orgRoleOf } from '../programmes/store.ts'
 import { hiddenSearchTypes, searchSpecs } from '../search/query.ts'
 import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
 import type { SeveralEnv } from './env.ts'
@@ -45,7 +45,7 @@ import type { KeptSource } from './store.ts'
 /** Characters of each part, and of one text in it. The whole is about 35,000 tokens. */
 const ROOM = { pointed: 40_000, documents: 36_000, files: 30_000, code: 12_000, chat: 6_000 } as const
 const ONE = { pointed: 24_000, document: 8_000, file: 8_000 } as const
-const MOST = { documents: 14, files: 14, hits: 30, code: 6, name: 200 } as const
+const MOST = { documents: 14, files: 14, hits: 50, code: 6, name: 200 } as const
 /** Words of the question that a search gets. */
 const SEARCH_CHARS = 200
 
@@ -101,9 +101,10 @@ export async function collectSources(env: SeveralEnv, orgId: string, asked: Ques
   const sources = all.map(({ key, name, kind, date, text }): SharedSource => ({ key, name, kind, date, text }))
   const open = all.find((f) => f.id === read.openId)
   const question: AskedQuestion = { question: redactSecretsInText(asked.text), before: read.before, open: open ? `${open.key} ("${open.name}")` : null, sources, leftOut: read.leftOut }
+  const ownWords = new Set([question.question, ...question.before.map((m) => m.text), ...sources.flatMap((s) => [s.name, s.text])].flatMap((text) => text.match(/(?<![\p{L}\p{N}_])S\d+(?![\p{L}\p{N}_])/gu) ?? []))
   return {
     asked: question,
-    kept: all.map(({ key, name, marker }) => ({ key, name, marker })),
+    kept: all.map(({ key, name, marker }) => ({ key, name, marker, ...(ownWords.has(key) ? { isWord: true as const } : {}) })),
     sha: new Bun.CryptoHasher('sha256').update(JSON.stringify(question)).digest('hex'),
     given: all.flatMap((f) => f.fileId ?? []),
     keptFiles: read.keptFiles,
@@ -260,36 +261,46 @@ interface DocumentRow {
   at: Date
 }
 
-/** The texts of these documents, in this order, as far as they fit. */
-async function withText(tx: OrgTx, docs: readonly DocumentRow[], words: ReadonlySet<string>, whole: boolean): Promise<Found[]> {
+/** The texts of these documents, in this order, as far as they fit; `empty`: so many say nothing, nobody filled them in. */
+async function withText(tx: OrgTx, docs: readonly DocumentRow[], words: ReadonlySet<string>, whole: boolean): Promise<{ found: Found[]; empty: number }> {
   const texts = new Map((await tx.named('specs.several_answers.document_texts')<{ id: string; markdown: string }>`select id, markdown from spec_documents where org_id = ${tx.orgId} and id = any(${textArray(docs.map((d) => d.id))}::uuid[])`).map((r) => [r.id, r.markdown]))
   let room: number = ROOM.documents
-  return docs.flatMap((d): Found[] => {
+  let empty = 0
+  const found = docs.flatMap((d): Found[] => {
     const markdown = texts.get(d.id) ?? ''
-    // a page that nobody filled in says nothing
-    if (room <= 0 || !hasOwnText(markdown, PRODUCT_STARTER_LINES)) return []
+    if (!hasOwnText(markdown, PRODUCT_STARTER_LINES)) {
+      empty++
+      return []
+    }
+    if (room <= 0) return []
     const text = bestParts(markdown, words, whole ? room : Math.min(ONE.document, room))
     room -= text.length
     return [{ id: d.id, name: d.specName && d.specName !== d.title ? `${d.specName}: ${d.title}` : d.title, kind: 'page', date: day(d.at), text, marker: `[doc:${d.id}]` }]
   })
+  return { found, empty }
 }
 
 async function documentsFor(env: SeveralEnv, tx: OrgTx, { projectId, userId }: QuestionAsked, words: ReadonlySet<string>, there: ReadonlySet<string>): Promise<{ found: Found[]; leftOut: number }> {
   const live = tx.fragment`from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind not in ('knowledge', 'skill') and d.retired_at is null and not d.id = any(${textArray([...there])}::uuid[])`
   const [all] = await tx.named('specs.several_answers.documents_size')<{ n: number; chars: number }>`select count(*)::int as n, coalesce(sum(char_length(d.markdown)), 0)::float8 as chars ${live}`
-  const rows = (only: readonly string[] | null) => tx.named('specs.several_answers.documents')<DocumentRow>`
-    select d.id, d.title, s.title as "specName", char_length(d.markdown) as chars, d.updated_at as at ${live} ${only ? tx.fragment`and d.id = any(${textArray(only)}::uuid[])` : tx.fragment``}
+  const rows = (only: readonly string[] | 'own' | null) => tx.named('specs.several_answers.documents')<DocumentRow>`
+    select d.id, d.title, s.title as "specName", char_length(d.markdown) as chars, d.updated_at as at ${live} ${only === 'own' ? tx.fragment`and d.spec_id is null` : only ? tx.fragment`and d.id = any(${textArray(only)}::uuid[])` : tx.fragment``}
     order by (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id limit 200`
   if (all!.n === 0) return { found: [], leftOut: 0 }
-  if (all!.chars <= ROOM.documents && all!.n <= 200) return { found: await withText(tx, await rows(null), words, true), leftOut: 0 }
-  // more than fits: those that a search for the words of the question finds, the best first
+  if (all!.chars <= ROOM.documents && all!.n <= 200) return { found: (await withText(tx, await rows(null), words, true)).found, leftOut: 0 }
+  // more than fits: those that a search for the words of the question finds, the best first. Without the skills: every project has fifty of them, and
+  // their many words would fill the page of results
   const q = [...words].join(' ').slice(0, SEARCH_CHARS).trim()
-  const hits = q === '' ? [] : (await searchSpecs(tx, { userId, orgRole: await orgRoleOf(tx, userId) }, { q, projectId, type: 'document', partly: true, limit: MOST.hits, without: hiddenSearchTypes((flag) => env.flagEnabled(flag, { orgId: tx.orgId, userId })) }, { languages: env.flagEnabled('specs.search_languages', { orgId: tx.orgId }) })).items
+  const kinds = SPECS_SEARCH_DOCUMENT_KINDS.filter((k) => k !== 'skill').map((k) => `kind:${k}`).join(' ')
+  const hits = q === '' ? [] : (await searchSpecs(tx, { userId, who: await memberStanding(tx, userId) }, { q: `${kinds} ${q}`, projectId, type: 'document', partly: true, limit: MOST.hits, without: hiddenSearchTypes((flag) => env.flagEnabled(flag, { orgId: tx.orgId, userId })) }, { languages: env.flagEnabled('specs.search_languages', { orgId: tx.orgId }) })).items
   const ids = [...new Set(hits.flatMap((h) => h.documentId ?? []))].filter((id) => !there.has(id)).slice(0, MOST.documents)
   const byId = new Map((await rows(ids)).map((r) => [r.id, r]))
-  const found = await withText(tx, ids.flatMap((id) => byId.get(id) ?? []), words, false)
-  return { found, leftOut: all!.n - found.length }
+  // and what is left of the room is for the pages of the project itself: what one of them says holds for every question, also where it is written in
+  // another language or with other words
+  const own = (await rows('own')).filter((r) => !byId.has(r.id))
+  const { found, empty } = await withText(tx, [...ids.flatMap((id) => byId.get(id) ?? []), ...own], words, false)
+  return { found, leftOut: all!.n - found.length - empty }
 }
 
 // ── the files of Knowledge ──────────────────────────────────────────────────

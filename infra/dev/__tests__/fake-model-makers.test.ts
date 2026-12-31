@@ -58,6 +58,7 @@ test('its models play the agents of the examples and pass the test of a model', 
 test('somebody can plan what goes wrong, take the list away, and make it long', async () => {
   expect((await own('POST', '/_dev/trouble', { maker: 'groq', what: ['limit'] }, 'text/plain')).status).toBe(415)
   expect((await own('POST', '/_dev/list', { maker: 'nobody' })).status).toBe(400)
+  for (const what of ['limit', ['too late']]) expect((await own('POST', '/_dev/trouble', { maker: 'groq', what })).status).toBe(400)
   await own('POST', '/_dev/list', { maker: 'groq', status: 404 })
   expect(await listOf('groq')).toMatchObject({ kind: 'no_list' })
   for (const maker of ['groq', 'google-gemini', 'together', 'cohere'] as const) {

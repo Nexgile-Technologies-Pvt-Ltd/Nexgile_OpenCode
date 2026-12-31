@@ -19,6 +19,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { addMember, BASE, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 import { applyServerChange } from '../../collab/index.ts'
 import { createProject, createSpec, putMember } from '../../store.ts'
 import { closeSpecsContracts } from '../runner.ts'
@@ -138,11 +139,7 @@ async function turnOf(who: { userId: string }, projectId = x.projectId): Promise
   await x.w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${x.A}, ${chatId}, 'agent', 'streaming', 0.5)`
   const issued = await issueInternalAgentToken(x.w.t.db, { userId: who.userId, orgId: x.A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(x.w.clock.now), turn: { chatId, messageId } })
   tokens.push(issued.accessToken)
-  await x.w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (
-      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
-    where id = ${messageId}`
+  await readRulesOf(x.w.t, messageId)
   return { chatId, messageId, token: issued.accessToken }
 }
 async function withTurn<T>(turn: Turn, fn: (c: Client) => Promise<T>): Promise<T> {

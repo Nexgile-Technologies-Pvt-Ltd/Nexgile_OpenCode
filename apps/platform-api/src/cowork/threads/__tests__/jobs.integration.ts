@@ -395,6 +395,28 @@ describe('events', () => {
     }
   })
 
+  test('the plan of its agent: only a door that shows it asks for it, it is kept without secrets, and stays when nothing is said of it', async () => {
+    const plan = [{ text: 'Read the calculation', state: 'done' as const }, { text: 'Use the token ghp_abcdefghijklmnopqrstuvwxyz0123456789 nowhere', state: 'now' as const }, { text: 'Write a test', state: 'waits' as const }]
+    const shown = await T.working(T.P.dana, {}, { door: 'ticket' })
+    expect(T.starts.at(-1)!.tellPlan).toBe(true)
+    const { version } = await T.row(shown.id)
+    await T.say(shown.id, { plan })
+    let row = await T.row(shown.id)
+    expect(row.plan).toEqual([plan[0]!, { text: expect.not.stringContaining('ghp_abcdef'), state: 'now' }, plan[2]!])
+    expect(row.version).toBe(version + 1)
+    // the same again is no change
+    await T.say(shown.id, {})
+    expect((await T.row(shown.id)).version).toBe(version + 1)
+    await T.say(shown.id, { ...T.report('finished', 'Both totals are right now.') })
+    row = await T.row(shown.id)
+    expect([row.state, row.plan?.length]).toEqual(['finished', 3])
+    // another door never asks, and what its runner says of a plan is not heard
+    const quiet = await T.working(T.P.dana, {}, { door: 'api' })
+    expect(T.starts.at(-1)!.tellPlan).toBeUndefined()
+    await T.say(quiet.id, { plan })
+    expect((await T.row(quiet.id)).plan).toBeNull()
+  })
+
   test('its AI model does not answer: it works still, and says why nothing happens', async () => {
     const thread = await T.working(T.P.dana)
     await T.say(thread.id, { running: true, retry: { kind: 'provider_limit', at: new Date(T.w.clock.now).toISOString() } as never })

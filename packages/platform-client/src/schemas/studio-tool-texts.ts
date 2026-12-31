@@ -15,7 +15,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_ANSWER_ERRORS } from './studio-assistant.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
@@ -182,6 +182,7 @@ export const StudioToolTextsEstimate = z.strictObject({
 })
 export type StudioToolTextsEstimate = z.infer<typeof StudioToolTextsEstimate>
 export const StudioToolTextsWork = z.strictObject({ do: z.enum(['stop', 'go_on', 'measure']) })
+export type StudioToolTextsWork = z.infer<typeof StudioToolTextsWork>
 export const StudioToolTextsStarted = z.strictObject({ round: StudioToolTextsRound })
 export type StudioToolTextsStarted = z.infer<typeof StudioToolTextsStarted>
 
@@ -189,8 +190,8 @@ export type StudioToolTextsStarted = z.infer<typeof StudioToolTextsStarted>
 const line = (most: number) => z.string().max(most * 2.5)
 /** What a person wrote. A place that is not named stays as it is; an empty text takes the old one away. */
 export const StudioToolTextsWritten = z.strictObject({
-  name: EntryId.optional(),
-  title: line(L.title).optional(),
+  name: EntryId.refine(noBidiControls, BIDI_CONTROLS_MESSAGE).optional(),
+  title: line(L.title).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).optional(),
   when: line(L.when).optional(),
   whenNot: line(L.whenNot).optional(),
   words: z.array(line(L.word)).max(L.words).optional(),

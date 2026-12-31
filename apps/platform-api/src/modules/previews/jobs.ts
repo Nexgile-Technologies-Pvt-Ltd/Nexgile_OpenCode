@@ -3,14 +3,12 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { RunnerEventSink } from '../runners/event-sinks.ts'
-import { type LinkDeps, tellDueLinks } from './links.ts'
+import { type LinkDeps, PREVIEWS_LINKS_JOB, tellDueLinks } from './links.ts'
 import { endPreview, endPreviewsOfChat } from './service.ts'
 import { deleteOldPreviews, overduePreviews } from './store.ts'
 
 export const PREVIEWS_SWEEP_JOB = 'previews.sweep'
 export const PREVIEWS_SWEEP_EVERY_SECONDS = 300
-/** An administrator ended many addresses, or shortened them: their pull requests hear of it. */
-export const PREVIEWS_LINKS_JOB = 'previews.links'
 
 type JobDeps = LinkDeps & Pick<AppDeps, 'auditSink'>
 

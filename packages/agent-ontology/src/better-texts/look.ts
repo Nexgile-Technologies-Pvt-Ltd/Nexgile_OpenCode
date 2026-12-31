@@ -28,9 +28,12 @@ export type Promised = keyof typeof DOES
 const ABOUT_THE_THING = /(?<!\p{L})(?:that|which|who|whose|was|were|been|has|have|already|if|when|before|after|to see|whether|die|der|das|wurde|wurden|sind|ob|wenn|bevor|nachdem|bereits)(?!\p{L})/iu
 const mainPart = (sentence: string): string => sentence.slice(0, ABOUT_THE_THING.exec(sentence)?.index ?? sentence.length)
 const ARTICLE = String.raw`(?<!\p{L})(?:an?|the|one|this|its|their|his|each|every|all|any|no|of|for|by|with|about|which|eine?[rnms]?|de[rnms]|die|das|diese\p{L}?|jede\p{L}?|zu[rm]|vo[nm]|für|über) `
+/** "Read refunds" and "Lists the changes": what stands behind such a word is what is read. */
+const READS = /(?<!\p{L})(?:reads?|lists?|finds?|shows?|gets?|fetch(?:es)?|search(?:es)?|counts?|returns?|gives?|looks? up|lies|liest|listet?|findet?|zeigt?|sucht?|holt?|zählt?)(?: (?:open|new|old|last|latest|own|offene|neue|alte|letzte))? $/iu
+const CAN_BE_THINGS = /^(?:refunds?|transfers?|charges?|emails?|changes|updates|deletes|sets|änderungen)$/i
 /** "Read a refund" and "the last bank transfer" name a thing. "Refund an order" and "the call deletes it" do something. */
 const isThing = (before: string, word: string): boolean =>
-  new RegExp(`${ARTICLE}$`, 'iu').test(before) || (/^(?:refund|transfer|charge|email)$/i.test(word) && new RegExp(`${ARTICLE}(?:[\\p{L}-]+ ){1,2}$`, 'iu').test(before))
+  new RegExp(`${ARTICLE}$`, 'iu').test(before) || (CAN_BE_THINGS.test(word) && READS.test(before)) || (/^(?:refund|transfer|charge|email)$/i.test(word) && new RegExp(`${ARTICLE}(?:[\\p{L}-]+ ){1,2}$`, 'iu').test(before))
 const NOTHING = /(?<!\p{L})(?:nothing|never|does not|doesn['’]t|not|no|without|nichts|nie|nicht|kein\p{L}*|ohne)(?!\p{L})/iu
 
 /** The names in which a call says itself that it deletes, pays or sends. */
@@ -60,7 +63,12 @@ export function promisesTooMuch({ kind, content, texts }: Told): { does: Promise
   return null
 }
 
-const wordsOfCall = ({ texts }: Told): Set<string> => new Set(wordsThatSay(`${texts.title}\n${texts.when ?? ''}`))
+/** They say nothing about a call ("returns an item"), and still they can be what a call is about: a return is not a parcel. */
+const CAN_BE_THE_THING = new Set('return item record request service route result value list wert ergebnis eintrag liste element'.split(' '))
+const wordsOfCall = ({ texts }: Told): Set<string> => {
+  const text = `${texts.title}\n${texts.when ?? ''}`
+  return new Set([...wordsThatSay(text), ...wordsOf(text).filter((word) => CAN_BE_THE_THING.has(word))])
+}
 
 /** From this share of the same words on, two texts say almost the same. With one word that only one of them has, it is this share in short texts. */
 const TOO_CLOSE = 0.85

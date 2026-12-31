@@ -55,6 +55,8 @@ const SettingsFile = z.strictObject({
   /** `microvm`: each workspace in a small virtual machine of its own, by the `runtime` of Docker that does it. */
   isolation: z.enum(['container', 'microvm']).default('container'),
   runtime: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/, 'is not the name of a runtime of Docker').default('io.containerd.kata.v2'),
+  /** How much of the machine all workspaces together get, for one that also does something else. Without it all of it. */
+  limits: z.strictObject({ processors: z.number().int().min(1).max(65_536).optional(), memoryGiB: z.number().int().min(2).max(1_048_576).optional() }).prefault({}),
   network: z
     .strictObject({
       /** Of what the organisation allows, a workspace here reaches these hosts only. */

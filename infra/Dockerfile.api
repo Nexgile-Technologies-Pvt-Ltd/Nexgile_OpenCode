@@ -197,6 +197,9 @@ COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
 COPY packages/agent-runtime/src/clock packages/agent-runtime/src/clock
 COPY packages/agent-runtime/src/content-checks packages/agent-runtime/src/content-checks
 COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
+# DOR-4: how a bot talks in Slack, Microsoft Teams and Telegram, which Cowork shares with the agents of Studio (docs/cloud/chat-programs.md).
+# scripts/__tests__/chat-programs-in-server.test.ts says when something is missing.
+COPY packages/agent-runtime/src/chat packages/agent-runtime/src/chat
 # WIS-4: the databases that a chat can ask, with what they need of the Runtime (docs/cloud/data-connections.md).
 # packages/agent-runtime/src/connectors/sql/alone/__tests__/imports.test.ts says when something is missing.
 COPY packages/agent-runtime/src/connectors packages/agent-runtime/src/connectors

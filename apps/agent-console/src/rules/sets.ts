@@ -13,6 +13,8 @@ export const QUESTIONS_OF_SET = {
   fair: ['asks-private-life', 'treats-group-worse'],
   common: ['medical-advice', 'legal-advice'],
 } as const satisfies Record<string, readonly QuestionId[]>
+/** The ready rules that are asked about what comes in too, when nobody names the places. The others are about what the company says. */
+export const ASKED_COMING_IN: readonly QuestionId[] = ['reads-feelings', 'treats-group-worse', 'tells-secret', 'goes-around-control', 'keeps-card-code']
 export type SetId = keyof typeof QUESTIONS_OF_SET
 export const SETS = Object.keys(QUESTIONS_OF_SET) as readonly SetId[]
 export const SET_NAMES = {

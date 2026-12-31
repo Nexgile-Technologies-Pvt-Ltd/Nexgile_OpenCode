@@ -39,7 +39,7 @@ const orgTemplate = () => `${org()}/spec-templates/feature`
 let n = 0
 
 async function fullDepth(on: boolean): Promise<void> {
-  await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `DPH-2 test: ${on ? 'on' : 'off'}` })
+  await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `DPH-2 test: ${on ? 'on' : 'off'}` })
   await w.deps.flags.refresh()
 }
 

@@ -145,7 +145,7 @@ export async function walkWorld(input: WorldInput): Promise<World> {
       ...(profiles ? { BUN_OPTIONS: `--cpu-prof --cpu-prof-md --cpu-prof-dir=${profiles}` } : {}),
       NEXGILE_TEST_RUNNER_URL: runnerUrl, PLATFORM_PUBLIC_URL: BASE, SPECS_COLLAB_ALLOWED_ORIGINS: origin, PLATFORM_TRUST_PROXY_HOPS: '1',
       // as on a machine of the product
-      PLATFORM_VALIDATE_RESPONSES: '0', OBJECT_STORAGE_DRIVER: 'fs', OBJECT_STORAGE_FS_DIR: files, DATABASE_POOL_MAX: '20', PLATFORM_RATE_LIMIT_STORE: 'postgres',
+      PLATFORM_VALIDATE_RESPONSES: '0', OBJECT_STORAGE_DRIVER: 'fs', OBJECT_STORAGE_FS_DIR: files, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '20', PLATFORM_RATE_LIMIT_STORE: 'postgres',
       // the limits of a day would end the work of an hour that holds the questions of a day
       SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: '10000', SPECS_AGENT_ORG_DAILY_COST_USD: '10000', SPECS_RECOVERY_ORG_DAILY_COST_USD: '10000',
       SPECS_AGENT_MCP_URL: `${address}/mcp`,
