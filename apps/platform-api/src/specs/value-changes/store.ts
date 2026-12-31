@@ -123,6 +123,9 @@ export const isForPeople = (p: Pick<PlaceRow, 'stays'>): boolean => p.stays === 
 /** What an agent is asked about: what nobody can do anything about is only listed. */
 export const isAsked = (p: PlaceRow): boolean => p.means === 'waiting' && isForPeople(p) && p.state === 'open'
 
+/** Whether an agent still has to look for sentences that tell an old rule in other words. */
+export const waitsForReading = ({ facts }: Pick<ChangeRow, 'facts'>): boolean => facts.kind === 'rule' && facts.near === 'waits'
+
 /** With `lock` a change of the same page that is stored now waits, and is looked at on its own. */
 export async function readLook(tx: OrgTx, documentId: string, { lock = true }: { lock?: boolean } = {}): Promise<LookRow | null> {
   const [row] = await tx.named('specs.value_changes.look_read')<LookRow>`
@@ -160,9 +163,19 @@ export async function readChange(tx: OrgTx, id: string, opts: { projectId?: stri
   return row ?? null
 }
 
-export async function changeOfJob(tx: OrgTx, agentJobId: string): Promise<ChangeRow | null> {
-  const [row] = await tx.named('specs.value_changes.of_job')<ChangeRow>`select ${CHANGE(tx)} from value_changes where org_id = ${tx.orgId} and agent_job_id = ${agentJobId} for update`
-  return row ?? null
+/** What one agent job is asked about: one change, or the rules that were decided together. Held, the oldest first. */
+export async function changesOfJob(tx: OrgTx, agentJobId: string): Promise<ChangeRow[]> {
+  return tx.named('specs.value_changes.of_job')<ChangeRow>`select ${CHANGE(tx)} from value_changes where org_id = ${tx.orgId} and agent_job_id = ${agentJobId} order by created_at, id for update`
+}
+
+/** The change, and of a rule that a meeting decided anew the others that wait for an agent in the name of the same person. Held, the oldest first. */
+export async function changesToAsk(tx: OrgTx, change: ChangeRow, max: number): Promise<ChangeRow[]> {
+  const isTogether = waitsForReading(change)
+  return tx.named('specs.value_changes.to_ask')<ChangeRow>`
+    select ${CHANGE(tx)} from value_changes
+    where org_id = ${tx.orgId} and project_id = ${change.projectId} and state = 'open' and meaning = 'waiting'
+      and (id = ${change.id} or (${isTogether} and kind = 'rule' and facts ->> 'near' = 'waits' and decided_by = ${change.decidedBy}::uuid))
+    order by created_at, id limit ${max} for update`
 }
 
 /** Those that something goes on with, and those that ended since `since`; held, the oldest first. */
@@ -256,13 +269,13 @@ export async function forgetOldChanges(tx: OrgTx, projectId: string): Promise<vo
     delete from value_changes where org_id = ${tx.orgId} and project_id = ${projectId} and state not in ('changing', 'going_back') and updated_at < clock_timestamp() - make_interval(days => ${KEPT_DAYS})`
 }
 
-/** Writes what changed of places: what they mean, and what became of them. */
+/** Writes what changed of places: what they mean, what they have to say, and what became of them. */
 export async function writePlaces(tx: OrgTx, rows: readonly PlaceRow[], at: Date): Promise<void> {
   if (rows.length === 0) return
   await tx.named('specs.value_changes.write_places')`
-    update value_change_places p set means = n.means, why = n.why, judged_by = n."judgedBy", state = n.state, wanted = n.wanted, reason = n.reason, parts = nullif(n.parts, 'null'::jsonb), suggestion_id = n."suggestionId", flag_id = n."flagId", updated_at = ${at}
-    from jsonb_to_recordset((${{ v: rows.map(({ id, means, why, judgedBy, state, wanted, reason, parts, suggestionId, flagId }) => ({ id, means, why, judgedBy, state, wanted, reason, parts, suggestionId, flagId })) }}::jsonb) -> 'v')
-      as n(id uuid, means text, why text, "judgedBy" text, state text, wanted text, reason text, parts jsonb, "suggestionId" uuid, "flagId" uuid)
+    update value_change_places p set means = n.means, why = n.why, judged_by = n."judgedBy", now_text = n."nowText", state = n.state, wanted = n.wanted, reason = n.reason, parts = nullif(n.parts, 'null'::jsonb), suggestion_id = n."suggestionId", flag_id = n."flagId", updated_at = ${at}
+    from jsonb_to_recordset((${{ v: rows.map(({ id, means, why, judgedBy, nowText, state, wanted, reason, parts, suggestionId, flagId }) => ({ id, means, why, judgedBy, nowText, state, wanted, reason, parts, suggestionId, flagId })) }}::jsonb) -> 'v')
+      as n(id uuid, means text, why text, "judgedBy" text, "nowText" text, state text, wanted text, reason text, parts jsonb, "suggestionId" uuid, "flagId" uuid)
     where p.org_id = ${tx.orgId} and p.id = n.id`
 }
 

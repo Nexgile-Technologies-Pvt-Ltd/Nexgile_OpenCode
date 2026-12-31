@@ -495,8 +495,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   [difference between code and documents](drift-checks.md#what-follows-from-an-answer). It gets the places that say the old thing and nothing
   else, has no tools and no repository, and writes suggestions. These routes answer its counts only.
 - Nor is `same_value` (SOU-3): a value that changed in a page starts it, as the person who decided the change
-  ([value-changes.md](value-changes.md)). It gets the sentences that still have the old value and says of each whether it means the same. It has no
-  tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars.
+  ([value-changes.md](value-changes.md)). It gets the sentences that still have the old value and says of each whether it means the same. Of the
+  rules that a meeting decided anew it gets at most 120 sentences about the same things, and names those that still tell an old rule, with their new words. It has no
+  tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars, and
+  about rules 0.10.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

@@ -3,6 +3,9 @@
  * reads them beside the sentence that changed and says of each whether it is about the same thing, with its reason.
  *
  * Before it is asked, the runner looks through the whole code of the project's repositories: what no requirement rests on yet is found there.
+ * Of rules that a meeting decided anew (SOU-4) it also reads the sentences that speak of the same things: which of them still tell an old
+ * rule in other words, and how they have to read then. Only those that it names become places. Rules that were decided together are asked
+ * about together, so a sentence that tells two of them is a place of one.
  * Only the work of a change creates these jobs (work.ts), as the person who decided the change. The model gets its prompt and nothing else
  * (`noFiles`): what a sentence asks for is not done. Its answer says what a place means. It never writes into a page: a person looks at the
  * places and says which change.
@@ -10,7 +13,11 @@
 import { wholeProject, type OrgTx } from '@nexgile/db'
 import { VALUE_CHANGE_LIMITS } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { inTurn } from '@nexgile/spec-model/decided-rules'
+import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS, type OldRuleSaid, type RuleMeaningInput, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
+import { likeness, stemsIn } from '@nexgile/spec-model/value-places'
 import { buildValueMeaningPrompt, parseValueMeaningReply, VALUE_MEANING_LIMITS, type MeaningPlace } from '@nexgile/spec-model/value-meaning'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CODE_READING_LIMITS, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
 import { searchHits } from '../../code-index/reading.ts'
 import { quickModelOf } from '../agent-chat/models.ts'
@@ -22,8 +29,8 @@ import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { projectRepositories } from '../design-docs/project-repositories.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { ValueChangesEnv } from './env.ts'
-import { codePlaces, codeQuery, finderOf } from './find.ts'
-import { changeOfJob, insertPlaces, isAsked, nowOf, placeRows, readChange, readPlaces, writeChange, writePlaces, type ChangeRow, type FoundPlace, type PlaceRow } from './store.ts'
+import { codePlaces, codeQuery, finderOf, findNearPlaces } from './find.ts'
+import { changesOfJob, insertPlaces, isAsked, nowOf, placeRows, readChange, readPlaces, waitsForReading, writeChange, writePlaces, type ChangeRow, type FoundPlace, type PlaceRow } from './store.ts'
 
 export const SAME_VALUE_KIND = 'same_value'
 /** Lines of code that are asked about: more of them say that the number is no limit. */
@@ -36,10 +43,13 @@ interface SameValueReport extends Record<string, unknown> {
   counts: { places: number; answered?: number }
 }
 interface Asked {
-  changeId: string
   /** The places by their keys in the prompt. */
   places: Map<string, PlaceRow>
+  /** Of rules that were decided: what was asked, the change of each, and the sentences that are no place yet, by their keys. */
+  rules: { input: RuleMeaningInput; changes: Map<string, string>; near: Map<string, FoundPlace> } | null
 }
+/** Signs of a sentence that is asked about: one that is longer cannot be given back whole. */
+const NEAR_CHARS = RULE_MEANING_LIMITS.sentenceChars
 
 const PAGE_NAMES: Readonly<Record<string, string>> = { feature: 'Feature', requirements: 'Requirements', bugfix: 'Bug report', design: 'Design', tasks: 'Tasks', product: 'Product page', steering: 'Steering page', system_design: 'Design', contract: 'API contract' }
 /** Where a place is, for the model. */
@@ -87,30 +97,58 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
       const { orgId, projectId, requestedBy } = job
       if (!requestedBy) throw new AgentJobTargetGone('requester_deleted')
       if (!env.flagEnabled({ orgId, userId: requestedBy })) throw new AgentJobTargetGone('turned_off', 'feature_disabled')
-      const change = await wholeProject(tx, () => changeOfJob(tx, job.id))
-      if (!change || change.state !== 'open') throw new AgentJobTargetGone('change_over')
+      const changes = (await wholeProject(tx, () => changesOfJob(tx, job.id))).filter((c) => c.state === 'open')
+      if (changes.length === 0) throw new AgentJobTargetGone('change_over')
       const { language } = await projectWritingStandard(tx, projectId)
-      const repositories = change.codeLooked ? [] : (await projectRepositories(tx, projectId)).filter((r) => !r.removed)
-      const context: Asked = { changeId: change.id, places: new Map() }
+      const repositories = changes.every((c) => c.codeLooked) ? [] : (await projectRepositories(tx, projectId)).filter((r) => !r.removed)
+      const context: Asked = { places: new Map(), rules: null }
       const model = await quickModelOf(tx, projectId, modelWords)
       return {
         prompt: '',
         context,
         noFiles: true,
+        // about old rules it thinks in its answer
+        ...(changes.some(isDecidedRule) ? { thinking: 'off' as const } : {}),
         ...(model ? { model } : {}),
         async collect(runner) {
-          const code = await placesInCode(env, runner, { orgId, projectId, userId: requestedBy, jobId: job.id }, change, repositories)
+          const who = { orgId, projectId, userId: requestedBy, jobId: job.id }
+          const code = new Map<string, FoundPlace[]>()
+          for (const c of changes) {
+            const lines = await placesInCode(env, runner, who, c, repositories)
+            if (lines) code.set(c.id, lines)
+          }
+          const near = await env.whole(orgId, 'specs.value_changes.near', (tx) => nearPlaces(tx, changes))
           const now = await env.whole(orgId, 'specs.value_changes.ask', async (tx) => {
-            const held = await readChange(tx, change.id, { lock: true })
-            if (!held || held.state !== 'open') return null
-            if (code) await keepCode(tx, held, code)
-            return { change: held, places: await readPlaces(tx, held.id), origins: await namesOf(tx, held) }
+            const held = (await changesOfJob(tx, job.id)).filter((c) => c.state === 'open')
+            const places: PlaceRow[] = []
+            for (const c of held) {
+              const lines = code.get(c.id)
+              if (lines) await keepCode(tx, c, lines)
+              places.push(...(await readPlaces(tx, c.id)))
+            }
+            const known = new Set([...places, ...(await placesOfItsMeeting(tx, held))].map(wordsKeyOf))
+            return { changes: held, places, near: near.filter((p) => !known.has(wordsKeyOf(p))), also: await alsoDecided(tx, held), origins: await namesOf(tx, held) }
           })
-          if (!now) return { error: 'target_gone', detail: 'change_over', status: 'canceled' }
+          const change = now.changes[0]
+          if (!change) return { error: 'target_gone', detail: 'change_over', status: 'canceled' }
           const asked = now.places.filter(isAsked).slice(0, VALUE_MEANING_LIMITS.places)
+          if (now.changes.some(isDecidedRule)) {
+            const more = now.near.slice(0, Math.max(0, RULE_MEANING_LIMITS.places - asked.length))
+            if (asked.length + more.length === 0) return { suggestionCount: 0, skippedCount: 0 }
+            context.places = new Map(asked.map((p, i) => [`P${i + 1}`, p]))
+            const unknown = new Map(more.map((p, i) => [`P${asked.length + i + 1}`, p]))
+            const input: RuleMeaningInput = {
+              rules: now.changes.map((c, i) => ({ key: `C${i + 1}`, was: c.was, now: c.now, on: onOf(c, now.origins) })),
+              also: now.also,
+              places: [...context.places, ...unknown].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, isName: p.foundOn === 'title' || p.field === 'title' })),
+              language: EARS_LANGUAGES[language].englishName,
+            }
+            context.rules = { input, changes: new Map(input.rules.map((r, i) => [r.key, now.changes[i]!.id])), near: unknown }
+            return buildRuleMeaningPrompt(input)
+          }
           if (asked.length === 0) return { suggestionCount: 0, skippedCount: 0 }
           context.places = new Map(asked.map((p, i) => [`P${i + 1}`, p]))
-          const { was, now: next, kind, origins } = now.change
+          const { was, now: next, kind, origins } = change
           return buildValueMeaningPrompt({
             kind,
             was,
@@ -127,11 +165,19 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
       const env = envOf()
       const asked = raw as Asked
       if (!env.flagEnabled({ orgId: job.orgId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) })) return { error: 'feature_disabled', status: 'canceled' }
+      if (asked.rules) {
+        const told = parseRuleMeaningReply(result.reply, asked.rules.input)
+        if (!told) return { error: 'no_verdict', detail: 'no_old_rule_block' }
+        await env.whole(job.orgId, 'specs.value_changes.keep_rule_answer', (tx) => keepRuleAnswer(tx, job.id, asked, told))
+        const count = asked.places.size + asked.rules.near.size
+        await saveReport(jobs, job, (r) => ({ ...r, counts: { places: count, answered: count } }))
+        return { suggestionCount: 0, skippedCount: 0 }
+      }
       const answer = parseValueMeaningReply(result.reply, [...asked.places.keys()])
       if (!answer || answer.size === 0) return { error: 'no_verdict', detail: 'no_same_value_block' }
       await env.whole(job.orgId, 'specs.value_changes.keep_answer', async (tx) => {
-        const change = await readChange(tx, asked.changeId, { lock: true })
-        if (!change || change.agentJobId !== job.id) return
+        const [change] = await changesOfJob(tx, job.id)
+        if (!change) return
         const now = new Map((await readPlaces(tx, change.id)).map((p) => [p.id, p]))
         const said = [...asked.places].flatMap(([key, then]): PlaceRow[] => {
           const p = now.get(then.id)
@@ -148,11 +194,89 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
   }
 }
 
+const isDecidedRule = (c: ChangeRow): boolean => c.facts.kind === 'rule' && c.facts.near !== undefined
+/** The page where it was decided, with the number of the rule. */
+const onOf = (c: ChangeRow, names: ReadonlyMap<string, string>): string => {
+  const last = c.origins.at(-1)
+  return [last && names.get(last.documentId), last?.ref].filter(Boolean).join(', ') || 'A page'
+}
+
+const wordsKeyOf = (p: Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>) => JSON.stringify([p.documentId, p.objectId, p.field, p.written])
+
+/** The sentences that speak of the same as the rules that were decided, as long as nobody read them. Those that are a place already are among them. */
+async function nearPlaces(tx: OrgTx, changes: readonly ChangeRow[]): Promise<FoundPlace[]> {
+  const near: FoundPlace[][] = []
+  for (const { projectId, documentId, facts, ...c } of changes) {
+    if (facts.kind !== 'rule' || !waitsForReading({ facts, ...c })) continue
+    near.push((await findNearPlaces(tx, projectId, facts, { documentId }, 2 * RULE_MEANING_LIMITS.places)).filter((p) => p.written.length <= NEAR_CHARS))
+  }
+  return inTurn(near, wordsKeyOf, 2 * RULE_MEANING_LIMITS.places)
+}
+
+/** What waits for a person already because of another rule of the same meeting: it is in one list only. */
+async function placesOfItsMeeting(tx: OrgTx, changes: readonly ChangeRow[]): Promise<Array<Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>>> {
+  const [first] = changes
+  const files = [...new Set(changes.filter(isDecidedRule).flatMap((c) => c.fileId ?? []))]
+  if (!first || files.length === 0) return []
+  return tx.named('specs.value_changes.places_of_meeting')<Pick<PlaceRow, 'documentId' | 'objectId' | 'field' | 'written'>>`
+    select p.document_id as "documentId", p.object_id as "objectId", p.field, p.written
+    from value_changes c join value_change_places p on p.org_id = c.org_id and p.change_id = c.id
+    where c.org_id = ${tx.orgId} and c.project_id = ${first.projectId} and c.kind = 'rule' and c.state in ('open', 'changing') and c.file_id = any(string_to_array(${files.join(',')}, ',')::uuid[])
+      and p.means = 'same' and p.state in ('open', 'suggested')`
+}
+
+/** What else was decided in the same meeting and taken over, that of the same page first: the new words of a sentence have to be right with it. */
+async function alsoDecided(tx: OrgTx, changes: readonly ChangeRow[]): Promise<string[]> {
+  const [first] = changes
+  const files = [...new Set(changes.filter(isDecidedRule).flatMap((c) => c.fileId ?? []))]
+  if (!first || files.length === 0) return []
+  const rows = await tx.named('specs.value_changes.also_decided')<{ text: string }>`
+    select m.text from spec_meeting_points m join spec_suggestions s on s.org_id = m.org_id and s.id = m.id
+    where m.org_id = ${tx.orgId} and m.project_id = ${first.projectId} and m.file_id = any(string_to_array(${files.join(',')}, ',')::uuid[]) and m.kind in ('add', 'change') and s.status = 'accepted'
+    order by m.document_id = any(string_to_array(${changes.map((c) => c.documentId).join(',')}, ',')::uuid[]) desc, m.position, m.id limit 60`
+  return [...new Set(rows.map((r) => r.text))].filter((text) => !changes.some((c) => c.now !== null && likeness(stemsIn(c.now), stemsIn(text)) >= 0.95)).slice(0, RULE_MEANING_LIMITS.also)
+}
+
+/** What an agent named still tells an old rule, with the words that it has to say. Everything else that it read fits. */
+async function keepRuleAnswer(tx: OrgTx, jobId: string, { places: askedPlaces, rules }: Asked, told: ReadonlyMap<string, OldRuleSaid>): Promise<void> {
+  const held = (await changesOfJob(tx, jobId)).filter((c) => c.state === 'open' && isDecidedRule(c))
+  if (held.length === 0 || !rules) return
+  const at = await nowOf(tx)
+  const wordsOf = (key: string) => {
+    const said = told.get(key)
+    return said && { ...said, now: said.now !== null && redactSecretsInText(said.now) === said.now ? said.now : null }
+  }
+  // another answer about the same meeting may have named it meanwhile, or does so now
+  await tx.named('specs.value_changes.lock_rules')`select pg_advisory_xact_lock(hashtextextended(${`specs.value_changes.rules:${held[0]!.projectId}`}, 0))`
+  const taken = new Set((await placesOfItsMeeting(tx, held)).map(wordsKeyOf))
+  for (const change of held) {
+    const places = await readPlaces(tx, change.id)
+    const now = new Map(places.map((p) => [p.id, p]))
+    const said = [...askedPlaces].flatMap(([key, then]): PlaceRow[] => {
+      const p = now.get(then.id)
+      const words = wordsOf(key)
+      // somebody wrote another sentence there meanwhile, or said it already
+      if (!p || !isAsked(p) || p.sentence !== then.sentence) return []
+      return [words ? { ...p, means: 'same', why: words.why || null, judgedBy: 'agent', nowText: p.foundOn === 'comment' ? p.nowText : words.now } : { ...p, means: 'other', why: null, judgedBy: 'agent' }]
+    })
+    await writePlaces(tx, said, at)
+    const found = [...rules.near]
+      .flatMap(([key, p]) => {
+        const words = wordsOf(key)
+        return words && rules.changes.get(words.rule) === change.id && !taken.has(wordsKeyOf(p)) ? [{ found: { ...p, nowText: words.now }, why: words.why || null }] : []
+      })
+      .slice(0, Math.max(0, VALUE_CHANGE_LIMITS.places - places.length))
+    const rows = placeRows(change, found.map((f) => f.found), (places.at(-1)?.place ?? 0) + 1).map((row, i): PlaceRow => ({ ...row, means: 'same', why: found[i]!.why, judgedBy: 'agent' }))
+    await insertPlaces(tx, rows, at)
+    await writeChange(tx, { ...change, facts: { ...change.facts, near: 'read' } as ChangeRow['facts'] }, at)
+  }
+}
+
 /** The pages where it changed, by what people call them. */
-async function namesOf(tx: OrgTx, change: ChangeRow): Promise<Map<string, string>> {
+async function namesOf(tx: OrgTx, changes: readonly ChangeRow[]): Promise<Map<string, string>> {
   const rows = await tx.named('specs.value_changes.origin_names')<{ id: string; title: string }>`
     select d.id, coalesce(s.title, d.title) as title from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.org_id = ${tx.orgId} and d.id = any(string_to_array(${change.origins.map((o) => o.documentId).join(',')}, ',')::uuid[])`
+    where d.org_id = ${tx.orgId} and d.id = any(string_to_array(${changes.flatMap((c) => c.origins.map((o) => o.documentId)).join(',')}, ',')::uuid[])`
   return new Map(rows.map((r) => [r.id, r.title]))
 }
 

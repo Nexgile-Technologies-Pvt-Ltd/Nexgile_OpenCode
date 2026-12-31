@@ -97,8 +97,8 @@ export const WITHOUT_THINKING = [
   '# Specs agent job: where does each note belong?',
   '# Specs agent job: close the gaps of a page of requirements',
 ] as const
-/** Jobs that think in their answer instead (`specs/meetings`): the words with which their questions say so. These have the tools of Specs. */
-const THINKS_IN_ANSWER = ['`talked` is where you think before you decide', '`relies` and `looked` are where you think before you decide'] as const
+/** Jobs that think in their answer instead (`specs/meetings`, and the old rules of `specs/value-changes`): the words with which their questions say so. These have the tools of Specs. */
+const THINKS_IN_ANSWER = ['`talked` is where you think before you decide', '`relies` and `looked` are where you think before you decide', '`looked` is where you think before you decide'] as const
 const isWithoutThinking = (raw: string, body: Record<string, unknown>): boolean =>
   (!(Array.isArray(body.tools) && body.tools.length > 0) && WITHOUT_THINKING.some(begins => raw.includes(begins))) || THINKS_IN_ANSWER.some(words => raw.includes(words))
 

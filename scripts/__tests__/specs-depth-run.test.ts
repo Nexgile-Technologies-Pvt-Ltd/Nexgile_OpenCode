@@ -413,6 +413,17 @@ describe('change', () => {
     expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [{ at: 'Page b: 5,000 euros', code: 'changed_meanwhile' }] })
   })
 
+  test('a sentence that tells an old rule gets a suggestion, which is accepted, also when the agent reads for minutes (SOU-4)', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'At once.', ticked: true, page: 'Matching' }] }
+    it.reading = 9
+    it.valueChanges = [{ id: 'c1', was: 'Each night.', now: 'At once.', state: 'open', notBefore: 10, meaning: ['said'], asked: [], places: [{ id: 'a', name: 'Goals', state: 'open', means: 'same', way: 'suggest', reason: null }] }]
+    const result = await run(['new', 'change'])
+    expect(it.valueChanges[0]!.asked).toEqual(['a'])
+    expect(exportOf(result, 'change').pages.some((p) => p.markdown.includes('At once. (Goals)'))).toBe(true)
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [] })
+  })
+
   test('every decision comes with its criteria, and what nobody said stays a question of its page (SOU-4)', async () => {
     it.answers.push(...GET_STARTED)
     const needs = { criteria: ['IF the same person tries to approve twice THEN THE SYSTEM SHALL refuse it.'], questions: ['Who approves while both are away?'] }
