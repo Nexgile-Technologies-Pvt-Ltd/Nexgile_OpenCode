@@ -149,8 +149,9 @@ def do_follow(values: Values) -> list[Values]:
 
 
 def do_send_file(values: Values) -> Values:
-    sent = kept[values["as"]] = wait(kept[values["on"]].send_file(made_up(**values), values["name"]))
-    return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"]}
+    far: list[int] = []
+    sent = kept[values["as"]] = wait(kept[values["on"]].send_file(made_up(**values), values["name"], on_piece=lambda one: far.append(one.sent), goes_on_with=values.get("goesOnWith")))
+    return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"], "far": far}
 
 
 def do_fetch_file(values: Values) -> Values:

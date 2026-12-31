@@ -140,7 +140,7 @@ output:
 - The output is the file (`type: string, format: file`), or an object with it in the field `file` and what is known of it: `name`, `type`, `size`, `sha256`.
 - What the system calls the file counts first (`Content-Disposition`), then `name` of `answer`, then the end of the address.
 - **A file inside of JSON or XML** needs no `answer: { kind: file }`: where the output says `format: file`, the Base64 of the answer becomes a file. Its name and its kind come from the fields beside it, such as `fileName` and `mimeType`. An answer of SOAP in several parts (MTOM) works in the same way.
-- `types` and `max_bytes` of the field hold for a file that comes, as for one that a person gives. Without `max_bytes` it is 25 MB, and it is never more than 50 MB. Another kind, or a file with a virus, is not taken: the read ends with `file_not_kept`, or its field stays empty when it may.
+- `types` and `max_bytes` of the field hold for a file that comes, as for one that a person gives. Without `max_bytes` it is 25 MB, and it is never more than [as much as the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it. Another kind, or a file with a virus, is not taken: the read ends with `file_not_kept`, or its field stays empty when it may.
 
 **Limits.** A file goes out part by part, also as Base64, and comes in part by part, so a large one does not fill the memory of the Runtime. Inside of JSON or XML an answer lies there as a whole and has at most 10 MB, so a file in it has about 7 MB. A system that says with 413 that a file is too large, also in the middle of it, is heard, and the message of the step says so.
 

@@ -65,6 +65,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   doorRequestsPerMinute: [[null, 77]],
   eventAddresses: [['shop_returns__k3f9a2xy', { title: 'Issues', sign: { form: 'github' } }]],
   fileDays: [[null, 77]],
+  fileSizes: [[null, { file: 77, start: 300 }]],
   guards: [['shop', { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'hide' }] } }]],
   improvesIn: [[null, false]],
   memoryServices: [['mem0', { address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }]],

@@ -2,10 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { NoteCode, Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
+import type { Texts } from '../../i18n/index.ts'
 import type { FileProblem } from '../sending.ts'
 import { aboutFileOfCase, holdsText, noticedTexts, standingOf, whyText } from '../holds.ts'
 import { problemOfCode } from '../sending.ts'
-import { limitsText, problemOfFile } from '../sending-words.ts'
+import { howFarText, limitsText, problemOfFile, wentOnText } from '../sending-words.ts'
 import { iconOf, recognisedText } from '../words.ts'
 
 const MB = 1024 * 1024
@@ -20,6 +21,15 @@ test('what a field takes stands there as people say it, each kind once', () => {
   expect(limitsText(en, { types: ['application/x-made-up'], most: 1500 }, 1)).toBe('Application/x-made-up · up to 2 kB')
 })
 
+test('how far it is: in percent, and of a large one how much is there and how long it still takes', () => {
+  const far = (texts: Texts, sent: number, secondsLeft: number | null = null, size = 96_000_000) => howFarText(texts, { size, sent, secondsLeft })
+  expect([far(en, 262_144, 1, 512_000), far(de, 5_000, null, 10_000)].map((text) => text.replace('\u00a0', ' '))).toEqual(['51%', '50 %'])
+  expect([far(en, 0), far(en, 68_400_000, 38), far(en, 68_400_000, 2), far(en, 1_000_000, 90), far(en, 1_000_000, 91), far(de, 95_900_000, 3600)]).toEqual([
+    '0 of 96 MB', '68 of 96 MB · 40 s more', '68 of 96 MB · 5 s more', '1 of 96 MB · 90 s more', '1 of 96 MB · 2 min more', '95 von 96 MB · noch 60 min',
+  ])
+  expect([wentOnText(en, 41_943_040), wentOnText(de, 262_144)]).toEqual(['The line was away for a moment. It went on at 41 MB.', 'Die Verbindung war kurz weg. Es ging bei 262 kB weiter.'])
+})
+
 describe('why a file is not taken', () => {
   test('names what to take instead', () => {
     expect(problemOfFile(en, { problem: 'kind', size: 5 }, INVOICE)).toBe('This kind of file is not taken. Take a PDF, a picture, or an Excel file.')
@@ -27,19 +37,22 @@ describe('why a file is not taken', () => {
     expect(problemOfFile(en, { problem: 'kind', size: 5 }, { types: null, most: 5 })).toBe('This file holds a program, and none is taken here.')
     expect(problemOfFile(en, { problem: 'too_large', size: 31_400_000 }, INVOICE)).toBe('This file has 31.4 MB. At most 25 MB are taken here.')
     expect(problemOfFile(de, { problem: 'too_large', size: 31_400_000 }, INVOICE)).toContain('31,4 MB')
+    const area = { types: null, most: 100 * 1024 * 1024, isOfArea: true, together: 500 * 1024 * 1024 }
+    expect(problemOfFile(en, { problem: 'too_large', size: 412_000_000 }, area)).toBe('This file has 412.0 MB. This area takes up to 100 MB for a file.')
+    expect(problemOfFile(en, { problem: 'together', size: 12_000_000 }, area)).toBe('With this file, all of them together have more than 500 MB, and that is the most that can come at once here.')
   })
 
   test('is a sentence of its own for every reason', () => {
-    const all: FileProblem[] = ['empty', 'too_large', 'kind', 'two_kinds', 'unreadable', 'name', 'virus', 'changed', 'not_looked_at', 'not_taken', 'lost', 'used', 'gone', 'too_many', 'may_not', 'way', 'other']
+    const all: FileProblem[] = ['empty', 'too_large', 'together', 'kind', 'two_kinds', 'unreadable', 'name', 'virus', 'changed', 'not_looked_at', 'not_taken', 'lost', 'used', 'gone', 'too_many', 'may_not', 'way', 'other']
     for (const texts of [en, de]) {
-      const said = all.map((problem) => problemOfFile(texts, { problem, size: 5 }, INVOICE))
+      const said = all.map((problem) => problemOfFile(texts, { problem, size: 5 }, { ...INVOICE, together: 50 * 1024 * 1024 }))
       expect(new Set(said).size).toBe(all.length)
       for (const text of said) expect(text).toMatch(/\.$/)
     }
   })
 
   test('comes from the code of the field when the Runtime says it', () => {
-    expect(['file_unknown', 'file_not_whole', 'file_used', 'file_kind', 'file_too_large', 'file_new_one', 'constructor'].map(problemOfCode)).toEqual(['gone', 'lost', 'used', 'kind', 'too_large', 'other', 'other'])
+    expect(['file_unknown', 'file_not_whole', 'file_used', 'file_kind', 'file_too_large', 'files_too_large', 'file_new_one', 'constructor'].map(problemOfCode)).toEqual(['gone', 'lost', 'used', 'kind', 'too_large', 'together', 'other', 'other'])
   })
 })
 

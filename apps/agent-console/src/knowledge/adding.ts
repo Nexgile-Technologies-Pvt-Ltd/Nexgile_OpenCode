@@ -8,8 +8,8 @@ import { type FileLimits, type FileProblem, FilesOnTheirWay, isOnItsWay } from '
 import type { Connection } from '../state/connection.ts'
 import type { Choice, Chosen } from './choosing.ts'
 
-/** What the Runtime takes for a base: any kind that is no program, up to 50 MB. What it cannot read, it says afterwards. */
-export const LIMITS: FileLimits = { types: null, most: 50 * 1024 * 1024 }
+/** What the Runtime takes for a base: any kind that is no program, as large as the area takes it. What it cannot read, it says afterwards. */
+export const limitsOf = (most: number): FileLimits => ({ types: null, most, isOfArea: true })
 /** Of one change. The Runtime takes no more documents, and holds 4 GB of files that no change has named yet. */
 const MOST_AT_ONCE = { files: 200, bytes: 500 * 1024 * 1024 }
 
@@ -18,6 +18,8 @@ export interface AddedFile {
   /** Of its document. */
   name: string
   size: number
+  /** The largest one that the base takes. */
+  most: number
   /**
    * `waits`: others go first. `sends`: it is on its way. `broken`: the line is gone, or the disk is full (`isNoRoom`), and it goes on by itself. `there`: it waits for the others. `reads`: the Runtime
    * reads it. `added`: it is in the base. `unreadable`: nobody could read it, and `why` says the reason. `refused`: it was not taken, and `problem` says why.
@@ -73,6 +75,7 @@ interface Entry {
   key: number
   name: string
   size: number
+  most: number
   /** Null: it had arrived when the page was closed. */
   file: File | null
   /** Its number at the Runtime, as soon as all of it is there. */
@@ -153,7 +156,8 @@ export class BaseDesk {
     return this.entries.some(({ state }) => state === 'waits' || state === 'goes' || state === 'given')
   }
 
-  add({ chosen, leftOut, lost }: Choice): void {
+  /** `most`: the largest one that the base takes. */
+  add({ chosen, leftOut, lost }: Choice, most: number): void {
     // the last ones are over, and these are new ones
     if (this.get()?.isOver) this.clear()
     this.leftOut += leftOut
@@ -161,7 +165,7 @@ export class BaseDesk {
     const added = new Map(chosen.map((one) => [one.name, one]))
     // the same name once more: the later file is the one that the person means, also when the first one could not be read
     for (const old of this.entries.filter(({ state, name }) => state !== 'given' && state !== 'reads' && added.has(name))) this.forget(old)
-    this.entries = [...this.entries, ...[...added.values()].map((one) => this.entryOf(one))]
+    this.entries = [...this.entries, ...[...added.values()].map((one) => this.entryOf(one, most))]
     this.changed()
     void this.run()
   }
@@ -201,7 +205,7 @@ export class BaseDesk {
     const arrived = this.before
     this.before = []
     if (this.get()?.isOver) this.clear()
-    this.entries = [...this.entries, ...arrived.map(({ name, id, size }): Entry => ({ ...this.entryOf({ name, file: null }), id, size }))]
+    this.entries = [...this.entries, ...arrived.map(({ name, id, size }): Entry => ({ ...this.entryOf({ name, file: null }, size), id, size }))]
     this.changed()
     void this.run()
   }
@@ -214,8 +218,8 @@ export class BaseDesk {
     this.changed()
   }
 
-  private entryOf({ name, file }: Omit<Chosen, 'file'> & { file: File | null }): Entry {
-    return { key: ++this.count, name, size: file?.size ?? 0, file, id: null, way: null, state: 'waits', problem: null, why: null, requestId: null }
+  private entryOf({ name, file }: Omit<Chosen, 'file'> & { file: File | null }, most: number): Entry {
+    return { key: ++this.count, name, size: file?.size ?? 0, most, file, id: null, way: null, state: 'waits', problem: null, why: null, requestId: null }
   }
 
   private forget(entry: Entry): void {
@@ -255,7 +259,7 @@ export class BaseDesk {
 
   private async sendTogether(batch: readonly Entry[]): Promise<void> {
     for (const entry of batch) {
-      if (entry.file) entry.way = this.files.add(entry.file, LIMITS)
+      if (entry.file) entry.way = this.files.add(entry.file, limitsOf(entry.most))
       entry.state = 'goes'
     }
     this.changed()
@@ -392,11 +396,11 @@ export class BaseDesk {
     if (this.entries.length === 0 && this.leftOut + this.lost === 0) return null
     const known = this.files.get()
     const count = { ...EMPTY_COUNT }
-    const files = this.entries.map(({ key, name, size, way, state, problem, why, requestId }): AddedFile => {
+    const files = this.entries.map(({ key, name, size, most, way, state, problem, why, requestId }): AddedFile => {
       const file = way === null ? undefined : known.get(way)
       const now = state === 'given' ? 'there' : state !== 'goes' ? state : file === undefined || file.state === 'ready' || file.state === 'looks' ? 'there' : file.state === 'refused' ? 'refused' : file.state
       count[now]++
-      return { key, name, size, state: now, sent: state === 'waits' ? 0 : (file?.sent ?? size), isNoRoom: file?.isNoRoom ?? false, problem: problem ?? file?.problem ?? null, why, requestId: requestId ?? file?.requestId ?? null }
+      return { key, name, size, most, state: now, sent: state === 'waits' ? 0 : (file?.sent ?? size), isNoRoom: file?.isNoRoom ?? false, problem: problem ?? file?.problem ?? null, why, requestId: requestId ?? file?.requestId ?? null }
     })
     const open = count.waits + count.sends + count.broken + count.there + count.reads
     return { files, count, leftOut: this.leftOut, lost: this.lost, same: this.same, toRead: [...this.left.values()].reduce((sum, one) => sum + one, 0), error: this.error, isOver: open === 0 }

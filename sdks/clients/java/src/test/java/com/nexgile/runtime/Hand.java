@@ -146,8 +146,10 @@ public final class Hand {
         DOES.put("starts", w -> of("starts", w.<Area>kept("on").starts().starts().stream().map(one -> of("workflow", one.workflow())).toList()));
         DOES.put("call", w -> w.has("body") ? w.<Area>kept("on").call(w.text("operation"), w.map("values"), nativeOf(w.map("body")), w.texts("headers")) : w.<Area>kept("on").call(w.text("operation"), w.map("values")));
         DOES.put("sendFile", w -> {
-            var sent = w.keeps(w.<Area>kept("on").sendFile(w.text("name"), madeUp(w), Duration.ofMinutes(10)));
-            return of("id", sent.id(), "name", sent.info().name(), "state", sent.info().state());
+            var far = new ArrayList<Long>();
+            var how = new Area.Sending().onPiece(one -> far.add(one.sent()));
+            var sent = w.keeps(w.<Area>kept("on").sendFile(w.text("name"), madeUp(w), w.has("goesOnWith") ? how.goesOnWith(w.text("goesOnWith")) : how));
+            return of("id", sent.id(), "name", sent.info().name(), "state", sent.info().state(), "far", far);
         });
         DOES.put("fetchFile", w -> {
             var bytes = w.<Area>kept("on").fetchFile(w.has("id") ? w.text("id") : w.<SentFile>kept("file").id());

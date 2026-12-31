@@ -95803,6 +95803,11 @@
                     },
                     "timeZone": {
                       "type": "string"
+                    },
+                    "mostOfAFile": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -95838,7 +95843,8 @@
                     "madeAt",
                     "changedAt",
                     "seen",
-                    "timeZone"
+                    "timeZone",
+                    "mostOfAFile"
                   ],
                   "additionalProperties": false
                 }
@@ -97567,7 +97573,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -98843,7 +98849,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -99432,7 +99438,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -178893,6 +178899,23 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "ofArea": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "together": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "lookedBy": {
                               "type": [
                                 "string",
@@ -178902,6 +178925,8 @@
                           },
                           "required": [
                             "most",
+                            "ofArea",
+                            "together",
                             "lookedBy"
                           ],
                           "additionalProperties": false
@@ -179792,7 +179817,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 125829120 bytes.",
+          "description": "At most 545259520 bytes.",
           "content": {
             "multipart/form-data": {}
           }
@@ -188465,7 +188490,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -189011,7 +189036,7 @@
     "/api/v1/areas/{area}/files-space": {
       "get": {
         "operationId": "files.space",
-        "summary": "How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
+        "summary": "How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
         "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -189217,6 +189242,33 @@
                       ],
                       "additionalProperties": false
                     },
+                    "sizes": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "start": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "start"
+                      ],
+                      "additionalProperties": false
+                    },
                     "timeZone": {
                       "type": "string"
                     }
@@ -189228,6 +189280,7 @@
                     "state",
                     "found",
                     "time",
+                    "sizes",
                     "timeZone"
                   ],
                   "additionalProperties": false
@@ -194071,7 +194124,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }
@@ -204592,6 +204645,23 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "ofArea": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "together": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "lookedBy": {
                               "type": [
                                 "string",
@@ -204601,6 +204671,8 @@
                           },
                           "required": [
                             "most",
+                            "ofArea",
+                            "together",
                             "lookedBy"
                           ],
                           "additionalProperties": false
@@ -204632,6 +204704,8 @@
                   ],
                   "files": {
                     "most": 26214400,
+                    "ofArea": 52428800,
+                    "together": null,
                     "lookedBy": null
                   }
                 }
@@ -268582,7 +268656,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 52428800 bytes.",
+          "description": "At most 104857600 bytes.",
           "content": {
             "application/octet-stream": {}
           }

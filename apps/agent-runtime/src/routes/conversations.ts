@@ -6,7 +6,6 @@
  * looks after the area sees that there are conversations and what they cost, and their words only where the settings say so.
  */
 import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type Follow, type MessagesPage, type MessagesView, type MessageTaken, type TalkFrame, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
-import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { listOwnMarks, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
 import { SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
 import { z } from 'zod'
@@ -22,6 +21,7 @@ import type { Runtime } from '../runtime.ts'
 import { ToolView, toolView } from '../conversations/tool-view.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import { choicesForForm, FormChoices } from './connection-choices.ts'
+import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { assertPerson, personOf } from './people.ts'
 import { HeldPart } from './sentences.ts'
 import { WholeSheet } from './sheet-views.ts'
@@ -461,16 +461,19 @@ export const conversationRoutes = [
       /** What a new conversation has to choose, as `starts.form` has it. Left out: nothing. */
       connections: z.array(FormChoices).optional(),
     })),
-      /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
-      files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
+      /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `ofArea`: the largest one that this area takes in a field that asks for it. `together`: so many bytes all files of one message may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
+      files: HowTaken.nullable(),
     }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, lookedBy: null } } },
-    handle: async ({ runtime, area, caller }) => ({
-      agents: await Promise.all((await runtime.conversations.agents(area, talkerOf(caller, area))).map(async ({ connections, ...one }) => ({
-        ...one, examples: [...one.examples], ...(connections.length > 0 && { connections: await choicesForForm(runtime, caller, area, connections) }),
-      }))),
-      files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null,
-    }),
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null } } },
+    async handle({ runtime, area, caller }) {
+      await runtime.areaSettings.look()
+      return {
+        agents: await Promise.all((await runtime.conversations.agents(area, talkerOf(caller, area))).map(async ({ connections, ...one }) => ({
+          ...one, examples: [...one.examples], ...(connections.length > 0 && { connections: await choicesForForm(runtime, caller, area, connections) }),
+        }))),
+        files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null,
+      }
+    },
   }),
   route({
     id: 'conversations.begin',

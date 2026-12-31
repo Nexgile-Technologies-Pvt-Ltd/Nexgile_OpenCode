@@ -15,6 +15,7 @@ export const SETTINGS_OF_PAGES = {
   doorRequestsPerMinute: 'one',
   eventAddresses: 'many',
   fileDays: 'one',
+  fileSizes: 'one',
   guards: 'many',
   improvesIn: 'one',
   memoryServices: 'many',

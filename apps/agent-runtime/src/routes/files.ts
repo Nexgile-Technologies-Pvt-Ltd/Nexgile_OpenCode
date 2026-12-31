@@ -94,6 +94,8 @@ export const fileRoutes = [
     async handle(ctx) {
       const { runtime, area, caller, request, query } = ctx
       const by = await giverOf(runtime, caller, area)
+      // another copy of the Runtime may have changed how large a file can be a moment ago
+      await runtime.areaSettings.look()
       const begun = await runtime.files.begin({ areaId: area, by, ...query, size: query.size ?? lengthOf(request) })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, by, begun.file.id, 0)

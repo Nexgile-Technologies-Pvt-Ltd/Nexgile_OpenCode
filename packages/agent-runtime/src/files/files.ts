@@ -19,11 +19,11 @@ import {
 import { sha256 } from '../store/objects.ts'
 import { folderOfFile } from './folder.ts'
 import { forgetGoneFiles, forgetOne } from './gone.ts'
-import { FILE_ID, type FilePlace } from './in-input.ts'
+import { FILE_ID, type FilePlace, mostOf } from './in-input.ts'
 import { lookInto } from './look.ts'
 import { fileName } from './name.ts'
 import { FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
-import { type FileRules, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_OF_A_FILE, MOST_UNUSED } from './rules.ts'
+import { type FileRules, type FileSizes, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_UNUSED, USUAL_MOST_OF_AN_AREA } from './rules.ts'
 import { ScannerAway } from './viruses/index.ts'
 
 /** The words are part of the API, so they never change. */
@@ -101,6 +101,17 @@ export class Files {
     return this.make(file, null, number)
   }
 
+  /** How much the area takes now: of one file, and with one start. */
+  sizesOf(areaId: string): FileSizes {
+    return this.options.rulesOf(areaId).sizes
+  }
+
+  /** The largest file that the area takes. `isFromOutside`: a person, a program or an event brings it, and no run at work. */
+  mostOf(areaId: string, isFromOutside = true): number {
+    const { file } = this.sizesOf(areaId)
+    return isFromOutside ? file : Math.max(file, USUAL_MOST_OF_AN_AREA)
+  }
+
   /** A file that somebody made up for a try or a test, which is only its text. It is ready at once: there is nothing to look into. `number`: a test names it already. */
   async tell(areaId: string, by: FileGiver, made: TestFile, number?: string): Promise<{ kind: 'ready'; file: FileRow } | FileRefused> {
     const { bytes, told } = bytesTold(made)
@@ -117,11 +128,13 @@ export class Files {
   private async make({ areaId, by, name: given, type, size, digest, forBase = false }: NewComer, told: ToldFile | null, id = newNumber()): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
     const { store, keys, clock } = this.options
     if (size === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
-    if (size > MOST_OF_A_FILE) return refused('file_too_large', `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.`)
+    const isFromOutside = FROM_OUTSIDE.has(by.kind) || forBase !== false
+    const most = this.mostOf(areaId, isFromOutside)
+    if (size > most) return refused('file_too_large', `This file is larger than ${mostOf(most)}, and nothing takes such a file here.`)
     const name = fileName(given)
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
     // what a case at work gets and makes comes in in any case: no run ends because the room is full
-    if (told === null && (FROM_OUTSIDE.has(by.kind) || forBase)) {
+    if (told === null && isFromOutside) {
       if (this.options.room?.hasRoom(size) === false) return RUNTIME_FULL
       if ((await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
     }

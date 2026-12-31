@@ -786,6 +786,8 @@ public sealed record StartFormNeedsPerson
 public sealed record StartFormFiles
 {
     [JsonPropertyName("most")] public long Most { get; init; }
+    [JsonPropertyName("ofArea")] public long OfArea { get; init; }
+    [JsonPropertyName("together")] public long? Together { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
 }
 

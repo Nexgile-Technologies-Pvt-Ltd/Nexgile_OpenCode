@@ -776,6 +776,8 @@ class StartFormFiles(TypedDict):
     """Of `starts.form`."""
 
     most: int
+    ofArea: int
+    together: int | None
     lookedBy: str | None
 
 

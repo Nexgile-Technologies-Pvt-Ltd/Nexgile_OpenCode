@@ -17,6 +17,7 @@ import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, waitingRules, withoutPlaces } from '../settings.ts'
+import { type FileSizesInMb, largerSizes, lessOf, USUAL_SIZES_IN_MB } from '../files-settings.ts'
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
@@ -42,9 +43,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -164,6 +165,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       isInFile: isInFile('fileDays'),
       read: (_id, value) => readValue(AREA_VALUES.fileDays, value),
       write: (value) => value,
+    }),
+    // larger files give nobody a right: they take room, for which the area has a limit of its own, and reading them takes no more memory
+    fileSizes: oneKind<FileSizesInMb>({
+      isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
+      console: { how: 'stricter', than: 'written', join: lessOf },
+      looser: largerSizes,
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('fileSizes'),
+      isInFile: isInFile('fileSizes'),
+      read: (_id, value) => readValue(AREA_VALUES.fileSizes, value),
+      write: ({ file, start }) => ({ file, start }),
     }),
     guards: guardsKind({ areas }),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio

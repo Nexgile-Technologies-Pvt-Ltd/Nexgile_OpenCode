@@ -17,7 +17,7 @@ import { signsIn } from '../content-checks/signs.ts'
 import type {
   Actor, Approvals, AskedPeople, Benches, BenchAnswer, BenchCall, BenchLook, BenchNet, ContentChecks, ContentShape, DurableEngine, Json, JsonObject, Observations, PackageSource, Problem, RunEvent, RunScope, Stop, StopPlace, Stops, WorkbenchDoes, WorkbenchEnd,
 } from '../contracts/index.ts'
-import { fileName, type Files, MOST_OF_A_FILE } from '../files/index.ts'
+import { fileName, type Files, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { checkedFile } from '../gateway/in-files.ts'
 import type { FilesToSend } from '../gateway/parts.ts'
@@ -201,7 +201,7 @@ const PROCESSES = 512
 const MOST_NAMED = 50
 const PACKAGES_IN_ONE = 100
 /** The biggest file that somebody opens out of the folder. */
-const MOST_OPENED = MOST_OF_A_FILE
+const MOST_OPENED = MOST_OF_A_MADE_FILE
 /** So many bytes of a file come out of the box with one ask. */
 const ONE_READ = 1024 * 1024
 const GIVEN = 'given'
@@ -689,7 +689,7 @@ export class StoredWorkbenches {
         if (is === 'no') why = whyNot ?? 'It cannot be read.'
         else {
           size = Number(head.size)
-          if (size > MOST_OF_A_FILE) why = `It is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB. Hand out a smaller part of it, or pack it.`
+          if (size > MOST_OF_A_MADE_FILE) why = `It is larger than ${MOST_OF_A_MADE_FILE / 1024 / 1024} MB. Hand out a smaller part of it, or pack it.`
           else if (body.length === 0 && read < size) why = 'It became shorter while it was read. A command still writes it.'
           read += body.length
           pieces.push(body)

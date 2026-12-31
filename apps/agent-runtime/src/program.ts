@@ -166,6 +166,7 @@ import { createStudioTests } from './studio-tests.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { createConnectionChecks } from './connection-checks-part.ts'
 import { createConnectionProofs } from './connection-proofs-part.ts'
+import { MOST_OF_ANY_BODY } from './http/body.ts'
 import { createTries } from './tries-part.ts'
 import { TrySystems } from './try-systems.ts'
 import { VERSION } from './version.ts'
@@ -789,6 +790,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
         // Longer than what stands in front keeps a connection that nobody uses: 60 seconds at nginx and the load balancer of Amazon, 90 at
         // Traefik. Else the Runtime closes one while the next request is on its way, and that request is lost (#1551)
         idleTimeout: 120,
+        maxRequestBodySize: MOST_OF_ANY_BODY,
         async fetch(request) {
           running++
           let isOnItsWay = false

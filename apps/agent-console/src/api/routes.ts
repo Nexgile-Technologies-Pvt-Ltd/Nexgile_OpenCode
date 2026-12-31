@@ -11597,6 +11597,7 @@ export interface ApiRoutes {
       changedAt: string
       seen: string
       timeZone: string
+      mostOfAFile: number
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -22188,6 +22189,8 @@ export interface ApiRoutes {
       isInYourName: boolean
       files: {
         most: number
+        ofArea: number
+        together: number | null
         lookedBy: string | null
       } | null
       examples: Array<{
@@ -23387,7 +23390,7 @@ export interface ApiRoutes {
       hasPictures: boolean
     }
   }
-  /** How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
+  /** How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
   'files.space': {
     params: {
       area: string
@@ -23417,6 +23420,10 @@ export interface ApiRoutes {
           from: string
         } | null
         recordDays: number | null
+      }
+      sizes: {
+        file: number
+        start: number | null
       }
       timeZone: string
     }
@@ -25342,6 +25349,8 @@ export interface ApiRoutes {
       }>
       files: {
         most: number
+        ofArea: number
+        together: number | null
         lookedBy: string | null
       } | null
     }

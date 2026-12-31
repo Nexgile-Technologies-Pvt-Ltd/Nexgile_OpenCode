@@ -191,9 +191,11 @@ export interface CameAlongFiles {
    * For each of them, in their order, its number, or why nobody gets it. The same bytes at the same place of the same `key` give the same numbers.
    * `field`: where the number stands, for people. `types` and `maxBytes`: what the package takes there.
    */
-  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number | null }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
   /** Takes a file from a connection while it comes (`ToolCall.takeFile`). `keep` gets its number then. */
   take?(areaId: string, connection: string, ...file: Parameters<TakeFile>): ReturnType<TakeFile>
+  /** The largest file that this area takes from a system (`ToolCall.mostOfAFile`). */
+  mostIn?(areaId: string): number
 }
 
 /** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */

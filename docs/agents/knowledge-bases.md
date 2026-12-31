@@ -61,7 +61,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/octet-stream' --data-binary @refund-rules.docx
 ```
 
-- It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, up to 50 MB for a file. In an area with `files` among its `features` it takes Excel, PowerPoint, emails and archives too, and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file).
+- It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, each up to [as much as the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it. In an area with `files` among its `features` it takes Excel, PowerPoint, emails and archives too, and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file).
 - **The name says which document it is.** The next file under this name is a new version of the same document, and never a second one. The same content once more changes nothing.
 - **What is known about it beside its text**, such as its country, its language or the day from which it holds, are its [fields](#only-some-of-the-documents). A Markdown file says them in its head, and for every file they can be said with it: `&fields={"country":["DE","AT"]}`, encoded for an address.
 - **Its title and its address stay** until somebody says others (`title`, `address`: where a person finds the original). A Markdown file can say its title itself, in a head between two lines of `---` at its beginning (`title: Late orders`). The head is no text of the document. A new document without a title is called like its file.
@@ -583,7 +583,7 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | --- | --- |
 | Bases of an area | 500 |
 | Documents of a change, and of one step of a workflow | 200 |
-| A file | 50 MB |
+| A file | [as much as the area takes](files.md#how-large-files-can-be): 50 MB, up to 100 MB |
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |

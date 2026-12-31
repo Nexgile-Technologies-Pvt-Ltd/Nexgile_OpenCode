@@ -89,6 +89,7 @@ function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & {
   return {
     keep: async (scope, from, files, signal) => (options.files.isOn(scope.areaId) ? stored.keep(scope, from, files, signal) : files.map(() => isOff)),
     take: async (areaId, ...file) => (options.files.isOn(areaId) ? stored.take(areaId, ...file) : isOff),
+    mostIn: (areaId) => stored.mostIn(areaId),
   }
 }
 

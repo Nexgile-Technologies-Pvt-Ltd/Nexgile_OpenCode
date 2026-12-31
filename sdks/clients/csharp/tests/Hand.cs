@@ -115,9 +115,10 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         case "sendFile":
         {
             using var stream = new MemoryStream(MadeUp(w));
-            var sent = await Kept<Area>(w, "on").SendFileAsync(stream, Text("name")!, null, token);
+            var far = new Far();
+            var sent = await Kept<Area>(w, "on").SendFileAsync(stream, Text("name")!, new SendingFile { Progress = far, GoesOnWith = Text("goesOnWith") }, token);
             kept[Text("as")!] = sent;
-            return new { id = sent.Id, name = sent.Info.Name, state = sent.Info.State };
+            return new { id = sent.Id, name = sent.Info.Name, state = sent.Info.State, far = far.All };
         }
         case "fetchFile":
         {
@@ -244,4 +245,12 @@ while (await input.ReadLineAsync() is { } line)
     var step = JsonNode.Parse(line)!;
     stops[(int)step["n"]!] = new CancellationTokenSource();
     _ = Task.Run(() => Answer(step));
+}
+
+/// <summary>Hears each piece at once, in its order. <see cref="Progress{T}"/> tells it later, by another thread.</summary>
+internal sealed class Far : IProgress<FileOnItsWay>
+{
+    public List<long> All { get; } = [];
+
+    public void Report(FileOnItsWay value) => All.Add(value.Sent);
 }

@@ -6,7 +6,7 @@ import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { XmlElement } from '@nexgile/agent-spec/xml'
 import { type CameAlong, type Json, placeOfFile } from '../../contracts/index.ts'
 import { FILE_ID } from '../../files/in-input.ts'
-import { USUAL_MOST_OF_A_FILE } from '../../files/rules.ts'
+import { mostFor, USUAL_MOST_OF_AN_AREA } from '../../files/rules.ts'
 import { CallFailure } from '../failure.ts'
 import type { PartBeside } from './parts.ts'
 
@@ -53,7 +53,7 @@ export function filesInValue(schema: DataSchema | null, value: Json, { system, p
     const part = text.startsWith(CID) ? parts.find(({ id }) => id !== null && (id === text.slice(CID.length) || id === decoded(text.slice(CID.length)))) : undefined
     const whole = part ? { bytes: part.bytes, type: part.type } : bytesOf(text)
     if (whole === null) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system} has no file in "${name}": all of it as Base64 is expected there.`)
-    if (whole.bytes.length > (field.max_bytes ?? USUAL_MOST_OF_A_FILE)) throw new CallFailure('unusable', 'too_large', `The file in "${name}" of the answer of ${system} is larger than the package takes ("max_bytes").`)
+    if (whole.bytes.length > mostFor(field.max_bytes, USUAL_MOST_OF_AN_AREA)) throw new CallFailure('unusable', 'too_large', `The file in "${name}" of the answer of ${system} is larger than the package takes ("max_bytes").`)
     if (part) used.add(part)
     const type = said(OF_TYPE)
     files.push({ name: said(CALLED) ?? part?.name ?? null, mediaType: (type?.includes('/') ? type : null) ?? whole.type, bytes: whole.bytes })

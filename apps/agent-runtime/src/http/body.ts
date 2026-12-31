@@ -1,4 +1,5 @@
 /** Reads the body of a request, no more than was allowed. */
+import { MOST_OF_A_START } from '@nexgile/agent-runtime/files'
 import { giveBack, joined } from '@nexgile/agent-runtime/bytes'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import { HttpError } from './errors.ts'
@@ -14,6 +15,8 @@ const [coming, atWork] = [new AtOnce(12), new AtOnce(3)]
 export type Places = Array<() => void>
 
 /** Whether it may be larger than nearly all others. The length can be missing. */
+/** The largest request of all: a form with the files of one start. A server gives it to Bun, which answers a longer one by itself and without a word. */
+export const MOST_OF_ANY_BODY = MOST_OF_A_START + 20 * 1024 * 1024
 const isLarge = (request: Request, max: number): boolean => max > MAX_BODY && !(Number(request.headers.get('content-length') ?? NaN) <= MAX_BODY)
 
 export async function readBody(request: Request, max: number, places: Places): Promise<Uint8Array> {

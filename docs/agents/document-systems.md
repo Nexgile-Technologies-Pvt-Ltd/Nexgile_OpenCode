@@ -194,7 +194,7 @@ With `rights: base` the source takes no rights along: whoever may search in the 
 - **It keeps to the pace of the system.** When it asks for a pause, the reading rests for so long.
 - Each answer leads to the original, and the report says in which folder it lies.
 
-What has no text is named in the report with the reason: pictures, sound, films, programs and files above 50 MB, which are not even loaded, and files of a kind that the Runtime [does not read](knowledge-bases.md#make-one-and-bring-documents). The pages of a scanned PDF are read in an area that has [`files`](knowledge-bases.md#scans-and-photos-in-a-base) among its `features`; without it the report names them.
+What has no text is named in the report with the reason: pictures, sound, films, programs and files larger than [the area takes](files.md#how-large-files-can-be) (50 MB as it comes), which are not even loaded, and files of a kind that the Runtime [does not read](knowledge-bases.md#make-one-and-bring-documents). The pages of a scanned PDF are read in an area that has [`files`](knowledge-bases.md#scans-and-photos-in-a-base) among its `features`; without it the report names them.
 
 The text goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. A document that somebody takes out of the base stays out, also when it changes there, until somebody takes it in again.
 
@@ -259,7 +259,7 @@ Two areas that read the same library with the same app cannot both have notices,
 | --- | --- |
 | Files of one source | 50,000. What is above it is `left_out` with `most` |
 | Sources of a base | 20 |
-| A file | 50 MB |
+| A file | [What the area takes](files.md#how-large-files-can-be): 50 MB as it comes, up to 100 MB |
 | One reading | 24 hours |
 | Sites of a connection | 50 |
 | People in one group / groups in one another | 50,000 / 10 |
@@ -271,7 +271,7 @@ Two areas that read the same library with the same app cannot both have notices,
 | What you see | Why, and what helps |
 | --- | --- |
 | Somebody does not find a document that they can open there | Look at `closed` of the source first. If it is not closed, the address of the person here is not the one there. Or they got the right a short time ago: **Read now** asks for all rights again, up to 500 documents |
-| A change is not here after ten minutes | The card of the source on the tab **Sources** says whether notices arrive, when somebody looked last, and what came in. **No notices** has the reason beside it. A file above 50 MB, or of a kind that is not read, is in the report |
+| A change is not here after ten minutes | The card of the source on the tab **Sources** says whether notices arrive, when somebody looked last, and what came in. **No notices** has the reason beside it. A file larger than the area takes, or of a kind that is not read, is in the report |
 | The source has documents, and nobody finds one | The account does not see the rights. **Test** of the connection says which right it lacks |
 | "The system does not let the account of the connection in" | The secret has ended, or somebody has taken a right away. **Test** says which. The people of the owner get an email after the second time |
 | "What this source reads is not there any more" | Somebody has deleted or moved the site, the drive or the folder. Choose the place again in the settings of the source |

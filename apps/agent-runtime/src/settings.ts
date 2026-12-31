@@ -44,7 +44,7 @@ import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature, WITH_CHOICES } from './features.ts'
-import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
+import { type FileSizesInMb, fileSizesSchema, filesSchema, type FilesSettings, fromProblems, USUAL_SIZES_IN_MB } from './files-settings.ts'
 import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
@@ -82,6 +82,8 @@ export interface AreaSettings {
   observationDays: number
   /** So many days after the end of its case a file goes. False: with the record of its run. */
   fileDays: number | false
+  /** So many MB one file may have that comes from a person, a program or an event, and all files of one start together. Null: nobody counts them. */
+  fileSizes: FileSizesInMb
   /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
   /** Which of the servers of `checks` are asked about its texts and its actions, where, and what follows while one is away. */
@@ -456,6 +458,7 @@ export const CALL_MAKERS: readonly string[] = ['administrator']
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
   fileDays: z.union([z.literal(false), z.int().min(1).max(36_500)], { error: 'is not a number of days from 1 to 36500, and not false' }),
+  fileSizes: fileSizesSchema,
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   callMakers: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
@@ -656,6 +659,7 @@ function schemas({ folder, env }: SettingsSource) {
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     fileDays: AREA_VALUES.fileDays.nullish().transform((v) => v ?? false),
+    fileSizes: AREA_VALUES.fileSizes.nullish().transform((v): FileSizesInMb => v ?? USUAL_SIZES_IN_MB),
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),

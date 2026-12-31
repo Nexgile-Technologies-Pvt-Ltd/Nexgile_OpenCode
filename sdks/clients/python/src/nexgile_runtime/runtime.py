@@ -53,6 +53,17 @@ class Result:
 
 
 @dataclass(frozen=True)
+class FileOnItsWay:
+    """How far a file is that is being handed in."""
+
+    file: str
+    """Its number, with which a program goes on that has ended meanwhile (`goes_on_with`)."""
+    sent: int
+    """So many bytes the Runtime has, of `size`."""
+    size: int
+
+
+@dataclass(frozen=True)
 class File:
     """A file that was handed in. It stands in the input of a start as it is."""
 
@@ -262,20 +273,33 @@ class Area:
 
     # ── files ────────────────────────────────────────────────────────────
 
-    def send_file(self, source: str | Path | bytes | BinaryIO, name: str | None = None, *, limit: float = 600) -> File:
-        """Hands in a file in pieces, goes on after a break, and waits until somebody has looked into it. `FileRefused` when nobody gets it."""
+    def send_file(self, source: str | Path | bytes | BinaryIO, name: str | None = None, *, limit: float = 600, on_piece: Callable[[FileOnItsWay], object] | None = None, goes_on_with: str | None = None) -> File:
+        """Hands in a file in pieces, goes on after a break, and waits until somebody has looked into it. `FileRefused` when nobody gets it.
+
+        `on_piece` is called as soon as the Runtime knows the file, and after each piece: for a bar that shows how far it is. `goes_on_with` is the number of a file that
+        an earlier program has begun to hand in: it goes on behind what is there. After a day the Runtime has deleted it.
+        """
         if isinstance(source, (str, Path)):
             with open(source, "rb") as opened:
-                return self.send_file(opened, name or os.path.basename(source), limit=limit)
+                return self.send_file(opened, name or os.path.basename(source), limit=limit, on_piece=on_piece, goes_on_with=goes_on_with)
         if isinstance(source, bytes):
             source = io.BytesIO(source)
         name, time_left = name or "file", Time(limit)
-        begins, digest = source.tell(), hashlib.sha256()
-        while piece := source.read(PIECE):
-            digest.update(piece)
-        size = source.tell() - begins
-        info = self.call("files.begin", {"name": name, "size": size, "digest": digest.hexdigest()}, b"", {**_BYTES, "Idempotency-Key": str(uuid.uuid4())}, time_left=time_left)
+        begins = source.tell()
+        if goes_on_with is None:
+            digest = hashlib.sha256()
+            while piece := source.read(PIECE):
+                digest.update(piece)
+            size = source.tell() - begins
+            info = self.call("files.begin", {"name": name, "size": size, "digest": digest.hexdigest()}, b"", {**_BYTES, "Idempotency-Key": str(uuid.uuid4())}, time_left=time_left)
+        else:
+            size = source.seek(0, os.SEEK_END) - begins
+            info = self.call("files.get", {"file": goes_on_with}, time_left=time_left)
+            if info["size"] != size:
+                raise ValueError(f"The file {goes_on_with} has {info['size']} bytes, and this one {size}: it is another one.")
         file = {"file": info["id"]}
+        tell = on_piece or (lambda _: None)
+        tell(FileOnItsWay(info["id"], info["received"], size))
         while info["state"] == "coming" and info["received"] < size:
             source.seek(begins + info["received"])
             piece = source.read(PIECE)
@@ -286,6 +310,7 @@ class Area:
                 if error.reason != "other_place":
                     raise
                 info = self.call("files.get", file, time_left=time_left)
+            tell(FileOnItsWay(info["id"], info["received"], size))
         while info["state"] in ("coming", "waiting"):
             time_left.sleep(1)
             info = self.call("files.get", file, time_left=time_left)

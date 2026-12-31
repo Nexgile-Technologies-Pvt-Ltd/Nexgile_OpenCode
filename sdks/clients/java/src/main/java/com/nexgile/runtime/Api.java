@@ -880,12 +880,13 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
+     * @param together can be null
      * @param lookedBy can be null
      */
-    public record StartFormFiles(Long most, String lookedBy) {
+    public record StartFormFiles(Long most, Long ofArea, Long together, String lookedBy) {
         static StartFormFiles of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartFormFiles(As.read(it, "most", As::whole), As.read(it, "lookedBy", As::text));
+            return new StartFormFiles(As.read(it, "most", As::whole), As.read(it, "ofArea", As::whole), As.read(it, "together", As::whole), As.read(it, "lookedBy", As::text));
         }
     }
 

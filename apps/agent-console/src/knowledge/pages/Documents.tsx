@@ -22,8 +22,9 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { basePath, documentPath } from '../address.ts'
 import { systemCalled, systemOfDocument } from '../systems.ts'
+import { useBaseDesk } from '../use-base-desk.ts'
 import { listOf, readerName, whyUnreadable } from '../words.ts'
-import { AddingCard, ArrivedCard, DropPlace, useBaseDesk } from './AddFiles.tsx'
+import { AddingCard, ArrivedCard, DropPlace } from './AddFiles.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { NotAsked } from './NotAsked.tsx'
 import { Refused } from './Refused.tsx'
@@ -67,7 +68,7 @@ export function Documents(of: OfBase) {
       {may.change && (
         <>
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
-          <DropPlace desk={desk} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
+          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
           {hasUnread.current && <Unreadable {...of} named={named} />}
         </>

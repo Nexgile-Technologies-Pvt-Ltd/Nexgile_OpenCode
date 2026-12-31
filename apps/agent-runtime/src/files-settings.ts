@@ -1,6 +1,6 @@
 /** What the settings of an area say about the files with which its runs begin (FIL-1), about the pictures among them (FIL-2), and about the look of those that it writes (FIL-4). docs/agents/files.md explains each field. */
 import { readFileSync } from 'node:fs'
-import { type FileRules, scannerAddressProblem, scannerAt, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
+import { type FileRules, type FileSizes, MOST_OF_A_FILE, MOST_OF_A_START, scannerAddressProblem, scannerAt, USUAL_FILE_RULES, USUAL_FILE_SIZES } from '@nexgile/agent-runtime/files'
 import { type Languages, PAGE_SERVICE_NAMES } from '@nexgile/agent-runtime/recognition'
 import type { Look } from '@nexgile/agent-runtime/written-files'
 import { wordsOf } from '@nexgile/agent-spec/files'
@@ -10,6 +10,36 @@ import { missingPageFiles } from '@nexgile/text-recognition/pieces/here/models'
 import { z } from 'zod'
 
 const HOUR = 3_600_000
+const MB = 1024 * 1024
+
+/** `fileSizes` of an area: a person can change it on the page Files (docs/agents/files.md#how-large-files-can-be). */
+export interface FileSizesInMb {
+  file: number
+  /** Null: nobody counts the files of one start together, which only an area can say whose files are as large as usual. */
+  start: number | null
+}
+export const USUAL_SIZES_IN_MB: FileSizesInMb = { file: USUAL_FILE_SIZES.file / MB, start: null }
+const MOST = { file: MOST_OF_A_FILE / MB, start: MOST_OF_A_START / MB }
+
+export const fileSizesSchema = z
+  .strictObject({
+    file: z.int({ error: `is not a whole number of MB from 1 to ${MOST.file}` }).min(1).max(MOST.file).default(USUAL_SIZES_IN_MB.file),
+    start: z.int({ error: `is not a whole number of MB from 1 to ${MOST.start}` }).min(1).max(MOST.start).nullish(),
+  })
+  .transform(({ file, start }): FileSizesInMb => ({ file, start: start ?? (file > USUAL_SIZES_IN_MB.file ? MOST.start : null) }))
+  .refine(({ file, start }) => start === null || start >= file, { path: ['start'], message: 'is less than one file may have' })
+
+/** The less of both: what the settings file says is the most that a page can set. */
+export const lessOf = (a: FileSizesInMb, b: FileSizesInMb): FileSizesInMb => {
+  const file = Math.min(a.file, b.file)
+  const start = Math.min(a.start ?? Infinity, b.start ?? Infinity)
+  return { file, start: start === Infinity ? null : Math.max(start, file) }
+}
+/** What the files of an area may have after a change and could not have before. */
+export const largerSizes = (from: FileSizesInMb, to: FileSizesInMb): Array<{ path: string[]; message: string }> => [
+  ...(to.file > from.file ? [{ path: ['file'], message: `is more than ${from.file}` }] : []),
+  ...((to.start ?? Infinity) > (from.start ?? Infinity) ? [{ path: ['start'], message: `is more than ${from.start}` }] : []),
+]
 
 export interface FilesSettings {
   /** The connections below whose address an event can name a file. Of all other addresses, none is fetched. */
@@ -115,7 +145,9 @@ export function fromProblems(from: unknown, connections: unknown): Array<[index:
   })
 }
 
-export const rulesOf = ({ keepUnusedHours, viruses }: FilesSettings): FileRules => ({
+export const sizesInBytes = ({ file, start }: FileSizesInMb): FileSizes => ({ file: file * MB, start: start === null ? null : start * MB })
+
+export const rulesOf = ({ keepUnusedHours, viruses }: FilesSettings): Omit<FileRules, 'sizes'> => ({
   keepUnusedMs: keepUnusedHours * HOUR,
   scanner: viruses && scannerAt(viruses.kind, viruses.address, viruses.name),
   whenAway: viruses?.whileAway ?? USUAL_FILE_RULES.whenAway,

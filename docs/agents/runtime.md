@@ -163,6 +163,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.fileDays` | no | How many days after the end of a case [its files are deleted](files.md#how-long-files-stay), from 1 to 36500. The record stays. Without it, a file stays as long as the record of its run. A shorter time than before holds a week later |
+| `areas.<id>.fileSizes` | no | [How large files can be](files.md#how-large-files-can-be), in MB: `{ file: 100, start: 500 }`. `file` is the largest file, 1 to 100, and 50 without it. `start` is the most that all files of one start have together, up to 500; without it nobody counts them, or 500 where `file` is more than 50. What stands here is the most that a person can choose on the page Files |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.tellsUse` | no | What Studio gets to know of the use, for its [reports over all Runtimes](all-runtimes.md#what-a-runtime-tells-for-it): `no`, as without it: runs, failed runs, cost and scores alone. `numbers`: every number, and nobody by name. `people`: also for whom it was. What stands here is the most that a page can allow. Only with the feature `usage` |
 | `areas.<id>.tellsWhoChanged` | no | `true`: Studio hears the name of whoever changed a setting of the area last, for its page [Laws and standards](rules-for-laws.md#see-what-is-missing-and-repair-it). Without it, only the day. `false` in the file: no page can allow it |
@@ -447,7 +448,7 @@ Many proxies have limits that are too low until somebody raises them:
 
 | What the proxy has to let through | The most | With nginx |
 | --- | --- | --- |
-| A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
+| A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most. Files for a start go in pieces of 1 MB. Only a program that sends a file or [a start with its files](files.md#a-start-with-its-files-in-one-request) in one request needs as much as [the area takes](files.md#how-large-files-can-be) | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
 | An answer that takes its time | 100 seconds: an undo asks the business system first, and then waits for it | `proxy_read_timeout 100s;` Without it, nginx waits 60 seconds |
 | An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes, or a program that [follows runs](programs.md) | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
 

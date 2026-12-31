@@ -73,6 +73,8 @@ export interface ToolCall {
   files?: ReadonlyMap<string, SentFile>
   /** For a file that comes with the answer and is too large for the memory. Without it, the connector hands over its bytes as a whole. */
   takeFile?: TakeFile
+  /** The largest file that the area of the call takes, in bytes. Left out: as large as in an area that has said nothing. */
+  mostOfAFile?: number
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */

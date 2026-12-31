@@ -713,6 +713,8 @@ export interface StartFormNeedsPerson {
 /** Of `starts.form`. */
 export interface StartFormFiles {
   most: number
+  ofArea: number
+  together: number | null
   lookedBy: string | null
 }
 
