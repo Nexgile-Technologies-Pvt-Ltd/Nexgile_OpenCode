@@ -135,6 +135,8 @@ test('a new version while the page is open: a notice, and a page whose code is g
   await bench.tell('stop')
   await bench.tell('start', { next: true })
   try {
+    // where the page has noticed that the Runtime was away, a click would wait for it and load everything by itself (the next test)
+    await expect(page.getByText('The Runtime has not answered since')).toHaveCount(0, { timeout: 30_000 })
     await page.getByRole('link', { name: 'People and keys' }).click()
     // a page that asked something while the Runtime was away waits up to 15 seconds until it asks again
     await expect(statusOf(page)).toContainText('There is a new version of this page', { timeout: 30_000 })

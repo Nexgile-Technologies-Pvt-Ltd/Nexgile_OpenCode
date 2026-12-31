@@ -16,6 +16,7 @@ import { readImageList } from '../../infra/image-rules.ts'
 import { WATCHED_WORKFLOWS } from '../ci/main-health.ts'
 import { checkWorkflow } from '../ci/workflow-rules.ts'
 import { STACK_JOB } from '../launch/gate.ts'
+import { findIntegrationTests, LONG_FILES, OTHER_FILE, shardOf } from '../run-platform-integration-tests.ts'
 import { main as stackEnvMain, secretsOf, testKeys } from '../ci/stack-env.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -75,7 +76,7 @@ describe('cloud-ci.yml', () => {
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
     // One waiting run on main, so that the queue does not grow with every push; a run by hand is never replaced
     expect(workflow.concurrency.group).toBe("cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}")
-    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'unit-runner', 'web', 'web-e2e'])
+    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'runtime', 'stack', 'unit', 'unit-runner', 'web', 'web-e2e'])
   })
 
   test('the pull request filter covers the issue list and every workspace package the API, runner, web app and agent Runtime load', () => {
@@ -104,15 +105,28 @@ describe('cloud-ci.yml', () => {
     expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
   })
 
-  test('stack: a job per twenty-fourth of the integration files, named for the launch gate', () => {
+  test('stack: a job per eighth of the integration files, named for the launch gate', () => {
     const { name, strategy } = workflow.jobs.stack!
-    const shards = Array.from({ length: 24 }, (_, i) => i + 1)
-    expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: shards } })
-    const names = shards.map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
-    expect(names).toEqual(shards.map((shard) => `stack (${shard}/24)`))
+    expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] } })
+    const names = [1, 2, 3, 4, 5, 6, 7, 8].map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
+    expect(names).toEqual(['stack (1/8)', 'stack (2/8)', 'stack (3/8)', 'stack (4/8)', 'stack (5/8)', 'stack (6/8)', 'stack (7/8)', 'stack (8/8)'])
     expect(names.every((n) => STACK_JOB.test(n))).toBe(true)
-    // The twenty-four upload next to each other
+    // The eight upload next to each other
     expect(step('stack', "Upload the stack's logs").with?.name).toBe('cloud-stack-logs-${{ matrix.shard }}')
+  })
+
+  test('runtime: what stack leaves out, a job per twelfth, and each has the time for its files', () => {
+    const { name, strategy } = workflow.jobs.runtime!
+    const shards = strategy!.matrix!.shard!
+    expect(shards).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
+    expect(name).toBe('runtime (${{ matrix.shard }}/12)')
+    expect(step('runtime', 'Integration tests of the Runtime').run).toBe('bun run test:platform agent-runtime --shard=${{ matrix.shard }}/12')
+    const files = findIntegrationTests()
+    for (const [job, own, parts] of [['runtime', files.filter((file) => file.includes('agent-runtime')), 12], ['stack', files.filter((file) => !file.includes('agent-runtime')), 8]] as const) {
+      const minutes = Array.from({ length: parts }, (_, i) => shardOf(own, `${i + 1}/${parts}`).reduce((sum, file) => sum + (LONG_FILES[file] ?? OTHER_FILE), 0) / 60)
+      // a quarter of an hour for what comes before the tests and for the isolation suite. More files than this: one part more
+      expect(Math.max(...minutes), job).toBeLessThan(workflow.jobs[job]!['timeout-minutes']! - 15)
+    }
   })
 
   test('stack: cloud:dev --detach, the stack settings, test:platform, the isolation suite and its results, cloud:down and the logs always', () => {
@@ -121,12 +135,12 @@ describe('cloud-ci.yml', () => {
     expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
-    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/24')
-    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 24 }}', run: 'bun run test:isolation' })
+    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --without=agent-runtime --shard=${{ matrix.shard }}/8')
+    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 8 }}', run: 'bun run test:isolation' })
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
     const results = step('stack', 'Upload the isolation results')
-    expect(results.if).toBe('${{ always() && matrix.shard == 24 }}')
+    expect(results.if).toBe('${{ always() && matrix.shard == 8 }}')
     expect(results.with).toMatchObject({ path: 'infra/tests/isolation/results/', 'retention-days': 14 })
     expect(step('stack', 'Stop the stack').if).toBe('${{ always() }}')
     const logs = step('stack', "Upload the stack's logs")

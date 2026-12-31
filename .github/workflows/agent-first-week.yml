@@ -2,7 +2,7 @@ name: First week of agents
 
 # END-1 (#2211): a new organisation makes two agents in Studio, connects them in the Console, a customer without an account asks one of them on a website,
 # and an employee works on with the other one. Studio with the workspace of its assistant, the Runtime and the Console, with every part on
-# (docs/agents/acceptance.md, "Company G"). It also runs with every push to main (web-e2e.yml, @company); here it runs each night, by itself.
+# (docs/agents/acceptance.md, "Company G"). It also runs with every push to main (web-e2e.yml, which Cloud CI calls, @company); here it runs each night, by itself.
 
 on:
   pull_request:
