@@ -22,7 +22,7 @@ import { areaOfDesigns } from './feature-designs.ts'
 import { productPagesSaid, productPageTitle } from './product-pages.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { groupOf, hasLines, reportLines, stateOf, writtenOf, type ReportLine } from './report.ts'
-import { doingNow, howFar, onCards } from './run-doing.ts'
+import { doingNow, howFar, howFarChecked, onCards } from './run-doing.ts'
 import type { RunRow } from './store.ts'
 import { answersInLine, designNameOf, readJobs, type JobRow } from './work-store.ts'
 
@@ -227,9 +227,9 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     const { job } = w
     if (job.kind !== 'area') helpers.push(other(job.id, OTHER_KINDS[job.kind], job.startedAt, await doingOf(tx, run, userId, w, undefined, names, at)))
   }
-  if (checks.running > 0 && checks.since) helpers.push(other(run.id, 'check', checks.since, { what: 'check', name: null, since: checks.since.toISOString() }))
-  const inState = (state: keyof typeof counts) => counts[state] - shown.filter((r) => r.state === state).length
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
+  if (checks.running > 0 && checks.since) helpers.push({ ...other(run.id, 'check', checks.since, { what: 'check', name: null, since: checks.since.toISOString() }), done: howFarChecked(rules) })
+  const inState = (state: keyof typeof counts) => counts[state] - shown.filter((r) => r.state === state).length
   return {
     at: at.toISOString(),
     mark: await markOf(tx, run),
