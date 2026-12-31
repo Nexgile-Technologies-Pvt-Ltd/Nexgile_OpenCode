@@ -10,7 +10,7 @@ import type { SettingKind, SettingUsers } from '@nexgile/agent-runtime/area-sett
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { addressOf, connectionsIn, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
 import { pageServiceKind, type PageServiceSettings } from '@nexgile/agent-runtime/recognition'
-import { EVENT_SECRET, nameIn, rowOfNamed } from '@nexgile/agent-runtime/secrets'
+import { EVENT_SECRET, isAKey, nameIn, rowOfNamed } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, getSecret, listNamedSecrets, listNewestSettings } from '@nexgile/agent-runtime/store'
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -199,6 +199,12 @@ export class SecretUses {
     return [...found]
   }
 
+  /** Whether a secret is a key for steps that encrypt and sign: no other place gets it. */
+  private isKey(areaId: string, newest: readonly SettingToLookAt[], secret: string): boolean {
+    const own = newest.find(({ name }) => name === `secrets.${secret}`)?.value
+    return this.areas.get(areaId)?.secrets[secret]?.purposes !== undefined || group(own ?? undefined).purposes !== undefined
+  }
+
   /** The names of the secrets that the area has, in the transaction of a change. */
   private namesThere(areaId: string, newest: readonly SettingToLookAt[]): Set<string> {
     const names = new Set(Object.keys(this.areas.get(areaId)?.secrets ?? {}))
@@ -246,6 +252,8 @@ export class SecretUses {
           const there = this.namesThere(areaId, newest)
           const missing = added.find(({ secret }) => !there.has(secret))
           if (missing) return [{ path: [], message: `The area has no secret "${missing.secret}".` }]
+          const key = added.find(({ secret }) => this.isKey(areaId, newest, secret))
+          if (key) return [{ path: [], message: isAKey(key.secret) }]
           isForTwo = await this.needsTwo(tx, areaId, added, change.by, newest)
           return []
         },
@@ -262,7 +270,9 @@ const WORDS: Readonly<Record<UseOf, string>> = {
   event_address: 'the address for events', memory: 'the memory service', start: 'the start', check: 'the check', report: 'the report', page_service: 'the service that reads pages',
 }
 export function inWords(uses: ReadonlyArray<Pick<SecretUse, 'of' | 'name'>>, most = 5): string {
-  const all = [...new Set(uses.map(({ of, name }) => `${WORDS[of]} "${name}"`))]
+  return listed([...new Set(uses.map(({ of, name }) => `${WORDS[of]} "${name}"`))], most)
+}
+export function listed(all: readonly string[], most = 5): string {
   const shown = all.length > most ? [...all.slice(0, most), `${all.length - most} more`] : all
   return shown.length < 2 ? (shown[0] ?? '') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`
 }

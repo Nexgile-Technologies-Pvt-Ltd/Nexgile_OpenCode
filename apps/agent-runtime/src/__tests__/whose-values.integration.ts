@@ -4,6 +4,7 @@
  * their end, and no mark may stand in an answer that is not for whoever asks (docs/agents/database.md, "Who reads what was read").
  */
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { newKeyText } from '@nexgile/protect'
 import { startWorker, type RunningWorker } from '@nexgile/adk/worker'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { hasOwnBenches, type OwnBenches, ownBenches } from '@nexgile/agent-runtime/box/testing'
@@ -40,12 +41,13 @@ beforeAll(async () => {
   const { url } = values
   if (hasOwnBenches) benches = ownBenches()
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'knowledge', 'memory', 'sealed_box', 'web', 'workbench')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'connections', 'files', 'flows', 'knowledge', 'memory', 'sealed_box', 'web', 'workbench')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
       portal: { kind: web, settings: { sites: [${PORTAL}], forms: [${PORTAL}], browser: true, programs: true, packages: { pypi: { address: "https://pypi.example.test" } } } }
 ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
+    secrets: { sealer: { place: { env: SEALER }, purposes: [lock] } }
     roles:
       administrator: { people: [owner@acme.test] }
 `)}models:
@@ -56,7 +58,7 @@ ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
 ${microsoft.network}${boxes.settings}`)
   // the proxy is a setting of the whole process, and this file has one of its own
   Object.assign(t.env, boxes.env)
-  Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours' })
+  Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours', SEALER: await newKeyText('secret', { at: new Date() }) })
   program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), computers: values.computers, benches: benches?.keeper ?? null, env: process.env as Record<string, string> })
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   await call(program, admin, 'PUT', `${AREA}/box`, { isOn: true, reason: 'For the scripts.' })

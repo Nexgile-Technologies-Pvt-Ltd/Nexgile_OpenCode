@@ -34,7 +34,7 @@ import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { CallRecord } from './call-record.ts'
 import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, firstFolder, type StepCalculate, tellFolder, withCaseFiles } from './calculate-step.ts'
-import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, holdsReadable, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
@@ -895,7 +895,7 @@ class AgentStep {
         if (checked.note.verdict === 'pass') await onAsked?.(checked.request)
         return checked
       },
-      clean: (answer, signal) => cleanAnswer(content, scope, answer, signal, this.about),
+      clean: (answer, signal, opened) => cleanAnswer(content, scope, answer, signal, this.about, opened),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: agent.title ?? agent.id, step: this.request.stepTitle, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
@@ -954,6 +954,8 @@ class AgentStep {
 
   /** Shows the person the words of the next answer while the model writes them. */
   private async watch(reader: AnswerReader): Promise<Watch> {
+    // of the words that it can say of an opened value, the person sees the answer when it is there, with the signs
+    if (holdsReadable([this.system, this.messages])) return quietWatch(() => reader.begins(), reader.enough)
     await reader.begins()
     const { content, onProblem } = this.services
     const before = this.said === '' ? '' : this.said + betweenParts(this.said)
@@ -1118,7 +1120,7 @@ class AgentStep {
       call: (key, input) => this.told(key, CALCULATE, CALCULATED, async () => {
         if (!calculations) return { kind: 'told', text: NO_BOX, isError: true, receipt: null, ms: 0 }
         const leftMs = agent.limits.activeMs - this.use.activeMs
-        const { outcome, folder } = await calculate({ ctx, calculations, record, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, of, code: input.code as string, folder: this.folder, leftMs, until })
+        const { outcome, folder } = await calculate({ ctx, calculations, record, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, of, code: input.code as string, folder: this.folder, leftMs, until, reads: holdsReadable([this.system, this.messages, input.code]) })
         this.folder = folder
         return outcome
       }),

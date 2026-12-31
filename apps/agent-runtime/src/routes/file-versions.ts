@@ -5,7 +5,7 @@ import { closedPage } from '../http/closed-page.ts'
 import { route } from '../http/routes.ts'
 import { pageOf, textOf, TextView } from '../inbox/file-text.ts'
 import { comparisonOf, ComparisonView, LinesView, lookOf, versionsOf, VersionsView } from '../inbox/file-versions.ts'
-import { fileOf } from './file-pages.ts'
+import { aboutFile, fileOf } from './file-pages.ts'
 
 const FILE = '/api/v1/areas/:area/files/:file'
 const File = z.object({ area: z.string(), file: Id })
@@ -20,7 +20,7 @@ export const fileVersionRoutes = [
     summary: 'The versions of a file that a step or an agent has written, the newest first, and the approvals that somebody still has to give and that name this one. For whoever may open the file.',
     params: File,
     answer: VersionsView,
-    handle: async (ctx) => versionsOf(ctx.runtime, ctx.area, ctx.caller, await fileOf(ctx, ctx.params.file)),
+    handle: async (ctx) => versionsOf(ctx.runtime, ctx.area, ctx.caller, await aboutFile(ctx, ctx.params.file)),
   }),
   route({
     id: 'files.lines',

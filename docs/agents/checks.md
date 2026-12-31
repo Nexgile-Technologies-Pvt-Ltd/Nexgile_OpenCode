@@ -1476,6 +1476,284 @@ People can talk with an agent whose memory, or that of a helper, is about a fiel
 
 <!-- end -->
 
+## What is encrypted and opened
+
+A step `protect` [encrypts, opens, signs and checks a signature](protect.md). What it has opened is hidden from people, from agents and in the
+record, and most steps get only a sign of it. So not every step can take it.
+
+<!-- codes: protect -->
+
+### PROTECT_DOES_NOT_FIT
+
+A step `protect` works on something that its way, or one of its fields, cannot take. A file, a text and the fields of a list are encrypted in different ways, and the step would fail in each run.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ do: encrypt
+-way: rsa-oaep-256
+-key: bank-rsa
++way: openpgp
++key: bank-pgp
+ value: ${steps.table.output.file}
+```
+
+- **The check says:** RSA alone holds only a few letters, so a file cannot be encrypted with it.
+- **Repair:** Write "way: openpgp" in line 71 of workflows/take-salaries.yaml, which is made for files, or "way: aes-256-gcm".
+
+### PROTECT_FIELD_NOT_THERE
+
+A step `protect` names a field that is not there. Nothing would be encrypted there, and nobody would hear of it.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ value: ${steps.sums.output.people}
+-fields: [account]
++fields: [iban]
+ bound_to: salaries ${input.month}
+```
+
+- **The check says:** There is no field "account" in the value. There are "number", "name", "iban", "gross", "net".
+- **Repair:** Write the name of a field that is there in line 53 of workflows/take-salaries.yaml, or take it out.
+
+### OPENED_VALUE_NOT_HERE
+
+Something that a step `protect` has opened goes to a place where it would not be hidden any more. What was encrypted on its way would stand there in the clear, for everybody who may look there.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [month, file]
+-kept:
+-  last-sum: { schema: { type: string, format: decimal }, keep: 400d }
+-steps:
+-  - id: open
+-    title: Open the file
+-    description: It opens only when the provider has signed it.
+-    kind: protect
+-    do: decrypt
+-    way: openpgp
+-    key: salary-pgp
+-    value: ${input.file}
+-    signed_by: provider-pgp
+-    file_name: Salaries ${input.month}.csv
+-    on_failure:
+-      steps:
+-        - { id: not-opened, title: The file cannot be opened, kind: end, result: not-opened, state: failed, message: "The salaries of ${input.month} are not encrypted for us, or the provider has not signed them." }
+-      then: stop
+-  - id: sums
+-    title: Take the rows and add them up
+-    kind: data
+-    results:
+-      people:
+-        rows_of: ${steps.open.output.file}
+-        language: de
+-        columns:
+-          number: { heading: Personnel number }
+-          name: { heading: Name }
+-          iban: { heading: IBAN, optional: true }
+-          gross: { heading: Gross, type: decimal }
+-          net: { heading: Net, type: decimal }
+-      gross: sum(${steps.sums.output.people}, "gross")
+-      net: sum(${steps.sums.output.people}, "net")
+-  - id: lock
+-    title: Encrypt the account numbers
+-    description: Whoever opens the table reads everything else in it.
+-    kind: protect
+-    do: encrypt
+-    way: aes-256-gcm
+-    key: salary-table
+-    value: ${steps.sums.output.people}
+-    fields: [iban]
+-    bound_to: salaries ${input.month}
+-  - id: table
+-    title: Write the table
+-    kind: write-file
+-    name: Salaries ${input.month}
+-    rows: ${steps.lock.output.value}
+-    columns:
+-      - { field: number, heading: Number }
+-      - { field: iban, heading: Account }
+-      - { field: net, heading: Net }
+-    as: csv
+-  - id: for-bank
+-    title: Encrypt the table for the bank
+-    description: The bank can open it, and so can the auditors.
+-    when: len(${steps.sums.output.people}) > 0
+-    kind: protect
+-    do: encrypt
+-    way: openpgp
+-    key: bank-pgp
+-    more_keys: [audit-pgp]
+-    sign_with: salary-pgp
+-    value: ${steps.table.output.file}
+-    file_name: Bank ${input.month}.csv.pgp
+-  - id: answer
+-    title: What the provider is told
+-    kind: data
+-    results:
+-      month: ${input.month}
+-      people: len(${steps.sums.output.people})
+-      gross: ${steps.sums.output.gross}
+-      net: ${steps.sums.output.net}
+-  - id: sign
+-    title: Sign the answer
+-    after: [answer, for-bank]
+-    kind: protect
+-    do: sign
+-    way: ed25519
+-    key: our-signature
+-    value: ${steps.answer.output}
+-    layout: { as: jws }
+-  - id: confirm
+-    title: Confirm the sums
+-    kind: action
+-    action: confirm-salaries
+-    with:
+-      month: ${input.month}
+-      people: ${steps.answer.output.people}
+-      gross: ${steps.answer.output.gross}
+-      net: ${steps.answer.output.net}
+-      signature: ${steps.sign.output.signature}
+-    on_failure:
+-      steps:
+-        - { id: not-told, title: The provider was not told, kind: end, result: not-told, state: failed, message: "The provider did not take the sums of ${input.month}. The table for the bank is written." }
+-      then: stop
+-  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }
++steps:
++  - id: open
++    title: Open the file
++    description: It opens only when the provider has signed it.
++    kind: protect
++    do: decrypt
++    way: openpgp
++    key: salary-pgp
++    value: ${input.file}
++    signed_by: provider-pgp
++    file_name: Salaries ${input.month}.csv
++    on_failure:
++      steps:
++        - { id: not-opened, title: The file cannot be opened, kind: end, result: not-opened, state: failed, message: "The salaries of ${input.month} are not encrypted for us, or the provider has not signed them." }
++      then: stop
++  - id: sums
++    title: Take the rows and add them up
++    kind: data
++    results:
++      people:
++        rows_of: ${steps.open.output.file}
++        language: de
++        columns:
++          number: { heading: Personnel number }
++          name: { heading: Name }
++          iban: { heading: IBAN, optional: true }
++          gross: { heading: Gross, type: decimal }
++          net: { heading: Net, type: decimal }
++      gross: sum(${steps.sums.output.people}, "gross")
++      net: sum(${steps.sums.output.people}, "net")
++  - id: lock
++    title: Encrypt the account numbers
++    description: Whoever opens the table reads everything else in it.
++    kind: protect
++    do: encrypt
++    way: aes-256-gcm
++    key: salary-table
++    value: ${steps.sums.output.people}
++    fields: [iban]
++    bound_to: salaries ${input.month}
++  - id: table
++    title: Write the table
++    kind: write-file
++    name: Salaries ${input.month}
++    rows: ${steps.lock.output.value}
++    columns:
++      - { field: number, heading: Number }
++      - { field: iban, heading: Account }
++      - { field: net, heading: Net }
++    as: csv
++  - id: for-bank
++    title: Encrypt the table for the bank
++    description: The bank can open it, and so can the auditors.
++    when: len(${steps.sums.output.people}) > 0
++    kind: protect
++    do: encrypt
++    way: openpgp
++    key: bank-pgp
++    more_keys: [audit-pgp]
++    sign_with: salary-pgp
++    value: ${steps.table.output.file}
++    file_name: Bank ${input.month}.csv.pgp
++  - id: answer
++    title: What the provider is told
++    kind: data
++    results:
++      month: ${input.month}
++      people: len(${steps.sums.output.people})
++      gross: ${steps.sums.output.gross}
++      net: ${steps.sums.output.net}
++  - id: sign
++    title: Sign the answer
++    after: [answer, for-bank]
++    kind: protect
++    do: sign
++    way: ed25519
++    key: our-signature
++    value: ${steps.answer.output}
++    layout: { as: jws }
++  - id: confirm
++    title: Confirm the sums
++    kind: action
++    action: confirm-salaries
++    with:
++      month: ${input.month}
++      people: ${steps.answer.output.people}
++      gross: ${steps.answer.output.gross}
++      net: ${steps.answer.output.net}
++      signature: ${steps.sign.output.signature}
++    on_failure:
++      steps:
++        - { id: not-told, title: The provider was not told, kind: end, result: not-told, state: failed, message: "The provider did not take the sums of ${input.month}. The table for the bank is written." }
++      then: stop
+   - { id: taken, title: The salaries are taken, kind: end, result: taken }
+```
+
+- **The check says:** ${steps.sums.output.gross} was opened by a step "protect", and this would put it into what a workflow keeps for its next run. There it would not be hidden any more.
+- **Repair:** Put in what is not secret in line 110 of workflows/take-salaries.yaml, or encrypt it again in a step "protect" before.
+
+### OPENED_VALUE_IS_A_SIGN
+
+**A warning.** An agent gets something that a step `protect` has opened, and may not read it. The model reads a sign in its place, and answers without knowing the value.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     required: [number, booked, account, amount]
+-  agents_may_read: [number]
++  agents_may_read: [number, booked]
+ - id: note
+```
+
+- **The check says:** ${steps.open.output.value.booked} was opened by a step "protect", and the model reads only a sign such as "[opened 1 kfzqt]" there.
+- **Repair:** Name the field in "agents_may_read" of the step that opens it, when agents may read it. Or leave it out here, when the model does not need it.
+
+### SIGNATURE_NOT_ASKED
+
+**A warning.** A step `protect` looks whether a signature is right, and nothing asks for the answer. Whoever changes the text on its way is found, and the case goes on all the same.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   layout: { as: hex }
+-- { id: refused, title: Somebody has changed it, kind: end, when: "${input.month} == '2027-02'", result: refused, state: failed, message: The signature of the bank is not right. }
++- { id: refused, title: Somebody has changed it, kind: end, when: "not ${steps.is-right.output.valid}", result: refused, state: failed, message: The signature of the bank is not right. }
+ - id: open
+```
+
+- **The check says:** The step "is-right" looks whether the signature is right, and nothing after it asks for the answer. The case goes on in the same way when the signature is wrong.
+- **Repair:** Add a step behind it that ends the case or asks a person, with "when: not ${steps.is-right.output.valid}".
+
+<!-- end -->
+
 ## Files that people give
 
 A step can [ask a person for a file](package-format.md#workflows). What it hands on is the number of the file, and not what is in it. An

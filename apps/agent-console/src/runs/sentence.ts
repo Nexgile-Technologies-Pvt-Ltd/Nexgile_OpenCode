@@ -424,6 +424,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'knowledge.kept':
       return keptSentence(event, words)
+    case 'protect.used':
+      return protectSentence(event, words, event.file === null ? null : whichFile(event.file))
     case 'code.kept':
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
@@ -652,6 +654,17 @@ function sourceLine({ owner, version, changedAt, until }: { owner: string | null
   ].filter((part) => part !== '').join(' · ')
 }
 const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
+
+/** What a step has encrypted, opened, signed or checked, and with which keys. Neither the text nor the key is there. */
+function protectSentence({ step, does, way, keys, count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
+  const [key, isWrong] = does === 'check' ? [valid === false ? ('wrong' as const) : ('check' as const), valid === false] : [does, false]
+  const text = file === null ? words.sentence(`runs.story.protect.${key}`, { step: words.step(step), count: count ?? 1 }) : words.sentence(`runs.story.protect.${key}.file`, { step: words.step(step) })
+  return {
+    text, tone: isWrong ? 'bad' : 'good',
+    facts: words.facts(name, words.fact('runs.fact.why', why === null ? null : words.t(`runs.protect.why.${why as WhyNoSignature}`)), words.fact('runs.fact.way', way), words.fact('runs.fact.keys', keys)),
+  }
+}
+type WhyNoSignature = 'no_signature' | 'unknown_key' | 'changed' | 'key_ended' | 'key_taken_back' | 'ended' | 'weak'
 
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
 /** Documents that a step has given to a knowledge base, or taken out of it. A run that handed one in says so: the base may still have to read it, and its owner to look at it. */

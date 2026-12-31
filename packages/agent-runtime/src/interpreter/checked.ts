@@ -5,10 +5,10 @@
 import { decidingSteps } from '@nexgile/agent-spec/changes'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { orderOfResults } from '@nexgile/agent-spec/data-step'
-import { type CheckedExpression, isOfRunPerson } from '@nexgile/agent-spec/expr'
+import { type CheckedExpression, type ExprField, type ExprType, isOfRunPerson } from '@nexgile/agent-spec/expr'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
-import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
+import { checkPlace, outputsOfSteps, placesOfWorkflow } from '@nexgile/agent-spec/places'
 import { type AgentPackage, agentOfStep, changesBase, durationMs, type ImproveStep, listsInside, ownWorkflowOf, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
 import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
@@ -54,6 +54,7 @@ export class CheckedWorkflow {
   private readonly answered = new Set<Step>()
   private byId: Map<string, Step> | null = null
   private deciding: ReadonlySet<string> | null = null
+  private given: ReadonlyMap<string, ExprField> | null = null
   /** The names of the kept values that the run has to know from its beginning. */
   readonly keptNames: ReadonlySet<string>
   /** Whether the run has to know who its person is: a step, a rule or a template says something of them. What only the calls of systems say, the gateway looks up. */
@@ -128,6 +129,12 @@ export class CheckedWorkflow {
   stepOf(id: string): Step | null {
     this.byId ??= new Map([...this.paths.keys()].map(step => [step.id, step]))
     return this.byId.get(id) ?? null
+  }
+
+  /** The type of what a step gives. It says which values in there were opened with a key. */
+  outputType(id: string): ExprType {
+    this.given ??= outputsOfSteps(this.workflow, this.pkg)
+    return this.given.get(id)?.type ?? { kind: 'unknown' }
   }
 
   /** An action uses what this step gives, or what decides about one does. */
