@@ -5,7 +5,7 @@ import {
 } from '../../agent-memory/index.ts'
 import { pause, systemClock } from '../../clock/index.ts'
 import { createContentChecks, forgottenValues, mayLeave } from '../../content-checks/index.ts'
-import type { Clock } from '../../contracts/index.ts'
+import type { Clock, WhyNotTo } from '../../contracts/index.ts'
 import { KEYS } from '../../runs/__tests__/world.ts'
 import { addSetting, type AreaTx, getNewestSetting, holdSettings } from '../../store/index.ts'
 import { madeUpMemoryBank } from '../../testing/index.ts'
@@ -25,12 +25,15 @@ export async function sessionsWorld(t: TalkWorld, { withinMs = 2_000, clock = t.
   const made = madeUpMemoryBank({ now: () => clock.now().getTime() })
   await made.service.open()
   const [errors, states, away]: [unknown[], string[], string[]] = [[], [], []]
-  const now = { isStopped: false, withinMs }
+  const now = { isStopped: false, withinMs, classed: null as { caseId: string; why: string } | null }
+  const askedAbout: unknown[][] = []
+  /** The case of the conversation has got a class whose texts may not go to this service (GRD-3). */
+  const whyNotTo: WhyNotTo = async (...asked) => (askedAbout.push(asked), now.classed !== null && asked[1].textsOf?.includes(now.classed.caseId) ? now.classed.why : null)
   const outside = createContentChecks({ values: forgottenValues, policyOf: () => t.policy })
   const forOutside = (areaId: string, text: string): Promise<string | null> => mayLeave(outside, { areaId, caseId: 'memory', place: 'to_system', value: text })
   const identities = new ServiceIdentities({ fetch: made.fetch, clock: systemClock, env: made.env })
   const services = new MemoryServices({ store, clock, keys: KEYS, fetch: made.fetch, identities, isOn: () => true, forOutside, key: async () => made.key, withinMs: () => now.withinMs, onAway: (_area, why) => void away.push(why) })
-  const newTalks = () => new OutsideTalks({ store, clock, keys: KEYS, texts: new TalkTexts(store.objects), forOutside })
+  const newTalks = () => new OutsideTalks({ store, clock, keys: KEYS, texts: new TalkTexts(store.objects), forOutside, whyNotTo })
   /** Another program with the same database. */
   const newCarrier = () => new MemoryCarrier({
     store, clock, services, forOutside, talks: newTalks(), areas: () => ['finance'], isStopped: async () => now.isStopped, onOver: async () => {}, onReplaced: (tx, kinds) => takeServiceSettingAway(tx, { keys: KEYS, clock }, kinds),
@@ -49,7 +52,7 @@ export async function sessionsWorld(t: TalkWorld, { withinMs = 2_000, clock = t.
   })
 
   return {
-    made, sessions: made.talks, does: made.talks.does, services, elsewhere, errors, states, away, now, desk, carrier, newCarrier,
+    made, sessions: made.talks, does: made.talks.does, services, elsewhere, errors, states, away, now, askedAbout, desk, carrier, newCarrier,
     /** An administrator connects the service, with the conversations of the area or without them. */
     connect: (talks = true) => change(async (tx, setting) => {
       await beginService(tx, { kind: 'vertex', setting, at: clock.now() })

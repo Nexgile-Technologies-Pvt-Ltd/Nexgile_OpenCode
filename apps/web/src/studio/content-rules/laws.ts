@@ -1,7 +1,7 @@
 /** What the page "Laws and standards" says of a set (GRD-1, docs/agents/rules-for-laws.md), without React: how much of it is kept, what is missing, and how a setting stands in each area. */
 import type { TFunction } from 'i18next'
 import {
-  type AreaFactId, AREA_FACTS, asksPerson, bringsOf, findLawSet, isWithin, type LawRule, type LawSetId, numberIn, type PointList, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
+  type AreaFactId, AREA_FACTS, asksPerson, bringsOf, findLawSet, howPointStands, isWithin, type LawRule, type LawSetId, numberIn, type PointList, type PointStands, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
   wordsOfRule, wordsOfValue, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
 import type { StudioRuleFact, StudioRuleSetArea, StudioRuleSetsSeen } from '@nexgile/platform-client'
@@ -127,18 +127,15 @@ export interface PointNow {
   /** What somebody wrote about a point that has no rule. */
   answer: SetAnswer | undefined
   /** Null: it has nothing to do with agents. */
-  state: SetRuleState | 'outside' | null
+  state: PointStands
 }
-const WORST: readonly SetRuleState[] = ['not_kept', 'old', 'needs_answer', 'not_known', 'kept', 'not_ours']
-const worstOf = (states: readonly SetRuleState[]): SetRuleState => WORST.find((state) => states.includes(state)) ?? 'not_known'
 /** `answerKey`: under which name the answer to a point stands in the rules (`answerOfPoint`). */
 export function pointsNow(t: TFunction, id: LawSetId, rules: Rules, lines: readonly RuleNow[], answerKey: (point: string) => string): PointNow[] {
   const byId = new Map(lines.map((line) => [line.rule.id, line]))
   return pointsOfSet(findLawSet(id)).map(({ id: point, list, rules: ids }): PointNow => {
     const held = ids.map((one) => byId.get(one)!).map(({ rule, state }) => ({ id: rule.id, title: t(wordsOfRule(id, rule, 'title')), state }))
     const answer = held.length === 0 ? answerOf(rules, id, answerKey(point)) : undefined
-    const said = answer ? ({ yes: 'kept', no: 'not_kept', not_ours: 'not_ours' } as const)[answer.says] : 'outside'
-    return { id: point, list, title: t(wordsOfPoint(id, point)), rules: held, answer, state: list === 'not_touched' ? null : held.length > 0 ? worstOf(held.map(({ state }) => state)) : said }
+    return { id: point, list, title: t(wordsOfPoint(id, point)), rules: held, answer, state: howPointStands({ list }, held.map(({ state }) => state), answer) }
   })
 }
 

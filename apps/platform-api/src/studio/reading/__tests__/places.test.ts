@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, STUDIO_RULES_PERIOD_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
+import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, STUDIO_RULE_PAPERS_LIMITS, STUDIO_RULES_PERIOD_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
@@ -147,6 +147,7 @@ describe('places for requests that read whole packages', () => {
       'studio.contentRules.measure': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15, 'studio.contentRules.compare': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
       'studio.contentRules.setReport': STUDIO_RULE_SETS_LIMITS.reportSeconds,
       'studio.contentRules.timeReport': STUDIO_RULES_PERIOD_LIMITS.reportSeconds, 'studio.contentRules.timeFile': STUDIO_RULES_PERIOD_LIMITS.reportSeconds,
+      'studio.rulePapers.file': 100, 'studio.rulePapers.archive': STUDIO_RULE_PAPERS_LIMITS.archiveSeconds,
       'studio.promotions.request': 60, 'studio.promotions.merge': 60,
     }
     // these take their place themselves, for a transaction of their own after the one of the request

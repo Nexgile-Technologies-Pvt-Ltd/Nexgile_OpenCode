@@ -123,6 +123,26 @@ describe('on its way there', () => {
     expect(JSON.stringify([...s.sessions.all.values()])).not.toContain('4111')
   })
 
+  test('a conversation whose case has got a class goes there no more, and the copy that stands there goes, while the others stay (GRD-3)', async () => {
+    await s.connect()
+    const [first, other, late] = [await said('Something that gets a class later.'), await said('Something usual.'), await said('It has its class before anybody has looked.')]
+    const caseOf = async ({ conversation }: Pick<MessageTaken, 'conversation'>) => (await t.w.sql`select case_id as "caseId" from conversations where id = ${conversation}`)[0].caseId as string
+    s.now.classed = { caseId: await caseOf(late), why: 'Its class does not name this service.' }
+    await s.round()
+    expect([first, other, late].map((one) => s.sessions.all.has(nameOf(one)))).toEqual([true, true, false])
+    expect(s.askedAbout).toContainEqual(['finance', { textsOf: [await caseOf(first)] }, 'vertex'])
+
+    s.now.classed = { caseId: await caseOf(first), why: 'Its class does not name this service.' }
+    await said('And one more word.', first.conversation)
+    for (let at = 0; at < 4; at++) {
+      t.w.clock.forward(MINUTE_MS)
+      await s.round()
+    }
+    expect([...s.sessions.all.values()].flat().join()).not.toContain('gets a class later')
+    expect(JSON.stringify([...s.sessions.all.values()])).not.toContain('one more word')
+    expect(s.sessions.all.has(nameOf(other))).toBe(true)
+  })
+
   test('a file does not go there, and the message says that there was one', async () => {
     await s.connect()
     const file = await t.handIn('The letter of the customer.')

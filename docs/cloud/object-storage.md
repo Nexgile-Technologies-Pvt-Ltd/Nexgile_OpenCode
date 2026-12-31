@@ -50,6 +50,7 @@ may read it.
 | `code_import_pack` | RPO-17 | `objects` | 116 MiB (16 MiB as a rule) | `application/octet-stream` | platform-api (the job that reads an upload) | as long as the uploaded code | yes | nobody (platform-api alone: it answers a file with its secrets masked, and a runner's `git fetch`) | none |
 | `figma_picture` | DSI-5 | `objects` | 20 MiB | PNG | the service, from Figma | as long as the version of the frame it shows | yes | nobody through the object routes: `specs.figma.picture` checks for a role on the project | none |
 | `studio_try_file` | FIL-1 | `objects` | 20 MiB | `application/octet-stream` (its name says the kind) | the service, from a request | 30 days, or until somebody deletes it | yes | nobody through the object routes: only a Runtime that works on a [try](../agents/try-a-draft.md#files) with the file fetches it | none |
+| `studio_rule_paper` | GRD-3 | `objects` | 50 MiB | `application/octet-stream` (its name says the kind) | the service, from a request | until somebody deletes it | yes | nobody through the object routes: `studio.rulePapers.file` and `studio.rulePapers.archive` check for the right to read the audit log, and only ever save it ([papers for an assessor](../agents/papers-for-an-assessor.md)) | none |
 | `test_data_upload` | OLD-8 | `exports` | 50 MiB | `text/csv` | a browser | until its set is kept or deleted, a day at the most | no | nobody (the job that reads it alone: it may hold the data of real people) | none |
 | `test_data` | OLD-8 | `objects` | 200 MiB | `text/csv` | the service | as long as its set of test data | yes | nobody through the object routes: `specs.testData.download` checks who may use the set | none |
 | `run_film` | CWK-5 | `objects` | 32 MiB | `video/webm` | platform-api, from the parts of 5 MiB that a workspace's runner sends it | for the days that the project says (90), or until its run or the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmVideo` checks the role on the run's project | 15 minutes |
@@ -64,7 +65,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`, GRD-3 `studio_rule_paper`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts

@@ -749,7 +749,7 @@ Protective Security Policy Framework, Release 2026 of 1 July 2026: 220 requireme
 
 What an assessor of the Infosec Registered Assessors Program asks for, after its papers of August 2026: how an assessment is prepared, what belongs to the system, the papers, what is looked at, and the report. The program does not number these, so the numbers are ours.
 
-**Nexgile itself has no IRAP assessment.** The set helps you to have everything ready for the assessment of your own system.
+**Nexgile itself has no IRAP assessment.** The set helps you to have everything ready for the assessment of your own system. [Papers for an assessor](papers-for-an-assessor.md) collects the files and the state of each control of the ISM, and makes one archive of it.
 
 <!-- set: irap -->
 | Rule | What is there for it | Who holds it | Proof in the record |

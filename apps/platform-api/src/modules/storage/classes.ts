@@ -35,6 +35,7 @@ import { OLD_SYSTEM_FILE_OBJECT_CLASS } from '../../specs/old-system-files/objec
 import { SHARED_CHAT_FILE_OBJECT_CLASS } from '../../cowork/shares/object-class.ts'
 import { RUN_FILM_OBJECT_CLASS, RUN_FILM_PICTURE_OBJECT_CLASS } from '../../handoff/films/object-classes.ts'
 import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
+import { STUDIO_RULE_PAPER_OBJECT_CLASS } from '../../studio/content-rules/papers-class.ts'
 import { STUDIO_TRY_FILE_OBJECT_CLASS } from '../../studio/tries/object-class.ts'
 import { TEST_DATA_OBJECT_CLASS, TEST_DATA_UPLOAD_OBJECT_CLASS } from '../../testing/test-data/object-class.ts'
 
@@ -76,6 +77,7 @@ export const OBJECT_CLASS_NAMES = [
   'figma_picture',
   'relay_file',
   'studio_try_file',
+  'studio_rule_paper',
   'test_data_upload',
   'test_data',
   'run_film',
@@ -303,6 +305,8 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   relay_file: RELAY_FILE_OBJECT_CLASS,
   // FIL-1: a file to try a draft with; a Runtime fetches it for a try, and it goes after 30 days
   studio_try_file: STUDIO_TRY_FILE_OBJECT_CLASS,
+  // GRD-3: a file for somebody who assesses the organisation, until somebody deletes it
+  studio_rule_paper: STUDIO_RULE_PAPER_OBJECT_CLASS,
   test_data_upload: TEST_DATA_UPLOAD_OBJECT_CLASS,
   test_data: TEST_DATA_OBJECT_CLASS,
   // CWK-5: how the change of a cloud run was tried out, sent by the workspace of the run and shown to who may see it

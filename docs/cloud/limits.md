@@ -2602,6 +2602,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.rounds.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
 | `studio.rounds.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
 | `studio.rounds.talk` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/talks/:place) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rulePapers.addFile` (POST /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.archive` (GET /api/v1/orgs/:orgId/studio/content-rules/papers/:set/archive) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.delete` (DELETE /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.file` (GET /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files/:fileId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.page` (GET /api/v1/orgs/:orgId/studio/content-rules/papers/:set) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.setPoints` (PUT /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.setState` (PUT /api/v1/orgs/:orgId/studio/content-rules/papers/:set/states/:point) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
 | `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -3188,6 +3195,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.registry.setValues` | request | 4 MiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.takeValuesFile` | request | 5,657,944 bytes | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
+| A request body of `studio.rulePapers.addFile` | request | 50 MiB | — | 413 `payload_too_large` | GRD-3 |
 | A request body of `studio.skills.create` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.skills.write` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
@@ -3449,6 +3457,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
 | One object of class `studio_try_file` | object | 20 MiB, kept 30 days | — | 413 `payload_too_large` | FIL-1 |
+| One object of class `studio_rule_paper` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | GRD-3 |
 | One object of class `test_data_upload` | object | 50 MiB, kept 1 day | — | 413 `payload_too_large` | OLD-8 |
 | One object of class `test_data` | object | 200 MiB, kept until deleted | — | 413 `payload_too_large` | OLD-8 |
 | One object of class `run_film` | object | 32 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
@@ -4510,6 +4519,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Versions of these content rules that somebody writes at the same time | organisation | 1 | — | 409 `conflict` (`details.reason`: `has_draft`) | SAF-1 |
 | Characters of why a version of them is as it is, and of what the reviewer says | request | 2,000 | — | 400 `validation_failed` | SAF-1 |
 | Lines of a difference between two versions of them | answer | 500 | — | the answer says how many more there are | SAF-1 |
+| Files for an assessor, and their size together | assessment | 1,000 and 1 GiB | — | 422 `limit_reached` (`details.limit`: `studio_rule_papers` or `studio_rule_paper_bytes`) | GRD-3 |
+| Points that such a file shows | file | 1,000 | — | 400 `validation_failed` | GRD-3 |
+| Characters of why a control of a standard stands as somebody says | control | 2,000 | — | 400 `validation_failed` | GRD-3 |
 | Tests of real cases that wait for a person, and the size of one | project; test | 200; 1 MiB | — | Studio does not take it: the Runtime keeps it, says why, and sends it again | QUA-3 |
 | Such tests that were taken over or declined, and are kept | project | 500 | — | the oldest one goes. What was taken over stays in the project | QUA-3 |
 | Test reports whose numbers are kept for the trend, and the tests of one whose outcome is | project; report | 1,000; 10,000 | — | the numbers of the oldest report go, unless a release has it; of a larger report nobody can say which test began to fail | QUA-6 |

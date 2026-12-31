@@ -141,6 +141,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'how emails of the organisation look: colours, a logo and HTML that a person writes, and no knowledge file': `studio_mail_designs studio_mail_design_versions studio_mail_fronts`,
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
+  'how it stands with the controls of a standard, with the reasons of people, encrypted, and which files show it to an assessor, which are files of their own and no knowledge file': `studio_control_states studio_paper_files`,
   'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'whether an answer of a try of a draft was right, with its question and what a person wrote about it, encrypted, and no knowledge file': `studio_answer_marks`,

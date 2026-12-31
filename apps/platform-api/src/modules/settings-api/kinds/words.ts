@@ -134,7 +134,7 @@ export const NOT: readonly NotByCode[] = [
     page: null,
     why: 'the people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write',
     routes: [],
-    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
+    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.rulePapers.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
   },
   { name: 'How the emails of Studio look', page: 'mail-designs', why: 'a second person signs a design before it is used', routes: ['studio.mailDesigns.create', 'studio.mailDesigns.delete', 'studio.mailDesigns.save', 'studio.mailDesigns.discard', 'studio.mailDesigns.goBack', 'studio.mailDesigns.test', 'studio.mailDesigns.use', 'studio.mailDesigns.sign', 'studio.mailDesigns.withdraw', 'studio.mailDesigns.allowFront', 'studio.mailDesigns.removeFront'] },
   {

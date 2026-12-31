@@ -17,6 +17,8 @@ export interface StudioProblem {
 
 /** What `limit` names, as the service writes it. */
 const LIMITS: Readonly<Record<string, string>> = {
+  studio_rule_papers: 'studio.contentRules.papers.limit.files',
+  studio_rule_paper_bytes: 'studio.contentRules.papers.limit.bytes',
   studio_projects_per_org: 'studio.errors.projectLimit',
   studio_runtimes_per_org: 'studio.errors.runtimeLimit',
   studio_trials_per_org: 'studio.errors.trialLimit',

@@ -728,6 +728,8 @@ export const OPENED_COLUMNS: Record<string, readonly string[]> = {
   studio_content_rules: ['rules_encrypted'],
   // studio-rule-examples.jsonl (SAF-2, the same file)
   studio_rule_examples: ['example_encrypted'],
+  // studio-control-states.jsonl (GRD-3, the same file)
+  studio_control_states: ['reason_encrypted'],
 }
 
 /**
@@ -955,6 +957,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
     studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
     studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
+    // the same file (GRD-3): when the person last said how it stands with a control, and when they added a file for an assessor
+    studio_control_states: ['org_id', 'changed_by', 'changed_at'],
+    studio_paper_files: ['org_id', 'added_by', 'added_at'],
     // studio-agents.json (LIB-1): the agents that the person answers for, the lists of agents that they keep, and the notes about agents that name them (BLD-3)
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
