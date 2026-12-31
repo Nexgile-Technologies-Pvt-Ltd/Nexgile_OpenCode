@@ -204,8 +204,28 @@ test('an Owner makes a key, enters it at GitHub, checks it, and changes it; othe
   expect(told).toContain(brought.publicHalf)
   expect(told).not.toMatch(/PRIVATE KEY|private/)
 
-  // 6. it is taken away, and with the switch off the page is as before
+  // 6. another account, with the longest name and address: they stay inside, also on a phone
   await signInAs(page, org.owner.email, gitPage(org))
+  await card(page).locator('[data-signing-account-change]').click()
+  const account = dialog(page, 'signing-account')
+  await account.locator('[data-connection-field="email"]').fill('no address')
+  await page.keyboard.press('Enter')
+  await expect(account.getByText(words('problem.emailInvalid'), { exact: true }).last()).toBeVisible()
+  const long = `${'a'.repeat(64)}@${'d'.repeat(60)}.${'d'.repeat(60)}.test`
+  await account.locator('[data-connection-field="name"]').fill('n'.repeat(200))
+  await account.locator('[data-connection-field="email"]').fill(long)
+  await page.keyboard.press('Enter')
+  await expect(account).toHaveCount(0)
+  await expect(card(page).locator('[data-signing-account]')).toHaveAttribute('data-signing-account', long)
+  await page.setViewportSize({ width: 360, height: 800 })
+  if (await where.count() === 0) await card(page).locator('[data-signing-where]').click()
+  await expect(where).toContainText(long)
+  expect(await where.evaluate(node => [node, ...node.querySelectorAll('*')].filter(one => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline').map(one => one.tagName))).toEqual([])
+  await expectNoSidewaysScroll(page, 'the Git page with a long name at 360 px')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // 7. it is taken away, and with the switch off the page is as before
   await card(page).locator('[data-signing-change]').click()
   await form.locator('[data-signing-stop]').click()
   await dialog(page, 'stop-signing').getByRole('button', { name: words('stop') }).click()

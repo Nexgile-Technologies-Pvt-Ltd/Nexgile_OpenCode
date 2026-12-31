@@ -345,6 +345,18 @@ describe('a change of the key', () => {
     expect(await signerOf(textOf())).toEqual([409, 'no_key'])
     expect((await rows()).map((r) => r.private_key_encrypted)).toEqual([null])
     expect((await remove(key!)).status).toBe(404)
+    // and the one before it, which had some minutes left, signs no more either
+    const old = (await added()).key!
+    const other = { name: 'Other Signer', email: 'other@octo.test' }
+    const newer = (await added({ replaces: old.id, account: other })).key!
+    expect(await signerOf(textOf(ACCOUNT))).toBe(publicOf(old))
+    const ended = later(0)
+    g.w.clock.now += MINUTE
+    expect((await remove(newer)).status).toBe(200)
+    expect([await signerOf(textOf(ACCOUNT)), await signerOf(textOf(other))]).toEqual([[409, 'no_key'], [409, 'no_key']])
+    expect((await rows()).map((r) => r.private_key_encrypted)).toEqual([null, null, null])
+    // it ended when it was changed, not now
+    expect((await shown()).ended.map((k) => [k.id, k.endsAt])).toContainEqual([old.id, ended])
     // the one that waits takes over at once
     const first = (await added()).key!
     const next = (await added({ replaces: first.id, changesAt: later(DAY) })).next!
