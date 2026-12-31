@@ -126,7 +126,7 @@ describe('an answer', () => {
     const said = told()
     expect(said).toContain("shop/src/orders/confirm.ts\n1: import { enqueue } from '../queue'")
     expect(said).toContain('shop/src/queue.ts:1 function enqueue')
-    expect(said).toContain('mail-worker/src/send.ts, lines 2 to 4 of 6\n2: export async function send(job: Mail) {\n3:   const text = render(job.template, job.data)\n4:   await smtp.sendMail({ to: job.to, text })')
+    expect(said).toContain('mail-worker/src/send.ts, lines 2 to 4 of 5\n2: export async function send(job: Mail) {\n3:   const text = render(job.template, job.data)\n4:   await smtp.sendMail({ to: job.to, text })')
     // what the person gets
     const { places, ...rest } = got.code!
     expect(rest).toMatchObject({ repositories: 2, lost: [], missing: [], missingCount: 0, gone: [], old: [], heldBack: 0, problem: null })
@@ -134,8 +134,8 @@ describe('an answer', () => {
     expect(rest.pieces).toBeGreaterThanOrEqual(4)
     expect(rest.usd).toBeGreaterThan(0)
     expect(places).toEqual([
-      { at: 'shop/src/orders/confirm.ts:5', repositoryId: shop.id, repository: 'acme/shop', path: 'src/orders/confirm.ts', line: 5, commit: shop.commit, branch: 'main', url: `https://github.com/acme/shop/blob/${shop.commit}/src/orders/confirm.ts#L5`, from: 1, text: SHOP['src/orders/confirm.ts'] },
-      { at: 'mail-worker/src/send.ts:2-4', repositoryId: worker.id, repository: 'acme/mail-worker', path: 'src/send.ts', line: 2, to: 4, commit: worker.commit, branch: 'main', url: `https://github.com/acme/mail-worker/blob/${worker.commit}/src/send.ts#L2-L4`, from: 1, text: WORKER['src/send.ts'] },
+      { at: 'shop/src/orders/confirm.ts:5', repositoryId: shop.id, provider: 'github', repository: 'acme/shop', path: 'src/orders/confirm.ts', line: 5, commit: shop.commit, branch: 'main', url: `https://github.com/acme/shop/blob/${shop.commit}/src/orders/confirm.ts#L5`, from: 1, text: SHOP['src/orders/confirm.ts'].trimEnd() },
+      { at: 'mail-worker/src/send.ts:2-4', repositoryId: worker.id, provider: 'github', repository: 'acme/mail-worker', path: 'src/send.ts', line: 2, to: 4, commit: worker.commit, branch: 'main', url: `https://github.com/acme/mail-worker/blob/${worker.commit}/src/send.ts#L2-L4`, from: 1, text: WORKER['src/send.ts'].trimEnd() },
     ])
     // three questions to the model, and each counts
     expect([...(await counted())]).toEqual([{ meter: 'ai.tokens.input', n: 300 }, { meter: 'ai.tokens.output', n: 60 }])
@@ -150,6 +150,10 @@ describe('an answer', () => {
     expect(got.steps.at(-1)).toEqual({ do: 'check', of: '' })
     expect(model.asked[2]!.talk.at(-1)).toContain('These places are not in the code: `shop/src/orders/confirm.ts:900`, `shop/src/nowhere.ts:3`')
     expect(got.code).toMatchObject({ lost: [], places: [{ line: 5 }] })
+    // the line break at the end of a file begins no line
+    model.reset((_, n) => (n === 1 ? { calls: [['search_code', { query: 'mail' }]] } : { text: `At \`shop/src/orders/confirm.ts:${n === 2 ? 7 : 6}\`.` }))
+    expect((await ask('Where?')).code).toMatchObject({ lost: [], places: [{ line: 6 }] })
+    expect(model.asked[2]!.talk.at(-1)).toContain('`shop/src/orders/confirm.ts:7`')
     // it stays wrong: once more is enough, and the places are named as what they are
     model.reset((_, n) => (n === 1 ? { calls: [['search_code', { query: 'mail' }]] } : { text: wrong }))
     const still = await ask('Where?')
@@ -222,10 +226,10 @@ describe('the tools', () => {
     expect(orders.split('\n')).toEqual(['src/orders/refund/ (1 file)', 'src/orders/confirm.ts'])
     expect(refund.split('\n')).toEqual(['docs/refund.md', 'src/orders/refund/index.ts'])
     expect(nowhere).toBe('There is no such folder.')
-    expect([end.split('\n')[0], end.split('\n').at(-2)]).toEqual(['shop/long.txt, lines 880 to 901 of 901', '900: line 900'])
-    expect(piece).toBe('shop/long.txt, lines 5 to 6 of 901\n5: line 5\n6: line 6')
-    expect(beyond.split('\n')[0]).toBe('shop/long.txt, lines 901 to 901 of 901')
-    expect(whole.split('\n')[0]).toBe(`shop/long.txt, lines 1 to ${DEPTHS.quick.reach.lines} of 901`)
+    expect([end.split('\n')[0], end.split('\n').at(-1)]).toEqual(['shop/long.txt, lines 880 to 900 of 900', '900: line 900'])
+    expect(piece).toBe('shop/long.txt, lines 5 to 6 of 900\n5: line 5\n6: line 6')
+    expect(beyond.split('\n')[0]).toBe('shop/long.txt, lines 900 to 900 of 900')
+    expect(whole.split('\n')[0]).toBe(`shop/long.txt, lines 1 to ${DEPTHS.quick.reach.lines} of 900`)
   })
 
   test('what a model does wrong is said so that it can do it right', async () => {

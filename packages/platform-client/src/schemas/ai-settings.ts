@@ -31,6 +31,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 
 /** Connections an organisation may hold. */
 export const AI_CONNECTIONS_PER_ORG = 50
@@ -387,6 +388,7 @@ export const CoworkCodePlace = z.object({
   /** As it stands in the answer: `shop/src/orders/confirm.ts:58`. */
   at: z.string(),
   repositoryId: Id,
+  provider: z.enum(SPECS_REPOSITORY_PROVIDERS),
   repository: z.string(),
   path: z.string(),
   line: z.number().int().min(1),

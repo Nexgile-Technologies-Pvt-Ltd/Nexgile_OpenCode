@@ -396,7 +396,7 @@ export const FLAGS = [
   {
     key: 'cloud.platform_code_index',
     description:
-      'The code index of the connected repositories on the platform (WIS-1): a machine without people reads each repository after a push, and questions about the code are answered without a workspace. Off: nothing is built or searched there, its machines are deleted, and questions go to the workspaces as before; the files that were made stay until their repository goes.',
+      'The code index of the connected repositories on the platform (WIS-1): a machine without people reads each repository after a push, and questions about the code are answered without a workspace, also in the chat of Cowork that needs none (WIS-2). Off: nothing is built or searched there, its machines are deleted, and questions go to the workspaces as before; the files that were made stay until their repository goes.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,

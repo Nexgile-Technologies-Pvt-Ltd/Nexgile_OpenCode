@@ -479,7 +479,8 @@ export function FreeFormInput({
     () => Array.isArray(placeholderOptions) ? shuffleArray(placeholderOptions) : placeholderOptions,
     [] // eslint-disable-line react-hooks/exhaustive-deps -- intentionally shuffle only on mount
   )
-  const effectivePlaceholder = isFocusedPanel ? shuffledPlaceholder : ''
+  // One text is what holds now, so a box that is asked something else says so; only a list keeps its order.
+  const effectivePlaceholder = !isFocusedPanel ? '' : Array.isArray(placeholderOptions) ? shuffledPlaceholder : placeholderOptions
 
   // Performance optimization: Always use internal state for typing to avoid parent re-renders
   // Sync FROM parent on mount/change (for restoring drafts)
