@@ -7,7 +7,6 @@ import { inlineOf, joined, type Look } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { type Block, inBold, type Inline, type ListItem } from './there.ts'
-import {  } from '../common.ts'
 
 /** `end`: how the line looks. */
 interface Line { inside: Inline[]; end: JsonObject }

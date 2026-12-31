@@ -592,6 +592,16 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 
 `how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), `asXml` reads an answer in XML and gives it as if it were JSON, with `_` before the name of an attribute, and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. What only says "later" never comes as an answer, also with such a status: too many calls, the same call that is still running, a day whose calls are used up, and an access that has ended. The code under `refusals` tells them apart, and the function does not have to look for them. Where a system says every no with one status, `only` beside `takes` names the codes that are an answer (`takes: [409], only: [already_shared]`), and any other code is the failure that it is. `within: 15_000` ends the wait for this one answer after so many milliseconds with `TookLonger`, for a request that has arrived and whose answer can come much later. `costs: true` marks a `GET` for whose answer the system takes money: it goes once, and when no answer comes, nobody knows, as after a change. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
+**A system leaves out more than its documents say**: what is empty, what the account may not see, or what an old entry never had. A function never puts such a hole into a text, because a person or a model reads "undefined" in a link as a fact. `run/common.ts` has what it needs:
+
+| It says | When the value is not there |
+| --- | --- |
+| `` filled`https://box.com/file/${id}` ``, `textOrNull(one.id)` | The field is empty (`null`). Where the description says that the field is always there, the Runtime says that it is missing |
+| `inAnswer(one.id, 'the number of the page')`, `withId(one, 'the number of the page')` | The action stops and says: "The answer comes without the number of the page." For what the next request, a filter or a note for the next try needs |
+| `asAsked(page, id)` | The number is the one that was asked for |
+
+`run/__tests__/left-out.test.ts` holds every function to it: it plays each example again without one field of an answer, for one field after the other, and looks for `undefined`, `null` as a word, `NaN`, `Invalid Date` and `[object Object]` in everything that comes of it, also in what is asked next. A new function is in it as soon as it has an example.
+
 **An action can stop between any two requests.** What is known then depends on what came before:
 
 | The request | When it goes wrong |
