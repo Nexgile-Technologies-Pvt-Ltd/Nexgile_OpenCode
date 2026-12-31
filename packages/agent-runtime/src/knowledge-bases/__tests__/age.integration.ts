@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { changedSettings, EARLIER_SETTINGS } from '../../search/index.ts'
 import type { AgeSetting } from '@nexgile/agent-spec/documents'
+import { dayOf as dayIn } from '../../ledger/index.ts'
 import type { SearchSettings } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import { pdfFile } from '../../testing/made-up-documents.ts'
@@ -33,7 +34,8 @@ async function put(...documents: GivenDocument[]): Promise<void> {
   await settle()
 }
 const ago = (days: number): Date => new Date(w.clock.now().getTime() - days * DAY)
-const dayOf = (date: Date): string => date.toISOString().slice(0, 10)
+/** The day where the area is, as the program counts it. Shortly before midnight in UTC it is another one there. */
+const dayOf = (date: Date): string => dayIn(date, 'Europe/Berlin')
 const lamp = (key: string, euros: number, more: Partial<GivenDocument> = {}): GivenDocument => ({ key, text: `The price of a lamp is ${euros} euros.`, ...more })
 const set = (changed: Partial<SearchSettings>, by: Asker = EDDIE) => w.searching.set(AREA, by, base, changed, {})
 const found = (more: { version?: number; tries?: Partial<SearchSettings> } = {}, by: Asker = EDDIE) => w.searching.search(AREA, by, base, { question: 'price of a lamp', ...more })
@@ -113,7 +115,7 @@ describe('The day', () => {
     await put(lamp('a', 45, { changedOn: ago(1) }))
     expect((await days('a'))[1]).toBe('2020-02-02T00:00:00.000Z')
     await put({ key: 'a', title: 'Prices' })
-    expect(await days('a')).toEqual([expect.stringContaining(dayOf(ago(1))) as never, '2020-02-02T00:00:00.000Z'])
+    expect(await days('a')).toEqual([expect.stringContaining(ago(1).toISOString().slice(0, 10)) as never, '2020-02-02T00:00:00.000Z'])
     // a typing mistake that is put right makes it new for whoever counts the change, and not for whoever counts the making
     await put(lamp('b', 41, { changedOn: ago(30), madeOn: ago(30) }))
     expect((await names({ tries: { age: AGE } }))[0]).toBe('a')
@@ -160,10 +162,10 @@ describe('Who may not see the newest one', () => {
   test('hears nothing of its day: the same text counts by the document that they see', async () => {
     await make()
     const text = 'The price of a lamp is 45 euros.'
-    await put({ key: 'theirs', text, changedOn: ago(800) }, { key: 'board', text, changedOn: ago(1), readers: ['role:finance-head'] }, lamp('other', 40, { changedOn: ago(60) }))
+    await put({ key: 'theirs', text, changedOn: ago(800) }, { key: 'board', text, changedOn: ago(3), readers: ['role:finance-head'] }, lamp('other', 40, { changedOn: ago(60) }))
     await set({ age: AGE })
-    expect(await told({}, OLGA)).toEqual([['board', dayOf(ago(1)), 0.99], ['other', dayOf(ago(60)), 0.63]])
+    expect(await told({}, OLGA)).toEqual([['board', dayOf(ago(3)), 0.98], ['other', dayOf(ago(60)), 0.63]])
     expect(await told({}, SVEN)).toEqual([['other', dayOf(ago(60)), 0.63], ['theirs', dayOf(ago(800)), 0.3]])
-    expect(JSON.stringify(await found({}, SVEN))).not.toContain(dayOf(ago(1)))
+    expect(JSON.stringify(await found({}, SVEN))).not.toContain(dayOf(ago(3)))
   })
 })
