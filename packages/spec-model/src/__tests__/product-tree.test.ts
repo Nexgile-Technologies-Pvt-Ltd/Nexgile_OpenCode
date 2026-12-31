@@ -423,7 +423,7 @@ describe('what it will be', () => {
     expect(familiesWithin(tree, one + 4 * o.rates.highUsd + 0.01, { ...o, isNew: { pages: 4 } }).map((f) => f.code)).toContain(all[0]!.code)
   })
   test('WHL-7: a page for later is short, takes its part of the time, and has no requirement', () => {
-    const tree = shop().map((f) => ({ ...f, later: true }))
+    const tree = shop().map((f) => ({ ...f, later: true as const }))
     const e = treeEstimate(tree, o)
     expect([e.requirements, e.criteria, e.pages]).toEqual([0, 0, tree.length])
     expect(e.highUsd).toBeCloseTo(tree.length * 0.5 * o.rates.highUsd, 2)
