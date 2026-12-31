@@ -158,7 +158,7 @@ function Tried({ tried, isOther, hrefOfTry, onLine }: { tried: StudioJudgeTry; /
         <tbody>
           {rows.map((row, index) => (
             <tr key={index} className="border-b border-border align-top last:border-0" data-tried={index} data-mark={row.missing !== null ? 'nothing' : row.said?.mark ?? 'none'}>
-              <td dir="auto" className="py-2 pe-2 wrap-anywhere">{row.tryId ? <ShellLink href={hrefOfTry(row.tryId)} className={LINK}>{written(row.title)}</ShellLink> : written(row.title)}</td>
+              <th scope="row" dir="auto" className="py-2 pe-2 text-start font-normal wrap-anywhere">{row.tryId ? <ShellLink href={hrefOfTry(row.tryId)} className={LINK}>{written(row.title)}</ShellLink> : written(row.title)}</th>
               <td className="py-2 pe-2"><Mark row={row} scale={scale} /></td>
               <td className="min-w-0 py-2">
                 <div className="flex min-w-0 flex-col items-start gap-1">

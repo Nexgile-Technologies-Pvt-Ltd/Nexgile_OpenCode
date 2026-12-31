@@ -43,3 +43,10 @@ test('sign the others in', async ({ page }) => {
     await page.context().storageState({ path: `/home/user/Nexgile_OpenCode/apps/web/e2e/.auth/${who}.json` })
   }
 })
+
+test('a second project', async ({ page }) => {
+  await signInAs(page, 'owner@acme.test')
+  const org = (await platformClient(page.request).call('orgs.list', {})).items.find(({ slug }: { slug: string }) => slug === 'acme-dev')! as { id: string; slug: string }
+  const project = await makeProject(page.request, org, 'Read the letters', example('bills' as 'refund').filter(({ path }) => !path.startsWith('judges/') && !path.startsWith('scripts/')))
+  writeFileSync('/tmp/ck/hand2.json', JSON.stringify({ org, project: project.id, path: judgesPath(org, project) }))
+})

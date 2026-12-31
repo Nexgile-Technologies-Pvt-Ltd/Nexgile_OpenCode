@@ -283,13 +283,14 @@ describe('a program is tried on the last tests', () => {
     const { project, name } = await billsWith()
     expect(await toTry(project)).toEqual({ tests: null, tries: 0 })
     expect((await j.refused(A.editor, 'POST', `/projects/${project}/judges/try`, tryOf(name), 409, 'conflict')).details).toEqual({ reason: 'no_runs' })
-    const order = await tested(project, { runs: [ran('two-lines'), ran('with-a-discount', { ...LETTER, total: '470.00' }), ran('empty', 'nothing')], leftOut: 1 })
+    // the tests ended in another order than the one in which somebody looks for them
+    const order = await tested(project, { runs: [ran('with-a-discount', { ...LETTER, total: '470.00' }), ran('without-a-bill', 'nothing'), ran('two-lines')], leftOut: 1 })
     expect(order.judged).toBe(true)
     expect(await toTry(project)).toEqual({ tests: { runs: 3, leftOut: 1, version: 1, at: expect.any(String) }, tries: 0 })
 
     const made = await startTry(project, tryOf(name))
     expect(made).toMatchObject({ state: 'waiting', from: 'tests', runtime: 'Test machine', area: TEST_AREA.id, startedBy: { id: A.editor.userId }, scale: { least: 0, most: 1, goodFrom: 1 }, leftOut: 1 })
-    expect(made.rows.map(({ title, test: of, missing, said: answer }) => [title, of, missing, answer])).toEqual([['The test two-lines', 'two-lines', null, null], ['The test with-a-discount', 'with-a-discount', null, null], ['The test empty', 'empty', 'output', null]])
+    expect(made.rows.map(({ title, test: of, missing, said: answer }) => [title, of, missing, answer])).toEqual([['The test two-lines', 'two-lines', null, null], ['The test with-a-discount', 'with-a-discount', null, null], ['The test without-a-bill', 'without-a-bill', 'output', null]])
     expect(JSON.parse(made.rows[0]!.seen)).toEqual({ output: LETTER, known: null })
 
     const taken = await j.taken(runtime) as unknown as { id: string; link: number; program: string; judge: object; answers: Array<{ id: string; data: object }> }
