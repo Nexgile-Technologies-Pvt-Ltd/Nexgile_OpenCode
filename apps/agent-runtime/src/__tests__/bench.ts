@@ -648,7 +648,7 @@ const withWriter = new Map<string, Promise<unknown>>()
 const memoryOfAgents = (): StoredAgentMemory => {
   const { runtime } = program!
   const { store, clock, content, settings } = runtime
-  return new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
+  return new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(area), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
 }
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {

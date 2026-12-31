@@ -586,7 +586,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
     // whoever compares meanings reads it now, and it goes to the service of the area
     const memoryWritten = (area: string): void => {
-      search.memoryWritten()
+      search.memoryWritten(area)
       memoryServices.ring(area)
     }
     const memoryHealth = createMemoryHealth({ settings, areaSettings, store, clock, content, search, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, log })

@@ -11,7 +11,7 @@
  * - Stop for the area: nothing is done while it holds, and the look goes on afterwards.
  */
 import { createHash } from 'node:crypto'
-import { Ones, pause } from '../clock/index.ts'
+import { AreaRounds } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { type Drafts, NoDraft } from '../knowledge-bases/drafts.ts'
@@ -86,7 +86,7 @@ export class MemoryHealth {
   private readonly holder = newHolder()
   private readonly heldMs: number
   private readonly sealer: Sealer
-  private bell = Promise.withResolvers<void>()
+  private readonly rounds = new AreaRounds()
 
   constructor(private readonly parts: MemoryHealthParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
@@ -94,24 +94,16 @@ export class MemoryHealth {
   }
 
   /** Somebody does not wait for the night: look now. */
-  ring(): void {
-    this.bell.resolve()
+  ring(areaId?: string): void {
+    this.rounds.ring(areaId)
   }
 
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store, log } = this.parts
-    const works = new Ones(signal)
-    while (!signal.aborted) {
-      this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void works.run(areaId, () => this.look(areaId, signal).then(() => {}, (err: unknown) => {
-        if (!signal.aborted) log.warn('memory_look_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
-      }))
-      const over = new AbortController()
-      await Promise.race([this.bell.promise, pause(clock, Math.min(LOOK_EVERY_MS, this.heldMs), AbortSignal.any([signal, over.signal])).catch(() => {})])
-      over.abort()
-    }
-    await works.all()
+    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => this.look(areaId, signal).then(() => {}, (err: unknown) => {
+      if (!signal.aborted) log.warn('memory_look_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
+    }), signal)
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go').catch(() => {})
   }
 

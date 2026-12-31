@@ -56,7 +56,7 @@ export function whichStays(one: MemoryEntryListed, other: MemoryEntryListed): Me
 
 export class MemoryRepairs {
   /** `ring`: somebody wants a look now. */
-  constructor(private readonly options: Pick<AgentMemoryOptions, 'store' | 'clock' | 'rulesOf'> & { healthOf(areaId: string): HealthRules | null; timeZoneOf(areaId: string): string; ring(): void }) {}
+  constructor(private readonly options: Pick<AgentMemoryOptions, 'store' | 'clock' | 'rulesOf'> & { healthOf(areaId: string): HealthRules | null; timeZoneOf(areaId: string): string; ring(areaId: string): void }) {}
 
   private hiddenFrom(areaId: string, viewer: Viewer): string[] {
     return kindsHiddenFrom(this.options.rulesOf?.(areaId) ?? null, viewer)
@@ -147,7 +147,7 @@ export class MemoryRepairs {
     if (health === null) return 'off'
     const now = clock.now()
     const isAsked = await store.inArea(areaId, (tx) => askForMemoryLook(tx, { now, saidBy: nextLook(health, timeZoneOf(areaId), now).saidBy }), 'memory.look_now')
-    ring()
+    ring(areaId)
     return isAsked ? 'done' : 'looking'
   }
 }
