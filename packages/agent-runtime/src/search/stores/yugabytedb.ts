@@ -20,7 +20,7 @@ const FIRST = [2025, 1] as const
 const versionOf = async (line: SqlLine, signal: AbortSignal): Promise<string | undefined> => /-YB-([\d.]+)/.exec(String((await line.rows('select version() as version', [], signal))[0]?.version ?? ''))?.[1]
 async function check(line: SqlLine, signal: AbortSignal): Promise<void> {
   const [year, part] = (await versionOf(line, signal))?.split('.') ?? []
-  if (year === undefined) throw new StoreProblem('cannot', `This is a PostgreSQL and not a ${TITLE}. Choose "PostgreSQL with pgvector" for it.`)
+  if (year === undefined) throw new StoreProblem('cannot', `This is a PostgreSQL and not a ${TITLE}. Choose "PostgreSQL (pgvector)" for it.`)
   if (Number(year) < FIRST[0] || (Number(year) === FIRST[0] && Number(part) < FIRST[1])) throw new StoreProblem('cannot', `This is ${TITLE} ${year}.${part}, which has no index over vectors. The version ${FIRST.join('.')} or a later one is needed.`)
 }
 

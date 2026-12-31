@@ -319,7 +319,7 @@
   {
     "kind": "index",
     "system": "pgvector",
-    "title": "PostgreSQL with pgvector",
+    "title": "PostgreSQL (pgvector)",
     "with": "program",
     "on": "2026-12-31",
     "version": "1.0.0",

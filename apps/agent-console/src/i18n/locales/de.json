@@ -2847,6 +2847,7 @@
   "bases.compare.from": "Von",
   "bases.compare.nothing": "Kein Dokument ist anders.",
   "bases.compare.removed": "Herausgenommen",
+  "bases.compare.setting": "{{setting}}: {{after}} statt {{before}}",
   "bases.compare.to": "Zu",
   "bases.compare.toAll": "Alle Versionen",
   "bases.decision.approved": "Freigegeben von {{who}}, {{at}}.",

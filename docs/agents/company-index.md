@@ -307,6 +307,8 @@ The Runtime gives the index its name (`nexgile-…`), and never touches one that
 | `settles` | All of it was written, and the store needs its time until a search finds it: at Google sometimes hours. Searches are answered from the database of the Runtime meanwhile. After a day **Problems** names it |
 | `ready` | Searches by meaning ask the store. Words are always looked for in the database of the Runtime |
 
+The page counts the documents and parts of the newest version of the base. The older versions that are still kept lie in the index, too, so the store itself counts more.
+
 Nobody waits for this store: when it is away, slower than its share of the time, or behind with a new version, the same question is answered from the database of the Runtime. After two failures the page **Problems** says so (`index.own_away`), and it goes away when the store works again. An index that somebody deleted in the store is made and filled once more. When the area gets another model for vectors, a second index is filled beside the first one, and the first one goes when nobody searches with its model any more.
 
 **Take it away**, on the page or with `POST …/knowledge-bases/<base>/index/take-away`: first the index is deleted in the store, then the connection goes with its secret. When the store does not answer, nothing changes, unless you say that the index stays there. Then somebody has to delete it by hand.

@@ -8,6 +8,7 @@
  * (`made-up-sales.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
+import { factsModel } from '../../apps/agent-runtime/src/__tests__/facts-model.ts'
 import { playRunQuestion } from './asked-about-runs.ts'
 import { readBill } from './made-up-bill-reader.ts'
 import { buyer } from './made-up-buyer.ts'
@@ -221,6 +222,10 @@ export const playMadeUpAgents: FakeResponder = (body) => {
 
   // an agent, or a program that asks for the checks, stays on its topics
   if (messages.some((message) => message.role !== 'user' && asksForTopics(messageText(message)))) return { content: playMadeUpTopics(messageText(messages.findLast(({ role }) => role === 'user') ?? {})) }
+
+  // it reads the facts out of documents, and writes the path of a question to them (docs/agents/knowledge-facts.md)
+  const facts = factsModel(messageText(messages.find(({ role }) => role !== 'user') ?? {}), messageText(messages.findLast(({ role }) => role === 'user') ?? {}))
+  if (facts !== null) return { content: facts }
 
   // the test of a model (docs/agents/models.md, "The test of a model"): it is one that agents can work with
   const [note, word] = [tool('^note$'), /^Call the tool "note" with the word "(\w+)"\.$/.exec(messageText(messages.at(-1) ?? {}).trim())?.[1]]

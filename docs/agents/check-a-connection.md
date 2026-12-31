@@ -121,7 +121,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | Neptune Database | index | a made-up copy | 31 December 2026 | 1.4.6.0 | 5 | 12 |
 | OpenSearch | index | the program itself | 31 December 2026 | 3.10.1 | 11 | 6 |
 | Pinecone | index | the program itself | 31 December 2026 | it has none | 11 | 6 |
-| PostgreSQL with pgvector | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
+| PostgreSQL (pgvector) | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
 | Qdrant | index | the program itself | 31 December 2026 | 1.21.0 | 11 | 6 |
 | RAG Engine | index | a made-up copy | 31 December 2026 | it has none | 8 | 9 |
 | SingleStore | index | the program itself | 31 December 2026 | 10.10.0 | 11 | 6 |

@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
-import { button, factsOf, main, PLANT, PLANT_FACTS } from './support/facts.ts'
+import { button, FACT_AREA, factsOf, KINDS, main, PLANT, PLANT_FACTS } from './support/facts.ts'
 import { listen } from './support/heard.ts'
 import { canvas, chosen, FACTS_OF_PLANT, field, find, looks, madePlant, menu, picture, PLANT_KINDS, press, rests, tip, under, WHOLE } from './support/whole-graph.ts'
 
@@ -372,6 +372,24 @@ test('it is taken along as a picture and as files, with the same facts as the ta
   const graphml = await saved(() => main(page).getByRole('link', { name: 'Nodes and relations (GraphML)' }).click())
   expect(graphml.bytes.toString().match(/<edge /g)).toHaveLength(count)
   expect(graphml.bytes.toString().match(/<node /g)).toHaveLength(things.length)
+})
+
+test('as soon as a model has read everything, the picture has the facts that the number above it counts', async ({ page, context, bench }) => {
+  const isView = (url: URL) => url.pathname.endsWith('/facts')
+  let isRead = false
+  await context.route(isView, async (route) => {
+    if (isRead || route.request().resourceType() === 'document') return route.continue()
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), readings: [{ number: 1, state: 'open', documents: 3, documentsRead: 1 }] } })
+  })
+  const { id } = await factsOf(bench, context, page, { path: WHOLE, facts: PLANT_FACTS.filter(({ document }) => document === 'parts-list') })
+  await rests(page)
+  await expect(picture(page)).toHaveAttribute('data-circles', '2')
+  await bench.tell('facts', { area: FACT_AREA, base: id, ...KINDS, facts: PLANT_FACTS })
+  await expect(main(page)).toContainText(`${PLANT_FACTS.length} facts`)
+  await expect(picture(page)).toHaveAttribute('data-circles', '2')
+  isRead = true
+  await expect(picture(page)).toHaveAttribute('data-circles', '4')
 })
 
 test('one fact, one thing more, and none: the page says what comes first, and a small graph is a picture too', async ({ page, context, bench }) => {

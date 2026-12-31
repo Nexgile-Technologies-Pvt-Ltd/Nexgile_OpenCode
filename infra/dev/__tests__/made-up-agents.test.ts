@@ -20,6 +20,13 @@ test('the test of a model gets the call that it asks for', () => {
   expect(asked('What is a note?')).toBeUndefined()
 })
 
+test('it reads the facts that a document says in the words of a relation, and nothing out of the others', () => {
+  const told = 'Kinds of things:\n- pump: Pump\n- unit: Unit\n\nRelations:\n- built-into: from "Pump" to "Unit". Pump "is built into" Unit.\n\nWrite down what it says.'
+  const read = (text: string) => playMadeUpAgents({ messages: [{ role: 'system', content: told }, { role: 'user', content: text }] })
+  expect(JSON.parse(read('Pump P-20 is built into unit U-7. It is red.')!.content!)).toMatchObject({ from: 'P-20', link: 'built-into', to: 'U-7' })
+  expect(read('On Friday there is fish.')).toEqual({ content: 'NONE' })
+})
+
 test('the buyer on a computer turns the pages, writes the list, orders once and says the number', () => {
   const computer = tools('open-page', 'press', 'fill-in', 'look-again', 'sign-in', 'write-file')
   const PAGE = 'Address: https://portal.example.test/prices\nTitle: Prices, page 1 of 1\nNW-1001 · Hinge · EUR 12.40'

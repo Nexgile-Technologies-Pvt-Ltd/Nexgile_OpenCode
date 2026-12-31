@@ -123,6 +123,22 @@ test('somebody else changes the settings meanwhile: the page says what, and only
   await expect(main(page)).not.toContainText('Somebody else has changed')
 })
 
+test('a version that changed how the base is searched says which settings, with what held before', async ({ page, context, bench }) => {
+  const { others } = await settingsOf(bench, context, page)
+  await others({ meaning: 0.3, limit: 8 })
+  await main(page).getByRole('link', { name: 'Versions', exact: true }).click()
+  await main(page).getByRole('link', { name: 'What is different in version 2' }).click()
+  await expect(main(page)).toContainText('No document is different.')
+  await expect(main(page).locator('[data-settings] li')).toHaveText(['Weight of the meaning: 0.3 instead of 0.6', 'Parts for the agent: 8 instead of 5'])
+  // the other way round, and beside nothing
+  await main(page).getByRole('combobox', { name: /^From/ }).selectOption({ label: 'Version 2' })
+  await main(page).getByRole('combobox', { name: /^To/ }).selectOption({ label: 'Version 1' })
+  await expect(main(page).locator('[data-settings] li').first()).toHaveText('Weight of the meaning: 0.6 instead of 0.3')
+  await main(page).getByRole('combobox', { name: /^From/ }).selectOption({ value: '0' })
+  await expect(main(page).locator('[data-what=added]')).toHaveCount(1)
+  await expect(main(page).locator('[data-settings]')).toHaveCount(0)
+})
+
 test('a new length reads all documents again: everybody finds what they found until it is done, and then the new parts answer', async ({ page, context, bench }) => {
   const long = Array.from({ length: 40 }, (_, i) => `Rule ${i + 1}: an order that comes late is refunded with ${i + 1} percent.`).join('\n\n')
   const { settings, search, api } = await settingsOf(bench, context, page, { area: MEANING_AREA, changes: [[{ ...rule('late'), text: long }]] })

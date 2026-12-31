@@ -2847,6 +2847,7 @@
   "bases.compare.from": "From",
   "bases.compare.nothing": "No document is different.",
   "bases.compare.removed": "Taken out",
+  "bases.compare.setting": "{{setting}}: {{after}} instead of {{before}}",
   "bases.compare.to": "To",
   "bases.compare.toAll": "All versions",
   "bases.decision.approved": "Approved by {{who}}, {{at}}.",
