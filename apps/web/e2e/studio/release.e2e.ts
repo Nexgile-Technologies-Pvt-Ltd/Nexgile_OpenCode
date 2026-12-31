@@ -21,7 +21,7 @@ import { type TestReportFile, withDecisions, writeReport } from '@nexgile/agent-
 import type { StudioRelease, StudioSigning } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
-import { atProvider, pressOnProvider, STAGING_DIR } from '../support/people.ts'
+import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
@@ -713,8 +713,7 @@ test('two people at once, a lost connection, and a new sign-in in the middle', a
   }), { times: 1 })
   await page.locator('[data-approve]').click()
   await expect(page.getByRole('alert').filter({ hasText: en('web.signIn.reauthRequired') })).toBeVisible()
-  await atProvider(page)
-  await pressOnProvider(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
+  await signInAgain(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
   await expect(state(page)).toHaveAttribute('data-state', 'asked')
   await expect(words(page, 'review')).toHaveValue('I looked at the rule.')
 

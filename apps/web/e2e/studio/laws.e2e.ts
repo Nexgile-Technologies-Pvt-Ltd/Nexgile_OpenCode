@@ -16,7 +16,7 @@ import { StudioRulesPeriod } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { rulesNow, rulesPath, RulesRuntime, signedRules, writeRules } from './support/content-rules.ts'
@@ -793,7 +793,7 @@ test('an answer that somebody types: the server is away, the sign-in ends, and a
     status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_laws', details: { signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2F' } } }),
   }), { times: 1 })
   await save.click()
-  await page.getByText('owner@acme.test').click()
+  await signInAgain(page, page.getByRole('button', { name: /owner@acme\.test/ }))
   await ready(page)
   await question.locator('[data-rule-step="answer"]').click()
   await expect(words).toHaveValue('Contract 12, signed.')
