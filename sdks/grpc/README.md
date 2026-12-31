@@ -24,7 +24,7 @@ python -m grpc_tools.protoc -I ../../proto --python_out=. --grpc_python_out=. ne
 python erp.py 4711
 ```
 
-**Go** 1.26 or later, with [`protoc`](https://protobuf.dev/installation/) 3.15 or later:
+**Go** 1.26 or later, with [`protoc`](https://protobuf.dev/installation/) 3.15 or later and the files of Google that belong to it (on Debian and Ubuntu: `protobuf-compiler` and `libprotobuf-dev`):
 
 ```sh
 cd go
