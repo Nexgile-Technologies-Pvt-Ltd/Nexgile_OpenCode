@@ -20,6 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
 import { AGENT_NOT_READY_REASONS } from './specs-agent-jobs.ts'
@@ -483,6 +484,8 @@ export const RecoveryStart = z.strictObject({
   repositories: z.array(z.strictObject({ id: Id, fullName: z.string(), /** The old system of the project that it is a part of. */ oldSystem: z.strictObject({ id: Id, name: z.string() }).nullable() })),
   /** What people wrote, first what they wrote for the product and then Knowledge. */
   read: z.array(RecoveryStartRead).max(L.read),
+  /** The tickets that are copied from each tracker of the project. Nothing is left out of them: an agent looks up those that belong to what it writes. */
+  tickets: z.array(z.strictObject({ id: Id, kind: z.enum(TRACKER_CONNECTION_KINDS), key: z.string(), count: Count })),
   /** False: there is no repository, and no text that a tree could be made of. */
   hasSource: z.boolean(),
   /** That of the project's documents, in which all of it is written, whatever language the sources have. */

@@ -1,5 +1,5 @@
 /** WHL-6: what the start of a run finds in made-up projects. */
-import type { RecoveryStart, RecoveryStartRead } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
 import { treeId } from './tree-fixtures'
 
 export const SHOP_CODE = { id: treeId(0xb1), fullName: 'outdoor/shop', oldSystem: null }
@@ -18,12 +18,16 @@ export const DOCUMENTS: RecoveryStartRead[] = [
 export const SCAN = text(0xc4, 'Scan of a form.pdf', { read: 0, why: 'no_text', amount: { unit: 'pages', count: 2 }, leave: null })
 export const manyDocuments = (n: number): RecoveryStartRead[] => Array.from({ length: n }, (_, i) => text(0x1000 + i, `Page ${i + 1} of the handbook.md`))
 
-export const START: RecoveryStart = { repositories: [SHOP_CODE], read: [], hasSource: true, language: 'en', agent: null, hasMachines: true, last: null }
+export const START: RecoveryStart = { repositories: [SHOP_CODE], read: [], tickets: [], hasSource: true, language: 'en', agent: null, hasMachines: true, last: null }
 export const STARTS = {
   one: START,
   /** Several repositories, one of them of an old system, and documents. */
   several: { ...START, repositories: [APP_CODE, OLD_CODE, SHOP_CODE], read: [DESCRIPTION, ...DOCUMENTS, SCAN] },
   many: { ...START, read: manyDocuments(30) },
+  /** As many as the answer holds. */
+  most: { ...START, read: manyDocuments(RECOVERY_TREE_LIMITS.read) },
+  /** Two projects of the one tracker, and one of another. */
+  tickets: { ...START, tickets: [{ id: treeId(0xd1), kind: 'jira_cloud', key: 'SHOP', count: 1_240 }, { id: treeId(0xd2), kind: 'jira_cloud', key: 'APP', count: 1 }, { id: treeId(0xd3), kind: 'azure_devops', key: 'Shop', count: 40 }] },
   new: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], language: 'de', hasMachines: false },
   nothing: { ...START, repositories: [], hasSource: false },
   noAgent: { ...START, agent: 'no_default_connection' },

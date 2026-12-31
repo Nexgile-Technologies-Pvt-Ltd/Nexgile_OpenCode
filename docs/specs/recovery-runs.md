@@ -18,8 +18,8 @@ whole product leads there, in the same words:
 | Where | What it was before |
 | --- | --- |
 | The project's home, while the project has code and nothing says what the product does | the first line of the next steps, or the card of Get started |
-| The project's menu, under planning | nothing; it was only on the page **Designs**, under the code coverage |
-| The empty page **Requirements** | nothing |
+| **All tools** in the project's menu | nothing; it was only on the page **Designs**, under the code coverage |
+| The empty page **Requirements**, as the first button when code is connected | nothing |
 | **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
 | The page **Designs**, under the code coverage | **Recover the rest**, with a dialog |
 
@@ -32,6 +32,7 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 | --- | --- | --- |
 | Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
 | Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
+| Tickets that are copied ([Jira](jira.md), [Azure Boards](azure-boards.md), [GitHub and GitLab](github-gitlab-issues.md)) | how many of each tracker. The agents look up those that belong to a page | nothing |
 | What it is for | nothing | our product, or an old system that is replaced: that one goes on at [the page of old systems](old-systems.md) |
 | What it may cost | what reading costs without a limit | a budget, from the project's owners and admins only |
 | How strong the models are | nothing | only when the project [has a choice](#which-model-does-what) |

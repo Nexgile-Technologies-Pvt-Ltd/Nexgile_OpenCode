@@ -13,30 +13,42 @@ import { recoveryPath } from '../paths'
 import { isOver } from './model'
 import { START_TITLE } from './start-words'
 
-export function WholeProductLink({ org, project, client }: { org: CurrentOrg; project: { id: string; key: string }; client: SpecsClient }) {
-  const { t } = useTranslation()
-  const isOn = useSetFlag('specs.full_depth', org.orgId)
-  const [way, setWay] = useState<'write' | 'see' | null>(null)
+/** `write`: a run over the whole product can be started; `see`: one makes its tree or writes. `hasCode`: a repository is connected, asked for only where nothing runs. */
+export interface WholeWay {
+  way: 'write' | 'see'
+  hasCode: boolean
+}
+
+/** What an empty page offers for the whole product; null: nothing. Undefined while it is asked. */
+export function useWholeWay(client: SpecsClient, { orgId, projectId }: { orgId: string; projectId: string }, isAsked: boolean, withCode = false): WholeWay | null | undefined {
+  const [found, setFound] = useState<WholeWay | null | undefined>(undefined)
   useEffect(() => {
     let isHere = true
-    const params = { orgId: org.orgId, projectId: project.id }
-    const read = async (): Promise<'write' | 'see' | null> => {
+    const params = { orgId, projectId }
+    const read = async (): Promise<WholeWay | null> => {
       const runs = await client.call('specs.recovery.list', { params })
-      if (runs.items.some((r) => r.way === 'tree' && !isOver(r))) return 'see'
-      return runs.enabled && runs.mayPlan && runs.items.every(isOver) ? 'write' : null
+      if (runs.items.some((r) => r.way === 'tree' && !isOver(r))) return { way: 'see', hasCode: false }
+      if (!runs.enabled || !runs.mayPlan || !runs.items.every(isOver)) return null
+      return { way: 'write', hasCode: withCode && (await client.call('specs.repositories.list', { params, query: { limit: 1 } })).items.length > 0 }
     }
-    if (isOn) {
+    if (isAsked) {
       read().then(
-        (found) => isHere && setWay(found),
+        (now) => isHere && setFound(now),
         // the page says all it has to say without it
-        () => undefined,
+        () => isHere && setFound(null),
       )
     }
     return () => {
       isHere = false
     }
-  }, [client, isOn, org.orgId, project.id])
-  if (!isOn || !way) return null
+  }, [client, isAsked, orgId, projectId, withCode])
+  return isAsked ? found : null
+}
+
+export function WholeProductLink({ org, project, client }: { org: CurrentOrg; project: { id: string; key: string }; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const way = useWholeWay(client, { orgId: org.orgId, projectId: project.id }, useSetFlag('specs.full_depth', org.orgId))?.way
+  if (!way) return null
   return (
     <ShellLink href={`${recoveryPath(org.slug, project.key)}${way === 'write' ? '?plan=new' : ''}`} className={`${SECONDARY_BUTTON_CLASS} no-underline`} data-whole-product={way}>
       {t(way === 'write' ? START_TITLE : 'specs.wholeProduct.underWay')}

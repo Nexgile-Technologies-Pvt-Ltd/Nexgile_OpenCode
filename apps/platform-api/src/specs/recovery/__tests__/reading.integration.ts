@@ -27,12 +27,14 @@ import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldA
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
+import { insertConnection as insertDocumentConnection } from '../../../knowledge/connections/store.ts'
 import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
 import { ensureInternalAgentClient } from '../../../modules/oauth/internal-agent.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { insertTracker } from '../../../trackers/store.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
@@ -597,6 +599,30 @@ describe('a project that is there already', () => {
       expect(reader.start).toBeNull()
       expect(reader.starters.length).toBeGreaterThan(0)
       expect((await app.call(P.outsider, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-start`)).status).toBe(404)
+    })
+
+    test('the tickets that are copied beside the project, counted for each tracker; none of them while agents may not read any', async () => {
+      const s = await scene(APP)
+      const now = new Date(w.clock.now)
+      const tracker = async (key: string, tickets: number) => {
+        const [connectionId, id] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+        await deps.db.withOrg(A, async (tx) => {
+          await insertDocumentConnection(tx, (t, column, plain) => deps.keys.encryptForOrg(t, column, plain), {
+            id: connectionId, kind: 'jira_cloud', name: `Jira ${key} ${id}`, credential: { token: 'a-made-up-token' }, expiresAt: null, problem: null, checkedAt: now, createdBy: P.owner.userId,
+            config: { address: 'https://whl.atlassian.test', credential: 'token', places: [] },
+          })
+          await insertTracker(tx, { id, projectId: s.projectId, connectionId, kind: 'jira_cloud', address: 'https://whl.atlassian.test', project: { externalId: id, key, name: 'Shop' }, createdBy: P.owner.userId, now })
+        }, { name: 'test.whl.tracker' })
+        await w.t.admin`
+          insert into tracker_items (id, org_id, tracker_id, external_id, key, title, body, type_id, status_id, type, status, category, facts, created_on, changed_on, digest, read_at)
+          select gen_random_uuid(), ${A}, ${id}, i, ${key} || '-' || i, 'Ticket ' || i, '', '1', '10', 'Story', 'Done', 'done', '{}'::jsonb, ${now}, ${now}, decode(md5(${key} || i), 'hex'), ${now} from generate_series(1, ${tickets}) i`
+      }
+      expect((await startOf(s)).start!.tickets).toEqual([])
+      await tracker('SHOP', 40)
+      await tracker('EMPTY', 0)
+      expect((await startOf(s)).start!.tickets.map((t) => [t.kind, t.key, t.count])).toEqual([['jira_cloud', 'SHOP', 40]])
+      on['specs.agent_tracker_items'] = false
+      expect((await startOf(s)).start!.tickets).toEqual([])
     })
 
     test('a document and a source that are left out: no agent is given a word of them, the tree says why, and a newer version is left out too', async () => {

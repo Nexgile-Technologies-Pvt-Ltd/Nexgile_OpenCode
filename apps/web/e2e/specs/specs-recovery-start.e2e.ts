@@ -13,11 +13,11 @@ import type { Browser, Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import { signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { showFirstSteps } from './support/first-steps.ts'
 import { uploadFile } from './support/meeting.ts'
-import { openPanel } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -53,6 +53,8 @@ test('WHL-6: every place that speaks of the whole product leads to one page, in 
       return page.locator('[data-whole-product-block] a')
     }],
     ['Get started', async () => {
+      // (on the page of the start itself there is no way to it)
+      await openShown(page, team, home, page.locator('main h1').first())
       await showFirstSteps(page)
       return page.locator('[data-first-steps-whole]')
     }],
@@ -65,17 +67,41 @@ test('WHL-6: every place that speaks of the whole product leads to one page, in 
       return page.locator('[data-tool="wholeProduct"] a').first()
     }],
     ['a new chat of the agent', async () => {
-      await openPanel(page, 'agent-chat')
+      // its cards stand beside the specification
+      await openShown(page, team, `${home}/requirements`, page.locator('main [data-whole-product]').first())
+      // of a product that is built the page does not ask what somebody wants to build, and this way comes first
+      const empty = page.locator('[data-place-empty="specs"]')
+      await expect(empty.getByRole('heading', { name: en('specs.wholeProduct.home') })).toBeVisible()
+      await expect(empty.locator('a, button').filter({ hasText: /./ }).filter({ hasNotText: en('specs.pieces.tip.example') }).first()).toHaveText(TITLE)
+      await page.getByRole('button', { name: en('specs.agent.drawer.button') }).first().click()
       return page.locator('[data-spec-starter="existing"]').filter({ visible: true })
     }],
   ]
+  await test.step('while the home is on its way, no other button stands where this one comes', async () => {
+    let answer = () => {}
+    const asked = new Promise<void>((resolve) => void (answer = resolve))
+    await page.route(/\/spec-projects\/[^/]+\/home$/, async (route) => {
+      await asked
+      await route.continue().catch(() => undefined)
+    })
+    const steps = page.waitForResponse((r) => /\/workflows\/get_started$/.test(new URL(r.url()).pathname))
+    await page.goto(home)
+    await steps
+    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('[data-get-started-block], [data-whole-product-block]')).toHaveCount(0)
+    answer()
+    await expect(page.locator('[data-whole-product-block]')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('[data-get-started-block]')).toHaveCount(0)
+    await page.unroute(/\/spec-projects\/[^/]+\/home$/)
+  })
   for (const [place, linkOf] of places) {
     await test.step(place, async () => {
       const link = await linkOf()
       await expect(link).toContainText(TITLE)
       await link.click()
       await expect(form(page)).toBeVisible({ timeout: 30_000 })
-      await expect(page).toHaveURL(new RegExp(`${start}$`))
+      // (with `plan=new` the form is there also after a run)
+      await expect(page).toHaveURL(new RegExp(`${start}(\\?plan=new)?$`))
       await expect(heading(page)).toBeVisible()
     })
   }
@@ -83,11 +109,11 @@ test('WHL-6: every place that speaks of the whole product leads to one page, in 
     for (const address of [`${start}?plan=new`, start]) await openShown(page, team, address, form(page))
   })
   await test.step('New change reads one part of the code, and leads here for all of it', async () => {
-    await openShown(page, team, `${home}/new-change?from=code`, page.locator('[data-whole-product]').first())
+    await openShown(page, team, `${home}/new?from=code`, page.locator('[data-whole-product]').first())
     const before = page.url()
     await page.locator('main [data-whole-product]').first().click()
     await expect(form(page)).toBeVisible({ timeout: 30_000 })
-    expect(before).toContain('new-change')
+    expect(before).toContain('/new')
   })
 })
 
@@ -97,6 +123,8 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
   await shareConnection(team, await scriptedModel(() => ({ content: 'Not now.' })))
   for (const [name, text] of [['Handbook.md', '# Returns\n\nCustomers send an order back within 14 days.\n'], ['Old plan.md', '# An old plan\n\nNobody follows it.\n']] as const) await uploadFile({ team, params }, name, Buffer.from(text), 'text/markdown')
   const [owner, eddie, victor] = [team.owner.page, team.people[EDDIE]!.page, team.people[VICTOR]!.page]
+  // the editor is without a line for a moment, and is told that somebody was faster
+  team.people[EDDIE]!.consoleGuard.allow(/recovery-runs|status of 409|ERR_INTERNET_DISCONNECTED|WebSocket/)
 
   await test.step('a viewer reads what it does and who may; the form has no box for what is known', async () => {
     await openShown(victor, team, start, victor.locator('[data-start-reader]'))
@@ -163,7 +191,11 @@ test('WHL-6: another organisation finds nothing, and without the switch each pla
   await expect(page.locator('[data-whole-product-block], [data-first-steps-whole]')).toHaveCount(0)
   await openShown(page, team, `${home}/tools`, page.locator('[data-tool]').first())
   await expect(page.locator('[data-tool="wholeProduct"]')).toHaveCount(0)
-  const other = await specsTeam(browser, [])
-  const answer = await other.owner.page.request.get(`/api/v1/orgs/${params.orgId}/spec-projects/${params.projectId}/recovery-start`)
-  expect(answer.status()).toBe(404)
+  const other = await browser.newContext()
+  const stranger = await other.newPage()
+  await stranger.goto(signInPath('owner@globex.test', '/'))
+  await expect.poll(() => new URL(stranger.url()).pathname).toMatch(/^\/o\//)
+  const at = `/api/v1/orgs/${params.orgId}/spec-projects/${params.projectId}`
+  expect(await stranger.evaluate(async (paths) => Promise.all(paths.map(async (path) => (await fetch(path)).status)), [`${at}/recovery-start`, `${at}/recovery-runs`])).toEqual([404, 404])
+  await other.close()
 })

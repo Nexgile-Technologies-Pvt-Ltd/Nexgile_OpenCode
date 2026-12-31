@@ -61,7 +61,8 @@ async function allFiles(tx: OrgTx, projectId: string): Promise<Set<string>> {
   )
 }
 
-async function ticketsRead(tx: OrgTx, trackers: readonly TrackerRow[], read: ReadonlyArray<{ trackerId: string }>): Promise<RecoverySourceTickets[]> {
+/** The tickets of each tracker, and how many of them were read in full. */
+export async function ticketsRead(tx: OrgTx, trackers: readonly TrackerRow[], read: ReadonlyArray<{ trackerId: string }>): Promise<RecoverySourceTickets[]> {
   if (trackers.length === 0) return []
   const counts = await tx.named('specs.recovery.sources.ticket_counts')<{ id: string; n: number }>`
     select tracker_id as id, count(*)::int as n from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${trackers.map((t) => t.id).join()}}`}::uuid[]) and state = 'here' group by tracker_id`

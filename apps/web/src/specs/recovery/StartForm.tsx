@@ -4,8 +4,8 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CodeXml, FileText, Lock, Play, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
+import { CodeXml, FileText, Lock, Play, Ticket, type LucideIcon } from 'lucide-react'
+import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -220,6 +220,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       {!isOld && (
         <Part title={t('specs.wholeProduct.text.title')} icon={FileText} data-start-text={asks.text}>
           <Documents id={`${id}-text`} read={start.read} isNew={start.repositories.length === 0} without={answers.withoutText} busy={busy || !canStart} fault={faultOf('text')} onChange={(withoutText) => set({ withoutText })} />
+          <Tickets tickets={start.tickets} />
           <ShellLink href={knowledgePath(orgSlug, project.key)} className={`${LINK} text-label-sm`} data-start-add="">{t('specs.wholeProduct.addText')}</ShellLink>
         </Part>
       )}
@@ -359,6 +360,21 @@ function Documents({ id, read, isNew, without, busy, fault, onChange }: { id: st
       {fault && <p id={`${id}-fault`} className="text-label-sm text-destructive">{fault}</p>}
     </fieldset>
   )
+}
+
+/** The tickets beside the project: nobody chooses among them, so each tracker is one sentence. */
+function Tickets({ tickets }: { tickets: RecoveryStart['tickets'] }) {
+  const { t } = useTranslation()
+  return tickets.map((one) => {
+    const name = trackerName(one.kind)
+    const tracker = tickets.some((other) => other !== one && trackerName(other.kind) === name) ? `${name} ${one.key}` : name
+    return (
+      <p key={one.id} className="flex min-w-0 items-start gap-2 py-1.5 text-label-sm" data-start-tickets={one.count}>
+        <Ticket aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
+        <span className="min-w-0 wrap-anywhere">{t('specs.wholeProduct.text.tickets', { tracker, count: one.count, tickets: formatNumber(one.count) })}</span>
+      </p>
+    )
+  })
 }
 
 /** Where the last run ended: another one goes on from there. */

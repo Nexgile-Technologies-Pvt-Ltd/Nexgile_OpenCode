@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { RECOVERY_TREE_LIMITS, type FlagKey, type RecoveryRunState, type RecoveryStart, type RecoveryTreeRead } from '@nexgile/platform-client'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
+import { trackersOf } from '../../trackers/store.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { databaseCopySql } from '../code-imports/kinds.ts'
@@ -14,6 +15,7 @@ import { systemsByRepository } from '../old-system/store.ts'
 import { documentsOf, writtenForProduct, writtenRead, type Written } from './new-product.ts'
 import { documentParts, type DocumentPiece, type DocumentToRead } from './read-parts.ts'
 import { knowledgeRead, knowledgeRows, knowledgeToRead, type KnowledgeToRead } from './reading-documents.ts'
+import { ticketsRead } from './source-view.ts'
 import { readRuns } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
 
@@ -50,6 +52,9 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     // what is made from another one is described by the documents of that one (RPO-15)
     repositories: repositories.filter((r) => !r.forkOf).map((r) => ({ id: r.id, fullName: r.fullName, oldSystem: systems.get(r.id) ?? null })),
     read: [...writtenRead(written).map((r) => ({ ...r, leave: null })), ...knowledgeRows(knowledge, read, NAMED_AT_START)].slice(0, RECOVERY_TREE_LIMITS.read),
+    tickets: on('specs.agent_tracker_items', { orgId: tx.orgId, userId: who.userId }) && on('specs.tracker_comments', { orgId: tx.orgId, userId: who.userId })
+      ? (await ticketsRead(tx, await trackersOf(tx, who.projectId), [])).filter((t) => t.tickets > 0).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets }))
+      : [],
     hasSource: repositories.length > 0 || parts.length > 0,
     language: (await projectWritingStandard(tx, who.projectId)).language,
     agent: agent.reason,

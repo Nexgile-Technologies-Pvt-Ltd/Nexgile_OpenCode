@@ -44117,6 +44117,8 @@
   "specs.wholeProduct.text.notFound": "No document has these words in its name.",
   "specs.wholeProduct.text.nothing": "Take none",
   "specs.wholeProduct.text.search": "Find a document",
+  "specs.wholeProduct.text.tickets_one": "{{tracker}}, {{tickets}} ticket. The agents read it if it belongs to a page that they write.",
+  "specs.wholeProduct.text.tickets_other": "{{tracker}}, {{tickets}} tickets. The agents read those that belong to a page while they write it.",
   "specs.wholeProduct.text.title": "Documents that it reads",
   "specs.wholeProduct.title": "Write down what the product does",
   "specs.wholeProduct.toLanguage": "Take another language",
