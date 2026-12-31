@@ -526,6 +526,31 @@ test('a suggestion counts once it is accepted, and not when it is rejected; a cr
   await expect.poll(() => page.evaluate(() => getSelection()?.anchorNode?.parentElement?.closest('li')?.textContent ?? '')).toContain('WHERE the customer has no right')
 })
 
+test('a requirement that was typed this moment takes an answer at once: it waits until the text is stored', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const { project } = await office(team)
+  const documentId = await putCasedPage(team, project, { title: 'Lend a book', name: 'lend-a-book', markdown: '# Lend a book\n\n## Requirements\n\n### REQ-LB-001: Lend one\n\n#### Acceptance Criteria\n\n1. WHEN a reader lends a book, THE library SHALL note the day.\n' })
+  // the server says 409 until it has the text
+  team.owner.consoleGuard.allow(/status of 409/)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, team, 'SHOP', 'lend-a-book')
+  await mark(page, 'counts').click()
+  await expect(panel(page)).toHaveAttribute('data-depth-of', 'REQ-LB-001')
+  await page.locator('.ProseMirror h3', { hasText: 'Lend one' }).click({ clickCount: 3 })
+  await page.keyboard.type('REQ-LB-002: Für Käthe 📚 <b>only</b>')
+  await expect(panel(page)).toHaveAttribute('data-depth-of', 'REQ-LB-002')
+  const row = one(page, 'dates_languages', 'REQ-LB-002')
+  await row.locator('[data-case-name]').click()
+  await row.locator('[data-case-not-needed]').click()
+  await row.locator('[data-case-form] input').fill('One country and one language')
+  await page.keyboard.press('Enter')
+  await expect(row).toHaveAttribute('data-case-state', 'not_needed', { timeout: 15_000 })
+  await expect(panel(page).locator('[data-case-problem]')).toHaveCount(0)
+  const { requirements } = await clientOf(team).call('specs.caseStates.get', { params: { orgId: team.orgId, documentId } })
+  expect(requirements.map((r) => [r.anchor, r.cases.find((c) => c.caseId === 'dates_languages')?.reason])).toEqual([['REQ-LB-002', 'One country and one language']])
+})
+
 test('a slow answer, a broken one and a sign-in that ends: it says so, and what was typed is still there', async ({ browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])

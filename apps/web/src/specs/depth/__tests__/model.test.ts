@@ -106,6 +106,21 @@ describe('the numbers of the page', () => {
     expect(page.depth).toEqual({ requirements: 1, criteria: 2, open: 0, unchecked: 0 })
   })
 
+  test('a number for good keeps what was said, also when two requirements take the title of each other', () => {
+    const said = {
+      ...SAID,
+      requirements: [requirement('REQ-PAY-001', 'Pay by card', 1, [answered('normal', 'AC-PAY-001.1')]), requirement('REQ-PAY-002', 'Refund', 1, [state('normal', { state: 'missing' })])],
+    } as unknown as DocumentCaseStates
+    const page = (first: string, second: string) =>
+      pageCases(said, casedRequirementsOf(`# Payments\n\n## Requirements\n\n### REQ-PAY-001: ${first}\n\n#### Acceptance Criteria\n\n1. THE shop SHALL book it.\n\n### REQ-PAY-002: ${second}\n\n#### Acceptance Criteria\n\n1. THE shop SHALL send it back.\n`, 'feature'))
+    const kept = [
+      ['REQ-PAY-001', 'answered AC-PAY-001.1', 'unchecked', 'unchecked'],
+      ['REQ-PAY-002', 'missing', 'unchecked', 'unchecked'],
+    ]
+    expect(statesOf(page('Pay by card', 'Refund'))).toEqual(kept)
+    expect(statesOf(page('Refund', 'Pay by card'))).toEqual(kept)
+  })
+
   test('a page without a requirement, and a project without a case', () => {
     expect(over('# Payments\n\nText.')).toMatchObject({ requirements: [], depth: { requirements: 0, criteria: 0, open: 0, unchecked: 0 } })
     expect(pageCases({ ...SAID, cases: [] }, casedRequirementsOf(TEXT, 'requirements')).depth).toEqual({ requirements: 2, criteria: 3, open: 0, unchecked: 0 })

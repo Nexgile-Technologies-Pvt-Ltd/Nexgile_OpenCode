@@ -16,6 +16,7 @@ import { serializedDoc } from '../checks/serialized'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { onProjectEvent } from '../versions/store'
 import { pageCases, type PageCases, type RequirementCases } from './model'
+import { isNotStored, whenStored } from './when-stored'
 
 export type CasesClient = Pick<PlatformClient, 'call'>
 
@@ -45,7 +46,7 @@ export function changesCases({ documentId, verb }: Pick<ProjectEvent, 'documentI
 }
 
 const PROBLEMS: Readonly<Record<string, string>> = { stale_revision: 'specs.depth.problem.changed', forbidden: 'specs.depth.problem.rights', feature_disabled: 'specs.depth.problem.off', not_found: 'specs.depth.problem.changed' }
-export const sayProblem = (error: unknown): string => PROBLEMS[codeOf(error) ?? ''] ?? 'specs.depth.problem.failed'
+export const sayProblem = (error: unknown): string => (isNotStored(error) ? 'specs.depth.problem.unsaved' : (PROBLEMS[codeOf(error) ?? ''] ?? 'specs.depth.problem.failed'))
 
 const Context = createContext<OpenPageCases | null>(null)
 /** The cases of the page around; null where it has none, while they are off, and until they are known. */
@@ -64,7 +65,7 @@ export function PageCasesProvider({ client, ctx, editor, children }: { client: C
     async (requirement: RequirementCases, caseId: string, body: SaidOfCase): Promise<string | null> => {
       const shown = requirement.cases.find((one) => one.id === caseId)
       try {
-        const answer = await client.call('specs.caseStates.put', { params: { orgId, documentId, caseId }, body: { ...body, requirement: requirement.saved ?? { anchor: requirement.anchor, title: requirement.title.slice(0, 1_000) }, from: shown?.at ?? null } })
+        const answer = await whenStored(() => client.call('specs.caseStates.put', { params: { orgId, documentId, caseId }, body: { ...body, requirement: requirement.saved ?? { anchor: requirement.anchor, title: requirement.title.slice(0, 1_000) }, from: shown?.at ?? null } }))
         set((before) => before && { ...before, requirements: [...before.requirements.filter((one) => one.anchor !== answer.anchor), answer] })
         return null
       } catch (error) {

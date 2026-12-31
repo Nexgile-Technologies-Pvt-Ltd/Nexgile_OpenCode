@@ -16722,6 +16722,7 @@
   "specs.depth.problem.failed": "This did not work. What you typed is still here. Try again.",
   "specs.depth.problem.off": "The cases are switched off now. Nothing was changed.",
   "specs.depth.problem.rights": "You may not change this page any more.",
+  "specs.depth.problem.unsaved": "This requirement is not stored yet. What you typed is still here. Try again in a moment.",
   "specs.depth.requirement": "Requirement {{number}}",
   "specs.depth.said.agent": "Found by the agent,",
   "specs.depth.said.person": "Said by {{name}},",
